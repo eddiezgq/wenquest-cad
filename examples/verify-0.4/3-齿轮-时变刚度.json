@@ -1,0 +1,113 @@
+{
+ "format": "mbd-model/1",
+ "name": "直齿轮 单齿刚度 0.5 fn",
+ "gravity_mm_s2": [
+  0,
+  0,
+  0
+ ],
+ "bodies": [
+  {
+   "id": "g1",
+   "mass_kg": 1.0,
+   "cm_mm": [
+    0,
+    0,
+    0
+   ],
+   "inertia_kg_m2": {
+    "ixx": 0.001,
+    "iyy": 0.001,
+    "izz": 3.945840372908781e-05
+   }
+  },
+  {
+   "id": "g2",
+   "mass_kg": 1.0,
+   "cm_mm": [
+    60.0,
+    0,
+    0
+   ],
+   "inertia_kg_m2": {
+    "ixx": 0.001,
+    "iyy": 0.001,
+    "izz": 0.0006313344596654049
+   },
+   "w0_deg_s": [
+    0,
+    0,
+    -22925.103060368474
+   ]
+  }
+ ],
+ "joints": [
+  {
+   "id": "j1",
+   "type": "revolute",
+   "body_i": "ground",
+   "body_j": "g1",
+   "point_mm": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "id": "j2",
+   "type": "revolute",
+   "body_i": "ground",
+   "body_j": "g2",
+   "point_mm": [
+    60.0,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "motions": [
+  {
+   "id": "m1",
+   "joint": "j1",
+   "dof": "rotation",
+   "function": "45850.20612073695*time"
+  }
+ ],
+ "forces": [
+  {
+   "id": "mesh",
+   "type": "gear_mesh",
+   "joint_i": "j1",
+   "joint_j": "j2",
+   "module_mm": 2.0,
+   "teeth_i": 20,
+   "teeth_j": 40,
+   "pressure_angle_deg": 20.0,
+   "damping_n_s_per_mm": 1.4303638664017448,
+   "single_tooth_stiffness_n_per_mm": 280000.0
+  },
+  {
+   "id": "load",
+   "type": "torque",
+   "body": "g2",
+   "tz_n_m": 100.0
+  }
+ ],
+ "analysis": {
+  "type": "dynamic",
+  "end_time_s": 0.0011777482495455367,
+  "output_steps": 60,
+  "rtol": 1e-09,
+  "atol": 1e-12
+ }
+}

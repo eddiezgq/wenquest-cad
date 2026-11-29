@@ -1,0 +1,39 @@
+{
+ "format": "mbd-model/1",
+ "name": "自由刚体 HHT α -0.1",
+ "gravity_mm_s2": [
+  0,
+  0,
+  0
+ ],
+ "bodies": [
+  {
+   "id": "b",
+   "mass_kg": 1.0,
+   "cm_mm": [
+    0,
+    0,
+    0
+   ],
+   "inertia_kg_m2": {
+    "ixx": 0.01,
+    "iyy": 0.01,
+    "izz": 0.01
+   },
+   "w0_deg_s": [
+    22.918311805232932,
+    -63.02535746439056,
+    131.78029288008932
+   ]
+  }
+ ],
+ "analysis": {
+  "type": "dynamic",
+  "end_time_s": 10.0,
+  "output_steps": 10,
+  "integrator": "HHT",
+  "hht_alpha": -0.1,
+  "rtol": 1e-06,
+  "atol": 1e-09
+ }
+}

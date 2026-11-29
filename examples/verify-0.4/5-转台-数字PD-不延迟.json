@@ -1,0 +1,82 @@
+{
+ "format": "mbd-model/1",
+ "name": "转台 数字 PD 1 ms 不延迟",
+ "gravity_mm_s2": [
+  0,
+  0,
+  0
+ ],
+ "bodies": [
+  {
+   "id": "b",
+   "mass_kg": 2,
+   "cm_mm": [
+    0,
+    0,
+    0
+   ],
+   "inertia_kg_m2": {
+    "ixx": 0.01,
+    "iyy": 0.01,
+    "izz": 0.05
+   }
+  }
+ ],
+ "joints": [
+  {
+   "id": "r",
+   "type": "revolute",
+   "body_i": "ground",
+   "body_j": "b",
+   "point_mm": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "forces": [
+  {
+   "id": "m",
+   "type": "actuator",
+   "joint": "r"
+  }
+ ],
+ "measures": [
+  {
+   "id": "th",
+   "type": "joint_angle",
+   "joint": "r"
+  },
+  {
+   "id": "w",
+   "type": "joint_speed",
+   "joint": "r"
+  }
+ ],
+ "controllers": [
+  {
+   "id": "pd",
+   "type": "pid",
+   "sensor": "th",
+   "rate_sensor": "w",
+   "setpoint": "10.0",
+   "actuator": "m",
+   "kp": 314.1592653589793,
+   "kd": 1.0471975511965976,
+   "sample_time_s": 0.001
+  }
+ ],
+ "analysis": {
+  "type": "dynamic",
+  "end_time_s": 0.1,
+  "output_steps": 100,
+  "rtol": 1e-10,
+  "atol": 1e-12
+ }
+}

@@ -1,0 +1,89 @@
+{
+ "format": "mbd-model/1",
+ "name": "抽屉 μ0.1 导轨长 100 mm",
+ "gravity_mm_s2": [
+  0,
+  0,
+  0
+ ],
+ "bodies": [
+  {
+   "id": "d",
+   "mass_kg": 1.0,
+   "cm_mm": [
+    0,
+    0,
+    0
+   ],
+   "inertia_kg_m2": {
+    "ixx": 0.001,
+    "iyy": 0.001,
+    "izz": 0.001
+   }
+  }
+ ],
+ "joints": [
+  {
+   "id": "g",
+   "type": "translational",
+   "body_i": "ground",
+   "body_j": "d",
+   "point_mm": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "initial_speed": 100.0,
+   "friction": {
+    "mu_static": 0.1,
+    "mu_dynamic": 0.1,
+    "stiction_speed": 1.0,
+    "transition_speed": 2.0,
+    "guide_length_mm": 100.0
+   }
+  }
+ ],
+ "forces": [
+  {
+   "id": "P",
+   "type": "force",
+   "body": "d",
+   "point_mm": [
+    0,
+    100,
+    0
+   ],
+   "fx_n": 20.0
+  },
+  {
+   "id": "R",
+   "type": "force",
+   "body": "d",
+   "point_mm": [
+    0,
+    0,
+    0
+   ],
+   "fx_n": -10.0
+  }
+ ],
+ "measures": [
+  {
+   "id": "v",
+   "type": "joint_velocity",
+   "joint": "g"
+  }
+ ],
+ "analysis": {
+  "type": "dynamic",
+  "end_time_s": 0.1,
+  "output_steps": 10,
+  "rtol": 1e-09,
+  "atol": 1e-11
+ }
+}
