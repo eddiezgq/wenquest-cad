@@ -68,6 +68,41 @@ jobs:
           name: occt-dlls
           path: D:\occt-out\*.dll
           retention-days: 7
+  # 0.7（细则-0.7.md 第 4 项，《多体动力学》书线索第 89 条）：书题关口——AI 工作台里所有按书的线索写的回归测试，在 Linux 上跑一遍；
+  # 有失败、出错或少跑就不出包。结果 book-regress.json 随测试版发布，并与上一个测试版的逐项比较（变了的要对上修改）。
+  # 和 OCCT、FreeCAD 编译同时跑；发布那一步等它。AI 工作台的提交还没有这个关口（早于 0.7）时只记一句、不拦。
+  book:
+    name: book
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      BOOK_MIN: "450"   # 0.7 合并前 main 上 450 个；以后只增不减
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: eddiezgq/freecad-ai-parts, ref: "${{ inputs.ai_commit }}", path: ai }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: 依赖
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends fonts-dejavu-core fonts-wqy-zenhei calculix-ccx libglu1-mesa libxcursor1 libxft2 libxinerama1 libgomp1
+          cd ai && pip install -q -e ".[dev,mbd,fea,optimize,report]"
+      - name: 书题关口
+        working-directory: ai
+        run: |
+          if [ ! -f tools/book_regress.py ]; then echo "AI 工作台 ${{ inputs.ai_commit }} 还没有书题关口（早于 0.7），不拦" > ../book-regress.txt; cat ../book-regress.txt; exit 0; fi
+          python tools/book_regress.py run ../book-regress.json | tail -n 1 | tee ../book-regress.txt
+          prev=$(gh release list --repo ${{ github.repository }} --limit 20 --json tagName --jq '.[].tagName' | while read t; do
+                   gh release view "$t" --repo ${{ github.repository }} --json assets --jq '.assets[].name' | grep -qx book-regress.json && { echo "$t"; break; }; done)
+          if [ -n "$prev" ]; then
+            gh release download "$prev" --repo ${{ github.repository }} -p book-regress.json -D ../prev
+            echo "与上一个测试版 $prev 比较：" | tee -a ../book-regress.txt
+            python tools/book_regress.py compare ../prev/book-regress.json ../book-regress.json | tee -a ../book-regress.txt
+          fi
+          python tools/book_regress.py gate ../book-regress.json --min "$BOOK_MIN"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: book-regress, path: "book-regress.*", retention-days: 30 }
   build:
     strategy:
       max-parallel: 1
@@ -309,5 +344,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # 0.7：等书题关口（book 任务）通过
+          for ($i = 0; $i -lt 120; $i++) {
+            $st = gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=50" --jq '.jobs[] | select(.name == "book") | .status + " " + (.conclusion // "")'
+            if ($st -like "completed*") { break }
+            Start-Sleep 60
+          }
+          if ($st -ne "completed success") { throw "书题关口没过：$st" }
+          gh run download ${{ github.run_id }} --repo ${{ github.repository }} -n book-regress -D out
+          if (Test-Path out\book-regress.txt) { Get-Content out\book-regress.txt }
           $tag = "v${{ inputs.version }}"
-          gh release create $tag --repo ${{ github.repository }} --prerelease --title "问渠 CAD ${{ inputs.version }}（测试版）" --notes "测试版：FreeCAD 1.1.4 + 29 个补丁 + AI 工作台（freecad-ai-parts ${{ inputs.ai_commit }}）。0.3.6 按三本书的发现修了有限元、多体动力学的 8 处错误；0.3.7 把书里 5 个 OCCT 补丁编进安装包（OCCT 7.8.1，源码说明见安装目录 OCCT-patches.txt）；0.3.8 修了多体动力学 14 处「结果错了却报正常」的问题（摩擦自锁、过死点、短脉冲、高速转动、初速度、PID 抗饱和、线性化不计控制器、接触恢复系数、带传动打滑等）；0.3.9 修了多体动力学其余 24 处缺陷（报错说清楚原因、驱动侧惯量进选型、往返两个方向取包络、精确逆动力学算驱动力矩、闭环机构等效惯量、能量核查、AI 解释逐句核对等）；0.4 扩展了多体动力学的力学能力（移动副导轨长度与抽屉效应、丝杠蜗杆的效率与自锁、齿轮时变啮合刚度与传动误差、数字控制器的采样延迟与执行器滞后、高速转动回归、HHT 精度提示）；0.5 按《多体动力学》书第 40 章线索修了 24 条（A 组：只加提示、核查与报告文字，不改模型格式，如奇异与锁死提示、能量与接触冲量核查、导入导出说明、选型余量灵敏度、效率曲线转速敏感、优化解释等）；0.6 补齐多体动力学能力 12 条（五种基本副、螺旋副与传动比约束、螺纹效率与自锁、能真正静止的摩擦、由运动规律生成凸轮与跳动转速、工作周期、DH / POE 机械臂与奇异提示、末端直线、过盈配合识别、选型从末端到根部、SLSQP 优化）；书里 16 组 61 个回归测试全过才出包。安装教程见问渠官网下载页。" (Get-ChildItem out\*.exe, out\*.sha256 | ForEach-Object FullName)
+          gh release create $tag --repo ${{ github.repository }} --prerelease --title "问渠 CAD ${{ inputs.version }}（测试版）" --notes "测试版：FreeCAD 1.1.4 + 29 个补丁 + AI 工作台（freecad-ai-parts ${{ inputs.ai_commit }}）。0.3.6 按三本书的发现修了有限元、多体动力学的 8 处错误；0.3.7 把书里 5 个 OCCT 补丁编进安装包（OCCT 7.8.1，源码说明见安装目录 OCCT-patches.txt）；0.3.8 修了多体动力学 14 处「结果错了却报正常」的问题（摩擦自锁、过死点、短脉冲、高速转动、初速度、PID 抗饱和、线性化不计控制器、接触恢复系数、带传动打滑等）；0.3.9 修了多体动力学其余 24 处缺陷（报错说清楚原因、驱动侧惯量进选型、往返两个方向取包络、精确逆动力学算驱动力矩、闭环机构等效惯量、能量核查、AI 解释逐句核对等）；0.4 扩展了多体动力学的力学能力（移动副导轨长度与抽屉效应、丝杠蜗杆的效率与自锁、齿轮时变啮合刚度与传动误差、数字控制器的采样延迟与执行器滞后、高速转动回归、HHT 精度提示）；0.5 按《多体动力学》书第 40 章线索修了 24 条（A 组：只加提示、核查与报告文字，不改模型格式，如奇异与锁死提示、能量与接触冲量核查、导入导出说明、选型余量灵敏度、效率曲线转速敏感、优化解释等）；0.6 补齐多体动力学能力 12 条（五种基本副、螺旋副与传动比约束、螺纹效率与自锁、能真正静止的摩擦、由运动规律生成凸轮与跳动转速、工作周期、DH / POE 机械臂与奇异提示、末端直线、过盈配合识别、选型从末端到根部、SLSQP 优化）；书里 16 组 61 个回归测试全过才出包；0.7 起另加书题关口：AI 工作台里按《多体动力学》书线索写的回归测试全过才出包，结果 book-regress.json 随包发布。安装教程见问渠官网下载页。" (Get-ChildItem out\*.exe, out\*.sha256, out\book-regress.json -ErrorAction SilentlyContinue | ForEach-Object FullName)
