@@ -93,7 +93,8 @@ jobs:
           if [ ! -f tools/book_regress.py ]; then echo "AI 工作台 ${{ inputs.ai_commit }} 还没有书题关口（早于 0.7），不拦" > ../book-regress.txt; cat ../book-regress.txt; exit 0; fi
           python tools/book_regress.py run ../book-regress.json | tail -n 1 | tee ../book-regress.txt
           prev=$(gh release list --repo ${{ github.repository }} --limit 20 --json tagName --jq '.[].tagName' | while read t; do
-                   gh release view "$t" --repo ${{ github.repository }} --json assets --jq '.assets[].name' | grep -qx book-regress.json && { echo "$t"; break; }; done)
+                   gh release view "$t" --repo ${{ github.repository }} --json assets --jq '.assets[].name' | grep -qx book-regress.json && { echo "$t"; break; }; done || true)
+          # 上面找不到（第一个带关口的测试版）或 break 让 gh 收到 SIGPIPE 时，管道返回非 0；只是“没有可比的”，不当失败
           if [ -n "$prev" ]; then
             gh release download "$prev" --repo ${{ github.repository }} -p book-regress.json -D ../prev
             echo "与上一个测试版 $prev 比较：" | tee -a ../book-regress.txt
