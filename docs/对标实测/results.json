@@ -1,0 +1,808 @@
+{
+ "version": [
+  "1",
+  "1",
+  "4",
+  "20260928 (Git shallow)"
+ ],
+ "results": {
+  "1.1": {
+   "status": "无",
+   "note": "命令按工作台分（20 个工作台），要切换；没有 SolidWorks 那样按“草图 / 特征 / 装配 / 工程图”分页的单一命令区",
+   "shots": [
+    "ui_main.png"
+   ],
+   "commands": {}
+  },
+  "1.2": {
+   "status": "半",
+   "note": "有模型树；有设为结尾（回退）、压缩、特征重排；没有可拖动的回退棒、没有文件夹",
+   "shots": [
+    "1_2_tree.png"
+   ],
+   "commands": {}
+  },
+  "1.3": {
+   "status": "半",
+   "note": "有任务面板（左侧组合视图里填参数，有确定 / 取消）；各工作台样式不统一",
+   "shots": [
+    "ui_main.png"
+   ],
+   "commands": {}
+  },
+  "1.4": {
+   "status": "无",
+   "note": "选中面、边后只有右键菜单，没有弹出的关联工具栏",
+   "shots": [],
+   "commands": {}
+  },
+  "1.5": {
+   "status": "无",
+   "note": "没有 S 键快捷栏；没有鼠标笔势",
+   "shots": [],
+   "commands": {}
+  },
+  "1.6": {
+   "status": "半",
+   "note": "1.1 圆角、倒角有拖动手柄与透明预览（未逐个截图核）；拉伸深度、草图尺寸不能在 3D 里拖",
+   "shots": [],
+   "commands": {}
+  },
+  "1.7": {
+   "status": "半",
+   "note": "有 SolidWorks 导航方式：是；当前默认：Gui::CADNavigationStyle；有视图立方",
+   "shots": [],
+   "commands": {}
+  },
+  "1.8": {
+   "status": "无",
+   "note": "工具栏、菜单里没有命令搜索",
+   "shots": [],
+   "commands": {}
+  },
+  "1.9": {
+   "status": "半",
+   "note": "界面语言设置：跟系统；术语与 SolidWorks 中文版不同（凸台、凹槽、关节），翻译完整度未统计",
+   "shots": [
+    "ui_main.png"
+   ],
+   "commands": {}
+  },
+  "1.10": {
+   "status": "半",
+   "note": "工程图模板 126 个，其中国标（文件名含 GB）0 个；零件、装配没有国标模板组",
+   "shots": [],
+   "commands": {}
+  },
+  "1.11": {
+   "status": "半",
+   "note": "有选择视图 / 选择相关命令；没有 SolidWorks 那种选择过滤器工具栏；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Std_SelBoundingBox": true
+   }
+  },
+  "1.12": {
+   "status": "半",
+   "note": "有颜色、外观材质；1.1 三点光照；没有贴图、场景库",
+   "shots": [],
+   "commands": {}
+  },
+  "2.1": {
+   "status": "半",
+   "note": "直线、圆、圆弧、矩形、多边形、槽口、样条、椭圆都有（没逐个画来核）；位置：SketcherWorkbench 工具栏 Geometries；SketcherWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Sketcher_CreateLine": true,
+    "Sketcher_CreateCircle": true,
+    "Sketcher_CreateArc": true,
+    "Sketcher_CreateRectangle": true,
+    "Sketcher_CreateRegularPolygon": true,
+    "Sketcher_CreateSlot": true,
+    "Sketcher_CreateBSpline": true,
+    "Sketcher_CreateEllipseByCenter": true
+   }
+  },
+  "2.2": {
+   "status": "半",
+   "note": "矩形 + 两个尺寸 + 原点重合 → 完全定义：True；再加一个重复尺寸 → 求解返回 -2，冗余约束 [12]；完全定义的颜色约定与 SolidWorks（黑色）不同",
+   "shots": [
+    "2_2_sketch.png"
+   ],
+   "commands": {
+    "Sketcher_ConstrainDistance": true,
+    "Sketcher_Dimension": true
+   }
+  },
+  "2.3": {
+   "status": "半",
+   "note": "外部几何（转换实体引用）、偏移（等距实体）、交线都有；位置：SketcherWorkbench 工具栏 Sketcher Tools；SketcherWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Sketcher_Projection": true,
+    "Sketcher_Offset": true,
+    "Sketcher_Intersection": true
+   }
+  },
+  "2.4": {
+   "status": "半",
+   "note": "剪裁、延伸、对称（镜像）、平移阵列、旋转、缩放都有；位置：SketcherWorkbench 工具栏 Sketcher Tools；SketcherWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Sketcher_Trimming": true,
+    "Sketcher_Extend": true,
+    "Sketcher_Symmetry": true,
+    "Sketcher_Translate": true,
+    "Sketcher_Rotate": true,
+    "Sketcher_Scale": true
+   }
+  },
+  "2.5": {
+   "status": "无",
+   "note": "界面上没有：Sketcher_CreateText",
+   "shots": [],
+   "commands": {
+    "Sketcher_CreateText": false
+   }
+  },
+  "2.6": {
+   "status": "半",
+   "note": "有验证草图、选出冲突 / 冗余约束；位置：AssemblyWorkbench 菜单/工具栏；SketcherWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Sketcher_ValidateSketch": true,
+    "Sketcher_SelectConflictingConstraints": true,
+    "Sketcher_SelectRedundantConstraints": true
+   }
+  },
+  "2.7": {
+   "status": "无",
+   "note": "没有 3D 草图（草图只能在平面上）",
+   "shots": [],
+   "commands": {}
+  },
+  "2.8": {
+   "status": "无",
+   "note": "没有草图块（Sketcher 的“块”是固定约束，不是 SolidWorks 的块）",
+   "shots": [],
+   "commands": {}
+  },
+  "2.9": {
+   "status": "半",
+   "note": "BIM 工作台有图片平面（在 3D 里描图），草图里没有；位置：BIMWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "BIM_ImagePlane": true
+   }
+  },
+  "3.1": {
+   "status": "半",
+   "note": "凸台 20×10×5：体积 1000.000（手算 1000）；切除 4×4 深 3：952.000（手算 952），对；终止条件 6 种：Length, UpToLast, UpToFirst, UpToFace, ?TwoLengths, UpToShape；SolidWorks 还有成形到顶点、到离指定面指定距离、两侧对称、薄壁特征",
+   "shots": [
+    "3_1_pad_pocket.png"
+   ],
+   "commands": {
+    "PartDesign_Pad": true,
+    "PartDesign_Pocket": true
+   }
+  },
+  "3.2": {
+   "status": "有",
+   "note": "5×10 矩形绕边旋转一周：体积 785.398，手算 πr²h = 785.398，对；有旋转凸台、旋转切除（凹槽）",
+   "shots": [
+    "3_2_revolve.png"
+   ],
+   "commands": {
+    "PartDesign_Revolution": true,
+    "PartDesign_Groove": true
+   }
+  },
+  "3.3": {
+   "status": "半",
+   "note": "20×20 到 10×10、高 15 放样：体积 3500.000，棱台公式 3500.000，对；有扫描（带引导线、中心线未测）",
+   "shots": [
+    "3_3_loft.png"
+   ],
+   "commands": {
+    "PartDesign_AdditiveLoft": true,
+    "PartDesign_AdditivePipe": true,
+    "PartDesign_SubtractiveLoft": true,
+    "PartDesign_SubtractivePipe": true
+   }
+  },
+  "3.4": {
+   "status": "无",
+   "note": "界面上没有边界凸台（零件设计里没有；曲面工作台有填充、截面曲面）",
+   "shots": [],
+   "commands": {}
+  },
+  "3.5": {
+   "status": "半",
+   "note": "长 20 的边倒 R2 圆角：体积 982.832，手算 1000 − (1 − π/4)·r²·L = 982.832，对；零件设计只有等半径边圆角；Part 工作台圆角有（可变半径）；没有面圆角、完整圆角、圆角专家",
+   "shots": [
+    "3_5_fillet.png"
+   ],
+   "commands": {
+    "PartDesign_Fillet": true
+   }
+  },
+  "3.6": {
+   "status": "有",
+   "note": "长 20 的边倒角 2：体积 960.000，手算 1000 − d²/2·L = 960.000，对；有距离、两距离、距离角度三种",
+   "shots": [
+    "3_6_chamfer.png"
+   ],
+   "commands": {
+    "PartDesign_Chamfer": true
+   }
+  },
+  "3.7": {
+   "status": "半",
+   "note": "开顶面、壁厚 1 抽壳：体积 424.000；手算向内 424、向外 584，与向内一致；没有多厚度抽壳",
+   "shots": [
+    "3_7_shell.png"
+   ],
+   "commands": {
+    "PartDesign_Thickness": true
+   }
+  },
+  "3.8": {
+   "status": "无",
+   "note": "界面上没有：PartDesign_Rib",
+   "shots": [],
+   "commands": {
+    "PartDesign_Rib": false
+   }
+  },
+  "3.9": {
+   "status": "半",
+   "note": "有拔模（数值未核）；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "PartDesign_Draft": true
+   }
+  },
+  "3.10": {
+   "status": "半",
+   "note": "孔的螺纹标准：None, ISOMetricProfile, ISOMetricFineProfile, UNC, UNF, UNEF, NPT, BSP, BSW, BSF, ISOTyre；GB 规格表：没有；装饰螺纹线：零件里没有（工程图里能画）",
+   "shots": [],
+   "commands": {
+    "PartDesign_Hole": true
+   }
+  },
+  "3.11": {
+   "status": "半",
+   "note": "有线性、圆周、组合变换阵列；缺：曲线驱动阵列、草图驱动阵列、填充阵列；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "PartDesign_LinearPattern": true,
+    "PartDesign_PolarPattern": true,
+    "PartDesign_MultiTransform": true
+   }
+  },
+  "3.12": {
+   "status": "有",
+   "note": "凸台 4×4×3 对 YZ 面镜像：体积 1096.000，手算 1000 + 2×48 = 1096，对",
+   "shots": [
+    "3_12_mirror.png"
+   ],
+   "commands": {
+    "PartDesign_Mirrored": true
+   }
+  },
+  "3.13": {
+   "status": "半",
+   "note": "有螺旋凸台 / 切除；缺：螺纹特征（SolidWorks 的 Thread 命令）；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "PartDesign_AdditiveHelix": true,
+    "PartDesign_SubtractiveHelix": true
+   }
+  },
+  "3.14": {
+   "status": "无",
+   "note": "界面上没有：PartDesign_Wrap、PartDesign_Dome、PartDesign_Flex、PartDesign_Deform",
+   "shots": [],
+   "commands": {
+    "PartDesign_Wrap": false,
+    "PartDesign_Dome": false,
+    "PartDesign_Flex": false,
+    "PartDesign_Deform": false
+   }
+  },
+  "3.15": {
+   "status": "半",
+   "note": "有布尔（零件设计、Part 工作台）；缺：分割、移动 / 复制实体在零件设计里没有统一入口；位置：AssemblyWorkbench 菜单/工具栏；OpenSCADWorkbench 工具栏 Frequently-used Part WB tools",
+   "shots": [],
+   "commands": {
+    "PartDesign_Boolean": true,
+    "Part_Fuse": true,
+    "Part_Common": true,
+    "Part_Cut": true
+   }
+  },
+  "3.16": {
+   "status": "半",
+   "note": "有去特征（删除面）；缺：移动面、替换面；位置：PartWorkbench 工具栏 Boolean Tools",
+   "shots": [],
+   "commands": {
+    "Part_Defeaturing": true
+   }
+  },
+  "3.17": {
+   "status": "半",
+   "note": "有基准面、基准轴、基准点、坐标系；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "PartDesign_Plane": true,
+    "PartDesign_Line": true,
+    "PartDesign_Point": true,
+    "PartDesign_CoordinateSystem": true
+   }
+  },
+  "3.18": {
+   "status": "半",
+   "note": "有渐开线齿轮、链轮、轴向导；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "PartDesign_InvoluteGear": true,
+    "PartDesign_Sprocket": true,
+    "PartDesign_WizardShaft": true
+   }
+  },
+  "4.1": {
+   "status": "无",
+   "note": "没有配置管理（同一零件存多套尺寸）；只能用表格、变量集凑",
+   "shots": [],
+   "commands": {
+    "Std_Configurations": false,
+    "PartDesign_Configuration": false
+   }
+  },
+  "4.2": {
+   "status": "半",
+   "note": "表格驱动：表里 L = 30，凸台长度 = L / 2 → 体积 3000.000（手算 3000），对；是参数驱动，不是“一张表出多个配置”",
+   "shots": [],
+   "commands": {
+    "Spreadsheet_CreateSheet": true
+   }
+  },
+  "4.3": {
+   "status": "半",
+   "note": "有表达式、变量集（全局变量）；方程式 3.2 已用表达式核过；位置：AssemblyWorkbench 工具栏 Structure",
+   "shots": [],
+   "commands": {
+    "Std_VarSet": true
+   }
+  },
+  "4.4": {
+   "status": "半",
+   "note": "零件能加属性；工程图有“填模板字段”，不与零件属性自动联动；位置：TechDrawWorkbench 工具栏 TechDraw Pages",
+   "shots": [],
+   "commands": {
+    "TechDraw_FillTemplateFields": true
+   }
+  },
+  "4.5": {
+   "status": "半",
+   "note": "有材料库；缺：质量属性对话框；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Std_SetMaterial": true
+   }
+  },
+  "4.6": {
+   "status": "半",
+   "note": "有统一测量（距离、角度、长度、面积、半径、位置）；数值未逐项核",
+   "shots": [],
+   "commands": {
+    "Std_Measure": true
+   }
+  },
+  "5.1": {
+   "status": "半",
+   "note": "有新建装配、插入零件、接地；位置：AssemblyWorkbench 工具栏 Assembly；AssemblyWorkbench 工具栏 Assembly Joints",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateAssembly": true,
+    "Assembly_Insert": true,
+    "Assembly_ToggleGrounded": true
+   }
+  },
+  "5.2": {
+   "status": "半",
+   "note": "用“关节”表达配合：固定、转动、圆柱、移动、球、距离、平行、垂直、角度；缺：相切配合；位置：AssemblyWorkbench 工具栏 Assembly Joints",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateJointFixed": true,
+    "Assembly_CreateJointRevolute": true,
+    "Assembly_CreateJointCylindrical": true,
+    "Assembly_CreateJointSlider": true,
+    "Assembly_CreateJointBall": true,
+    "Assembly_CreateJointDistance": true,
+    "Assembly_CreateJointParallel": true,
+    "Assembly_CreateJointPerpendicular": true,
+    "Assembly_CreateJointAngle": true
+   }
+  },
+  "5.3": {
+   "status": "无",
+   "note": "没有限制距离 / 角度、宽度、对称、路径、线性耦合配合（关节的限位未核）",
+   "shots": [],
+   "commands": {}
+  },
+  "5.4": {
+   "status": "半",
+   "note": "有齿轮 / 皮带、齿条小齿轮、螺旋；缺：凸轮、铰链、槽口配合；位置：AssemblyWorkbench 工具栏 Assembly Joints",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateJointGearBelt": true,
+    "Assembly_CreateJointRackPinion": true,
+    "Assembly_CreateJointScrew": true
+   }
+  },
+  "5.5": {
+   "status": "无",
+   "note": "没有拖过去自动配合（零件库的“按端口对接”只对库里零件）",
+   "shots": [],
+   "commands": {}
+  },
+  "5.6": {
+   "status": "无",
+   "note": "界面上没有：Assembly_Interference、Assembly_CheckInterference",
+   "shots": [],
+   "commands": {
+    "Assembly_Interference": false,
+    "Assembly_CheckInterference": false
+   }
+  },
+  "5.7": {
+   "status": "半",
+   "note": "能拖动零件看运动（求解器跟着解）；没有碰撞检测",
+   "shots": [],
+   "commands": {}
+  },
+  "5.8": {
+   "status": "半",
+   "note": "有爆炸视图（步骤）；位置：AssemblyWorkbench 工具栏 Assembly",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateView": true
+   }
+  },
+  "5.9": {
+   "status": "半",
+   "note": "能插入子装配；柔性子装配未核",
+   "shots": [],
+   "commands": {}
+  },
+  "5.10": {
+   "status": "无",
+   "note": "界面上没有：Assembly_CreatePattern、Assembly_Mirror、Assembly_ReplaceComponent",
+   "shots": [],
+   "commands": {
+    "Assembly_CreatePattern": false,
+    "Assembly_Mirror": false,
+    "Assembly_ReplaceComponent": false
+   }
+  },
+  "5.11": {
+   "status": "半",
+   "note": "有装配 BOM；位置：AssemblyWorkbench 工具栏 Assembly",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateBom": true
+   }
+  },
+  "5.12": {
+   "status": "无",
+   "note": "没有轻化打开、选择性打开",
+   "shots": [],
+   "commands": {}
+  },
+  "5.13": {
+   "status": "无",
+   "note": "标准件库：问渠 CAD 没带 Fasteners 插件，也没有国标件库",
+   "shots": [],
+   "commands": {}
+  },
+  "5.14": {
+   "status": "无",
+   "note": "没有自动认紧固件",
+   "shots": [],
+   "commands": {}
+  },
+  "5.15": {
+   "status": "无",
+   "note": "没有装配特征（装配后打孔、切除）",
+   "shots": [],
+   "commands": {}
+  },
+  "6.1": {
+   "status": "半",
+   "note": "三视图（前、俯、右）放进图纸：3 个视图；第一角 / 第三角可选（未逐个核）",
+   "shots": [
+    "6_drawing.png"
+   ],
+   "commands": {
+    "TechDraw_ProjectionGroup": true,
+    "TechDraw_View": true
+   }
+  },
+  "6.2": {
+   "status": "半",
+   "note": "有剖视、复杂剖视（阶梯剖）、局部视图、断开视图；缺：断裂剖视、半剖未核；位置：TechDrawWorkbench 工具栏 TechDraw Views；TechDrawWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "TechDraw_SectionView": true,
+    "TechDraw_ComplexSection": true,
+    "TechDraw_DetailView": true,
+    "TechDraw_BrokenView": true
+   }
+  },
+  "6.3": {
+   "status": "无",
+   "note": "没有“模型项目”（把零件尺寸自动带进工程图），只能逐个标",
+   "shots": [],
+   "commands": {}
+  },
+  "6.4": {
+   "status": "半",
+   "note": "长 20 的边标尺寸：读数 20.0（对）；有链式、坐标、倒角尺寸",
+   "shots": [
+    "6_drawing.png"
+   ],
+   "commands": {
+    "TechDraw_LengthDimension": true,
+    "TechDraw_ExtensionCreateHorizChainDimension": true
+   }
+  },
+  "6.5": {
+   "status": "半",
+   "note": "有尺寸公差、孔轴配合；位置：TechDrawWorkbench 工具栏 TechDraw Annotation",
+   "shots": [],
+   "commands": {
+    "TechDraw_HoleShaftFit": true
+   }
+  },
+  "6.6": {
+   "status": "无",
+   "note": "没有形位公差框、基准符号命令（只能插 SVG 图片符号）",
+   "shots": [],
+   "commands": {}
+  },
+  "6.7": {
+   "status": "半",
+   "note": "有表面粗糙度、焊接符号；位置：TechDrawWorkbench 工具栏 TechDraw Annotation",
+   "shots": [],
+   "commands": {
+    "TechDraw_SurfaceFinishSymbols": true,
+    "TechDraw_WeldSymbol": true
+   }
+  },
+  "6.8": {
+   "status": "半",
+   "note": "有中心线、中心符号、螺纹线；位置：TechDrawWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "TechDraw_FaceCenterLine": true,
+    "TechDraw_ExtensionCircleCenterLines": true,
+    "TechDraw_ExtensionThreadHoleSide": true
+   }
+  },
+  "6.9": {
+   "status": "半",
+   "note": "有零件序号、能放表格；缺：序号与明细表联动；位置：TechDrawWorkbench 工具栏 TechDraw Dimensions；TechDrawWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "TechDraw_Balloon": true,
+    "TechDraw_SpreadsheetView": true
+   }
+  },
+  "6.10": {
+   "status": "半",
+   "note": "有模板、填模板字段；没有国标图框组，标题栏不自动取零件属性",
+   "shots": [],
+   "commands": {}
+  },
+  "6.11": {
+   "status": "无",
+   "note": "没有修订表、孔表、切割清单",
+   "shots": [],
+   "commands": {}
+  },
+  "6.12": {
+   "status": "无",
+   "note": "FreeCAD 本身没有自动出图（问渠 AI 设计零件能出图，见特色 T6）",
+   "shots": [],
+   "commands": {}
+  },
+  "6.13": {
+   "status": "半",
+   "note": "导出 PDF：成功；导出 DXF：成功；DWG 要外部转换器",
+   "shots": [],
+   "commands": {
+    "TechDraw_ExportPageDXF": true
+   }
+  },
+  "7.1": {
+   "status": "无",
+   "note": "钣金：问渠 CAD 没带钣金（SheetMetal 插件没装）",
+   "shots": [],
+   "commands": {}
+  },
+  "7.2": {
+   "status": "无",
+   "note": "钣金：问渠 CAD 没带钣金（SheetMetal 插件没装）",
+   "shots": [],
+   "commands": {}
+  },
+  "7.3": {
+   "status": "无",
+   "note": "钣金：问渠 CAD 没带钣金（SheetMetal 插件没装）",
+   "shots": [],
+   "commands": {}
+  },
+  "7.5": {
+   "status": "无",
+   "note": "钣金：问渠 CAD 没带钣金（SheetMetal 插件没装）",
+   "shots": [],
+   "commands": {}
+  },
+  "7.4": {
+   "status": "无",
+   "note": "没有成形工具",
+   "shots": [],
+   "commands": {}
+  },
+  "8.1": {
+   "status": "无",
+   "note": "问渠 CAD 没带结构构件（焊件）；零件库能按尺寸生成连杆、支架，不是型材沿线生成",
+   "shots": [],
+   "commands": {}
+  },
+  "8.2": {
+   "status": "无",
+   "note": "没有切割清单、焊缝",
+   "shots": [],
+   "commands": {}
+  },
+  "8.3": {
+   "status": "无",
+   "note": "没有国标型材库",
+   "shots": [],
+   "commands": {}
+  },
+  "9.1": {
+   "status": "半",
+   "note": "Part 工作台有拉伸、旋转、扫描、放样（可出曲面）；位置：OpenSCADWorkbench 工具栏 Frequently-used Part WB tools；PartWorkbench 工具栏 Part Tools",
+   "shots": [],
+   "commands": {
+    "Part_Extrude": true,
+    "Part_Revolve": true,
+    "Part_Sweep": true,
+    "Part_Loft": true
+   }
+  },
+  "9.2": {
+   "status": "半",
+   "note": "有填充、延伸、截面曲面、加厚；缺：曲面剪裁、等距曲面统一入口；位置：PartWorkbench 工具栏 Part Tools；SurfaceWorkbench 工具栏 Surface",
+   "shots": [],
+   "commands": {
+    "Surface_Filling": true,
+    "Surface_ExtendFace": true,
+    "Surface_Sections": true,
+    "Part_Thickness": true
+   }
+  },
+  "9.3": {
+   "status": "无",
+   "note": "曲率 / 斑马纹：问渠 CAD 没带 Curves 插件",
+   "shots": [],
+   "commands": {}
+  },
+  "10.1": {
+   "status": "半",
+   "note": "有检查几何（补丁 14、26、27 加强）；两个相接方块合并后合法：True；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Part_CheckGeometry": true
+   }
+  },
+  "10.2": {
+   "status": "无",
+   "note": "没有拔模分析、厚度分析、底切分析、对称检查",
+   "shots": [],
+   "commands": {}
+  },
+  "10.3": {
+   "status": "有",
+   "note": "STEP 写出再读回：体积 1000.0000（原 1000），对；IGES、STL、3MF 也能导",
+   "shots": [],
+   "commands": {
+    "Std_Import": true,
+    "Std_Export": true
+   }
+  },
+  "10.4": {
+   "status": "无",
+   "note": "不能读 SolidWorks、Parasolid、Creo、NX 原生文件",
+   "shots": [],
+   "commands": {}
+  },
+  "10.5": {
+   "status": "半",
+   "note": "DWG 要另装 ODA 转换器；DXF 能直接读写",
+   "shots": [],
+   "commands": {}
+  },
+  "10.6": {
+   "status": "半",
+   "note": "有限元：有（CalculiX）；数值见《有限元》书的测试",
+   "shots": [],
+   "commands": {}
+  },
+  "10.8": {
+   "status": "无",
+   "note": "没有 PDM",
+   "shots": [],
+   "commands": {}
+  },
+  "10.9": {
+   "status": "无",
+   "note": "没有渲染模块",
+   "shots": [],
+   "commands": {}
+  },
+  "10.10": {
+   "status": "无",
+   "note": "没有电气、管路、模具模块",
+   "shots": [],
+   "commands": {}
+  },
+  "10.11": {
+   "status": "无",
+   "note": "几何内核是 OCCT，不是 Parasolid",
+   "shots": [],
+   "commands": {}
+  },
+  "T1": {
+   "status": "半",
+   "note": "零件库 85 个零件；连续 30 N·m、峰值 80 N·m、25 rpm 的关节选型：2 组，unknown、unknown（每组 11 项校验，缺数据判待确认）；AI 工作台命令 45 个",
+   "shots": [
+    "t_ai_workbench.png"
+   ],
+   "commands": {}
+  },
+  "T3": {
+   "status": "半",
+   "note": "模板库没读成：[Errno 2] No such file or directory: 'C:\\\\Program Files\\\\WenQuestCAD\\\\env\\\\Library\\\\Mod\\\\FreeCADAIParts\\\\lib\\\\data\\\\templates\\\\robots.json'",
+   "shots": [],
+   "commands": {}
+  },
+  "T2": {
+   "status": "半",
+   "note": "零件按端口对接、边拼边校验：关节窗口在 AI 工作台里（第 3 步）",
+   "shots": [],
+   "commands": {}
+  },
+  "T5": {
+   "status": "半",
+   "note": "AI 设计零件 / 整机面板：有",
+   "shots": [],
+   "commands": {}
+  },
+  "T6": {
+   "status": "半",
+   "note": "AI 出工程图：AI 设计零件的出图（带国标图框）未在本轮截图",
+   "shots": [],
+   "commands": {}
+  },
+  "T9": {
+   "status": "半",
+   "note": "企业建库：规格书导入命令没找到",
+   "shots": [],
+   "commands": {}
+  }
+ }
+}
