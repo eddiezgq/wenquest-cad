@@ -1,0 +1,46 @@
+# 用某次安装包任务已经打好、检查过的产物发 GitHub 测试版，不重编（12-01，0.7.0-beta：编译、书测试、书题关口都过了，
+# 只有最后发布一步因说明文字出错没发出去；重跑整个安装包任务要再编 3 小时）。
+# 只在那次任务的书题关口（book）通过、安装包产物还在（保留 30 天）时才发。不登记下载页、不传阿里云。
+name: WenQuest CAD release from run
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "已经打好安装包的 installer.yml 任务编号"
+        required: true
+      ai_commit:
+        description: "那次任务用的 freecad-ai-parts 提交"
+        required: true
+      version:
+        description: "测试版版本号"
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ inputs.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 核对那次任务
+        run: |
+          name=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN" --jq .name)
+          [ "$name" = "WenQuest CAD installer" ] || { echo "任务 $RUN 不是安装包任务（$name）"; exit 1; }
+          book=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN/jobs?per_page=50" --jq '.jobs[] | select(.name == "book") | .conclusion')
+          [ "$book" = "success" ] || { echo "任务 $RUN 的书题关口没过：$book"; exit 1; }
+          if gh release view "v${{ inputs.version }}" >/dev/null 2>&1; then echo "v${{ inputs.version }} 已经有了"; exit 1; fi
+      - name: 取产物
+        run: |
+          gh run download "$RUN" -n wqcad-setup -D out
+          gh run download "$RUN" -n book-regress -D out
+          ls -l out
+          cat out/book-regress.txt || true
+          ls out/*Setup.exe out/*.sha256 out/book-regress.json
+          cd out && for f in *.exe; do [ "$(tr -d '\r\n ' < "$f.sha256" | tr a-f A-F)" = "$(sha256sum "$f" | cut -d' ' -f1 | tr a-f A-F)" ] || { echo "$f 校验和对不上"; exit 1; }; done
+      - name: 发测试版
+        run: |
+          sed "s/{ai_commit}/${{ inputs.ai_commit }}/" .github/release-notes.md > out/notes.md
+          gh release create "v${{ inputs.version }}" --prerelease --title "问渠 CAD ${{ inputs.version }}（测试版）" --notes-file out/notes.md out/*Setup.exe out/*.sha256 out/book-regress.json
