@@ -25,6 +25,12 @@ LOG = open(os.path.join(OUT, "log.txt"), "w", encoding="utf-8")
 RESULTS = {}
 
 
+def _qaction():
+    from PySide import QtGui, QtWidgets
+
+    return getattr(QtWidgets, "QAction", None) or QtGui.QAction    # Qt6 挪到了 QtGui
+
+
 def log(*a):
     LOG.write(" ".join(str(x) for x in a) + "\n")
     LOG.flush()
@@ -50,7 +56,7 @@ def ui_commands():
                     where.setdefault(c, f"{wb} 工具栏 {tb}")
         except Exception as exc:                     # noqa: BLE001
             log("toolbar", wb, exc)
-        for act in mw.findChildren(QtWidgets.QAction):   # 菜单、工具栏里的动作，对象名就是命令名
+        for act in mw.findChildren(_qaction()):   # 菜单、工具栏里的动作，对象名就是命令名
             n = act.objectName()
             if n and "_" in n:
                 found.add(n)
@@ -232,7 +238,7 @@ def ui_rows():
     row("1.7", "半" if sw else "无",
         f"有 SolidWorks 导航方式：{'是' if sw else '否'}；当前默认：{pref or '（未设，FreeCAD 默认）'}；有视图立方")
     # 1.8 命令搜索
-    has_search = any("search" in a.objectName().lower() for a in mw.findChildren(QtWidgets.QAction))
+    has_search = any("search" in a.objectName().lower() for a in mw.findChildren(_qaction()))
     row("1.8", "半" if has_search else "无", "界面上有命令搜索" if has_search else "工具栏、菜单里没有命令搜索")
     # 1.9 中文
     lang = App.ParamGet("User parameter:BaseApp/Preferences/General").GetString("Language", "")
