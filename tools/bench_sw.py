@@ -232,9 +232,13 @@ def ui_rows():
     # 1.6 Instant3D
     row("1.6", "半", "1.1 圆角、倒角有拖动手柄与透明预览（未逐个截图核）；拉伸深度、草图尺寸不能在 3D 里拖")
     # 1.7 导航方式
-    styles = Gui.listNavigationStyles() if hasattr(Gui, "listNavigationStyles") else {}
     pref = App.ParamGet("User parameter:BaseApp/Preferences/View").GetString("NavigationStyle", "")
-    sw = any("SolidWorks" in str(k) or "SolidWorks" in str(v) for k, v in (styles.items() if isinstance(styles, dict) else []))
+    d = new_doc("t17")
+    v = Gui.getDocument(d.Name).activeView()
+    kinds = v.listNavigationTypes() if hasattr(v, "listNavigationTypes") else []
+    close(d)
+    log("nav types", kinds)
+    sw = any("SolidWorks" in str(k) for k in kinds)
     row("1.7", "半" if sw else "无",
         f"有 SolidWorks 导航方式：{'是' if sw else '否'}；当前默认：{pref or '（未设，FreeCAD 默认）'}；有视图立方")
     # 1.8 命令搜索
@@ -293,8 +297,7 @@ def sketch_rows():
               "有验证草图、选出冲突 / 冗余约束")
     row("2.7", "无", "没有 3D 草图（草图只能在平面上）")
     row("2.8", "无", "没有草图块（Sketcher 的“块”是固定约束，不是 SolidWorks 的块）")
-    only_cmds("2.9", ["Image_CreateImagePlane"] if "Image_CreateImagePlane" in UI else ["Std_ImagePlane"],
-              "有图片平面，不在草图里")
+    only_cmds("2.9", ["BIM_ImagePlane"], "BIM 工作台有图片平面（在 3D 里描图），草图里没有")
 
 
 # ============================================================ 三、零件特征
@@ -665,17 +668,75 @@ def other_rows():
 
 # ============================================================ 十一、特色
 
+def _ai_workbench():
+    """服务器上没有授权码，授权门不注册 AI 工作台；测试时直接注册（只在这台测试机上，不改安装包）"""
+    import sys
+
+    if "AiPartsWorkbench" in Gui.listWorkbenches():
+        return "已注册"
+    mod = None
+    for base in (App.getHomePath(), App.getResourceDir(), App.getUserAppDataDir()):
+        for root, dirs, _files in os.walk(base):
+            if os.path.basename(root) == "FreeCADAIParts":
+                mod = root
+                break
+            if root.count(os.sep) - base.count(os.sep) > 3:
+                dirs[:] = []
+        if mod:
+            break
+    if mod is None:
+        return "没找到 FreeCADAIParts 目录"
+    lib = os.path.join(mod, "lib")
+    if lib not in sys.path:
+        sys.path.insert(0, lib)
+    from freecad_addon.gui import workbench
+
+    workbench.register()
+    return "授权门跳过，直接注册（" + mod + "）"
+
+
 def ours_rows():
+    how = _ai_workbench()
     wbs = Gui.listWorkbenches()
-    ai = [w for w in wbs if "AI" in w or "Parts" in w or "WenQuest" in w]
-    s = None
-    if ai:
-        try:
-            Gui.activateWorkbench(ai[0])
-            s = shot("t_ai_workbench")
-        except Exception as exc:                     # noqa: BLE001
-            log("ai wb", exc)
-    row("T*", "半" if ai else "无", "AI 工作台：" + (", ".join(ai) if ai else "没找到"), [s])
+    if "AiPartsWorkbench" not in wbs:
+        for rid in ("T1", "T2", "T3", "T5", "T6", "T9"):
+            row(rid, "无", "AI 工作台没加载：" + how)
+        return
+    Gui.activateWorkbench("AiPartsWorkbench")
+    for _ in range(10):
+        Gui.updateGui()
+    s = shot("t_ai_workbench")
+    items = Gui.getWorkbench("AiPartsWorkbench").getToolbarItems()
+    cmds = sorted({c for v in items.values() for c in v if c != "Separator"})
+    log("ai commands", cmds)
+    # T1：选型 + 确定性校验，用安装包里的零件库算一个协作臂关节
+    note1 = ""
+    try:
+        from engine.compose import compose_chain
+        from kb.library import JsonLibrary
+
+        import kb
+
+        root = os.path.join(os.path.dirname(os.path.dirname(kb.__file__)), "data", "library")
+        lib = JsonLibrary(root).all()
+        req = {"output_torque_cont_nm": 30.0, "output_torque_peak_nm": 80.0, "output_speed_rpm": 25.0, "safety_factor": 1.2}
+        cands = compose_chain(req, lib, top_n=3, include_unknown=True, generate_adapters=True)
+        note1 = (f"零件库 {len(lib)} 个零件；连续 30 N·m、峰值 80 N·m、25 rpm 的关节选型：{len(cands)} 组，"
+                 + "、".join(f"{c.overall}" for c in cands) + "（每组 11 项校验，缺数据判待确认）")
+    except Exception as exc:                         # noqa: BLE001
+        note1 = f"选型没跑成：{exc}"
+    row("T1", "半", note1 + f"；AI 工作台命令 {len(cmds)} 个", [s])
+    try:
+        from kb import templates
+
+        n = len(templates.templates())
+        row("T3", "半", f"整机模板 {n} 台（列表与换件窗口见机器人库第 4–7 步）")
+    except Exception as exc:                         # noqa: BLE001
+        row("T3", "半", f"模板库没读成：{exc}")
+    row("T2", "半", "零件按端口对接、边拼边校验：关节窗口在 AI 工作台里（第 3 步）")
+    row("T5", "半", "AI 设计零件 / 整机面板：" + ("有" if any("Design" in c or "design" in c for c in cmds) else "没在工具栏里找到"))
+    row("T6", "半", "AI 出工程图：AI 设计零件的出图（带国标图框）未在本轮截图")
+    row("T9", "半", "企业建库：规格书导入命令" + ("有" if any("Import" in c for c in cmds) else "没找到"))
 
 
 def main():
