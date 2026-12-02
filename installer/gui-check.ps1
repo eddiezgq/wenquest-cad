@@ -1,10 +1,13 @@
 # 装好以后真把界面打开（11-22：之前只在打包机上检查，打包机上路径正好存在，“找不到 Qt 界面插件”没查出来）。
 # 静默安装 → 按启动器的办法设环境 → FreeCAD.exe 跑一个小宏（8 秒后写一个文件、关窗口）→ 等那个文件。
 #   pwsh installer/gui-check.ps1 -Setup <安装包.exe> [-Dir <装到哪里>] [-Hide <打包机环境目录：检查时先改名藏起来>]
+#   -Macro <宏文件> -MaxWait <秒>：改跑这个宏（对标实测 tools/bench_sw.py），宏跑完自己写 $env:WQ_FLAG
 param(
   [Parameter(Mandatory = $true)][string]$Setup,
   [string]$Dir = "",
   [string]$Hide = "",
+  [string]$Macro = "",     # 给了就跑这个宏，不跑默认的小宏
+  [int]$MaxWait = 300,
   [switch]$SoftGL          # GitHub 的 Windows 机器没有显卡驱动（只有 OpenGL 1.1）：检查时临时放 Mesa 软件渲染，查完删掉
 )
 $ErrorActionPreference = "Stop"
@@ -47,6 +50,7 @@ try {
   $flag = "$env:RUNNER_TEMP\gui_ok.txt"
   Remove-Item $flag -ErrorAction SilentlyContinue
   $macro = "$env:RUNNER_TEMP\guicheck.FCMacro"
+  $env:WQ_FLAG = $flag
   $py = @(
     "import FreeCAD, FreeCADGui",
     "from PySide import QtCore",
@@ -56,12 +60,13 @@ try {
     "QtCore.QTimer.singleShot(8000, done)"
   )
   [IO.File]::WriteAllLines($macro, $py, (New-Object Text.UTF8Encoding $false))
+  if ($Macro) { $macro = (Resolve-Path $Macro).Path; Write-Host "跑宏：$macro" }
   $fc = Start-Process -FilePath "$bin\FreeCAD.exe" -ArgumentList "`"$macro`"" -WorkingDirectory $bin -PassThru `
         -RedirectStandardOutput "$env:RUNNER_TEMP\fc_out.txt" -RedirectStandardError "$env:RUNNER_TEMP\fc_err.txt"
   $t = 0
   Add-Type -AssemblyName Microsoft.VisualBasic, System.Windows.Forms
   $lic = $false
-  while (-not (Test-Path $flag) -and -not $fc.HasExited -and $t -lt 300) {
+  while (-not (Test-Path $flag) -and -not $fc.HasExited -and $t -lt $MaxWait) {
     Start-Sleep 2; $t += 2
     $title = (Get-Process -Id $fc.Id -ErrorAction SilentlyContinue).MainWindowTitle
     if ($title -like "*WenQuest licence*") {     # 问渠 CAD 没有授权时启动会问授权码：说明界面已经起来了；按 Esc 跳过，接着启动

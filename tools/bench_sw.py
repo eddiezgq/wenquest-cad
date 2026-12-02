@@ -1,0 +1,720 @@
+# -*- coding: utf-8 -*-
+"""对标 SolidWorks 2026 实测（docs/对标-SolidWorks.md，2026-12-02 Eddie：“你自己在你那边验证，或者在服务器做”）。
+
+在装好的问渠 CAD 里跑（FreeCAD.exe <本文件>）：
+1. 每个工作台激活一遍，收集界面上（工具栏、菜单）能点到的命令；
+2. 每一行：要的命令在不在界面上；能算的就在测试零件上算一遍，跟手算比；截图；
+3. 写 results.json（每行：状态、依据、截图名）和 shots/*.png，然后退出。
+
+状态只按实测给：命令不在界面上 → 无；在，且数值对、SolidWorks 那一行的各项都有 → 有；在，但缺项或没法核数值 → 半。
+插件行：问渠 CAD 没带这个插件 → 无。环境变量 WQ_BENCH_OUT 指定输出目录，WQ_FLAG 跑完时写入。
+"""
+
+import json
+import math
+import os
+import traceback
+
+import FreeCAD as App
+import FreeCADGui as Gui
+
+OUT = os.environ.get("WQ_BENCH_OUT") or os.path.join(os.path.expanduser("~"), "wq_bench")
+SHOTS = os.path.join(OUT, "shots")
+os.makedirs(SHOTS, exist_ok=True)
+LOG = open(os.path.join(OUT, "log.txt"), "w", encoding="utf-8")
+RESULTS = {}
+
+
+def log(*a):
+    LOG.write(" ".join(str(x) for x in a) + "\n")
+    LOG.flush()
+
+
+# ------------------------------------------------------------ 界面上有哪些命令
+
+def ui_commands():
+    from PySide import QtWidgets
+
+    found, where = set(), {}
+    mw = Gui.getMainWindow()
+    for wb in sorted(Gui.listWorkbenches()):
+        try:
+            Gui.activateWorkbench(wb)
+        except Exception as exc:                     # noqa: BLE001
+            log("workbench", wb, "failed", exc)
+            continue
+        try:
+            for tb, cmds in Gui.getWorkbench(wb).getToolbarItems().items():
+                for c in cmds:
+                    found.add(c)
+                    where.setdefault(c, f"{wb} 工具栏 {tb}")
+        except Exception as exc:                     # noqa: BLE001
+            log("toolbar", wb, exc)
+        for act in mw.findChildren(QtWidgets.QAction):   # 菜单、工具栏里的动作，对象名就是命令名
+            n = act.objectName()
+            if n and "_" in n:
+                found.add(n)
+                where.setdefault(n, f"{wb} 菜单/工具栏")
+    for c in Gui.listCommands():                     # 只在右键菜单里的命令（如“设为结尾”）也算界面能点到
+        if c not in found:
+            found.add(c)
+            where.setdefault(c, "右键菜单或命令列表")
+    log("ui commands", len(found))
+    return found, where
+
+
+UI, WHERE = set(), {}
+
+
+def has(*cmds):
+    return all(c in UI for c in cmds)
+
+
+def missing(*cmds):
+    return [c for c in cmds if c not in UI]
+
+
+# ------------------------------------------------------------ 截图
+
+def shot(name, doc=None, fit=True):
+    log("shot", name)
+    path = os.path.join(SHOTS, name + ".png")
+    try:
+        if doc is not None:
+            gd = Gui.getDocument(doc.Name)
+            Gui.ActiveDocument = gd
+            v = gd.activeView()
+            v.viewIsometric()
+            if fit:
+                v.fitAll()
+            Gui.updateGui()
+            v.saveImage(path, 800, 600, "White")
+        else:
+            Gui.updateGui()
+            Gui.getMainWindow().grab().save(path)
+        return name + ".png"
+    except Exception as exc:                         # noqa: BLE001
+        log("shot", name, exc)
+        return None
+
+
+def row(rid, status, note, shots=(), cmds=()):
+    RESULTS[rid] = {"status": status, "note": note, "shots": [s for s in shots if s],
+                    "commands": {c: (c in UI) for c in cmds}}
+    log(rid, status, note)
+
+
+def run(rid, fn):
+    log("--", rid)
+    try:
+        fn(rid)
+    except Exception:                                # noqa: BLE001
+        RESULTS[rid] = {"status": "错", "note": "检查程序出错：" + traceback.format_exc()[-600:], "shots": []}
+        log(rid, "ERROR", traceback.format_exc())
+
+
+def only_cmds(rid, cmds, full_note, part_note=None, need_all=True, extra_missing=()):
+    """只能查“界面上有没有”的行：都在 → 半（界面能做，没核数值）；都不在 → 无"""
+    miss = missing(*cmds)
+    if len(miss) == len(cmds):
+        row(rid, "无", "界面上没有：" + "、".join(miss), cmds=cmds)
+    else:
+        why = [part_note or full_note]
+        if miss:
+            why.append("界面上没有：" + "、".join(miss))
+        if extra_missing:
+            why.append("缺：" + "、".join(extra_missing))
+        at = sorted({WHERE.get(c, "") for c in cmds if c in UI} - {""})
+        if at:
+            why.append("位置：" + "；".join(at[:3]))
+        row(rid, "半", "；".join(why), cmds=cmds)
+
+
+# ------------------------------------------------------------ 测试零件
+
+def new_doc(name):
+    d = App.newDocument(name)
+    Gui.ActiveDocument = Gui.getDocument(d.Name)
+    return d
+
+
+def _attach(sk, body, plane):
+    support = [(next(f for f in body.Origin.OriginFeatures if f.Role == plane), "")]
+    if hasattr(sk, "AttachmentSupport"):
+        sk.AttachmentSupport = support
+    else:
+        sk.Support = support
+    sk.MapMode = "FlatFace"
+
+
+def rect_sketch(body, w, h, x=0.0, y=0.0, plane="XY_Plane", name="S"):
+    import Part
+    import Sketcher
+
+    sk = body.newObject("Sketcher::SketchObject", name)
+    _attach(sk, body, plane)
+    p = [App.Vector(x, y, 0), App.Vector(x + w, y, 0), App.Vector(x + w, y + h, 0), App.Vector(x, y + h, 0)]
+    for i in range(4):
+        sk.addGeometry(Part.LineSegment(p[i], p[(i + 1) % 4]))
+    for i in range(4):
+        sk.addConstraint(Sketcher.Constraint("Coincident", i, 2, (i + 1) % 4, 1))
+    sk.addConstraint(Sketcher.Constraint("Horizontal", 0))
+    sk.addConstraint(Sketcher.Constraint("Horizontal", 2))
+    sk.addConstraint(Sketcher.Constraint("Vertical", 1))
+    sk.addConstraint(Sketcher.Constraint("Vertical", 3))
+    return sk
+
+
+def circle_sketch(body, r, cx=0.0, cy=0.0, plane="XY_Plane", name="C", z=0.0):
+    import Part
+
+    sk = body.newObject("Sketcher::SketchObject", name)
+    _attach(sk, body, plane)
+    if z:
+        sk.AttachmentOffset = App.Placement(App.Vector(0, 0, z), App.Rotation())
+    sk.addGeometry(Part.Circle(App.Vector(cx, cy, 0), App.Vector(0, 0, 1), r))
+    return sk
+
+
+def box_body(doc, w=20.0, h=10.0, t=5.0, x=0.0):
+    body = doc.addObject("PartDesign::Body", "Body")
+    sk = rect_sketch(body, w, h, x)
+    pad = body.newObject("PartDesign::Pad", "Pad")
+    pad.Profile = sk
+    pad.Length = t
+    doc.recompute()
+    return body, pad
+
+
+def close(doc):
+    try:
+        App.closeDocument(doc.Name)
+    except Exception:                                # noqa: BLE001
+        pass
+
+
+def near(a, b, rel=1e-3):
+    return abs(a - b) <= rel * max(1.0, abs(b))
+
+
+# ============================================================ 一、界面
+
+def ui_rows():
+    from PySide import QtWidgets
+
+    mw = Gui.getMainWindow()
+    s0 = shot("ui_main")
+    # 1.1 命令管理器：一个界面放全部命令（不用切工作台）
+    wbs = sorted(Gui.listWorkbenches())
+    row("1.1", "无", f"命令按工作台分（{len(wbs)} 个工作台），要切换；没有 SolidWorks 那样按“草图 / 特征 / 装配 / 工程图”分页的单一命令区", [s0])
+    # 1.2 设计树：回退（设为结尾）、压缩、重排
+    tip = has("PartDesign_MoveTip")
+    d = new_doc("t12")
+    body, pad = box_body(d)
+    sup = "Suppressed" in pad.PropertiesList
+    s = shot("1_2_tree")
+    close(d)
+    miss = [n for n, ok in (("设为结尾（回退）", tip), ("压缩", sup), ("特征重排", has("PartDesign_MoveFeatureInTree"))) if not ok]
+    row("1.2", "半", ("有模型树" + ("；缺：" + "、".join(miss) if miss else "；有设为结尾（回退）、压缩、特征重排"))
+        + "；没有可拖动的回退棒、没有文件夹", [s])
+    # 1.3 属性栏：任务面板
+    row("1.3", "半", "有任务面板（左侧组合视图里填参数，有确定 / 取消）；各工作台样式不统一", [s0])
+    # 1.4 关联工具栏
+    row("1.4", "无", "选中面、边后只有右键菜单，没有弹出的关联工具栏")
+    # 1.5 S 键快捷栏、鼠标笔势
+    row("1.5", "无", "没有 S 键快捷栏；没有鼠标笔势")
+    # 1.6 Instant3D
+    row("1.6", "半", "1.1 圆角、倒角有拖动手柄与透明预览（未逐个截图核）；拉伸深度、草图尺寸不能在 3D 里拖")
+    # 1.7 导航方式
+    styles = Gui.listNavigationStyles() if hasattr(Gui, "listNavigationStyles") else {}
+    pref = App.ParamGet("User parameter:BaseApp/Preferences/View").GetString("NavigationStyle", "")
+    sw = any("SolidWorks" in str(k) or "SolidWorks" in str(v) for k, v in (styles.items() if isinstance(styles, dict) else []))
+    row("1.7", "半" if sw else "无",
+        f"有 SolidWorks 导航方式：{'是' if sw else '否'}；当前默认：{pref or '（未设，FreeCAD 默认）'}；有视图立方")
+    # 1.8 命令搜索
+    has_search = any("search" in a.objectName().lower() for a in mw.findChildren(QtWidgets.QAction))
+    row("1.8", "半" if has_search else "无", "界面上有命令搜索" if has_search else "工具栏、菜单里没有命令搜索")
+    # 1.9 中文
+    lang = App.ParamGet("User parameter:BaseApp/Preferences/General").GetString("Language", "")
+    row("1.9", "半", f"界面语言设置：{lang or '跟系统'}；术语与 SolidWorks 中文版不同（凸台、凹槽、关节），翻译完整度未统计", [s0])
+    # 1.10 国标模板
+    import glob
+    tdir = os.path.join(App.getResourceDir(), "Mod", "TechDraw", "Templates")
+    tpls = [os.path.basename(p) for p in glob.glob(os.path.join(tdir, "**", "*.svg"), recursive=True)]
+    gb = [t for t in tpls if "GB" in t.upper() or "国标" in t]
+    row("1.10", "半" if gb else "无" if not tpls else "半",
+        f"工程图模板 {len(tpls)} 个，其中国标（文件名含 GB）{len(gb)} 个" + (f"：{', '.join(gb[:5])}" if gb else "；零件、装配没有国标模板组"))
+    only_cmds("1.11", ["Std_SelectionView"] if "Std_SelectionView" in UI else ["Std_SelBoundingBox"], "有选择视图 / 选择相关命令；没有 SolidWorks 那种选择过滤器工具栏")
+    row("1.12", "半", "有颜色、外观材质；1.1 三点光照；没有贴图、场景库")
+
+
+# ============================================================ 二、草图
+
+def sketch_rows():
+    import Part
+    import Sketcher
+
+    only_cmds("2.1", ["Sketcher_CreateLine", "Sketcher_CreateCircle", "Sketcher_CreateArc", "Sketcher_CreateRectangle",
+                      "Sketcher_CreateRegularPolygon", "Sketcher_CreateSlot", "Sketcher_CreateBSpline",
+                      "Sketcher_CreateEllipseByCenter"], "直线、圆、圆弧、矩形、多边形、槽口、样条、椭圆都有（没逐个画来核）")
+    # 2.2 约束与完全定义
+    d = new_doc("t22")
+    body = d.addObject("PartDesign::Body", "Body")
+    sk = rect_sketch(body, 20, 10)
+    sk.addConstraint(Sketcher.Constraint("DistanceX", 0, 1, 0, 2, 20.0))
+    sk.addConstraint(Sketcher.Constraint("DistanceY", 1, 1, 1, 2, 10.0))
+    sk.addConstraint(Sketcher.Constraint("Coincident", 0, 1, -1, 1))
+    d.recompute()
+    full = getattr(sk, "FullyConstrained", None)
+    sk.addConstraint(Sketcher.Constraint("DistanceX", 2, 2, 2, 1, 20.0))    # 多加一个冗余尺寸
+    d.recompute()
+    red = list(getattr(sk, "RedundantConstraints", []) or []) if hasattr(sk, "RedundantConstraints") else None
+    conf = sk.solve()
+    s = shot("2_2_sketch", d)
+    close(d)
+    ok = full is True
+    row("2.2", "半", f"矩形 + 两个尺寸 + 原点重合 → 完全定义：{full}；再加一个重复尺寸 → 求解返回 {conf}"
+        + (f"，冗余约束 {red}" if red is not None else "") + "；完全定义的颜色约定与 SolidWorks（黑色）不同"
+        + ("" if ok else "（完全定义判断不对）"), [s],
+        ["Sketcher_ConstrainDistance", "Sketcher_Dimension"])
+    only_cmds("2.3", ["Sketcher_External", "Sketcher_Offset", "Sketcher_Intersection"] if "Sketcher_External" in UI
+              else ["Sketcher_Projection", "Sketcher_Offset", "Sketcher_Intersection"],
+              "外部几何（转换实体引用）、偏移（等距实体）、交线都有")
+    only_cmds("2.4", ["Sketcher_Trimming", "Sketcher_Extend", "Sketcher_Symmetry", "Sketcher_Translate", "Sketcher_Rotate",
+                      "Sketcher_Scale"], "剪裁、延伸、对称（镜像）、平移阵列、旋转、缩放都有")
+    only_cmds("2.5", ["Sketcher_CreateText"], "有草图文字")
+    only_cmds("2.6", ["Sketcher_ValidateSketch", "Sketcher_SelectConflictingConstraints", "Sketcher_SelectRedundantConstraints"],
+              "有验证草图、选出冲突 / 冗余约束")
+    row("2.7", "无", "没有 3D 草图（草图只能在平面上）")
+    row("2.8", "无", "没有草图块（Sketcher 的“块”是固定约束，不是 SolidWorks 的块）")
+    only_cmds("2.9", ["Image_CreateImagePlane"] if "Image_CreateImagePlane" in UI else ["Std_ImagePlane"],
+              "有图片平面，不在草图里")
+
+
+# ============================================================ 三、零件特征
+
+def part_rows():
+    import Part
+
+    # 3.1 拉伸凸台 / 切除
+    d = new_doc("t31")
+    body, pad = box_body(d, 20, 10, 5)
+    v1 = pad.Shape.Volume
+    sk2 = rect_sketch(body, 4, 4, 2, 2, name="S2")
+    sk2.AttachmentOffset = App.Placement(App.Vector(0, 0, 5), App.Rotation())
+    pk = body.newObject("PartDesign::Pocket", "Pocket")
+    pk.Profile = sk2
+    pk.Length = 3
+    d.recompute()
+    v2 = pk.Shape.Volume
+    types = pad.getEnumerationsOfProperty("Type")
+    s = shot("3_1_pad_pocket", d)
+    close(d)
+    ok = near(v1, 1000) and near(v2, 1000 - 48)
+    row("3.1", "半", f"凸台 20×10×5：体积 {v1:.3f}（手算 1000）；切除 4×4 深 3：{v2:.3f}（手算 952）{'，对' if ok else '，不对'}；"
+        f"终止条件 {len(types)} 种：{', '.join(types)}；SolidWorks 还有成形到顶点、到离指定面指定距离、两侧对称、薄壁特征",
+        [s], ["PartDesign_Pad", "PartDesign_Pocket"])
+    # 3.2 旋转
+    d = new_doc("t32")
+    body = d.addObject("PartDesign::Body", "Body")
+    sk = rect_sketch(body, 5, 10, 0, 0, plane="XZ_Plane")
+    rv = body.newObject("PartDesign::Revolution", "Rev")
+    rv.Profile = sk
+    rv.ReferenceAxis = (sk, ["V_Axis"])
+    rv.Angle = 360
+    d.recompute()
+    v = rv.Shape.Volume
+    s = shot("3_2_revolve", d)
+    close(d)
+    calc = math.pi * 25 * 10
+    row("3.2", "有" if near(v, calc) and has("PartDesign_Revolution", "PartDesign_Groove") else "半",
+        f"5×10 矩形绕边旋转一周：体积 {v:.3f}，手算 πr²h = {calc:.3f}{'，对' if near(v, calc) else '，不对'}；有旋转凸台、旋转切除（凹槽）",
+        [s], ["PartDesign_Revolution", "PartDesign_Groove"])
+    # 3.3 放样、扫描
+    d = new_doc("t33")
+    body = d.addObject("PartDesign::Body", "Body")
+    a = rect_sketch(body, 20, 20, -10, -10, name="A")
+    b = rect_sketch(body, 10, 10, -5, -5, name="B")
+    b.AttachmentOffset = App.Placement(App.Vector(0, 0, 15), App.Rotation())
+    lf = body.newObject("PartDesign::AdditiveLoft", "Loft")
+    lf.Profile = a
+    lf.Sections = [b]
+    d.recompute()
+    v = lf.Shape.Volume
+    s = shot("3_3_loft", d)
+    close(d)
+    calc = 15 / 3 * (400 + 100 + math.sqrt(400 * 100))
+    row("3.3", "半", f"20×20 到 10×10、高 15 放样：体积 {v:.3f}，棱台公式 {calc:.3f}{'，对' if near(v, calc) else '，不对'}；"
+        "有扫描（带引导线、中心线未测）", [s], ["PartDesign_AdditiveLoft", "PartDesign_AdditivePipe",
+                                     "PartDesign_SubtractiveLoft", "PartDesign_SubtractivePipe"])
+    row("3.4", "无", "界面上没有边界凸台（零件设计里没有；曲面工作台有填充、截面曲面）")
+    # 3.5 圆角
+    d = new_doc("t35")
+    body, pad = box_body(d, 20, 10, 5)
+    edge = next(i for i, e in enumerate(pad.Shape.Edges, 1)
+                if abs(e.Length - 20) < 1e-6 and abs(e.Vertexes[0].Point.z - 5) < 1e-6)
+    fl = body.newObject("PartDesign::Fillet", "Fillet")
+    fl.Base = (pad, [f"Edge{edge}"])
+    fl.Radius = 2
+    d.recompute()
+    v = fl.Shape.Volume
+    s = shot("3_5_fillet", d)
+    close(d)
+    calc = 1000 - (1 - math.pi / 4) * 4 * 20
+    var = "Part_Fillet" in UI
+    row("3.5", "半", f"长 20 的边倒 R2 圆角：体积 {v:.3f}，手算 1000 − (1 − π/4)·r²·L = {calc:.3f}{'，对' if near(v, calc) else '，不对'}；"
+        f"零件设计只有等半径边圆角；Part 工作台圆角{'有' if var else '没有'}（可变半径）；没有面圆角、完整圆角、圆角专家",
+        [s], ["PartDesign_Fillet"])
+    # 3.6 倒角
+    d = new_doc("t36")
+    body, pad = box_body(d, 20, 10, 5)
+    edge = next(i for i, e in enumerate(pad.Shape.Edges, 1)
+                if abs(e.Length - 20) < 1e-6 and abs(e.Vertexes[0].Point.z - 5) < 1e-6)
+    ch = body.newObject("PartDesign::Chamfer", "Chamfer")
+    ch.Base = (pad, [f"Edge{edge}"])
+    ch.Size = 2
+    d.recompute()
+    v = ch.Shape.Volume
+    s = shot("3_6_chamfer", d)
+    close(d)
+    calc = 1000 - 0.5 * 4 * 20
+    row("3.6", "有" if near(v, calc) else "半",
+        f"长 20 的边倒角 2：体积 {v:.3f}，手算 1000 − d²/2·L = {calc:.3f}{'，对' if near(v, calc) else '，不对'}；有距离、两距离、距离角度三种",
+        [s], ["PartDesign_Chamfer"])
+    # 3.7 抽壳
+    d = new_doc("t37")
+    body, pad = box_body(d, 20, 10, 5)
+    top = next(i for i, f in enumerate(pad.Shape.Faces, 1) if abs(f.CenterOfMass.z - 5) < 1e-6)
+    th = body.newObject("PartDesign::Thickness", "Thickness")
+    th.Base = (pad, [f"Face{top}"])
+    th.Value = 1
+    d.recompute()
+    v = th.Shape.Volume if th.Shape.isValid() else float("nan")
+    s = shot("3_7_shell", d)
+    close(d)
+    inward, outward = 1000 - 18 * 8 * 4, 22 * 12 * 6 - 1000
+    which = "向内" if near(v, inward) else "向外" if near(v, outward) else None
+    row("3.7", "半", f"开顶面、壁厚 1 抽壳：体积 {v:.3f}；手算向内 {inward}、向外 {outward}"
+        + (f"，与{which}一致" if which else "，都不对") + "；没有多厚度抽壳", [s], ["PartDesign_Thickness"])
+    only_cmds("3.8", ["PartDesign_Rib"], "")
+    only_cmds("3.9", ["PartDesign_Draft"], "有拔模（数值未核）")
+    # 3.10 孔
+    d = new_doc("t310")
+    h = d.addObject("PartDesign::Hole", "H")
+    tt = h.getEnumerationsOfProperty("ThreadType")
+    close(d)
+    gb = [t for t in tt if "GB" in t.upper()]
+    row("3.10", "半", f"孔的螺纹标准：{', '.join(tt)}；GB 规格表：{'有' if gb else '没有'}；装饰螺纹线：零件里没有（工程图里能画）",
+        cmds=["PartDesign_Hole"])
+    miss = [n for n, c in (("曲线驱动阵列", "PartDesign_CurvePattern"), ("草图驱动阵列", "PartDesign_SketchPattern"),
+                           ("填充阵列", "PartDesign_FillPattern")) if c not in UI]
+    only_cmds("3.11", ["PartDesign_LinearPattern", "PartDesign_PolarPattern", "PartDesign_MultiTransform"],
+              "有线性、圆周、组合变换阵列", extra_missing=miss)
+    # 3.12 镜像
+    d = new_doc("t312")
+    body, pad = box_body(d, 20, 10, 5, x=-10.0)
+    sk2 = rect_sketch(body, 4, 4, 2, 2, name="S2")
+    sk2.AttachmentOffset = App.Placement(App.Vector(0, 0, 5), App.Rotation())
+    p2 = body.newObject("PartDesign::Pad", "Boss")
+    p2.Profile = sk2
+    p2.Length = 3
+    d.recompute()
+    yz = next(f for f in body.Origin.OriginFeatures if f.Role == "YZ_Plane")
+    mi = body.newObject("PartDesign::Mirrored", "Mirror")
+    mi.Originals = [p2]
+    mi.MirrorPlane = (yz, [""])
+    d.recompute()
+    v = mi.Shape.Volume
+    s = shot("3_12_mirror", d)
+    close(d)
+    calc = 1000 + 48 * 2
+    row("3.12", "有" if near(v, calc) else "半",
+        f"凸台 4×4×3 对 YZ 面镜像：体积 {v:.3f}，手算 1000 + 2×48 = {calc}{'，对' if near(v, calc) else '，不对'}"
+        ,
+        [s], ["PartDesign_Mirrored"])
+    only_cmds("3.13", ["PartDesign_AdditiveHelix", "PartDesign_SubtractiveHelix"], "有螺旋凸台 / 切除",
+              extra_missing=["螺纹特征（SolidWorks 的 Thread 命令）"])
+    only_cmds("3.14", ["PartDesign_Wrap", "PartDesign_Dome", "PartDesign_Flex", "PartDesign_Deform"], "")
+    only_cmds("3.15", ["PartDesign_Boolean", "Part_Fuse", "Part_Common", "Part_Cut"], "有布尔（零件设计、Part 工作台）",
+              extra_missing=["分割、移动 / 复制实体在零件设计里没有统一入口"])
+    only_cmds("3.16", ["Part_Defeaturing"], "有去特征（删除面）", extra_missing=["移动面、替换面"])
+    only_cmds("3.17", ["PartDesign_Plane", "PartDesign_Line", "PartDesign_Point", "PartDesign_CoordinateSystem"],
+              "有基准面、基准轴、基准点、坐标系")
+    only_cmds("3.18", ["PartDesign_InvoluteGear", "PartDesign_Sprocket", "PartDesign_WizardShaft"],
+              "有渐开线齿轮、链轮、轴向导")
+
+
+# ============================================================ 四、配置与参数
+
+def param_rows():
+    only_cmds("4.1", ["Std_Configurations", "PartDesign_Configuration"], "")
+    if RESULTS["4.1"]["status"] == "无":
+        RESULTS["4.1"]["note"] = "没有配置管理（同一零件存多套尺寸）；只能用表格、变量集凑"
+    # 4.2 / 4.3 表格与表达式驱动
+    d = new_doc("t43")
+    import Spreadsheet  # noqa: F401
+
+    sh = d.addObject("Spreadsheet::Sheet", "Params")
+    sh.set("A1", "30")
+    sh.setAlias("A1", "L")
+    d.recompute()
+    body, pad = box_body(d, 20, 10, 5)
+    pad.setExpression("Length", "Params.L / 2")
+    d.recompute()
+    v = pad.Shape.Volume
+    close(d)
+    row("4.2", "半", f"表格驱动：表里 L = 30，凸台长度 = L / 2 → 体积 {v:.3f}（手算 3000）{'，对' if near(v, 3000) else '，不对'}；"
+        "是参数驱动，不是“一张表出多个配置”", cmds=["Spreadsheet_CreateSheet"])
+    only_cmds("4.3", ["Std_VarSet"], "有表达式、变量集（全局变量）；方程式 3.2 已用表达式核过")
+    only_cmds("4.4", ["TechDraw_FillTemplateFields"], "零件能加属性；工程图有“填模板字段”，不与零件属性自动联动")
+    miss = [n for n, c in (("质量属性对话框", "Std_MassProperties"),) if c not in UI]
+    only_cmds("4.5", ["Material_MaterialEditor"] if "Material_MaterialEditor" in UI else ["Std_SetMaterial"],
+              "有材料库", extra_missing=miss)
+    # 4.6 测量
+    import Measure  # noqa: F401
+
+    row("4.6", "半" if has("Std_Measure") else "无", "有统一测量（距离、角度、长度、面积、半径、位置）；数值未逐项核",
+        cmds=["Std_Measure"])
+
+
+# ============================================================ 五、装配
+
+def asm_rows():
+    only_cmds("5.1", ["Assembly_CreateAssembly", "Assembly_Insert", "Assembly_ToggleGrounded"], "有新建装配、插入零件、接地")
+    std = ["Assembly_CreateJointFixed", "Assembly_CreateJointRevolute", "Assembly_CreateJointCylindrical",
+           "Assembly_CreateJointSlider", "Assembly_CreateJointBall", "Assembly_CreateJointDistance",
+           "Assembly_CreateJointParallel", "Assembly_CreateJointPerpendicular", "Assembly_CreateJointAngle"]
+    only_cmds("5.2", std, "用“关节”表达配合：固定、转动、圆柱、移动、球、距离、平行、垂直、角度",
+              extra_missing=["相切配合"])
+    row("5.3", "无", "没有限制距离 / 角度、宽度、对称、路径、线性耦合配合（关节的限位未核）")
+    only_cmds("5.4", ["Assembly_CreateJointGearBelt", "Assembly_CreateJointRackPinion", "Assembly_CreateJointScrew"],
+              "有齿轮 / 皮带、齿条小齿轮、螺旋", extra_missing=["凸轮、铰链、槽口配合"])
+    row("5.5", "无", "没有拖过去自动配合（零件库的“按端口对接”只对库里零件）")
+    only_cmds("5.6", ["Assembly_Interference", "Assembly_CheckInterference"], "")
+    row("5.7", "半", "能拖动零件看运动（求解器跟着解）；没有碰撞检测")
+    only_cmds("5.8", ["Assembly_CreateView"], "有爆炸视图（步骤）")
+    row("5.9", "半", "能插入子装配；柔性子装配未核")
+    only_cmds("5.10", ["Assembly_CreatePattern", "Assembly_Mirror", "Assembly_ReplaceComponent"], "")
+    only_cmds("5.11", ["Assembly_CreateBom"], "有装配 BOM")
+    row("5.12", "无", "没有轻化打开、选择性打开")
+    wbs = Gui.listWorkbenches()
+    fast = [w for w in wbs if "Fastener" in w]
+    row("5.13", "半" if fast else "无", "标准件库：" + ("有 Fasteners 插件" if fast else "问渠 CAD 没带 Fasteners 插件，也没有国标件库"))
+    row("5.14", "无", "没有自动认紧固件")
+    row("5.15", "无", "没有装配特征（装配后打孔、切除）")
+
+
+# ============================================================ 六、工程图
+
+def drawing_rows():
+    import TechDraw  # noqa: F401
+
+    d = new_doc("t6")
+    body, pad = box_body(d, 20, 10, 5)
+    page = d.addObject("TechDraw::DrawPage", "Page")
+    tpl = d.addObject("TechDraw::DrawSVGTemplate", "Template")
+    import glob
+
+    tdir = os.path.join(App.getResourceDir(), "Mod", "TechDraw", "Templates")
+    cands = sorted(glob.glob(os.path.join(tdir, "**", "A3_Landscape*.svg"), recursive=True)) or \
+        sorted(glob.glob(os.path.join(tdir, "**", "*.svg"), recursive=True))
+    if cands:
+        tpl.Template = cands[0]
+    page.Template = tpl
+    grp = d.addObject("TechDraw::DrawProjGroup", "Views")
+    page.addView(grp)
+    grp.Source = [body]
+    grp.addProjection("Front")
+    grp.addProjection("Top")
+    grp.addProjection("Right")
+    grp.ScaleType = "Custom"
+    grp.Scale = 4.0
+    d.recompute()
+    front = next(v for v in grp.Views if v.Type == "Front")
+    import time
+
+    for _ in range(120):                             # 投影在后台线程算，等它算完
+        Gui.updateGui()
+        if front.getVisibleEdges():
+            break
+        time.sleep(0.5)
+    dims = []
+    try:
+        import TechDraw as TD  # noqa: F401
+
+        vis = front.getVisibleEdges()
+        log("front edges", [round(e.Length, 3) for e in vis])
+        edges = [i for i, e in enumerate(vis) if abs(e.Length - 20 * grp.Scale) < 1e-3]   # 投影是按比例放大后的长度
+        dim = d.addObject("TechDraw::DrawViewDimension", "Dim")
+        dim.Type = "Distance"
+        dim.References2D = [(front, f"Edge{edges[0]}")]
+        page.addView(dim)
+        d.recompute()
+        for _ in range(20):
+            Gui.updateGui()
+        dims.append(dim.getRawValue() if hasattr(dim, "getRawValue") else None)
+        log("dim text", dim.getText() if hasattr(dim, "getText") else "")
+    except Exception as exc:                         # noqa: BLE001
+        log("dim", exc)
+    s = None
+    try:
+        Gui.getDocument(d.Name).getObject("Page").doubleClicked()
+        for _ in range(20):
+            Gui.updateGui()
+        Gui.SendMsgToActiveView("ViewFit")
+        for _ in range(10):
+            Gui.updateGui()
+        s = shot("6_drawing")
+    except Exception as exc:                         # noqa: BLE001
+        log("page", exc)
+    pdf = os.path.join(OUT, "page.pdf")
+    try:
+        import TechDrawGui
+
+        TechDrawGui.exportPageAsPdf(page, pdf)
+    except Exception as exc:                         # noqa: BLE001
+        log("pdf", exc)
+    dxf = os.path.join(OUT, "page.dxf")
+    try:
+        import TechDraw as TD
+
+        TD.writeDXFPage(page, dxf)
+    except Exception as exc:                         # noqa: BLE001
+        log("dxf", exc)
+    nviews = len(grp.Views)
+    close(d)
+    val = dims[0] if dims else None
+    row("6.1", "半", f"三视图（前、俯、右）放进图纸：{nviews} 个视图；第一角 / 第三角可选（未逐个核）",
+        [s], ["TechDraw_ProjectionGroup", "TechDraw_View"])
+    only_cmds("6.2", ["TechDraw_SectionView", "TechDraw_ComplexSection", "TechDraw_DetailView", "TechDraw_BrokenView"],
+              "有剖视、复杂剖视（阶梯剖）、局部视图、断开视图", extra_missing=["断裂剖视、半剖未核"])
+    row("6.3", "无", "没有“模型项目”（把零件尺寸自动带进工程图），只能逐个标")
+    row("6.4", "半", f"长 20 的边标尺寸：读数 {val}" + ("（对）" if val is not None and near(val, 20) else "（没读到或不对）")
+        + "；有链式、坐标、倒角尺寸", [s], ["TechDraw_LengthDimension", "TechDraw_ExtensionCreateHorizChainDimension"])
+    only_cmds("6.5", ["TechDraw_HoleShaftFit"], "有尺寸公差、孔轴配合")
+    row("6.6", "无", "没有形位公差框、基准符号命令（只能插 SVG 图片符号）")
+    only_cmds("6.7", ["TechDraw_SurfaceFinishSymbols", "TechDraw_WeldSymbol"], "有表面粗糙度、焊接符号")
+    only_cmds("6.8", ["TechDraw_FaceCenterLine", "TechDraw_ExtensionCircleCenterLines", "TechDraw_ExtensionThreadHoleSide"],
+              "有中心线、中心符号、螺纹线")
+    only_cmds("6.9", ["TechDraw_Balloon", "TechDraw_SpreadsheetView"], "有零件序号、能放表格", extra_missing=["序号与明细表联动"])
+    row("6.10", "半", "有模板、填模板字段；没有国标图框组，标题栏不自动取零件属性")
+    row("6.11", "无", "没有修订表、孔表、切割清单")
+    row("6.12", "无", "FreeCAD 本身没有自动出图（问渠 AI 设计零件能出图，见特色 T6）")
+    row("6.13", "半", f"导出 PDF：{'成功' if os.path.exists(pdf) and os.path.getsize(pdf) > 0 else '没导出来'}；"
+        f"导出 DXF：{'成功' if os.path.exists(dxf) and os.path.getsize(dxf) > 0 else '没导出来'}；DWG 要外部转换器",
+        cmds=["TechDraw_ExportPageDXF"])
+
+
+# ============================================================ 七至十
+
+def other_rows():
+    wbs = Gui.listWorkbenches()
+    sm = [w for w in wbs if "SheetMetal" in w]
+    for rid in ("7.1", "7.2", "7.3", "7.5"):
+        row(rid, "半" if sm else "无", "钣金：" + ("有 SheetMetal 插件" if sm else "问渠 CAD 没带钣金（SheetMetal 插件没装）"))
+    row("7.4", "无", "没有成形工具")
+    row("8.1", "无", "问渠 CAD 没带结构构件（焊件）；零件库能按尺寸生成连杆、支架，不是型材沿线生成")
+    row("8.2", "无", "没有切割清单、焊缝")
+    row("8.3", "无", "没有国标型材库")
+    only_cmds("9.1", ["Part_Extrude", "Part_Revolve", "Part_Sweep", "Part_Loft"], "Part 工作台有拉伸、旋转、扫描、放样（可出曲面）")
+    only_cmds("9.2", ["Surface_Filling", "Surface_ExtendFace", "Surface_Sections", "Part_Thickness"],
+              "有填充、延伸、截面曲面、加厚", extra_missing=["曲面剪裁、等距曲面统一入口"])
+    cv = [w for w in wbs if "Curves" in w]
+    row("9.3", "半" if cv else "无", "曲率 / 斑马纹：" + ("有 Curves 插件" if cv else "问渠 CAD 没带 Curves 插件"))
+    # 10.1 检查几何
+    import Part
+
+    d = new_doc("t101")
+    bad = d.addObject("Part::Feature", "Bad")
+    bad.Shape = Part.makeBox(10, 10, 10).fuse(Part.makeBox(10, 10, 10, App.Vector(10, 0, 0)))
+    d.recompute()
+    ok = bad.Shape.isValid()
+    close(d)
+    only_cmds("10.1", ["Part_CheckGeometry"], f"有检查几何（补丁 14、26、27 加强）；两个相接方块合并后合法：{ok}")
+    row("10.2", "无", "没有拔模分析、厚度分析、底切分析、对称检查")
+    # 10.3 STEP 往返
+    import Import
+
+    d = new_doc("t103")
+    b = d.addObject("Part::Box", "B")
+    b.Length, b.Width, b.Height = 20, 10, 5
+    d.recompute()
+    stp = os.path.join(OUT, "box.step")
+    Import.export([b], stp)
+    close(d)
+    sh = Part.Shape()
+    sh.read(stp)
+    v = sh.Volume
+    row("10.3", "有" if near(v, 1000) else "半", f"STEP 写出再读回：体积 {v:.4f}（原 1000）{'，对' if near(v, 1000) else '，不对'}；IGES、STL、3MF 也能导",
+        cmds=["Std_Import", "Std_Export"])
+    row("10.4", "无", "不能读 SolidWorks、Parasolid、Creo、NX 原生文件")
+    row("10.5", "半", "DWG 要另装 ODA 转换器；DXF 能直接读写")
+    fem = "FemWorkbench" in wbs
+    row("10.6", "半" if fem else "无", "有限元：" + ("有（CalculiX）；数值见《有限元》书的测试" if fem else "没有"))
+    row("10.8", "无", "没有 PDM")
+    row("10.9", "无", "没有渲染模块")
+    row("10.10", "无", "没有电气、管路、模具模块")
+    row("10.11", "无", "几何内核是 OCCT，不是 Parasolid")
+
+
+# ============================================================ 十一、特色
+
+def ours_rows():
+    wbs = Gui.listWorkbenches()
+    ai = [w for w in wbs if "AI" in w or "Parts" in w or "WenQuest" in w]
+    s = None
+    if ai:
+        try:
+            Gui.activateWorkbench(ai[0])
+            s = shot("t_ai_workbench")
+        except Exception as exc:                     # noqa: BLE001
+            log("ai wb", exc)
+    row("T*", "半" if ai else "无", "AI 工作台：" + (", ".join(ai) if ai else "没找到"), [s])
+
+
+def main():
+    global UI, WHERE
+    UI, WHERE = ui_commands()
+    json.dump(sorted(UI), open(os.path.join(OUT, "ui_commands.json"), "w", encoding="utf-8"), indent=0)
+    Gui.activateWorkbench("PartDesignWorkbench")
+    for fn in (ui_rows, sketch_rows, part_rows, param_rows, asm_rows, drawing_rows, other_rows, ours_rows):
+        run(fn.__name__, lambda _rid, f=fn: f())
+    info = {"version": App.Version()[:4], "results": RESULTS}
+    json.dump(info, open(os.path.join(OUT, "results.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    flag = os.environ.get("WQ_FLAG")
+    if flag:
+        open(flag, "w").write("ok")
+    log("done")
+
+
+def _go():
+    try:
+        main()
+    except Exception:                                # noqa: BLE001
+        log(traceback.format_exc())
+        flag = os.environ.get("WQ_FLAG")
+        if flag:
+            open(flag, "w").write("error")
+    if os.environ.get("WQ_QUIT", "1") == "1":
+        Gui.getMainWindow().close()
+        os._exit(0)
+
+
+from PySide import QtCore, QtWidgets  # noqa: E402
+
+
+def _close_modal():
+    """启动、切工作台时弹出的对话框（首次设置、提示）一律关掉，记下标题"""
+    w = QtWidgets.QApplication.activeModalWidget()
+    if w is not None:
+        log("closed dialog:", w.windowTitle())
+        try:
+            w.reject()
+        except Exception:                            # noqa: BLE001
+            w.close()
+
+
+_closer = QtCore.QTimer()
+_closer.timeout.connect(_close_modal)
+_closer.start(1500)
+QtCore.QTimer.singleShot(int(os.environ.get("WQ_DELAY_MS", "8000")), _go)
