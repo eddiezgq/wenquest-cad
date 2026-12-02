@@ -11,6 +11,7 @@ param(
   [switch]$SoftGL          # GitHub 的 Windows 机器没有显卡驱动（只有 OpenGL 1.1）：检查时临时放 Mesa 软件渲染，查完删掉
 )
 $ErrorActionPreference = "Stop"
+$userMacro = $Macro        # PowerShell 变量不分大小写：下面的 $macro 会盖掉参数，先存一份
 $sargs = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\gui-setup.log")
 if ($Dir) { $sargs += "/DIR=$Dir" }
 $p = Start-Process -FilePath $Setup -ArgumentList $sargs -Wait -PassThru
@@ -60,7 +61,7 @@ try {
     "QtCore.QTimer.singleShot(8000, done)"
   )
   [IO.File]::WriteAllLines($macro, $py, (New-Object Text.UTF8Encoding $false))
-  if ($Macro) { $macro = (Resolve-Path $Macro).Path; Write-Host "跑宏：$macro" }
+  if ($userMacro) { $macro = (Resolve-Path $userMacro).Path; Write-Host "跑宏：$macro" }
   $fc = Start-Process -FilePath "$bin\FreeCAD.exe" -ArgumentList "`"$macro`"" -WorkingDirectory $bin -PassThru `
         -RedirectStandardOutput "$env:RUNNER_TEMP\fc_out.txt" -RedirectStandardError "$env:RUNNER_TEMP\fc_err.txt"
   $t = 0
