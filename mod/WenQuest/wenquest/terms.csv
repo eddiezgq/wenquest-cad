@@ -123,3 +123,9 @@ Std_ViewBottom,底部,下视,Bottom,,,底视,待核
 Std_ViewIsometric,等轴测,等轴测,Isometric,,,,SW2019新增功能(中文)
 Std_AlignToSelection,与所选对齐,正视于,Normal To,,,,待核
 WQ_ViewOrientation,,视图方向,View Orientation,,,视图定向,SW2019新增功能(中文)
+Std_Edit,,编辑特征,Edit Feature,,,编辑草图,SW2019新增功能(中文);SW2025新增功能(中文)
+PartDesign_MoveTip,,退回,Roll Back,,,回退;设为结尾,SW2025新增功能(中文)（退回特征）
+WQ_ToggleSuppress,,压缩,Suppress,,,解除压缩,SW2019新增功能(中文);SW2025新增功能(中文)
+Std_ToggleVisibility,切换可见性,隐藏/显示,Hide/Show,,,隐藏;显示,SW2019新增功能(中文);SW2025新增功能(中文)
+WQ_OpenPart,,打开零件,Open Part,,,,待核
+Std_TransformManip,,移动零部件,Move Component,,,移动,待核

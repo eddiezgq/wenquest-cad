@@ -104,7 +104,7 @@ def controls():
     return out
 
 
-def dock_left():
+def dock_left(raise_tasks=True):
     """任务面板放到左边、和模型树叠在一起（SolidWorks 的属性管理器在设计树的位置）。
 
     只在第一次做（参数 TasksDockedLeft）；以后用户自己挪到哪儿就在哪儿，FreeCAD 会记住。
@@ -126,7 +126,7 @@ def dock_left():
         if model is not None and model.isVisible():
             mw.tabifyDockWidget(model, tasks)
         p.SetBool("TasksDockedLeft", True)
-    if mw.dockWidgetArea(tasks) == left:
+    if raise_tasks and mw.dockWidgetArea(tasks) == left:
         tasks.show()
         tasks.raise_()
     return mw.dockWidgetArea(tasks) == left

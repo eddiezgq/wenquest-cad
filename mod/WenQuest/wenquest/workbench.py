@@ -51,6 +51,9 @@ def _after_switch():
     if now in AUTO_SWITCH and _editing():
         FreeCADGui.activateWorkbench(WORKBENCH)
         return
+    from . import popups
+
+    popups.watch_selection(False)
     ribbon.hide()
 
 
@@ -70,6 +73,11 @@ class WenQuestWorkbench(FreeCADGui.Workbench):
 
         ribbon.show()
         QtCore.QTimer.singleShot(0, _menu_title)
+        from . import popups, taskpanel
+
+        popups.watch_selection(True)
+        # 任务面板一开始就放在左边、和模型树叠在一起（第一次）；不抢模型树的页
+        QtCore.QTimer.singleShot(0, lambda: taskpanel.dock_left(raise_tasks=False))
 
     def Deactivated(self):
         from PySide import QtCore

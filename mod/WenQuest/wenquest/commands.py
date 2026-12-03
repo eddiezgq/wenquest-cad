@@ -101,7 +101,78 @@ class ClassicFreeCAD:
         Gui.activateWorkbench("PartDesignWorkbench")
 
 
+class ToggleSuppress:
+    """压缩 / 解除压缩选中的零件设计特征（FreeCAD 1.1 特征的 Suppressed 属性；界面上原来没有按钮）。"""
+
+    def GetResources(self):
+        return {"MenuText": tr("压缩/解除压缩", "Suppress/Unsuppress"),
+                "ToolTip": tr("压缩：特征留在树里但不参与计算；再点一次解除压缩",
+                              "Suppress: keep the feature in the tree but skip it; click again to unsuppress"),
+                "Pixmap": "edit-cut"}
+
+    def _targets(self):
+        return [o for o in Gui.Selection.getSelection() if hasattr(o, "Suppressed")]
+
+    def IsActive(self):
+        return bool(self._targets())
+
+    def Activated(self):
+        objs = self._targets()
+        if not objs:
+            return
+        doc = objs[0].Document
+        doc.openTransaction(tr("压缩/解除压缩", "Suppress/Unsuppress"))
+        for o in objs:
+            o.Suppressed = not o.Suppressed
+        doc.recompute()
+        doc.commitTransaction()
+
+
+class OpenPart:
+    """装配里选中的零件：打开它自己的文档（零件在别的文件里时）。"""
+
+    def GetResources(self):
+        return {"MenuText": tr("打开零件", "Open Part"),
+                "ToolTip": tr("在单独的窗口里打开选中零部件的零件文档", "Open the document of the selected component"),
+                "Pixmap": "document-open"}
+
+    def _target(self):
+        sel = Gui.Selection.getSelectionEx("", 0)
+        if not sel:
+            return None
+        s = sel[0]
+        obj = s.Object
+        for sub in s.SubElementNames or [""]:
+            try:
+                o = obj.getSubObject(sub, retType=1) if sub else obj
+            except Exception:
+                o = obj
+            linked = o.getLinkedObject(True) if hasattr(o, "getLinkedObject") else o
+            if linked is not None:
+                return linked
+        return obj
+
+    def IsActive(self):
+        return self._target() is not None
+
+    def Activated(self):
+        o = self._target()
+        if o is None:
+            return
+        gd = Gui.getDocument(o.Document.Name)
+        views = gd.mdiViewsOfType("Gui::View3DInventor")
+        if views:
+            Gui.getMainWindow().setActiveWindow(views[0])
+        else:
+            gd.createView("Gui::View3DInventor")
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(o)
+        Gui.SendMsgToActiveView("ViewSelection")
+
+
 def register():
+    Gui.addCommand("WQ_ToggleSuppress", ToggleSuppress())
+    Gui.addCommand("WQ_OpenPart", OpenPart())
     from .search import FocusSearch
 
     Gui.addCommand("WQ_CommandSearch", FocusSearch())

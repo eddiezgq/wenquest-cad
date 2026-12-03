@@ -323,6 +323,9 @@ class Ribbon(QtWidgets.QWidget):
                 self.select(self._before_sketch)
         self._sketch = sk
         self._task()
+        from . import popups
+
+        popups.hook_active_view()
 
     def _task(self):
         """有任务面板时统一样式（细则 1.3）。"""
