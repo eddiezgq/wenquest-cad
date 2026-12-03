@@ -101,3 +101,16 @@ def test_dialog_buttons_follow_the_interface_language():
         ok = box.button(QtWidgets.QDialogButtonBox.Ok).text()
         assert ok == ("确定" if i18n.lang() == "zh" else "OK")
         dlg.close()
+
+
+def test_gb_title_block_date_and_sheet_numbers():
+    """12-03 Eddie 本机截图：日期写成“3 Dec 2026”、“共 张 第 张”填成“0 / 1”。国标写 2026-12-03、共 1 张 第 1 张。"""
+    import datetime
+
+    from wenquest import newdoc
+
+    doc, page = newdoc.new_drawing()
+    pump(0.5)
+    et = page.Template.EditableTexts
+    assert et["designer_date"] == datetime.date.today().isoformat()
+    assert et["sheet_number"] == "1" and et["sheet_count"] == "1"

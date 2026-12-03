@@ -74,15 +74,32 @@ def new_drawing(template=None, doc=None):
     page = doc.addObject("TechDraw::DrawPage", "Page")
     page.Label = tr("图纸", "Sheet")
     tmpl = doc.addObject("TechDraw::DrawSVGTemplate", "Template")
+    page.Template = tmpl  # 先挂到图纸上再读模板：自动填写“第几张”时要找得到所在图纸（否则填 0）
     tmpl.Template = gbsheets.path(template or gbsheets.DEFAULT)
-    page.Template = tmpl
     doc.recompute()
+    _gb_fields(tmpl)
     try:
         page.ViewObject.show()
         _activate_page(page)
     except Exception:
         pass
     return doc, page
+
+
+def _gb_fields(tmpl):
+    """国标标题栏里的日期写成 2026-12-03（FreeCAD 缺省跟系统写法，如 3 Dec 2026）；“共 张 第 张”补齐。"""
+    import datetime
+
+    try:
+        et = dict(tmpl.EditableTexts)
+    except Exception:
+        return
+    if "designer_date" in et:
+        et["designer_date"] = datetime.date.today().isoformat()
+    for f in ("sheet_count", "sheet_number"):
+        if f in et and not et[f].strip().isdigit():
+            et[f] = "1"
+    tmpl.EditableTexts = et
 
 
 def _activate_page(page):

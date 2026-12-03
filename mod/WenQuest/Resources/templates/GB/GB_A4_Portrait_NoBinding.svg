@@ -62,10 +62,13 @@
     <text x="72.5" y="45.2" style="font-size:3.5px;text-anchor:middle">比例</text>
     <rect x="85" y="40" width="25" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
     <text id="scale" x="97.5" y="45.225" freecad:editable="scale" freecad:autofill="scale" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="60" y="48" width="25" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="72.5" y="53.2" style="font-size:3.5px;text-anchor:middle">共 张 第 张</text>
-    <rect x="85" y="48" width="25" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="sheet" x="97.5" y="53.225" freecad:editable="sheet" freecad:autofill="sheet" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="60" y="48" width="50" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="64" y="53.2" style="font-size:3.5px;text-anchor:middle">共</text>
+    <text id="sheet_count" x="73" y="53.225" freecad:editable="sheet_count" freecad:autofill="page_count" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <text x="81.5" y="53.2" style="font-size:3.5px;text-anchor:middle">张</text>
+    <text x="88.5" y="53.2" style="font-size:3.5px;text-anchor:middle">第</text>
+    <text id="sheet_number" x="97" y="53.225" freecad:editable="sheet_number" freecad:autofill="page_number" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <text x="106" y="53.2" style="font-size:3.5px;text-anchor:middle">张</text>
     <rect x="110" y="0" width="70" height="16" style="fill:none;stroke:#000;stroke-width:0.35"/>
     <text id="company" x="145" y="9.75" freecad:editable="company" freecad:autofill="organization" style="font-size:5px;text-anchor:middle"><tspan> </tspan></text>
     <rect x="110" y="16" width="70" height="20" style="fill:none;stroke:#000;stroke-width:0.35"/>

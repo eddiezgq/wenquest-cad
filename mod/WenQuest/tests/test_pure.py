@@ -176,8 +176,9 @@ def test_gb_title_block_fields_are_editable_and_autofilled():
     fc = "{%s}" % gbsheets.NS
     fields = {t.get(fc + "editable"): t.get(fc + "autofill") for t in root.iter("{http://www.w3.org/2000/svg}text")
               if t.get(fc + "editable")}
-    for f in ["title", "drawing_number", "company", "material", "scale", "sheet", "designer", "designer_date",
+    for f in ["title", "drawing_number", "company", "material", "scale", "sheet_count", "sheet_number", "designer", "designer_date",
               "checker", "approver", "weight", "stage"]:
         assert f in fields, f
     assert fields["title"] == "title" and fields["scale"] == "scale" and fields["designer"] == "author"
     assert fields["designer_date"] == "date" and fields["company"] == "organization"
+    assert fields["sheet_count"] == "page_count" and fields["sheet_number"] == "page_number"

@@ -53,7 +53,7 @@ _COLS = [12, 28, 20, 25, 25, 70]   # 签字区：标签 | 签名 | 年月日；�
 
 
 def _cells():
-    """标题栏里每个格子：(标签, 字段名, autofill, x, y, w, h)，相对标题栏左上角。"""
+    """标题栏里每个格子：(标签, 字段名, autofill, x, y, w, h[, 画框])，相对标题栏左上角；画框缺省是。"""
     x0 = 0
     cols = []
     for wdt in _COLS:
@@ -83,8 +83,14 @@ def _cells():
     cells.append(("", "weight", None, mx + 25, 32, 25, 8))
     cells.append(("比例", None, None, mx, 40, 25, 8))
     cells.append(("", "scale", "scale", mx + 25, 40, 25, 8))
-    cells.append(("共 张 第 张", None, None, mx, 48, 25, 8))
-    cells.append(("", "sheet", "sheet", mx + 25, 48, 25, 8))
+    # “共 n 张 第 m 张”排在一格里（12-03 Eddie 本机截图：原来写成“共 张 第 张 | 0 / 1”）
+    cells.append(("", None, None, mx, 48, 50, 8))
+    cells.append(("共", None, None, mx, 48, 8, 8, False))
+    cells.append(("", "sheet_count", "page_count", mx + 8, 48, 10, 8, False))
+    cells.append(("张", None, None, mx + 18, 48, 7, 8, False))
+    cells.append(("第", None, None, mx + 25, 48, 7, 8, False))
+    cells.append(("", "sheet_number", "page_number", mx + 32, 48, 10, 8, False))
+    cells.append(("张", None, None, mx + 42, 48, 8, 8, False))
     # 名称及代号区（右 70 mm）
     rx = cols[5]
     rw = _COLS[5]
@@ -122,9 +128,12 @@ def svg(size, landscape, binding):
     a('  <g id="titleblock" transform="translate({:g},{:g})" style="font-family:{};fill:#000">'.format(tx, ty, FONT))
     a('    <rect id="titleblock_frame" x="0" y="0" width="{}" height="{}" style="fill:none;stroke:#000;stroke-width:{}"/>'
       .format(tw, th, THICK))
-    for i, (lab, field, auto, x, y, cw, ch) in enumerate(_cells()):
-        a('    <rect x="{:g}" y="{:g}" width="{:g}" height="{:g}" style="fill:none;stroke:#000;stroke-width:{}"/>'
-          .format(x, y, cw, ch, THIN))
+    for cell in _cells():
+        lab, field, auto, x, y, cw, ch = cell[:7]
+        border = cell[7] if len(cell) > 7 else True
+        if border:
+            a('    <rect x="{:g}" y="{:g}" width="{:g}" height="{:g}" style="fill:none;stroke:#000;stroke-width:{}"/>'
+              .format(x, y, cw, ch, THIN))
         if lab:
             a('    <text x="{:g}" y="{:g}" style="font-size:3.5px;text-anchor:middle">{}</text>'
               .format(x + cw / 2, y + ch / 2 + 1.2, escape(lab)))
