@@ -115,27 +115,50 @@ class ViewMap:
 
     def __init__(self, view, shape):
         self.view = view
-        proj = [view.projectPoint(v.Point) for v in shape.Vertexes]
-        self.ok = bool(proj)
-        if not self.ok:
-            return
-        px = [p.x for p in proj]
-        py = [p.y for p in proj]
-        # 视图里的顶点坐标以投影包围盒中心为原点，单位是零件的 mm（没乘视图比例）；
+        # 视图里的顶点坐标以零件包围盒中心的投影为原点，单位是零件的 mm（没乘视图比例）；
         # 尺寸的放置位置是图纸上的 mm，要乘视图比例 self.k
+        try:  # 曲面零件的 BoundBox 会多留一点余量，中心偏一点：用紧包围盒
+            bb = shape.optimalBoundingBox()
+        except Exception:
+            bb = shape.BoundBox
+        c = view.projectPoint(bb.Center)
         self.s = 1.0
         self.k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
-        self.cx = -(max(px) + min(px)) / 2
-        self.cy = -(max(py) + min(py)) / 2
-        hw, hh = (max(px) - min(px)) / 2, (max(py) - min(py)) / 2
-        self.bbox = (-hw, -hh, hw, hh)
-        # 消隐线计算在后台线程里做：等视图的顶点算出来（最多约 3 秒）
+        self.cx, self.cy = -c.x, -c.y
+        # 消隐线计算在后台线程里做：等视图的顶点算出来、两次读到的一样（最多约 3 秒）
+        last = None
         for _ in range(30):
             self._read()
-            if self.vx and abs((max(p.x for p in self.vx) - min(p.x for p in self.vx)) - 2 * hw) < 1e-3 * max(1, hw) \
-                    and abs((max(p.y for p in self.vx) - min(p.y for p in self.vx)) - 2 * hh) < 1e-3 * max(1, hh):
+            sig = [(round(p.x, 6), round(p.y, 6)) for p in self.vx]
+            if self.vx and sig == last:
                 break
+            last = sig
             _wait(0.1)
+        if self.vx:
+            xs = [p.x for p in self.vx]
+            ys = [p.y for p in self.vx]
+            self.bbox = (min(xs), min(ys), max(xs), max(ys))
+            self._fit_offset(shape)
+
+    def _fit_offset(self, shape):
+        """TechDraw 把几何移到自己算的中心，和包围盒中心差一点点（曲面零件）。用零件顶点的投影去对视图顶点，
+        取对上最多的那个平移，替换按包围盒算的平移。"""
+        proj = [self.view.projectPoint(v.Point) for v in shape.Vertexes][:200]
+        if not proj:
+            return
+        tol = 1e-4
+        best, best_n = None, 0
+        for vv in self.vx:
+            tx, ty = vv.x - proj[0].x, vv.y - proj[0].y
+            n = 0
+            for q in proj:
+                x, y = q.x + tx, q.y + ty
+                if any(abs(p.x - x) < tol and abs(p.y - y) < tol for p in self.vx):
+                    n += 1
+            if n > best_n:
+                best, best_n = (tx, ty), n
+        if best is not None and best_n >= max(2, len(proj) // 2):
+            self.cx, self.cy = best
         self.ok = bool(self.vx)
 
     def _read(self):
@@ -325,11 +348,14 @@ def _nudge(dims):
     doc.recompute()
 
     def back():  # 窗口画过一次以后再改回去（同一轮事件里改两次，窗口看不到变化）
-        for n in names:
-            d = doc.getObject(n)
-            if d is not None:
-                d.X, d.Y = float(d.X) - 0.001, float(d.Y) - 0.001
-        doc.recompute()
+        try:
+            for n in names:
+                d = doc.getObject(n)
+                if d is not None:
+                    d.X, d.Y = float(d.X) - 0.001, float(d.Y) - 0.001
+            doc.recompute()
+        except Exception:  # 文档已经关了
+            pass
 
     try:
         from PySide import QtCore

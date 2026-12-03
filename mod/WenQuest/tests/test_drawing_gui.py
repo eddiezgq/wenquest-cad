@@ -303,3 +303,45 @@ def test_bom_sits_on_top_of_the_title_block():
     assert w == 180 and h == bom.HEAD + 7 * len(rows)
     assert abs(float(sym.X) - w / 2 - tx) < 1e-6  # 左边和标题栏对齐
     assert abs(float(sym.Y) - h / 2 - (g["height"] - ty)) < 1e-6  # 下边贴着标题栏上边
+
+
+def test_model_items_on_a_stepped_shaft():
+    """6.3 验收零件之二：台阶轴（XZ 面上画半个轮廓再旋转）。轮廓上标的两段长度 30、20 放到主视图（看向 XZ 面）上，
+    数值不变；从轴线量起的半径：粗段 10 在左视图里能看到（圆心到圆），放在左视图；细段 6 的圆在左视图里被粗段挡住、
+    主视图里轴线不是边，如实列在“没放上”里（SolidWorks 会改标直径，第二轮先不做，见细则偏差）。"""
+    import FreeCAD
+    import Part
+    import Sketcher
+
+    from wenquest import drawing, modelitems, newdoc
+
+    V = FreeCAD.Vector
+    doc = new_doc("Shaft")
+    body = doc.addObject("PartDesign::Body", "Body")
+    sk = body.newObject("Sketcher::SketchObject", "Profile")
+    sk.AttachmentSupport = [(body.Origin.OriginFeatures[4], "")]  # XZ_Plane
+    sk.MapMode = "FlatFace"
+    # 半轮廓：x 是轴向，y 是半径（0 → 10 → 6）
+    pts = [V(0, 0, 0), V(0, 10, 0), V(30, 10, 0), V(30, 6, 0), V(50, 6, 0), V(50, 0, 0)]
+    for i in range(len(pts)):
+        sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % len(pts)]))
+    for i in range(len(pts)):
+        sk.addConstraint(Sketcher.Constraint("Coincident", i, 2, (i + 1) % len(pts), 1))
+    sk.addConstraint(Sketcher.Constraint("DistanceX", 1, 1, 1, 2, 30.0))  # 粗段长 30
+    sk.addConstraint(Sketcher.Constraint("DistanceX", 3, 1, 3, 2, 20.0))  # 细段长 20
+    sk.addConstraint(Sketcher.Constraint("DistanceY", 0, 1, 0, 2, 10.0))  # 粗段半径 10
+    sk.addConstraint(Sketcher.Constraint("DistanceY", 4, 2, 4, 1, 6.0))   # 细段半径 6
+    rev = body.newObject("PartDesign::Revolution", "Revolution")
+    rev.Profile = sk
+    rev.ReferenceAxis = (sk, ["H_Axis"])
+    rev.Angle = 360
+    doc.recompute()
+    assert abs(body.Shape.Volume - 3.141592653589793 * (100 * 30 + 36 * 20)) < 1e-3  # 手算
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    drawing.standard_3_view(page)
+    pump(1.0)
+    placed, missed = modelitems.insert_model_items(page)
+    got = sorted((d.References2D[0][0].Type, round(float(d.getRawValue()), 3)) for d in placed)
+    assert got == sorted([("Front", 30.0), ("Front", 20.0), ("Left", 10.0)]), (got, missed)
+    assert [m.value for m in missed] == [6.0]
