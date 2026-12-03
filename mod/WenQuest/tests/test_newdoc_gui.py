@@ -85,3 +85,19 @@ def test_default_new_sheet_command_uses_gb_a3():
     pages = [o for o in doc.Objects if o.TypeId == "TechDraw::DrawPage"]
     assert pages
     assert os.path.basename(pages[0].Template.Template) == gbsheets.DEFAULT
+
+
+def test_dialog_buttons_follow_the_interface_language():
+    from PySide import QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    from wenquest import i18n, newdoc, popups
+
+    for dlg in (newdoc.NewDialog(), popups.SBarDialog("part")):
+        box = dlg.findChild(QtWidgets.QDialogButtonBox)
+        ok = box.button(QtWidgets.QDialogButtonBox.Ok).text()
+        assert ok == ("确定" if i18n.lang() == "zh" else "OK")
+        dlg.close()

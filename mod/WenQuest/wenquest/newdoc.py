@@ -147,6 +147,8 @@ class NewDialog(QtWidgets.QDialog):
         h.addWidget(self.template, 1)
         v.addLayout(h)
         box = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+        box.button(QtWidgets.QDialogButtonBox.Ok).setText(tr("确定", "OK"))  # Qt 自带的按钮字没有中文翻译
+        box.button(QtWidgets.QDialogButtonBox.Cancel).setText(tr("取消", "Cancel"))
         box.accepted.connect(self.accept)
         box.rejected.connect(self.reject)
         v.addWidget(box)
