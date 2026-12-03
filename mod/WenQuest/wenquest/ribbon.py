@@ -70,7 +70,9 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_GeomTolerance": "TechDraw_Annotation", "WQ_Datum": "TechDraw_Annotation",
              "WQ_BOM": "TechDraw_SpreadsheetView", "WQ_AutoBalloon": "TechDraw_Balloon",
              "WQ_Interference": "Part_Common", "WQ_Clearance": "Std_MeasureDistance",
-             "WQ_CollisionDetection": "Part_CheckGeometry", "WQ_StopAtCollision": "Std_DlgParameter"}
+             "WQ_CollisionDetection": "Part_CheckGeometry", "WQ_StopAtCollision": "Std_DlgParameter",
+             "WQ_LimitDistance": "Assembly_CreateJointSlider", "WQ_LimitAngle": "Assembly_CreateJointRevolute",
+             "WQ_WidthMate": "Assembly_CreateJointDistance", "WQ_SymmetricMate": "Assembly_CreateJointParallel"}
 
 
 def command_action(cmd, parent):

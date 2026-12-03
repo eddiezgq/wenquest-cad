@@ -141,3 +141,7 @@ WQ_Interference,,干涉检查,Interference Detection,,,干涉;碰撞,待核
 WQ_Clearance,,间隙验证,Clearance Verification,,,间隙,待核
 WQ_CollisionDetection,,碰撞检查,Collision Detection,碰撞检测,Collision Detection,碰撞,待核
 WQ_StopAtCollision,,碰撞时停止,Stop at collision,碰上就停,Stop at Collision,,待核
+WQ_LimitDistance,,距离（限制）,Limit Distance,限制距离,Limit Distance,距离限制;限位,待核
+WQ_LimitAngle,,角度（限制）,Limit Angle,限制角度,Limit Angle,角度限制;限位,待核
+WQ_WidthMate,,宽度,Width,,,居中,待核
+WQ_SymmetricMate,,对称,Symmetric,,,,待核

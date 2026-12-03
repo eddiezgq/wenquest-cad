@@ -283,3 +283,370 @@ def test_real_mouse_drag_in_the_assembly_stops_at_contact():
     finally:
         collision.enable(False)
         Gui.ActiveDocument.resetEdit()
+
+
+# ---------------------------------------------------------------- 5.3 高级配合
+def _ground(asm, link):
+    import JointObject
+
+    from wenquest import mates
+
+    g = mates.joint_group(asm).newObject("App::FeaturePython", "Ground")
+    JointObject.GroundedJoint(g, link)
+    return g
+
+
+def _face_at(shape, normal, coord):
+    """形体上法向为 normal、在该方向坐标为 coord 的平面名（FaceN）。"""
+    import FreeCAD
+
+    n = FreeCAD.Vector(*normal)
+    for i, f in enumerate(shape.Faces):
+        try:
+            fn = f.normalAt(0, 0)
+        except Exception:
+            continue
+        axis = FreeCAD.Vector(abs(n.x), abs(n.y), abs(n.z))
+        if (fn - n).Length < 1e-6 and abs(f.CenterOfMass.dot(axis) - coord * 1.0) < 1e-6:
+            return "Face{}".format(i + 1)
+    raise LookupError((normal, coord))
+
+
+def _ref(asm, sub):
+    from wenquest import mates
+
+    return mates.ref_of(asm, asm, sub)
+
+
+def _rail_assembly(doc, block_x=20.0):
+    """导轨 100×20×5（接地）+ 滑块 10×20×10，滑块沿 x 滑动（两条 x 向底边做滑动配合）。"""
+    import FreeCAD
+
+    from wenquest import mates
+
+    base = doc.addObject("Part::Box", "RailPart")
+    base.Length, base.Width, base.Height = 100, 20, 5
+    blk = doc.addObject("Part::Box", "BlockPart")
+    blk.Length, blk.Width, blk.Height = 10, 20, 10
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    a = asm.newObject("App::Link", "Rail")
+    a.LinkedObject = base
+    b = asm.newObject("App::Link", "Block")
+    b.LinkedObject = blk
+    b.Placement.Base = FreeCAD.Vector(block_x, 0, 5)
+    base.Visibility = blk.Visibility = False
+    doc.recompute()
+    _ground(asm, a)
+
+    def xedge(shape, z):
+        for i, e in enumerate(shape.Edges):
+            p, q = e.Vertexes[0].Point, e.Vertexes[-1].Point
+            if abs(p.z - z) < 1e-6 and abs(q.z - z) < 1e-6 and abs(p.y) < 1e-6 and abs(q.y) < 1e-6 and abs(p.x - q.x) > 1:
+                return "Edge{}".format(i + 1)
+
+    j = mates.new_joint(asm, "Slider", _ref(asm, "Rail." + xedge(base.Shape, 5)), _ref(asm, "Block." + xedge(blk.Shape, 0)))
+    b.Placement.Base = FreeCAD.Vector(block_x, 0, 5)  # 滑动配合会把两条边的中点对齐，挪回要的位置
+    doc.recompute()
+    return asm, a, b, j
+
+
+def test_limit_distance_maps_to_the_slider_limits():
+    """限制距离：导轨左端面（x=0）到滑块左面的距离限在 10–30 mm：用已有的滑动配合的限位；
+    滑块现在在 40（超出）→ 挪进来到 30；拖动（真鼠标）往右拖不过 30、往左拖不过 10。"""
+    from wenquest import mates
+
+    doc = new_doc("LimitD")
+    asm, rail, block, slider = _rail_assembly(doc, block_x=40.0)
+    f_rail = _face_at(rail.LinkedObject.Shape, (-1, 0, 0), 0)
+    f_block = _face_at(block.LinkedObject.Shape, (-1, 0, 0), 0)
+    j, created = mates.limit_distance(asm, _ref(asm, "Rail." + f_rail), _ref(asm, "Block." + f_block), 10, 30)
+    assert j is slider and not created
+    assert j.EnableLengthMin and j.EnableLengthMax
+    assert abs(block.Placement.Base.x - 30.0) < 1e-6  # 挪进限位
+    s, _phi, _z = mates.joint_offset(j)
+    lo, hi = mates._f(j.LengthMin), mates._f(j.LengthMax)
+    assert abs((hi - lo) - 20.0) < 1e-6
+    assert min(abs(s - hi), abs(s - lo)) < 1e-6  # 停在限位边上
+    for target, expect in ((95, 30.0), (-20, 10.0)):
+        _mouse_drag_x(doc, asm, block, target)
+        assert abs(block.Placement.Base.x - expect) < 0.5, (target, block.Placement.Base.x)
+
+
+def _mouse_drag_x(doc, asm, link, target_x):
+    """装配体编辑状态下，按住零件上表面中心沿 x 拖到 target_x（真鼠标事件）。"""
+    import FreeCAD
+    import FreeCADGui as Gui
+    from PySide import QtCore, QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    try:
+        from PySide6 import QtTest
+    except ImportError:
+        from PySide2 import QtTest
+
+    Gui.ActiveDocument.setEdit(asm)
+    pump(0.3)
+    v = Gui.ActiveDocument.ActiveView
+    v.viewTop()
+    v.fitAll()
+    pump(0.3)
+    vp = [w for w in Gui.getMainWindow().findChildren(QtWidgets.QWidget)
+          if w.metaObject().className() == "Gui::View3DInventorViewer"][-1]
+    vp = vp.viewport() if hasattr(vp, "viewport") else vp
+    bb = link.Shape.BoundBox if hasattr(link, "Shape") else None
+    x0 = (bb.XMin + bb.XMax) / 2 if bb else link.Placement.Base.x + 5
+    y0 = (bb.YMin + bb.YMax) / 2 if bb else 10
+    z0 = bb.ZMax if bb else 15
+
+    def scr(x):
+        px, py = v.getPointOnViewport(FreeCAD.Vector(x, y0, z0))
+        return QtCore.QPoint(int(px), int(vp.height() - py))
+
+    QtTest.QTest.mousePress(vp, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, scr(x0))
+    pump(0.1)
+    n = 30
+    for k in range(1, n + 1):
+        p = scr(x0 + (target_x - x0) * k / n)
+        ev = QtGui.QMouseEvent(QtCore.QEvent.MouseMove, QtCore.QPointF(p), QtCore.QPointF(vp.mapToGlobal(p)),
+                               QtCore.Qt.NoButton, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
+        QtWidgets.QApplication.sendEvent(vp, ev)
+        pump(0.03)
+    QtTest.QTest.mouseRelease(vp, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, scr(target_x))
+    pump(0.3)
+    Gui.ActiveDocument.resetEdit()
+    pump(0.2)
+
+
+def test_width_mate_centres_the_tab_and_follows_the_groove():
+    """宽度：10 宽的凸台放进 16 宽的槽：两边各 3；槽改成 20 宽：两边各 5。"""
+    import FreeCAD
+
+    from wenquest import mates
+
+    doc = new_doc("Width")
+    # 槽：两块 10×20×10 的墙之间留 16（墙由同一个零件 U 形件给出：底板 + 两墙，槽宽由参数决定）
+    wall_l = doc.addObject("Part::Box", "WallL")
+    wall_l.Length, wall_l.Width, wall_l.Height = 10, 20, 10
+    wall_r = doc.addObject("Part::Box", "WallR")
+    wall_r.Length, wall_r.Width, wall_r.Height = 10, 20, 10
+    wall_r.Placement.Base = FreeCAD.Vector(26, 0, 0)  # 槽 x ∈ [10, 26]，宽 16
+    u = doc.addObject("Part::MultiFuse", "Channel")
+    u.Shapes = [wall_l, wall_r]
+    tab = doc.addObject("Part::Box", "TabPart")
+    tab.Length, tab.Width, tab.Height = 10, 20, 10
+    doc.recompute()
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    a = asm.newObject("App::Link", "Groove")
+    a.LinkedObject = u
+    b = asm.newObject("App::Link", "Tab")
+    b.LinkedObject = tab
+    b.Placement.Base = FreeCAD.Vector(11, 0, 0)
+    for o in (wall_l, wall_r, u, tab):
+        o.Visibility = False
+    doc.recompute()
+    _ground(asm, a)
+    g1 = _face_at(u.Shape, (1, 0, 0), 10)  # 左墙的右面，法向 +x（朝槽里）
+    g2 = _face_at(u.Shape, (-1, 0, 0), 26)
+    t1 = _face_at(tab.Shape, (-1, 0, 0), 0)
+    t2 = _face_at(tab.Shape, (1, 0, 0), 10)
+    j = mates.width_mate(asm, [_ref(asm, "Groove." + g1), _ref(asm, "Groove." + g2)],
+                         [_ref(asm, "Tab." + t1), _ref(asm, "Tab." + t2)])
+    assert abs(mates._f(j.Distance) - 3.0) < 1e-9
+    assert abs(b.Placement.Base.x - 13.0) < 1e-6  # 两边各 3
+    assert mates.mate_data(j)["kind"] == "width"
+    wall_r.Placement.Base = FreeCAD.Vector(30, 0, 0)  # 槽改成 20 宽
+    doc.recompute()
+    pump(0.2)
+    assert abs(mates._f(j.Distance) - 5.0) < 1e-9
+    assert abs(b.Placement.Base.x - 15.0) < 1e-6  # 两边各 5
+
+
+def test_symmetric_mate_mirrors_the_second_part():
+    """对称：对称面 x=0（接地件的面），块 B 的左面在 x=10，块 C 的右面跟着在 x=−10；B 挪到 x=25，C 到 −25。"""
+    import FreeCAD
+
+    from wenquest import mates
+
+    doc = new_doc("Sym")
+    g = doc.addObject("Part::Box", "GroundPart")
+    g.Length, g.Width, g.Height = 50, 10, 10
+    box = doc.addObject("Part::Box", "BlockPart")
+    box.Length, box.Width, box.Height = 10, 10, 10
+    doc.recompute()
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    a = asm.newObject("App::Link", "Ground")
+    a.LinkedObject = g
+    a.Placement.Base = FreeCAD.Vector(-50, -30, 0)  # x ∈ [−50, 0]，右面 x=0 是对称面
+    b = asm.newObject("App::Link", "B")
+    b.LinkedObject = box
+    b.Placement.Base = FreeCAD.Vector(10, 0, 0)
+    c = asm.newObject("App::Link", "C")
+    c.LinkedObject = box
+    c.Placement.Base = FreeCAD.Vector(-30, 0, 0)
+    g.Visibility = box.Visibility = False
+    doc.recompute()
+    _ground(asm, a)
+    _ground(asm, b)  # B 不动，看 C 跟着
+    s = _face_at(g.Shape, (1, 0, 0), 50)  # 零件自己坐标里 x=50，装配里在 x=0
+    e1 = _face_at(box.Shape, (-1, 0, 0), 0)  # B 的左面
+    e2 = _face_at(box.Shape, (1, 0, 0), 10)  # C 的右面
+    j = mates.symmetric_mate(asm, _ref(asm, "Ground." + s), _ref(asm, "B." + e1), _ref(asm, "C." + e2))
+    assert abs(c.Placement.Base.x - (-20.0)) < 1e-6, c.Placement  # C 右面在 −10
+    # B 挪到 x=25（左面 25）：C 右面到 −25
+    for o in mates.joint_group(asm).Group:
+        if getattr(o, "ObjectToGround", None) is b:
+            doc.removeObject(o.Name)
+    b.Placement.Base = FreeCAD.Vector(25, 0, 0)
+    mates.update(asm)
+    assert abs(c.Placement.Base.x - (-35.0)) < 1e-6, c.Placement
+    assert abs(b.Placement.Base.x - 25.0) < 1e-6
+
+
+def test_symmetric_mate_follows_by_itself():
+    """对称：不调用 update，B 一挪（放置变了），C 自动跟着对称。"""
+    import FreeCAD
+
+    from wenquest import mates
+
+    doc = new_doc("Sym2")
+    g = doc.addObject("Part::Box", "GroundPart")
+    g.Length, g.Width, g.Height = 50, 10, 10
+    box = doc.addObject("Part::Box", "BlockPart")
+    box.Length, box.Width, box.Height = 10, 10, 10
+    doc.recompute()
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    a = asm.newObject("App::Link", "Ground")
+    a.LinkedObject = g
+    a.Placement.Base = FreeCAD.Vector(-50, -30, 0)
+    b = asm.newObject("App::Link", "B")
+    b.LinkedObject = box
+    b.Placement.Base = FreeCAD.Vector(10, 0, 0)
+    c = asm.newObject("App::Link", "C")
+    c.LinkedObject = box
+    c.Placement.Base = FreeCAD.Vector(-30, 0, 0)
+    g.Visibility = box.Visibility = False
+    doc.recompute()
+    _ground(asm, a)
+    mates.symmetric_mate(asm, _ref(asm, "Ground." + _face_at(g.Shape, (1, 0, 0), 50)),
+                         _ref(asm, "B." + _face_at(box.Shape, (-1, 0, 0), 0)),
+                         _ref(asm, "C." + _face_at(box.Shape, (1, 0, 0), 10)))
+    b.Placement = FreeCAD.Placement(FreeCAD.Vector(30, 0, 0), FreeCAD.Rotation())
+    pump(0.3)
+    assert abs(c.Placement.Base.x - (-40.0)) < 1e-6, c.Placement
+
+
+def test_limit_angle_maps_to_the_revolute_limits():
+    """限制角度：门（40×2×30）绕底面中心的竖轴转（转动配合），门的前面和底座的前面夹角限在 0–90°：
+    换算成转动配合的转角限位，宽 90°；没有转动配合时提示、不建。"""
+    import FreeCAD
+
+    from wenquest import mates
+
+    doc = new_doc("Door")
+    base = doc.addObject("Part::Box", "BasePart")
+    base.Length, base.Width, base.Height = 60, 60, 5
+    door = doc.addObject("Part::Box", "DoorPart")
+    door.Length, door.Width, door.Height = 40, 2, 30
+    doc.recompute()
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    a = asm.newObject("App::Link", "Base")
+    a.LinkedObject = base
+    d = asm.newObject("App::Link", "Door")
+    d.LinkedObject = door
+    d.Placement.Base = FreeCAD.Vector(10, 29, 5)
+    base.Visibility = door.Visibility = False
+    doc.recompute()
+    _ground(asm, a)
+    f_base = _face_at(base.Shape, (0, -1, 0), 0)
+    f_door = _face_at(door.Shape, (0, -1, 0), 0)
+    try:
+        mates.limit_angle(asm, _ref(asm, "Base." + f_base), _ref(asm, "Door." + f_door), 0, 90)
+        raise AssertionError("没有转动配合时应该提示")
+    except LookupError:
+        pass
+    rev = mates.new_joint(asm, "Revolute", _ref(asm, "Base." + _face_at(base.Shape, (0, 0, 1), 5)),
+                          _ref(asm, "Door." + _face_at(door.Shape, (0, 0, -1), 0)))
+    doc.recompute()
+    j = mates.limit_angle(asm, _ref(asm, "Base." + f_base), _ref(asm, "Door." + f_door), 0, 90)
+    assert j is rev and j.EnableAngleMin and j.EnableAngleMax
+    lo, hi = mates._f(j.AngleMin), mates._f(j.AngleMax)
+    assert abs((hi - lo) - 90.0) < 1e-6
+    _s, phi, _z = mates.joint_offset(j)
+    assert lo - 1e-6 <= phi <= hi + 1e-6  # 现在 0°：在限位里（边上）
+
+
+def test_limit_angle_holds_in_a_real_drag():
+    """真鼠标转门：往一个方向转过 180° 停在 90°；再往回转过头停在 0°。"""
+    import math
+
+    import FreeCAD
+    import FreeCADGui as Gui
+    from PySide import QtCore, QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    try:
+        from PySide6 import QtTest
+    except ImportError:
+        from PySide2 import QtTest
+
+    from wenquest import mates
+
+    doc = new_doc("DoorDrag")
+    base = doc.addObject("Part::Box", "BasePart")
+    base.Length, base.Width, base.Height = 60, 60, 5
+    door = doc.addObject("Part::Box", "DoorPart")
+    door.Length, door.Width, door.Height = 40, 2, 30
+    doc.recompute()
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    a = asm.newObject("App::Link", "Base")
+    a.LinkedObject = base
+    d = asm.newObject("App::Link", "Door")
+    d.LinkedObject = door
+    d.Placement.Base = FreeCAD.Vector(10, 29, 5)
+    base.Visibility = door.Visibility = False
+    doc.recompute()
+    _ground(asm, a)
+    mates.new_joint(asm, "Revolute", _ref(asm, "Base." + _face_at(base.Shape, (0, 0, 1), 5)),
+                    _ref(asm, "Door." + _face_at(door.Shape, (0, 0, -1), 0)))
+    doc.recompute()
+    j = mates.limit_angle(asm, _ref(asm, "Base." + _face_at(base.Shape, (0, -1, 0), 0)),
+                          _ref(asm, "Door." + _face_at(door.Shape, (0, -1, 0), 0)), 0, 90)
+    Gui.ActiveDocument.setEdit(asm)
+    pump(0.3)
+    v = Gui.ActiveDocument.ActiveView
+    v.viewTop()
+    v.fitAll()
+    pump(0.3)
+    vp = [w for w in Gui.getMainWindow().findChildren(QtWidgets.QWidget)
+          if w.metaObject().className() == "Gui::View3DInventorViewer"][-1]
+    vp = vp.viewport() if hasattr(vp, "viewport") else vp
+
+    def scr(ang):  # 转轴 (30, 30)，半径 18 处、门顶上
+        p = FreeCAD.Vector(30 + 18 * math.cos(math.radians(ang)), 30 + 18 * math.sin(math.radians(ang)), 35)
+        px, py = v.getPointOnViewport(p)
+        return QtCore.QPoint(int(px), int(vp.height() - py))
+
+    def sweep(angles):
+        QtTest.QTest.mousePress(vp, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, scr(angles[0]))
+        pump(0.1)
+        for ang in angles:
+            p = scr(ang)
+            ev = QtGui.QMouseEvent(QtCore.QEvent.MouseMove, QtCore.QPointF(p), QtCore.QPointF(vp.mapToGlobal(p)),
+                                   QtCore.Qt.NoButton, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
+            QtWidgets.QApplication.sendEvent(vp, ev)
+            pump(0.03)
+        QtTest.QTest.mouseRelease(vp, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, scr(angles[-1]))
+        pump(0.3)
+        return mates.joint_offset(j)[1]
+
+    try:
+        assert abs(sweep(list(range(0, 181, 5))) - 90.0) < 0.5
+        assert abs(sweep(list(range(90, -91, -5))) - 0.0) < 0.5
+    finally:
+        Gui.ActiveDocument.resetEdit()

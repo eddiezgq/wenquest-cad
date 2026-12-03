@@ -115,6 +115,8 @@ ASSEMBLY = [
       "Assembly_CreateJointParallel", "Assembly_CreateJointPerpendicular", "Assembly_CreateJointAngle",
       "Assembly_CreateJointRackPinion", "Assembly_CreateJointScrew", "Assembly_CreateJointGears",
       "Assembly_CreateJointBelt"]),
+    ("下拉", "高级配合", "Advanced Mates", "WQ_LimitDistance",
+     ["WQ_LimitDistance", "WQ_LimitAngle", "WQ_WidthMate", "WQ_SymmetricMate"]),
     "Assembly_ToggleGrounded",
     "Assembly_SolveAssembly",
     "|",

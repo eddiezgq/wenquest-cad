@@ -135,6 +135,9 @@ def setup():
 
         if collision.enabled():  # 上次开着碰撞检测：接着开
             collision.enable(True)
+        from . import mates
+
+        mates.install()  # 宽度、对称配合：零件改了自动重算
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: collision detection not restored: {}\n".format(e))
     try:
