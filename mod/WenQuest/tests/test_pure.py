@@ -202,3 +202,25 @@ def test_new_install_turns_off_tree_view_sync():
     p = FakeParams()
     defaults.apply(p, None)
     assert p(defaults.TREEVIEW)["SyncView"] is False
+
+
+def test_gb_title_block_cells_follow_figure_a1():
+    """格子按 GB/T 10609.1-2008 图 A.1 另抄一遍：中间 28 / 10 / 9 / 9，右边 17 / 18 / 12 / 9，审核在第 7 行。"""
+    from wenquest import gbsheets
+
+    cells = gbsheets._cells()
+    by_field = {c[1]: c[3:7] for c in cells if c[1]}
+    by_label = {c[0]: c[3:7] for c in cells if c[0] and c[0] not in ("张",)}
+    assert by_field["material"] == (80, 0, 50, 28)
+    assert by_label["阶段标记"] == (80, 28, 26, 10)
+    assert by_label["重量"] == (106, 28, 12, 10) and by_label["比例"] == (118, 28, 12, 10)
+    assert by_field["stage"] == (80, 38, 6.5, 9) and by_field["stage4"] == (99.5, 38, 6.5, 9)
+    assert by_field["weight"] == (106, 38, 12, 9) and by_field["scale"] == (118, 38, 12, 9)
+    assert by_label["共"][1:4:2] == (47, 9)
+    assert by_field["company"] == (130, 0, 50, 17)
+    assert by_field["title"] == (130, 17, 50, 18)
+    assert by_field["drawing_number"] == (130, 35, 50, 12)
+    assert (130, 47, 50, 9) in [c[3:7] for c in cells]  # 投影符号
+    assert by_label["设计"][1] == 28 and by_label["审核"][1] == 42 and by_label["工艺"][1] == 49
+    assert by_label["批准"] == (40, 49, 12, 7)
+    assert by_label["标记"][1] == 21

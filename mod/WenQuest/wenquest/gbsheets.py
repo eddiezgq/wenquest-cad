@@ -5,7 +5,7 @@
 - 留装订边：装订边 a = 25，其余三边 c（A0–A2 为 10，A3、A4 为 5）
 - 不留装订边：四边 e（A0、A1 为 20，A2–A4 为 10）
 - 图框粗实线，纸边细实线；四边中点画对中符号（粗实线，从纸边伸进图框 5 mm）
-标题栏：右下角，外框 180 × 56（GB/T 10609.1-2008）；格子按标准附录 A 的排法（见 _cells 的说明），
+标题栏：右下角，外框 180 × 56（GB/T 10609.1-2008）；格子按标准附录 A 图 A.1（见 _cells 的说明），
 可填字段用 FreeCAD 的 freecad:editable，图名、比例、设计人、日期、单位名称、张次由 FreeCAD 自动填。
 
 运行本文件重新生成：python -m wenquest.gbsheets <输出目录>
@@ -48,11 +48,11 @@ def geometry(size, landscape, binding):
     return {"width": w, "height": h, "margins": m, "frame": frame, "titleblock": tb}
 
 
-# 标题栏格子（GB/T 10609.1-2008 附录 A 的排法）。左 80、中 50、右 50 三列，每行 7、共 8 行 = 56。
-# 依据：JB/T 5054.3-2000 附录 A 格式 2（按 GB/T 10609.1 排）抽出的尺寸：更改区列宽 10 10 16 16 12 16、
-# 签字区列宽 12 12 16 12 12 16、8×7=(56)、阶段标记 4×6.5(=26)、18、10、50、180。
-# 中间一列的行高（材料标记 21 | 标签 7 | 18 | 10）是按这些数对出来的；右边名称及代号区的分格没有查到原文，
-# 是问渠的排法（12-03，等 Eddie 拿 GB/T 10609.1 原文核）。
+# 标题栏格子：GB/T 10609.1-2008 附录 A 图 A.1（12-03 Eddie 给的标准原文，逐格核过）。
+# 左 80（更改区列宽 10 10 16 16 12 16、签字区列宽 12 12 16 12 12 16，行高 7 × 8 = 56）、中 50、右 50。
+# 中间其他区：材料标记 28 | 阶段标记、重量、比例的标签行 10 | 填写行 9（阶段标记 4×6.5，重量 12，比例 12）| 共 张 第 张 9。
+# 右边名称及代号区：单位名称 17 | 图样名称 18 | 图样代号 12、投影符号 9（这两格合 21）。
+# 图上标了 18、21、10、9、(9)，材料标记 28 和单位名称 17 是用 56 减出来的。
 ROW = 7
 CHANGE_COLS = [10, 10, 16, 16, 12, 16]   # 标记 处数 分区 更改文件号 签名 年、月、日
 SIGN_COLS = [12, 12, 16, 12, 12, 16]     # 设计 (签名) (年月日) 标准化 (签名) (年月日)
@@ -78,12 +78,12 @@ def _cells():
             cells.append(("", None, None, x, r * ROW, w, ROW))
     for lab, x, w in zip(["标记", "处数", "分区", "更改文件号", "签名", "年、月、日"], cx, CHANGE_COLS):
         cells.append((lab, None, None, x, 3 * ROW, w, ROW))
-    # 签字区：设计 / 标准化、审核、（空）、工艺 / 批准
+    # 签字区：设计 / 标准化、（空）、审核、工艺 / 批准（图 A.1：审核在第 7 行）
     sx = _xs(SIGN_COLS)
     rows = [(("设计", "designer", "author", "designer_date", "date"),
              ("标准化", "standardization", None, "standardization_date", None)),
-            (("审核", "checker", None, "checker_date", None), None),
             (None, None),
+            (("审核", "checker", None, "checker_date", None), None),
             (("工艺", "process", None, "process_date", None),
              ("批准", "approver", None, "approver_date", None))]
     for i, (left, right) in enumerate(rows):
@@ -97,28 +97,29 @@ def _cells():
             cells.append((lab, None, None, sx[lab_i], y, SIGN_COLS[lab_i], ROW))
             cells.append(("", f1, a1, sx[f1_i], y, SIGN_COLS[f1_i], ROW))
             cells.append(("", f2, a2, sx[f2_i], y, SIGN_COLS[f2_i], ROW))
-    # 中间：材料标记（21）| 阶段标记 4×6.5、重量 12、比例 12 的标签行（7）和填写行（18）| 共 张 第 张（10）
+    # 中间：材料标记 28 | 标签行 10 | 填写行 9 | 共 张 第 张 9
     mx = MID_X
-    cells.append(("", "material", None, mx, 0, MID_W, 21))
-    cells.append(("阶段标记", None, None, mx, 21, 26, ROW))
-    cells.append(("重量", None, None, mx + 26, 21, 12, ROW))
-    cells.append(("比例", None, None, mx + 38, 21, 12, ROW))
+    cells.append(("", "material", None, mx, 0, MID_W, 28))
+    cells.append(("阶段标记", None, None, mx, 28, 26, 10))
+    cells.append(("重量", None, None, mx + 26, 28, 12, 10))
+    cells.append(("比例", None, None, mx + 38, 28, 12, 10))
     for k in range(4):
-        cells.append(("", "stage" if k == 0 else "stage{}".format(k + 1), None, mx + k * 6.5, 28, 6.5, 18))
-    cells.append(("", "weight", None, mx + 26, 28, 12, 18))
-    cells.append(("", "scale", "scale", mx + 38, 28, 12, 18))
-    cells.append(("", None, None, mx, 46, MID_W, 10))
-    cells.append(("共", None, None, mx, 46, 8, 10, False))
-    cells.append(("", "sheet_count", "page_count", mx + 8, 46, 10, 10, False))
-    cells.append(("张", None, None, mx + 18, 46, 7, 10, False))
-    cells.append(("第", None, None, mx + 25, 46, 7, 10, False))
-    cells.append(("", "sheet_number", "page_number", mx + 32, 46, 10, 10, False))
-    cells.append(("张", None, None, mx + 42, 46, 8, 10, False))
-    # 右边：单位名称、图样名称、图样代号
+        cells.append(("", "stage" if k == 0 else "stage{}".format(k + 1), None, mx + k * 6.5, 38, 6.5, 9))
+    cells.append(("", "weight", None, mx + 26, 38, 12, 9))
+    cells.append(("", "scale", "scale", mx + 38, 38, 12, 9))
+    cells.append(("", None, None, mx, 47, MID_W, 9))
+    cells.append(("共", None, None, mx, 47, 8, 9, False))
+    cells.append(("", "sheet_count", "page_count", mx + 8, 47, 10, 9, False))
+    cells.append(("张", None, None, mx + 18, 47, 7, 9, False))
+    cells.append(("第", None, None, mx + 25, 47, 7, 9, False))
+    cells.append(("", "sheet_number", "page_number", mx + 32, 47, 10, 9, False))
+    cells.append(("张", None, None, mx + 42, 47, 8, 9, False))
+    # 右边：单位名称 17、图样名称 18、图样代号 12、投影符号 9（第一角画法按 4.2.3.6 可省略，格子留着）
     rx = RIGHT_X
-    cells.append(("", "company", "organization", rx, 0, RIGHT_W, 21))
-    cells.append(("", "title", "title", rx, 21, RIGHT_W, 25))
-    cells.append(("", "drawing_number", None, rx, 46, RIGHT_W, 10))
+    cells.append(("", "company", "organization", rx, 0, RIGHT_W, 17))
+    cells.append(("", "title", "title", rx, 17, RIGHT_W, 18))
+    cells.append(("", "drawing_number", None, rx, 35, RIGHT_W, 12))
+    cells.append(("", None, None, rx, 47, RIGHT_W, 9))
     return cells
 
 
@@ -135,7 +136,7 @@ def svg(size, landscape, binding):
     a('  <title>{}</title>'.format(escape("GB/T 14689 {} {} {}".format(
         size, "横放" if landscape else "竖放", "留装订边" if binding else "不留装订边"))))
     a('  <desc>问渠 CAD 国标图纸：幅面、图框按 GB/T 14689-2008；标题栏外框 180×56 按 GB/T 10609.1-2008，'
-      '格子按标准附录 A（右边名称及代号区的分格待核）。由 wenquest/gbsheets.py 生成。</desc>')
+      '格子按标准附录 A 图 A.1。由 wenquest/gbsheets.py 生成。</desc>')
     a('  <rect id="sheet_edge" x="0" y="0" width="{}" height="{}" style="fill:none;stroke:#000;stroke-width:{}"/>'
       .format(w, h, THIN))
     a('  <rect id="frame" x="{}" y="{}" width="{}" height="{}" style="fill:none;stroke:#000;stroke-width:{}"/>'
