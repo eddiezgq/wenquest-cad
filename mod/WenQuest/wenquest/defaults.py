@@ -42,6 +42,7 @@ VIEW = "User parameter:BaseApp/Preferences/View"
 UNITS = "User parameter:BaseApp/Preferences/Units"
 PARTDESIGN = "User parameter:BaseApp/Preferences/Mod/PartDesign"
 TECHDRAW = "User parameter:BaseApp/Preferences/Mod/TechDraw/General"
+OVERLAY_RIGHT = "User parameter:BaseApp/MainWindow/DockWindows/OverlayRight"
 
 
 def plan():
@@ -55,6 +56,10 @@ def plan():
         # 点实体、双击工程图时 FreeCAD 会自己切到零件设计 / 工程图工作台，命令区就没了：关掉
         (PARTDESIGN, "Bool", "SwitchToWB", False),
         (TECHDRAW, "Bool", "SwitchToWB", False),
+        # FreeCAD 1.1 缺省把任务面板放在右边的浮层里（OverlayRight 的 Widgets 缺省 "Tasks,"）。
+        # 问渠把它放在左边和模型树叠在一起（SolidWorks 属性管理器的位置）；浮层要关掉，
+        # 否则右边留一个空浮层，第一次按 Esc 先被它吃掉（关浮层），取消不了参数面板。
+        (OVERLAY_RIGHT, "String", "Widgets", ""),
     ]
 
 

@@ -129,9 +129,13 @@ def test_enter_accepts_and_escape_cancels():
 
     from wenquest import taskpanel
 
+    from wenquest import ribbon
+
     doc, body = _setup("sketch")
     Gui.runCommand("PartDesign_Pad")
     pump(0.6)
+    ribbon.ribbon().poll()  # 命令区的定时器（300 ms）会做这一步：把任务页翻到前面
+    pump(0.2)
     ctl = [c for c in taskpanel.controls() if c.isVisible()][0]
     tv = ctl.parentWidget()
     while tv is not None and tv.metaObject().className() != "Gui::TaskView::TaskView":
@@ -144,6 +148,8 @@ def test_enter_accepts_and_escape_cancels():
     Gui.Selection.addSelection(doc.getObject("Sketch"))
     Gui.runCommand("PartDesign_Pad")
     pump(0.6)
+    ribbon.ribbon().poll()
+    pump(0.2)
     ctl = [c for c in taskpanel.controls() if c.isVisible()][0]
     _key(tv, QtCore.Qt.Key_Return)
     pump(0.5)
@@ -173,3 +179,63 @@ def test_task_panel_sits_on_the_left_with_the_model_tree_and_says_ok_cancel():
     ctl = [c for c in taskpanel.controls() if c.isVisible()][0]
     ok = ctl.findChild(QtWidgets.QPushButton, "WQ_TaskOK")
     assert ok.text() == ("确定" if i18n.lang() == "zh" else "OK")
+
+
+def test_closing_the_panel_turns_back_to_the_model_tree():
+    import FreeCADGui as Gui
+    from PySide import QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    from wenquest import ribbon
+
+    _setup("sketch")
+    Gui.runCommand("PartDesign_Pad")
+    pump(0.6)
+    r = ribbon.ribbon()
+    r.poll()
+    Gui.Control.closeDialog()
+    pump(0.4)
+    r.poll()
+    pump(0.2)
+    mw = Gui.getMainWindow()
+    model = mw.findChild(QtWidgets.QDockWidget, "Model")
+    assert not model.visibleRegion().isEmpty()
+
+
+def test_big_buttons_show_their_whole_name():
+    from wenquest import ribbon
+
+    new_doc()
+    r = ribbon.ribbon()
+    r.build()
+    b = r.page("features").findChild(QtWidgets_cls(), "wqbtn:PartDesign_Pad")
+    assert b.width() >= b.fontMetrics().horizontalAdvance(b.text())
+
+
+def QtWidgets_cls():
+    from PySide import QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    return QtWidgets.QToolButton
+
+
+def test_no_leftover_overlay_eats_the_first_escape():
+    """FreeCAD 1.1 缺省把任务面板放右边浮层；问渠搬到左边后不能留空浮层（它会先吃掉第一次 Esc）。"""
+    import FreeCADGui as Gui
+    from PySide import QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    mw = Gui.getMainWindow()
+    pump(0.5)
+    visible = [w.objectName() for w in mw.findChildren(QtWidgets.QWidget)
+               if w.metaObject().className() == "Gui::OverlayTabWidget" and w.isVisible()]
+    assert visible == []

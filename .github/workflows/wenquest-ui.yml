@@ -19,11 +19,12 @@ jobs:
       - name: 纯 Python 测试
         shell: bash -el {0}
         run: python -m pytest -q mod/WenQuest/tests
-      - name: 界面测试（中文、英文各一遍）
+      - name: 界面测试（中文、英文各一遍；英文另在 1024×728 小屏上跑一遍）
         shell: bash -el {0}
         run: |
           sudo apt-get install -y -qq xvfb > /dev/null
-          for L in "Chinese (Simplified)" English; do
-            echo "== $L"
-            WQ_LANG="$L" PYTHONPATH="$CONDA_PREFIX/lib" xvfb-run -a -s "-screen 0 1600x1000x24" python mod/WenQuest/tests/run_gui.py
+          for cfg in "Chinese (Simplified)|1600x1000" "English|1600x1000" "English|1024x728"; do
+            L="${cfg%|*}"; SCR="${cfg#*|}"
+            echo "== $L $SCR"
+            WQ_LANG="$L" PYTHONPATH="$CONDA_PREFIX/lib" xvfb-run -a -s "-screen 0 ${SCR}x24" python mod/WenQuest/tests/run_gui.py
           done

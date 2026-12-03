@@ -94,7 +94,8 @@ def _button(action, big):
     if big:
         b.setToolButtonStyle(QtCore.Qt.ToolButtonTextUnderIcon)
         b.setIconSize(QtCore.QSize(BIG, BIG))
-        b.setMinimumWidth(56)
+        # 字不省略（窄屏时整页左右滚动，不把“拉伸凸台/基体”缩成“拉…体”）
+        b.setMinimumWidth(max(56, b.fontMetrics().horizontalAdvance(action.text()) + 16))
     else:
         b.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
         b.setIconSize(QtCore.QSize(SMALL, SMALL))
@@ -202,6 +203,7 @@ class Ribbon(QtWidgets.QWidget):
         self._sketch = False
         self._before_sketch = None
         self._task_done = False
+        self._docked = False
         v = QtWidgets.QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
@@ -340,6 +342,10 @@ class Ribbon(QtWidgets.QWidget):
         from . import popups
 
         popups.hook_active_view()
+        if not self._docked:  # 任务面板放左边（启动时它可能还没建好，这里补做一次）
+            from . import taskpanel
+
+            self._docked = taskpanel.dock_left(raise_tasks=False)
 
     def _task(self):
         """有任务面板时统一样式（细则 1.3）。"""
@@ -352,7 +358,16 @@ class Ribbon(QtWidgets.QWidget):
 
             self._task_done = taskpanel.decorate() > 0
         elif not active:
+            if self._task_done:
+                self._back_to_tree()
             self._task_done = False
+
+    @staticmethod
+    def _back_to_tree():
+        """任务面板关了：左边翻回模型树（SolidWorks 关掉属性管理器后回到设计树）。"""
+        model = Gui.getMainWindow().findChild(QtWidgets.QDockWidget, "Model")
+        if model is not None and model.isVisible():
+            model.raise_()
 
     def start(self):
         self.build()
