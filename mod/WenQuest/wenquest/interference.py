@@ -1,0 +1,364 @@
+"""干涉检查、间隙验证（细则-对标SW-3 第 1 步，对标表 5.6；SolidWorks 的“干涉检查”“间隙验证”）。
+
+- 干涉检查：装配里的零件（或选中的几个）两两先比包围盒，重叠了再求布尔交（OCCT），交出来体积 > 0 的算干涉，
+  列出零件对和干涉体积（mm³）；可选“贴合也算干涉”（体积为 0 但两者接触，例如面重合）。
+- 间隙验证：两两求最近距离（distToShape），小于给定值的列出来，并给出最近的两点。
+数值都由 OCCT 算，不估。结果显示用临时对象（红色的干涉体、间隙连线），关面板时删掉。
+"""
+
+import FreeCAD
+
+from .i18n import tr
+
+TEMP_GROUP = "WQ_CheckResults"  # 临时结果放在这个组里，关面板时整组删掉
+TOUCH_TOL = 1e-6  # 最近距离小于它算“接触”
+_LAST_PANEL = None  # 测试用：最近打开的面板
+
+
+# ---------------------------------------------------------------- 读装配
+def assembly_of(doc):
+    for o in doc.Objects:
+        if o.TypeId == "Assembly::AssemblyObject":
+            return o
+    return None
+
+
+class Item:
+    """装配里的一个零件实例：实例对象（App::Link 或零件本身）、显示名、世界坐标下的形体。"""
+
+    def __init__(self, obj, label, shape, root=None, sub=""):
+        self.obj = obj
+        self.label = label
+        self.shape = shape
+        self.root = root  # 选择用：根对象 + 子路径
+        self.sub = sub
+
+    def __repr__(self):
+        return "Item({})".format(self.label)
+
+
+def _is_joint(o):
+    return o.TypeId.startswith("Assembly::Joint") or o.TypeId in ("Assembly::JointGroup", "Assembly::ViewGroup",
+                                                                  "Assembly::BomGroup", "Assembly::SimulationGroup")
+
+
+def items_of(asm):
+    """装配体里所有零件实例（子装配展开），形体已变换到装配体所在的世界坐标。"""
+    import Part
+
+    out = []
+
+    def walk(container, prefix):
+        for o in getattr(container, "Group", []):
+            if _is_joint(o) or o.TypeId.startswith("App::Origin") or o.TypeId == "App::DocumentObjectGroup":
+                continue
+            target = o.getLinkedObject(True) if hasattr(o, "getLinkedObject") else o
+            if target is None:
+                continue
+            sub = prefix + o.Name + "."
+            if target.TypeId in ("Assembly::AssemblyObject", "App::Part"):
+                walk(target, sub)
+                continue
+            if not hasattr(target, "Shape") or target.Shape.isNull() or not target.Shape.Solids:
+                continue
+            try:
+                shape = Part.getShape(asm, sub, needSubElement=False, transform=True)
+            except Exception:
+                continue
+            if shape.isNull():
+                continue
+            shape = shape.copy()
+            shape.transformShape(asm.getGlobalPlacement().toMatrix())
+            label = o.Label if o.Label != target.Label else target.Label
+            out.append(Item(o, label, shape, asm, sub))
+
+    walk(asm, "")
+    return out
+
+
+def _solid(shape):
+    import Part
+
+    sols = shape.Solids
+    if len(sols) == 1:
+        return sols[0]
+    return Part.makeCompound(sols)
+
+
+# ---------------------------------------------------------------- 干涉
+def interferences(items, include_touch=False):
+    """两两干涉。返回 [(a, b, 体积 mm³, 交出来的形体或 None)]，体积大的在前。贴合（体积 0、接触）在
+    include_touch=True 时也列出，体积记 0。"""
+    out = []
+    for i in range(len(items)):
+        a = items[i]
+        ba = a.shape.BoundBox
+        for b in items[i + 1:]:
+            bb = b.shape.BoundBox
+            if not ba.intersect(bb):  # 包围盒连接触都没有
+                continue
+            common = None
+            vol = 0.0
+            try:
+                common = _solid(a.shape).common(_solid(b.shape))
+                vol = common.Volume if not common.isNull() else 0.0
+            except Exception:
+                common = None
+            if vol > 1e-6:
+                out.append((a, b, vol, common))
+            elif include_touch:
+                try:
+                    d = a.shape.distToShape(b.shape)[0]
+                except Exception:
+                    continue
+                if d < TOUCH_TOL:
+                    out.append((a, b, 0.0, None))
+    out.sort(key=lambda r: -r[2])
+    return out
+
+
+def clearances(items, limit):
+    """两两最近距离 < limit 的零件对。返回 [(a, b, 距离 mm, 点 1, 点 2)]，距离小的在前。干涉的距离记 0。"""
+    out = []
+    for i in range(len(items)):
+        a = items[i]
+        ba = a.shape.BoundBox
+        for b in items[i + 1:]:
+            bb = b.shape.BoundBox
+            # 包围盒之间的距离已经 >= limit 就不必算
+            gap = max(ba.XMin - bb.XMax, bb.XMin - ba.XMax, ba.YMin - bb.YMax, bb.YMin - ba.YMax,
+                      ba.ZMin - bb.ZMax, bb.ZMin - ba.ZMax, 0.0)
+            if gap >= limit:
+                continue
+            try:
+                d, pairs, _info = a.shape.distToShape(b.shape)
+            except Exception:
+                continue
+            if d < limit:
+                p1, p2 = pairs[0] if pairs else (None, None)
+                out.append((a, b, d, p1, p2))
+    out.sort(key=lambda r: r[2])
+    return out
+
+
+# ---------------------------------------------------------------- 显示结果
+def clear_results(doc):
+    g = doc.getObject(TEMP_GROUP)
+    if g is None:
+        return
+    for o in list(g.Group):
+        doc.removeObject(o.Name)
+    doc.removeObject(g.Name)
+
+
+def _group(doc):
+    g = doc.getObject(TEMP_GROUP)
+    if g is None:
+        g = doc.addObject("App::DocumentObjectGroup", TEMP_GROUP)
+        g.Label = tr("检查结果（临时）", "Check results (temporary)")
+    return g
+
+
+def show_interference(doc, common):
+    """把干涉体做成红色临时对象。"""
+    if common is None or common.isNull():
+        return None
+    o = doc.addObject("Part::Feature", "WQ_Interference")
+    o.Shape = common
+    _group(doc).addObject(o)
+    vo = getattr(o, "ViewObject", None)
+    if vo is not None:
+        vo.ShapeColor = (1.0, 0.0, 0.0)
+        vo.LineColor = (1.0, 0.0, 0.0)
+        vo.Transparency = 0
+    return o
+
+
+def show_gap(doc, p1, p2):
+    """两个最近点之间画一条临时连线。"""
+    import Part
+
+    if p1 is None or p2 is None or (p1 - p2).Length < 1e-9:
+        return None
+    o = doc.addObject("Part::Feature", "WQ_Gap")
+    o.Shape = Part.makeLine(p1, p2)
+    _group(doc).addObject(o)
+    vo = getattr(o, "ViewObject", None)
+    if vo is not None:
+        vo.LineColor = (1.0, 0.4, 0.0)
+        vo.LineWidth = 3
+    return o
+
+
+# ---------------------------------------------------------------- 面板
+class CheckPanel:
+    """干涉检查 / 间隙验证的任务面板。mode = "interference" 或 "clearance"。"""
+
+    def __init__(self, doc, items, mode):
+        from PySide import QtGui
+
+        QtWidgets = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+        self.doc = doc
+        self.items = items
+        self.mode = mode
+        self.results = []
+        self._saved = {}
+        w = QtWidgets.QWidget()
+        w.setWindowTitle(tr("干涉检查", "Interference Detection") if mode == "interference"
+                         else tr("间隙验证", "Clearance Verification"))
+        lay = QtWidgets.QVBoxLayout(w)
+        self.info = QtWidgets.QLabel(tr("零件 {} 个", "{} components").format(len(items)))
+        lay.addWidget(self.info)
+        if mode == "interference":
+            self.touch = QtWidgets.QCheckBox(tr("贴合（面重合）也算干涉", "Treat coincidence as interference"))
+            lay.addWidget(self.touch)
+            self.limit = None
+        else:
+            row = QtWidgets.QHBoxLayout()
+            row.addWidget(QtWidgets.QLabel(tr("最小间隙 (mm)", "Minimum clearance (mm)")))
+            self.limit = QtWidgets.QDoubleSpinBox()
+            self.limit.setDecimals(3)
+            self.limit.setRange(0.0, 1e6)
+            self.limit.setValue(1.0)
+            row.addWidget(self.limit)
+            lay.addLayout(row)
+            self.touch = None
+        self.run_btn = QtWidgets.QPushButton(tr("计算", "Calculate"))
+        self.run_btn.clicked.connect(self.run)
+        lay.addWidget(self.run_btn)
+        self.table = QtWidgets.QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(
+            [tr("零件 A", "Component A"), tr("零件 B", "Component B"),
+             tr("干涉体积 (mm³)", "Volume (mm³)") if mode == "interference" else tr("间隙 (mm)", "Clearance (mm)")])
+        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
+        self.table.itemSelectionChanged.connect(self._picked)
+        lay.addWidget(self.table)
+        self.summary = QtWidgets.QLabel("")
+        lay.addWidget(self.summary)
+        self.form = w
+        global _LAST_PANEL
+        _LAST_PANEL = self
+        self.run()
+
+    def run(self):
+        from PySide import QtGui
+
+        QtWidgets = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+        clear_results(self.doc)
+        if self.mode == "interference":
+            self.results = interferences(self.items, self.touch.isChecked())
+        else:
+            self.results = clearances(self.items, self.limit.value())
+        self.table.setRowCount(len(self.results))
+        for r, res in enumerate(self.results):
+            a, b, val = res[0], res[1], res[2]
+            for c, t in enumerate((a.label, b.label, "{:.3f}".format(val))):
+                self.table.setItem(r, c, QtWidgets.QTableWidgetItem(t))
+            if self.mode == "interference":
+                show_interference(self.doc, res[3])
+            else:
+                show_gap(self.doc, res[3], res[4])
+        if self.mode == "interference":
+            self.summary.setText(tr("干涉 {} 处", "{} interferences").format(len(self.results)) if self.results
+                                 else tr("没有干涉", "No interference"))
+        else:
+            self.summary.setText(tr("间隙不足 {} 处", "{} clearances below the limit").format(len(self.results))
+                                 if self.results else tr("间隙都够", "All clearances are sufficient"))
+        self.doc.recompute()
+
+    def _picked(self):
+        """选一行：这对零件以外的变透明，这对零件选中。"""
+        import FreeCADGui as Gui
+
+        rows = sorted({i.row() for i in self.table.selectedIndexes()})
+        if not rows:
+            return
+        a, b = self.results[rows[0]][0], self.results[rows[0]][1]
+        self._restore()
+        for it in self.items:
+            vo = getattr(it.obj, "ViewObject", None)
+            if vo is None or it in (a, b) or not hasattr(vo, "Transparency"):
+                continue
+            self._saved[it.obj.Name] = vo.Transparency
+            vo.Transparency = 80
+        Gui.Selection.clearSelection()
+        for it in (a, b):
+            if it.root is not None:
+                Gui.Selection.addSelection(it.root.Document.Name, it.root.Name, it.sub)
+
+    def _restore(self):
+        for name, t in self._saved.items():
+            o = self.doc.getObject(name)
+            if o is not None and getattr(o, "ViewObject", None) is not None:
+                o.ViewObject.Transparency = t
+        self._saved = {}
+
+    def _close(self):
+        import FreeCADGui as Gui
+
+        self._restore()
+        clear_results(self.doc)
+        self.doc.recompute()
+        Gui.Control.closeDialog()
+
+    def accept(self):
+        self._close()
+        return True
+
+    def reject(self):
+        self._close()
+        return True
+
+    def getStandardButtons(self):
+        return 0x00200000  # Close
+
+
+def _items_for_command():
+    """选中了零件就只查选中的（至少两个），否则查整个装配。"""
+    import FreeCADGui as Gui
+
+    doc = FreeCAD.ActiveDocument
+    asm = assembly_of(doc) if doc else None
+    if asm is None:
+        return doc, []
+    items = items_of(asm)
+    picked = set()
+    for s in Gui.Selection.getSelectionEx("", 0):
+        for sub in s.SubElementNames or [""]:
+            picked.add((s.Object.Name, sub.split(".")[0] if sub else ""))
+    if picked:
+        chosen = [it for it in items if any(it.sub.startswith(n + ".") or it.obj.Name == n
+                                            for (_r, n) in picked if n)]
+        if len(chosen) >= 2:
+            return doc, chosen
+    return doc, items
+
+
+class InterferenceCommand:
+    MODE = "interference"
+
+    def GetResources(self):
+        if self.MODE == "interference":
+            return {"MenuText": tr("干涉检查", "Interference Detection"),
+                    "ToolTip": tr("找出装配里互相穿进去的零件，列出干涉体积（选了零件就只查选中的）",
+                                  "Find components that intersect and report the interference volume")}
+        return {"MenuText": tr("间隙验证", "Clearance Verification"),
+                "ToolTip": tr("列出间隙小于给定值的零件对和实际最小间隙",
+                              "List component pairs closer than a given clearance")}
+
+    def IsActive(self):
+        doc = FreeCAD.ActiveDocument
+        return bool(doc and assembly_of(doc))
+
+    def Activated(self):
+        import FreeCADGui as Gui
+
+        doc, items = _items_for_command()
+        if len(items) < 2:
+            return
+        Gui.Control.closeDialog()
+        Gui.Control.showDialog(CheckPanel(doc, items, self.MODE))
+
+
+class ClearanceCommand(InterferenceCommand):
+    MODE = "clearance"

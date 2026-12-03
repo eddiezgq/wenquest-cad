@@ -137,3 +137,7 @@ WQ_GeomTolerance,,形位公差,Geometric Tolerance,,,几何公差;公差框格,�
 WQ_Datum,,基准特征,Datum Feature,,,基准符号;基准,待核
 WQ_BOM,,材料明细表,Bill of Materials,,,明细表;明细栏;BOM,SW2019新增功能(中文);SW2025新增功能(中文)
 WQ_AutoBalloon,,自动零件序号,AutoBalloon,,,零件序号;序号,待核
+WQ_Interference,,干涉检查,Interference Detection,,,干涉;碰撞,待核
+WQ_Clearance,,间隙验证,Clearance Verification,,,间隙,待核
+WQ_CollisionDetection,,碰撞检查,Collision Detection,碰撞检测,Collision Detection,碰撞,待核
+WQ_StopAtCollision,,碰撞时停止,Stop at collision,碰上就停,Stop at Collision,,待核

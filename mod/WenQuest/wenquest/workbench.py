@@ -131,6 +131,13 @@ def setup():
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: GB template not set: {}\n".format(e))
     try:
+        from . import collision
+
+        if collision.enabled():  # 上次开着碰撞检测：接着开
+            collision.enable(True)
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: collision detection not restored: {}\n".format(e))
+    try:
         done = commands.first_run()
         if done:
             FreeCAD.Console.PrintLog("WenQuest: first-run defaults " + ", ".join(done) + "\n")

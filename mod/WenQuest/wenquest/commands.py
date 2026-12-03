@@ -196,6 +196,14 @@ def register():
 
     Gui.addCommand("WQ_BOM", BomCommand())
     Gui.addCommand("WQ_AutoBalloon", AutoBalloonCommand())
+    from .interference import ClearanceCommand, InterferenceCommand
+
+    Gui.addCommand("WQ_Interference", InterferenceCommand())
+    Gui.addCommand("WQ_Clearance", ClearanceCommand())
+    from .collision import CollisionCommand, StopAtCollisionCommand
+
+    Gui.addCommand("WQ_CollisionDetection", CollisionCommand())
+    Gui.addCommand("WQ_StopAtCollision", StopAtCollisionCommand())
 
 
 def first_run():

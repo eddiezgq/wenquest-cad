@@ -68,7 +68,9 @@ def available(cmd):
 # ---------------------------------------------------------------- 按钮
 ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "TechDraw_LengthDimension",
              "WQ_GeomTolerance": "TechDraw_Annotation", "WQ_Datum": "TechDraw_Annotation",
-             "WQ_BOM": "TechDraw_SpreadsheetView", "WQ_AutoBalloon": "TechDraw_Balloon"}
+             "WQ_BOM": "TechDraw_SpreadsheetView", "WQ_AutoBalloon": "TechDraw_Balloon",
+             "WQ_Interference": "Part_Common", "WQ_Clearance": "Std_MeasureDistance",
+             "WQ_CollisionDetection": "Part_CheckGeometry", "WQ_StopAtCollision": "Std_DlgParameter"}
 
 
 def command_action(cmd, parent):
