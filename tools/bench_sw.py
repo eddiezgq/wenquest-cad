@@ -750,6 +750,205 @@ def asm_rows():
     row("5.15", "无", "没有装配特征（装配后打孔、切除）")
 
 
+WQ3 = "服务器实测通过（细则-对标SW-3）："
+WQ3_END = "；等 Eddie 本机验过改“有”"
+
+
+def asm_rows_wq():
+    """问渠界面层在：5.3、5.5、5.6、5.7 按第三轮实测（覆盖 asm_rows 里的这几行）。数值与手算对照。"""
+    import JointObject
+    import UtilsAssembly
+
+    from wenquest import collision, interference, mates, smartmate
+
+    V = App.Vector
+
+    def links(d, specs):
+        asm = d.addObject("Assembly::AssemblyObject", "Assembly")
+        out = []
+        for name, obj, at in specs:
+            k = asm.newObject("App::Link", name)
+            k.LinkedObject = obj
+            k.Placement.Base = V(*at)
+            obj.Visibility = False
+            out.append(k)
+        d.recompute()
+        return asm, out
+
+    def ground(asm, k):
+        g = UtilsAssembly.getJointGroup(asm).newObject("App::FeaturePython", "Ground")
+        JointObject.GroundedJoint(g, k)
+
+    def face(shape, normal, coord):
+        n = V(*normal)
+        axis = V(abs(n.x), abs(n.y), abs(n.z))
+        for i, f in enumerate(shape.Faces):
+            if (f.normalAt(0, 0) - n).Length < 1e-6 and abs(f.CenterOfMass.dot(axis) - coord) < 1e-6:
+                return "Face{}".format(i + 1)
+        raise LookupError((normal, coord))
+
+    def ref(asm, sub):
+        return mates.ref_of(asm, asm, sub)
+
+    # 5.6 干涉 / 间隙
+    _close_all()
+    d = App.newDocument("Interf")
+    cube = d.addObject("Part::Box", "Cube")
+    cube.Length = cube.Width = cube.Height = 20
+    asm, ks = links(d, [("Block1", cube, (0, 0, 0)), ("Block2", cube, (10, 0, 15)), ("Block3", cube, (33, 0, 0))])
+    items = interference.items_of(asm)
+    res = interference.interferences(items)
+    vol = [round(r[2], 6) for r in res]
+    gaps = interference.clearances(items, 5.0)
+    gap = [round(g[2], 6) for g in gaps]
+    for r in res:
+        interference.show_interference(d, r[3])
+    for k in ks:
+        interference.set_transparency(k, 60)  # 和干涉检查面板一样：零件半透明，红色干涉体看得见
+    _pump(0.5)
+    try:
+        Gui.ActiveDocument.ActiveView.viewIsometric()
+        Gui.SendMsgToActiveView("ViewFit")
+    except Exception:                                # noqa: BLE001
+        pass
+    s56 = _grab_with("5_6_interference")
+    ok56 = vol == [1000.0] and gap == [0.0, 3.0]
+    _close_all()
+
+    # 5.7 拖动碰撞（每步 7 mm，碰上就停）
+    d = App.newDocument("Drag")
+    sl = d.addObject("Part::Box", "SliderPart")
+    sl.Length, sl.Width, sl.Height = 10, 20, 20
+    stp = d.addObject("Part::Box", "StopPart")
+    stp.Length = stp.Width = stp.Height = 20
+    asm, (slider, _stop) = links(d, [("Slider", sl, (0, 0, 0)), ("Stop", stp, (50, 0, 0))])
+    collision.set_stop_at_collision(True)
+    collision.enable(True)
+    try:
+        w = collision.watch(d)
+        w.force = True
+        for x in (7, 14, 21, 28, 35, 42, 49, 56):
+            slider.Placement = App.Placement(V(x, 0, 0), App.Rotation())
+            _pump(0.05)
+        x57 = slider.Placement.Base.x
+        ok57 = abs(x57 - 40.0) < 0.5 and w.hits == [("Slider", "Stop")]
+        _pump(0.3)
+        try:
+            Gui.SendMsgToActiveView("ViewFit")
+            Gui.ActiveDocument.ActiveView.viewIsometric()
+            Gui.SendMsgToActiveView("ViewFit")
+        except Exception:                            # noqa: BLE001
+            pass
+        s57 = _grab_with("5_7_collision")
+    finally:
+        collision.enable(False)
+    _close_all()
+
+    # 5.3 限制距离、宽度、对称
+    d = App.newDocument("Adv")
+    rail = d.addObject("Part::Box", "RailPart")
+    rail.Length, rail.Width, rail.Height = 100, 20, 5
+    blk = d.addObject("Part::Box", "BlockPart")
+    blk.Length, blk.Width, blk.Height = 10, 20, 10
+    asm, (r_l, b_l) = links(d, [("Rail", rail, (0, 0, 0)), ("Block", blk, (40, 0, 5))])
+    ground(asm, r_l)
+
+    def xedge(shape, z):
+        for i, e in enumerate(shape.Edges):
+            p, q = e.Vertexes[0].Point, e.Vertexes[-1].Point
+            if abs(p.z - z) < 1e-6 and abs(q.z - z) < 1e-6 and abs(p.y) < 1e-6 and abs(q.y) < 1e-6 and abs(p.x - q.x) > 1:
+                return "Edge{}".format(i + 1)
+
+    mates.new_joint(asm, "Slider", ref(asm, "Rail." + xedge(rail.Shape, 5)), ref(asm, "Block." + xedge(blk.Shape, 0)))
+    b_l.Placement.Base = V(40, 0, 5)
+    d.recompute()
+    mates.limit_distance(asm, ref(asm, "Rail." + face(rail.Shape, (-1, 0, 0), 0)),
+                         ref(asm, "Block." + face(blk.Shape, (-1, 0, 0), 0)), 10, 30)
+    x_lim = b_l.Placement.Base.x
+    _close_all()
+    d = App.newDocument("Width")
+    wl = d.addObject("Part::Box", "WallL")
+    wl.Length, wl.Width, wl.Height = 10, 20, 10
+    wr = d.addObject("Part::Box", "WallR")
+    wr.Length, wr.Width, wr.Height = 10, 20, 10
+    wr.Placement.Base = V(26, 0, 0)
+    u = d.addObject("Part::MultiFuse", "Channel")
+    u.Shapes = [wl, wr]
+    tab = d.addObject("Part::Box", "TabPart")
+    tab.Length, tab.Width, tab.Height = 10, 20, 10
+    d.recompute()
+    asm, (g_l, t_l) = links(d, [("Groove", u, (0, 0, 0)), ("Tab", tab, (11, 0, 0))])
+    wl.Visibility = wr.Visibility = False
+    ground(asm, g_l)
+    mates.width_mate(asm, [ref(asm, "Groove." + face(u.Shape, (1, 0, 0), 10)), ref(asm, "Groove." + face(u.Shape, (-1, 0, 0), 26))],
+                     [ref(asm, "Tab." + face(tab.Shape, (-1, 0, 0), 0)), ref(asm, "Tab." + face(tab.Shape, (1, 0, 0), 10))])
+    x_w1 = t_l.Placement.Base.x
+    wr.Placement.Base = V(30, 0, 0)
+    d.recompute()
+    _pump(0.3)
+    x_w2 = t_l.Placement.Base.x
+    _pump(0.3)
+    try:
+        Gui.ActiveDocument.ActiveView.viewIsometric()
+        Gui.SendMsgToActiveView("ViewFit")
+    except Exception:                                # noqa: BLE001
+        pass
+    s53 = _grab_with("5_3_width")
+    ok53 = abs(x_lim - 30.0) < 1e-6 and abs(x_w1 - 13.0) < 1e-6 and abs(x_w2 - 15.0) < 1e-6
+    _close_all()
+
+    # 5.5 智能配合：Φ8 销到 Φ8 孔
+    d = App.newDocument("Peg")
+    pb = d.addObject("Part::Box", "PlateBox")
+    pb.Length, pb.Width, pb.Height = 40, 40, 10
+    hole = d.addObject("Part::Cylinder", "Hole")
+    hole.Radius, hole.Height = 4, 10
+    hole.Placement.Base = V(20, 20, 0)
+    plate = d.addObject("Part::Cut", "PlateCut")
+    plate.Base, plate.Tool = pb, hole
+    pin = d.addObject("Part::Cylinder", "PinPart")
+    pin.Radius, pin.Height = 4, 20
+    d.recompute()
+    asm, (p_l, n_l) = links(d, [("Plate", plate, (0, 0, 0)), ("Pin", pin, (70, 10, 0))])
+    pb.Visibility = hole.Visibility = False
+    ground(asm, p_l)
+
+    def circ(shape, z):
+        for i, e in enumerate(shape.Edges):
+            if "Circle" in e.Curve.TypeId and abs(e.Curve.Center.z - z) < 1e-6:
+                return "Edge{}".format(i + 1)
+
+    j, kind = smartmate.smart_mate(asm, ref(asm, "Pin." + circ(pin.Shape, 0)), ref(asm, "Plate." + circ(plate.Shape, 10)))
+    base = n_l.Placement.Base
+    axis = n_l.Placement.Rotation.multVec(V(0, 0, 1))
+    off = (base - V(20, 20, 0)) - axis * (base - V(20, 20, 0)).dot(axis)
+    ok55 = kind == "Revolute" and off.Length < 0.01 and abs(base.z - 10) < 0.01
+    _pump(0.3)
+    try:
+        Gui.ActiveDocument.ActiveView.viewIsometric()
+        Gui.SendMsgToActiveView("ViewFit")
+    except Exception:                                # noqa: BLE001
+        pass
+    s55 = _grab_with("5_5_smartmate")
+    _close_all()
+
+    def st(ok):
+        return "半" if ok else "错"
+
+    def pre(ok):
+        return WQ3 if ok else "服务器实测没过（细则-对标SW-3）："
+
+    row("5.3", st(ok53), pre(ok53) + "高级配合：限制距离 10–30 mm（滑块从 40 挪进 {:.3f}）、宽度（16 宽槽里 10 宽凸台居中 x={:.3f}，槽改 20 宽后 x={:.3f}，手算 13、15）、"
+        "限制角度、对称；路径、线性耦合要改求解器，在 3b".format(x_lim, x_w1, x_w2) + WQ3_END, [s53],
+        ["WQ_LimitDistance", "WQ_LimitAngle", "WQ_WidthMate", "WQ_SymmetricMate"])
+    row("5.5", st(ok55), pre(ok55) + "智能配合：Φ8 销底圆边到孔上口 → {}，轴线偏差 {:.4f} mm，销底 z={:.3f}；也可按住 Alt 拖".format(
+        kind, off.Length, base.z) + WQ3_END, [s55], ["WQ_SmartMate"])
+    row("5.6", st(ok56), pre(ok56) + "干涉检查：重叠 10×20×5 → {} mm³（手算 1000）；间隙验证（< 5 mm）→ {} mm（手算 0 干涉、3）".format(vol, gap)
+        + WQ3_END, [s56], ["WQ_Interference", "WQ_Clearance"])
+    row("5.7", st(ok57), pre(ok57) + "拖动时碰撞检测：每步 7 mm 拖向挡块，碰上停在 x={:.3f}（手算 40），碰到的面标红".format(x57)
+        + WQ3_END, [s57], ["WQ_CollisionDetection", "WQ_StopAtCollision"])
+
+
 # ============================================================ 六、工程图
 
 def drawing_rows():
@@ -1147,7 +1346,20 @@ def main():
                 RESULTS[rid] = {"status": "错", "note": "第二轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
             log("6.x wq", "ERROR", traceback.format_exc())
 
-    for fn in (ui_rows, sketch_rows, part_rows, param_rows, asm_rows, drawing_all, other_rows, ours_rows):
+    def asm_all():
+        asm_rows()
+        try:
+            import wenquest.mates  # noqa: F401 — 问渠界面层在才测第三轮
+        except ImportError:
+            return
+        try:
+            asm_rows_wq()
+        except Exception:                            # noqa: BLE001
+            for rid in ("5.3", "5.5", "5.6", "5.7"):
+                RESULTS[rid] = {"status": "错", "note": "第三轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
+            log("5.x wq", "ERROR", traceback.format_exc())
+
+    for fn in (ui_rows, sketch_rows, part_rows, param_rows, asm_all, drawing_all, other_rows, ours_rows):
         run(fn.__name__, lambda _rid, f=fn: f())
     info = {"version": App.Version()[:4], "results": RESULTS}
     json.dump(info, open(os.path.join(OUT, "results.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

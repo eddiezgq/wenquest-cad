@@ -190,6 +190,58 @@ def show_gap(doc, p1, p2):
     return o
 
 
+# ---------------------------------------------------------------- 每个实例自己的透明度
+def get_transparency(obj):
+    """零件实例的透明度（0–100）。App::Link 打开了“覆盖材质”时读自己的材质。"""
+    vo = getattr(obj, "ViewObject", None)
+    if vo is None:
+        return None
+    if getattr(vo, "OverrideMaterial", False) and hasattr(vo, "ShapeMaterial"):
+        return int(round(vo.ShapeMaterial.Transparency * 100))
+    return getattr(vo, "Transparency", None)
+
+
+def save_look(obj):
+    """记下实例的显示状态，用于复原。"""
+    vo = getattr(obj, "ViewObject", None)
+    if vo is None:
+        return None
+    look = {"t": getattr(vo, "Transparency", None)}
+    if hasattr(vo, "OverrideMaterial"):
+        look["override"] = vo.OverrideMaterial
+        look["mat_t"] = vo.ShapeMaterial.Transparency if hasattr(vo, "ShapeMaterial") else None
+    return look
+
+
+def set_transparency(obj, t):
+    """只改这一个实例：同一零件的多个 App::Link 共用零件的显示，所以 Link 用自己的覆盖材质。"""
+    vo = getattr(obj, "ViewObject", None)
+    if vo is None:
+        return
+    if hasattr(vo, "OverrideMaterial") and hasattr(vo, "ShapeMaterial"):
+        if not vo.OverrideMaterial:
+            vo.OverrideMaterial = True
+        m = vo.ShapeMaterial
+        m.Transparency = t / 100.0
+        vo.ShapeMaterial = m
+    elif hasattr(vo, "Transparency"):
+        vo.Transparency = t
+
+
+def restore_look(obj, look):
+    vo = getattr(obj, "ViewObject", None)
+    if vo is None or not look:
+        return
+    if "override" in look:
+        if look.get("mat_t") is not None:
+            m = vo.ShapeMaterial
+            m.Transparency = look["mat_t"]
+            vo.ShapeMaterial = m
+        vo.OverrideMaterial = look["override"]
+    elif look.get("t") is not None:
+        vo.Transparency = look["t"]
+
+
 # ---------------------------------------------------------------- 面板
 class CheckPanel:
     """干涉检查 / 间隙验证的任务面板。mode = "interference" 或 "clearance"。"""
@@ -258,6 +310,8 @@ class CheckPanel:
                 show_interference(self.doc, res[3])
             else:
                 show_gap(self.doc, res[3], res[4])
+        if self.mode == "interference" and self.results:
+            self._see_through()
         if self.mode == "interference":
             self.summary.setText(tr("干涉 {} 处", "{} interferences").format(len(self.results)) if self.results
                                  else tr("没有干涉", "No interference"))
@@ -266,31 +320,32 @@ class CheckPanel:
                                  if self.results else tr("间隙都够", "All clearances are sufficient"))
         self.doc.recompute()
 
+    def _see_through(self, pair=(), others=60, chosen=40):
+        """零件变半透明，红色干涉体才看得见（SolidWorks 也是这样）：选中的一对 chosen，其余 others。"""
+        for it in self.items:
+            if it.obj.Name not in self._saved:
+                self._saved[it.obj.Name] = save_look(it.obj)
+            set_transparency(it.obj, chosen if it in pair else others)
+
     def _picked(self):
-        """选一行：这对零件以外的变透明，这对零件选中。"""
+        """选一行：这对零件半透明（40 %）、其余几乎透明（85 %），这对零件选中。"""
         import FreeCADGui as Gui
 
         rows = sorted({i.row() for i in self.table.selectedIndexes()})
         if not rows:
             return
         a, b = self.results[rows[0]][0], self.results[rows[0]][1]
-        self._restore()
-        for it in self.items:
-            vo = getattr(it.obj, "ViewObject", None)
-            if vo is None or it in (a, b) or not hasattr(vo, "Transparency"):
-                continue
-            self._saved[it.obj.Name] = vo.Transparency
-            vo.Transparency = 80
+        self._see_through((a, b), others=85, chosen=40)
         Gui.Selection.clearSelection()
         for it in (a, b):
             if it.root is not None:
                 Gui.Selection.addSelection(it.root.Document.Name, it.root.Name, it.sub)
 
     def _restore(self):
-        for name, t in self._saved.items():
+        for name, look in self._saved.items():
             o = self.doc.getObject(name)
-            if o is not None and getattr(o, "ViewObject", None) is not None:
-                o.ViewObject.Transparency = t
+            if o is not None:
+                restore_look(o, look)
         self._saved = {}
 
     def _close(self):

@@ -111,13 +111,15 @@ def test_interference_panel_lists_and_cleans_up():
     assert panel.table.item(0, 2).text() == "1000.000"
     reds = [o for o in doc.Objects if o.Name.startswith("WQ_Interference")]
     assert len(reds) == 1 and abs(reds[0].Shape.Volume - 1000.0) < 1e-6
+    get = interference.get_transparency
+    assert [get(k) for k in links] == [60, 60, 60]  # 有干涉：零件都半透明，红色干涉体看得见
     panel.table.selectRow(0)
     pump(0.1)
-    assert links[2].ViewObject.Transparency == 80
+    assert [get(k) for k in links] == [40, 40, 85]  # 同一零件的三个实例各管各的
     panel.reject()
     pump(0.2)
     assert not [o for o in doc.Objects if o.Name.startswith("WQ_")]
-    assert links[2].ViewObject.Transparency == 0
+    assert [get(k) for k in links] == [0, 0, 0] and not any(k.ViewObject.OverrideMaterial for k in links)
 
 
 def _slider_assembly(doc):
