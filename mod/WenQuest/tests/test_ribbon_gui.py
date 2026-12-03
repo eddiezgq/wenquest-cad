@@ -228,6 +228,22 @@ def test_new_install_turns_off_freecad_auto_switching():
     assert not FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/TechDraw/General").GetBool("SwitchToWB", True)
 
 
+def workbench_selector_texts():
+    """工作台下拉框里本工作台那一项的字（下拉框和“视图 → 工作台”菜单都有）。"""
+    import FreeCADGui as Gui
+    from PySide import QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    out = []
+    for cb in Gui.getMainWindow().findChildren(QtWidgets.QComboBox):
+        if "Workbench" in cb.metaObject().className():
+            out += [cb.itemText(i) for i in range(cb.count()) if cb.itemText(i) in ("问渠", "WenQuest")]
+    return out
+
+
 def test_switching_language_relabels_the_command_manager():
     """特色 T8：中英一键切换，命令区跟着换（不用重启）。"""
     import FreeCADGui as Gui
@@ -243,11 +259,15 @@ def test_switching_language_relabels_the_command_manager():
         assert i18n.lang() == "en"
         assert r.tabs.tabText(0) == "Features"
         assert r.page("features").actions_by_cmd["PartDesign_Pad"].text() == "Extruded Boss/Base"
+        assert "WenQuest" in workbench_selector_texts()
         Gui.setLocale("Chinese (Simplified)")
         pump(0.5)
         assert i18n.lang() == "zh"
         assert r.tabs.tabText(0) == "特征"
         assert r.page("features").actions_by_cmd["PartDesign_Pad"].text() == "拉伸凸台/基体"
+        # 工具栏上的工作台下拉框也要跟着换（0.8.0-beta 服务器截图里中文界面还显示 WenQuest）
+        texts = workbench_selector_texts()
+        assert "问渠" in texts and "WenQuest" not in texts
     finally:
         Gui.setLocale(start or "English")
         pump(0.5)

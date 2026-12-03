@@ -7,70 +7,89 @@
  ],
  "results": {
   "1.1": {
-   "status": "无",
-   "note": "命令按工作台分（20 个工作台），要切换；没有 SolidWorks 那样按“草图 / 特征 / 装配 / 工程图”分页的单一命令区",
-   "shots": [
-    "ui_main.png"
-   ],
-   "commands": {}
-  },
-  "1.2": {
    "status": "半",
-   "note": "有模型树；有设为结尾（回退）、压缩、特征重排；没有可拖动的回退棒、没有文件夹",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 5 页 78 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
    "shots": [
-    "1_2_tree.png"
+    "1_1_ribbon_part_en.png",
+    "1_1_ribbon_assembly_en.png",
+    "1_1_ribbon_part_zh.png",
+    "1_1_ribbon_assembly_zh.png"
    ],
    "commands": {}
   },
   "1.3": {
    "status": "半",
-   "note": "有任务面板（左侧组合视图里填参数，有确定 / 取消）；各工作台样式不统一",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：任务面板在左边、和模型树叠在一起；顶上“拉伸凸台/基体” + ✓ 确定 / ✗ 取消（Enter / Esc）；编辑时命令区不消失：是；等 Eddie 本机录屏验过改“有”",
    "shots": [
-    "ui_main.png"
+    "1_3_task_en.png",
+    "1_3_task_zh.png"
    ],
    "commands": {}
   },
   "1.4": {
-   "status": "无",
-   "note": "选中面、边后只有右键菜单，没有弹出的关联工具栏",
-   "shots": [],
+   "status": "半",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：选中边 / 平面 / 特征 / 草图后鼠标旁弹出：边 → 圆角、倒角、测量；面 → 6 个命令；特征 → 编辑、退回、压缩、隐藏；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "1_4_context_en.png",
+    "1_4_context_zh.png"
+   ],
    "commands": {}
   },
   "1.5": {
-   "status": "无",
-   "note": "没有 S 键快捷栏；没有鼠标笔势",
-   "shots": [],
-   "commands": {}
-  },
-  "1.6": {
    "status": "半",
-   "note": "1.1 圆角、倒角有拖动手柄与透明预览（未逐个截图核）；拉伸深度、草图尺寸不能在 3D 里拖",
-   "shots": [],
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：3D 视图里按 S 弹出快捷栏（零件 / 草图 / 装配 / 工程图各一套，可自定义）：是；按住右键往上拖 → 上视：是；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "1_5_sbar_gesture_en.png",
+    "1_5_sbar_gesture_zh.png"
+   ],
    "commands": {}
   },
   "1.7": {
    "status": "半",
-   "note": "有 SolidWorks 导航方式：是；当前默认：Gui::CADNavigationStyle；有视图立方",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：新装默认 SolidWorks 导航（Gui::SolidWorksNavigationStyle）；Ctrl+1…8 视向、空格视图方向、Ctrl+N 新建：全对；等 Eddie 本机录屏验过改“有”",
    "shots": [],
    "commands": {}
   },
   "1.8": {
-   "status": "无",
-   "note": "工具栏、菜单里没有命令搜索",
-   "shots": [],
+   "status": "半",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区右上角搜索框（Ctrl+F）：“拉伸凸台”“凸台”“Pad”“Extruded Boss”都找到拉伸凸台/基体；旧叫法“等距实体”找到偏移实体；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "1_8_search_en.png",
+    "1_8_search_zh.png"
+   ],
    "commands": {}
   },
   "1.9": {
    "status": "半",
-   "note": "界面语言设置：跟系统；术语与 SolidWorks 中文版不同（凸台、凹槽、关节），翻译完整度未统计",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 131 行，SolidWorks 叫法 106 个，其中 69 个对到 SolidWorks 官方中文资料原文，37 个待核；等 Eddie 本机录屏验过改“有”",
    "shots": [
-    "ui_main.png"
+    "1_1_ribbon_part_en.png",
+    "1_1_ribbon_part_zh.png"
    ],
    "commands": {}
   },
   "1.10": {
    "status": "半",
-   "note": "工程图模板 126 个，其中国标（文件名含 GB）0 个；零件、装配没有国标模板组",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：“新建”对话框（Ctrl+N）：零件 / 装配体 / 工程图；国标图纸 20 张（A0–A4 横竖 × 留不留装订边，GB/T 14689 幅面与图框，标题栏外框 180×56）；“新建图纸”缺省国标 A3；单位 mm、kg、s；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "1_10_gb_a3_en.png",
+    "1_10_new_en.png",
+    "1_10_gb_a3_zh.png",
+    "1_10_new_zh.png"
+   ],
+   "commands": {}
+  },
+  "1.2": {
+   "status": "半",
+   "note": "有模型树；有设为结尾（关联工具栏“退回”）、压缩（关联工具栏“压缩”）、特征重排；没有可拖动的回退棒、没有文件夹（第四轮）",
+   "shots": [
+    "1_2_tree.png"
+   ],
+   "commands": {}
+  },
+  "1.6": {
+   "status": "半",
+   "note": "1.1 圆角、倒角有拖动手柄与透明预览（未逐个截图核）；拉伸深度、草图尺寸不能在 3D 里拖",
    "shots": [],
    "commands": {}
   },
@@ -90,7 +109,7 @@
   },
   "2.1": {
    "status": "半",
-   "note": "直线、圆、圆弧、矩形、多边形、槽口、样条、椭圆都有（没逐个画来核）；位置：SketcherWorkbench 工具栏 Geometries；SketcherWorkbench 菜单/工具栏",
+   "note": "直线、圆、圆弧、矩形、多边形、槽口、样条、椭圆都有（没逐个画来核）；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "Sketcher_CreateLine": true,
@@ -116,7 +135,7 @@
   },
   "2.3": {
    "status": "半",
-   "note": "外部几何（转换实体引用）、偏移（等距实体）、交线都有；位置：SketcherWorkbench 工具栏 Sketcher Tools；SketcherWorkbench 菜单/工具栏",
+   "note": "外部几何（转换实体引用）、偏移（等距实体）、交线都有；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "Sketcher_Projection": true,
@@ -126,7 +145,7 @@
   },
   "2.4": {
    "status": "半",
-   "note": "剪裁、延伸、对称（镜像）、平移阵列、旋转、缩放都有；位置：SketcherWorkbench 工具栏 Sketcher Tools；SketcherWorkbench 菜单/工具栏",
+   "note": "剪裁、延伸、对称（镜像）、平移阵列、旋转、缩放都有；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "Sketcher_Trimming": true,
@@ -147,7 +166,7 @@
   },
   "2.6": {
    "status": "半",
-   "note": "有验证草图、选出冲突 / 冗余约束；位置：AssemblyWorkbench 菜单/工具栏；SketcherWorkbench 菜单/工具栏",
+   "note": "有验证草图、选出冲突 / 冗余约束；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "Sketcher_ValidateSketch": true,
@@ -312,7 +331,7 @@
   },
   "3.15": {
    "status": "半",
-   "note": "有布尔（零件设计、Part 工作台）；缺：分割、移动 / 复制实体在零件设计里没有统一入口；位置：AssemblyWorkbench 菜单/工具栏；OpenSCADWorkbench 工具栏 Frequently-used Part WB tools",
+   "note": "有布尔（零件设计、Part 工作台）；缺：分割、移动 / 复制实体在零件设计里没有统一入口；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "PartDesign_Boolean": true,
@@ -323,7 +342,7 @@
   },
   "3.16": {
    "status": "半",
-   "note": "有去特征（删除面）；缺：移动面、替换面；位置：PartWorkbench 工具栏 Boolean Tools",
+   "note": "有去特征（删除面）；缺：移动面、替换面；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "Part_Defeaturing": true
@@ -377,7 +396,7 @@
   },
   "4.4": {
    "status": "半",
-   "note": "零件能加属性；工程图有“填模板字段”，不与零件属性自动联动；位置：TechDrawWorkbench 工具栏 TechDraw Pages",
+   "note": "零件能加属性；工程图有“填模板字段”，不与零件属性自动联动；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "TechDraw_FillTemplateFields": true
@@ -531,7 +550,7 @@
   },
   "6.2": {
    "status": "半",
-   "note": "有剖视、复杂剖视（阶梯剖）、局部视图、断开视图；缺：断裂剖视、半剖未核；位置：TechDrawWorkbench 工具栏 TechDraw Views；TechDrawWorkbench 菜单/工具栏",
+   "note": "有剖视、复杂剖视（阶梯剖）、局部视图、断开视图；缺：断裂剖视、半剖未核；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "TechDraw_SectionView": true,
@@ -559,7 +578,7 @@
   },
   "6.5": {
    "status": "半",
-   "note": "有尺寸公差、孔轴配合；位置：TechDrawWorkbench 工具栏 TechDraw Annotation",
+   "note": "有尺寸公差、孔轴配合；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "TechDraw_HoleShaftFit": true
@@ -573,7 +592,7 @@
   },
   "6.7": {
    "status": "半",
-   "note": "有表面粗糙度、焊接符号；位置：TechDrawWorkbench 工具栏 TechDraw Annotation",
+   "note": "有表面粗糙度、焊接符号；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "TechDraw_SurfaceFinishSymbols": true,
@@ -582,7 +601,7 @@
   },
   "6.8": {
    "status": "半",
-   "note": "有中心线、中心符号、螺纹线；位置：TechDrawWorkbench 菜单/工具栏",
+   "note": "有中心线、中心符号、螺纹线；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "TechDraw_FaceCenterLine": true,
@@ -592,7 +611,7 @@
   },
   "6.9": {
    "status": "半",
-   "note": "有零件序号、能放表格；缺：序号与明细表联动；位置：TechDrawWorkbench 工具栏 TechDraw Dimensions；TechDrawWorkbench 菜单/工具栏",
+   "note": "有零件序号、能放表格；缺：序号与明细表联动；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "TechDraw_Balloon": true,
@@ -675,7 +694,7 @@
   },
   "9.1": {
    "status": "半",
-   "note": "Part 工作台有拉伸、旋转、扫描、放样（可出曲面）；位置：OpenSCADWorkbench 工具栏 Frequently-used Part WB tools；PartWorkbench 工具栏 Part Tools",
+   "note": "Part 工作台有拉伸、旋转、扫描、放样（可出曲面）；位置：AssemblyWorkbench 菜单/工具栏",
    "shots": [],
    "commands": {
     "Part_Extrude": true,
@@ -686,7 +705,7 @@
   },
   "9.2": {
    "status": "半",
-   "note": "有填充、延伸、截面曲面、加厚；缺：曲面剪裁、等距曲面统一入口；位置：PartWorkbench 工具栏 Part Tools；SurfaceWorkbench 工具栏 Surface",
+   "note": "有填充、延伸、截面曲面、加厚；缺：曲面剪裁、等距曲面统一入口；位置：AssemblyWorkbench 菜单/工具栏；SurfaceWorkbench 工具栏 Surface",
    "shots": [],
    "commands": {
     "Surface_Filling": true,
@@ -768,7 +787,7 @@
   },
   "T1": {
    "status": "半",
-   "note": "零件库 85 个零件；连续 30 N·m、峰值 80 N·m、25 rpm 的关节选型：2 组，unknown、unknown（每组 11 项校验，缺数据判待确认）；AI 工作台命令 45 个",
+   "note": "零件库 97 个零件；连续 30 N·m、峰值 80 N·m、25 rpm 的关节选型：2 组，unknown、unknown（每组 11 项校验，缺数据判待确认）；AI 工作台命令 45 个",
    "shots": [
     "t_ai_workbench.png"
    ],

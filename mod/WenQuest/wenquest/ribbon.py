@@ -250,6 +250,7 @@ class Ribbon(QtWidgets.QWidget):
         self.search.setPlaceholderText(tr("搜索命令（Ctrl+F）", "Search commands (Ctrl+F)"))
         self.search.refresh()
         workbench._menu_title()
+        workbench._selector_text()
 
     # -- 建页
     def build(self, kind=None):

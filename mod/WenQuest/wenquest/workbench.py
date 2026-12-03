@@ -23,6 +23,33 @@ def _menu_title():
     return None
 
 
+def _selector_text():
+    """工作台下拉框和“视图 → 工作台”菜单里本工作台的字跟界面语言（FreeCAD 只在启动时读一次 MenuText）。"""
+    from PySide import QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    text = tr("问渠", "WenQuest")
+    WenQuestWorkbench.MenuText = text
+    mw = FreeCADGui.getMainWindow()
+    n = 0
+    action = getattr(QtGui, "QAction", None) or QtWidgets.QAction  # Qt6 在 QtGui，Qt5 在 QtWidgets
+    for a in mw.findChildren(action):
+        if a.objectName() == WORKBENCH or a.data() == WORKBENCH:
+            a.setText(text)
+            n += 1
+    for cb in mw.findChildren(QtWidgets.QComboBox):
+        if "Workbench" not in cb.metaObject().className():
+            continue
+        for i in range(cb.count()):
+            if cb.itemText(i) in ("问渠", "WenQuest") or cb.itemData(i) == WORKBENCH:
+                cb.setItemText(i, text)
+                n += 1
+    return n
+
+
 # 编辑这些模块的对象时，FreeCAD 会自己切到它们的工作台（零件设计特征：PartDesign ViewProvider::setEdit；
 # 草图：ViewObject.EditingWorkbench；装配、工程图同理）。在问渠里编辑时切回问渠，命令区不消失；
 # 编辑结束 FreeCAD 按原样切回“原来的工作台”= 问渠。
