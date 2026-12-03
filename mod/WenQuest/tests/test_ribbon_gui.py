@@ -271,3 +271,71 @@ def test_switching_language_relabels_the_command_manager():
     finally:
         Gui.setLocale(start or "English")
         pump(0.5)
+
+
+def _visible_toolbars():
+    import FreeCADGui as Gui
+    from PySide import QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    mw = Gui.getMainWindow()
+    return {t.objectName() for t in mw.findChildren(QtWidgets.QToolBar) if t.isVisible() and t.parent() is mw}
+
+
+def test_leaving_a_sketch_leaves_no_sketcher_toolbar_behind():
+    """12-03 Eddie 本机：退出草图后多出一排草图工具栏，命令区被挤下去一行。"""
+    import FreeCADGui as Gui
+
+    from wenquest import ribbon
+
+    doc = new_doc()
+    body, sk = rect_sketch(doc)
+    r = ribbon.ribbon()
+    pump(0.3)
+    r.poll()
+    before = _visible_toolbars()
+    Gui.ActiveDocument.setEdit(sk.Name)
+    pump(0.6)
+    r.poll()
+    Gui.ActiveDocument.resetEdit()
+    pump(0.6)
+    r.poll()
+    pump(0.3)
+    after = _visible_toolbars()
+    assert after - before == set()
+    assert before <= after  # 文件、视图这些标准工具栏不能跟着藏了
+
+
+def test_panel_title_names_the_command_before_anything_is_in_edit():
+    """“草图”先弹选基准面的面板，这时没有正在编辑的对象：标题用刚点的命令（不是“参数”）。"""
+    import FreeCADGui as Gui
+
+    from wenquest import ribbon, terms
+
+    new_doc()
+    r = ribbon.ribbon()
+    r.select("sketch")
+    r.page("sketch").actions_by_cmd["PartDesign_NewSketch"].trigger()
+    pump(0.6)
+    r.poll()
+    pump(0.2)
+    try:
+        assert Gui.Control.activeDialog()
+        title = Gui.getMainWindow().findChild(QtWidgets_(), "WQ_TaskTitle")
+        assert title is not None and title.text() == terms.label("PartDesign_NewSketch")
+    finally:
+        Gui.Control.closeDialog()
+        pump(0.3)
+
+
+def QtWidgets_():
+    from PySide import QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    return QtWidgets.QLabel

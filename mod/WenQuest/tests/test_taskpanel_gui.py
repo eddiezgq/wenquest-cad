@@ -239,3 +239,35 @@ def test_no_leftover_overlay_eats_the_first_escape():
     visible = [w.objectName() for w in mw.findChildren(QtWidgets.QWidget)
                if w.metaObject().className() == "Gui::OverlayTabWidget" and w.isVisible()]
     assert visible == []
+
+
+def test_model_tree_in_an_overlay_is_brought_back_next_to_the_task_panel():
+    """12-03 Eddie 本机：老配置里模型树在左边浮层（浮在 3D 视图上），任务面板单独占一列空着。"""
+    import FreeCAD
+    import FreeCADGui as Gui
+    from PySide import QtCore, QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    from wenquest import PARAM_PATH, taskpanel
+
+    new_doc()
+    mw = Gui.getMainWindow()
+    model = mw.findChild(QtWidgets.QDockWidget, "Model")
+    tasks = mw.findChild(QtWidgets.QDockWidget, "Tasks")
+    Gui.runCommand("Std_DockOverlayAll")  # 没有浮层时 = 全部放进浮层（老用户的样子）
+    pump(0.5)
+    assert taskpanel.in_overlay(model)
+    FreeCAD.ParamGet(PARAM_PATH).SetInt("DockLayout", 0)
+    try:
+        assert taskpanel.dock_left(raise_tasks=False)
+        pump(0.5)
+        assert not taskpanel.in_overlay(model) and not taskpanel.in_overlay(tasks)
+        assert mw.dockWidgetArea(model) == QtCore.Qt.LeftDockWidgetArea
+        assert tasks in mw.tabifiedDockWidgets(model)
+    finally:
+        if taskpanel.in_overlay(model):
+            Gui.runCommand("Std_DockOverlayAll")
+        FreeCAD.ParamGet(PARAM_PATH).SetInt("DockLayout", taskpanel.DOCK_LAYOUT)

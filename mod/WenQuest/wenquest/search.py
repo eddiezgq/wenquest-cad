@@ -76,7 +76,9 @@ def run(cmd):
             tr("“{}”现在用不了：先选好对象或打开文档", "“{}” is not available now: select something or open a document first")
             .format(terms.label(cmd)), 5000)
         return False
-    Gui.runCommand(cmd)
+    from . import taskpanel
+
+    taskpanel.run(cmd)
     return True
 
 

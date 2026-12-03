@@ -5,6 +5,8 @@ FreeCAD 1.1 的任务面板按钮本来就在顶上（TaskDialog::North），Ent
 这里只统一标题、图标和样式，不改各命令自己的面板内容。
 """
 
+import time
+
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
@@ -70,6 +72,23 @@ def _mark_icon(kind, size=20):
     return QtGui.QIcon(pm)
 
 
+_LAST = {"cmd": None, "t": 0.0}
+LAST_FRESH_S = 3.0  # 命令区点了命令后几秒内弹出的面板算这个命令的
+
+
+def run(cmd):
+    """命令区、搜索框、快捷栏、笔势都走这里：记下是哪个命令，面板标题用它的 SolidWorks 叫法
+    （例如“草图”先弹选基准面的面板，这时还没有正在编辑的对象）。"""
+    _LAST["cmd"], _LAST["t"] = cmd, time.monotonic()
+    Gui.runCommand(cmd)
+
+
+def last_command():
+    if _LAST["cmd"] and time.monotonic() - _LAST["t"] <= LAST_FRESH_S:
+        return _LAST["cmd"]
+    return None
+
+
 def editing_command():
     """正在编辑的对象对应的命令名；不知道返回 None。"""
     try:
@@ -79,7 +98,9 @@ def editing_command():
         return None
 
 
-def title_text():
+def title_text(fallback=True):
+    """面板标题：正在编辑的特征 → 它的 SolidWorks 叫法；否则刚从命令区点的命令；都不知道用“参数”。
+    fallback=False 时不知道就返回 None（已经加过的标题不要被冲掉）。"""
     cmd = editing_command()
     if cmd:
         return terms.label(cmd)
@@ -89,7 +110,10 @@ def title_text():
             return vp.Object.Label
     except Exception:
         pass
-    return tr("参数", "Parameters")
+    cmd = last_command()
+    if cmd:
+        return terms.label(cmd)
+    return tr("参数", "Parameters") if fallback else None
 
 
 def controls():
@@ -104,10 +128,24 @@ def controls():
     return out
 
 
+DOCK_LAYOUT = 2  # 1：只搬任务面板；2：模型树在浮层里也搬出来（12-03 Eddie 本机：模型树浮在 3D 视图上）
+
+
+def in_overlay(dock):
+    """停靠窗口是不是在 FreeCAD 1.1 的浮层（OverlayTabWidget）里。"""
+    w = dock.parentWidget() if dock is not None else None
+    while w is not None:
+        if "Overlay" in w.metaObject().className():
+            return True
+        w = w.parentWidget()
+    return False
+
+
 def dock_left(raise_tasks=True):
     """任务面板放到左边、和模型树叠在一起（SolidWorks 的属性管理器在设计树的位置）。
 
-    只在第一次做（参数 TasksDockedLeft）；以后用户自己挪到哪儿就在哪儿，FreeCAD 会记住。
+    只在第一次做（参数 DockLayout）；以后用户自己挪到哪儿就在哪儿，FreeCAD 会记住。
+    老用户的模型树常在左边浮层里（浮在 3D 视图上），任务面板就单独占一列、空着：先把浮层取消。
     """
     import FreeCAD
 
@@ -119,13 +157,22 @@ def dock_left(raise_tasks=True):
     if tasks is None:
         return False
     left = QtCore.Qt.LeftDockWidgetArea
-    if not p.GetBool("TasksDockedLeft", False):
+    if p.GetInt("DockLayout", 0) < DOCK_LAYOUT:
         model = mw.findChild(QtWidgets.QDockWidget, "Model")
+        if in_overlay(model) or in_overlay(tasks):
+            # 有浮层时这个命令 = 全部取消浮层（OverlayManager::ToggleAll → DisableAll），停靠窗口回到普通停靠区
+            Gui.runCommand("Std_DockOverlayAll")
         tasks.setFloating(False)
         mw.addDockWidget(left, tasks)
-        if model is not None and model.isVisible():
+        if model is not None:
+            if mw.dockWidgetArea(model) != left or model.isFloating():
+                model.setFloating(False)
+                mw.addDockWidget(left, model)
+            model.show()
             mw.tabifyDockWidget(model, tasks)
-        p.SetBool("TasksDockedLeft", True)
+            if not raise_tasks:
+                model.raise_()
+        p.SetInt("DockLayout", DOCK_LAYOUT)
     if raise_tasks and mw.dockWidgetArea(tasks) == left:
         tasks.show()
         tasks.raise_()
@@ -147,7 +194,9 @@ def decorate():
             continue
         title = ctl.findChild(QtWidgets.QLabel, "WQ_TaskTitle")
         if ctl.property(MARK) and title is not None:
-            title.setText(title_text())
+            text = title_text(fallback=False)
+            if text:
+                title.setText(text)
             continue
         lay = ctl.layout()
         title = QtWidgets.QLabel(title_text(), ctl)

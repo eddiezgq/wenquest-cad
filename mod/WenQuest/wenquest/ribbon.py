@@ -16,6 +16,13 @@ except ImportError:  # 老 PySide 封装
 from . import i18n, layout, terms
 from .i18n import tr
 
+
+def _run(cmd):
+    from . import taskpanel
+
+    taskpanel.run(cmd)
+
+
 OBJECT_NAME = "WQ_CommandManager"
 BIG = 28    # 大按钮图标
 SMALL = 16  # 小按钮图标
@@ -83,7 +90,7 @@ def command_action(cmd, parent):
 
         src.changed.connect(sync)
     a.setProperty("wq_command", cmd)
-    a.triggered.connect(lambda checked=False, c=cmd: Gui.runCommand(c))
+    a.triggered.connect(lambda checked=False, c=cmd: _run(c))
     return a
 
 
@@ -339,6 +346,7 @@ class Ribbon(QtWidgets.QWidget):
             if self._before_sketch and self._before_sketch != "sketch":
                 self.select(self._before_sketch)
         self._sketch = sk
+        self._hide_foreign_toolbars()
         self._task()
         from . import popups
 
@@ -362,6 +370,35 @@ class Ribbon(QtWidgets.QWidget):
             if self._task_done:
                 self._back_to_tree()
             self._task_done = False
+
+    _foreign = None
+
+    def _hide_foreign_toolbars(self):
+        """零件设计、草图、装配、工程图自己的工具栏不在问渠里出现：命令都在命令区。
+        FreeCAD 编辑草图结束时会把“草图”工具栏恢复显示（12-03 Eddie 本机：命令区被挤下去一行）。"""
+        from . import WORKBENCH, workbench
+
+        try:
+            if Gui.activeWorkbench().name() != WORKBENCH:
+                return
+        except Exception:
+            return
+        if not self._foreign:
+            names = set()
+            for wb in workbench.AUTO_SWITCH:
+                try:
+                    names |= set(Gui.getWorkbench(wb).listToolbars())
+                except Exception:
+                    pass
+            try:
+                names -= set(Gui.getWorkbench(WORKBENCH).listToolbars())
+            except Exception:
+                pass
+            self._foreign = names
+        mw = Gui.getMainWindow()
+        for tb in mw.findChildren(QtWidgets.QToolBar):
+            if tb.parent() is mw and tb.isVisible() and tb.objectName() in self._foreign:
+                tb.hide()
 
     @staticmethod
     def _back_to_tree():

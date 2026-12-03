@@ -19,6 +19,13 @@ except ImportError:
 from . import PARAM_PATH, terms
 from .i18n import tr
 
+
+def _run(cmd):
+    from . import taskpanel
+
+    taskpanel.run(cmd)
+
+
 # ---------------------------------------------------------------- 表 2：选中什么弹什么
 # 一项：命令名，或 (命令名, 中文, 英文) 覆盖显示文字，或 ("下拉", 中文, 英文, 图标命令, [命令…])
 CONTEXT = {
@@ -595,7 +602,7 @@ class ViewHook(QtCore.QObject):
             cmd = gesture_command(ctx, d) if d else None
             self.last_gesture = (d, cmd)
             if cmd:
-                QtCore.QTimer.singleShot(0, lambda c=cmd: Gui.runCommand(c))
+                QtCore.QTimer.singleShot(0, lambda c=cmd: _run(c))
             return True
         return False
 
