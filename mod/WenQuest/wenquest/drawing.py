@@ -1,0 +1,107 @@
+"""工程图命令（细则 1.9：命令叫 SolidWorks 的名字，就要做 SolidWorks 那件事）。
+
+标准三视图（SolidWorks Standard 3 View）：选零件（或不选、用文档里的零件），在当前图纸上一次放好
+主视图、俯视图、左视图。国标用第一角画法（GB/T 14692-2008）：俯视图在主视图下方，左视图在主视图右方。
+主视图方向取零件的“前视”（看向 +Y），不取 3D 窗口当前的角度；比例自动。
+12-03 Eddie 本机实测：原来这个按钮接的是 FreeCAD 的“投影组”，只放一个视图、方向是 3D 窗口当时的等轴测。
+"""
+
+import FreeCAD
+import FreeCADGui as Gui
+
+from .i18n import tr
+
+VIEW_TYPES = ("TechDraw::DrawPage", "TechDraw::DrawSVGTemplate", "TechDraw::DrawView")
+
+
+def active_page():
+    """当前窗口的图纸；不是图纸窗口就取当前文档里最后一张图纸。"""
+    try:
+        v = Gui.activeView()
+        p = getattr(v, "getPage", None)
+        if p:
+            return p()
+    except Exception:
+        pass
+    doc = FreeCAD.ActiveDocument
+    if doc is None:
+        return None
+    pages = [o for o in doc.Objects if o.isDerivedFrom("TechDraw::DrawPage")]
+    return pages[-1] if pages else None
+
+
+def _is_drawing(o):
+    return any(o.isDerivedFrom(t) for t in VIEW_TYPES)
+
+
+def source_objects(doc):
+    """选中的零件；没选就取文档里的实体（零件设计的实体 Body，没有就取最上层的有形状对象）。"""
+    sel = [o for o in Gui.Selection.getSelection(doc.Name) if not _is_drawing(o) and hasattr(o, "Shape")]
+    if sel:
+        return sel
+    bodies = [o for o in doc.Objects if o.TypeId == "PartDesign::Body"]
+    if bodies:
+        return bodies
+    return [o for o in doc.Objects if hasattr(o, "Shape") and not _is_drawing(o) and not o.InList
+            and not o.Shape.isNull()]
+
+
+def standard_3_view(page=None, objs=None):
+    """放标准三视图（第一角：主、俯、左）。返回投影组；放不了返回 None。"""
+    page = page or active_page()
+    if page is None:
+        return None
+    doc = page.Document
+    objs = objs or source_objects(doc)
+    if not objs:
+        return None
+    try:
+        w, h = float(page.Template.Width), float(page.Template.Height)
+    except Exception:
+        w, h = 420.0, 297.0
+    grp = doc.addObject("TechDraw::DrawProjGroup", "ProjGroup")
+    page.addView(grp)  # 放上图纸时 FreeCAD 把位置设成图纸中心，所以位置要在这之后设
+    grp.X = w * 0.38  # 主视图在左上，俯视图在下、左视图在右，标题栏在右下角
+    grp.Y = h * 0.62
+    grp.Source = objs
+    grp.ProjectionType = "First angle"
+    grp.ScaleType = "Automatic"
+    front = grp.addProjection("Front")
+    front = doc.getObject(front) if isinstance(front, str) else front
+    front.Direction = FreeCAD.Vector(0, -1, 0)
+    front.XDirection = FreeCAD.Vector(1, 0, 0)
+    grp.addProjection("Top")
+    grp.addProjection("Left")
+    doc.recompute()
+    _refresh_page(page)
+    return grp
+
+
+def _refresh_page(page):
+    """FreeCAD 1.1 新建的投影组在图纸窗口里画在原点（左下角外面），属性里的位置是对的；
+    把图纸窗口重开一次就按属性画（12-03 Eddie 本机实测，FreeCAD 自己的“投影组”命令也一样）。"""
+    try:
+        vo = page.ViewObject
+        if vo is not None and vo.Visibility:
+            vo.hide()
+            vo.show()
+    except Exception:
+        pass
+
+
+class Standard3View:
+    def GetResources(self):
+        return {"MenuText": tr("标准三视图", "Standard 3 View"),
+                "ToolTip": tr("在当前图纸上放主视图、俯视图、左视图（国标第一角画法）；先选零件，不选就用文档里的零件",
+                              "Front, top and left views on the current sheet (first-angle, GB); select the part first, "
+                              "or the document's part is used"),
+                "Pixmap": "actions/TechDraw_ProjectionGroup"}
+
+    def IsActive(self):
+        return active_page() is not None
+
+    def Activated(self):
+        grp = standard_3_view()
+        if grp is None:
+            FreeCAD.Console.PrintWarning(tr("标准三视图：没有找到图纸或零件\n", "Standard 3 View: no sheet or part found\n"))
+        return grp

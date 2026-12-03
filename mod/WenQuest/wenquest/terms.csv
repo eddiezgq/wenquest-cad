@@ -91,7 +91,8 @@ Assembly_CreateSimulation,Simulation,运动算例,Motion Study,,,仿真,SW2019�
 TechDraw_PageDefault,新建页面,,,新建图纸,New Sheet,页面,
 TechDraw_PageTemplate,从模板新建页面,,,从模板新建图纸,New Sheet From Template,,
 TechDraw_View,新建视图,模型视图,Model View,,,,SW2025新增功能(中文)
-TechDraw_ProjectionGroup,投影组,标准三视图,Standard 3 View,,,投影视图;三视图,待核
+TechDraw_ProjectionGroup,投影组,,,投影组,Projection Group,,FreeCAD
+WQ_Standard3View,,标准三视图,Standard 3 View,,,三视图,待核
 TechDraw_SectionView,截面视图,剖面视图,Section View,,,剖视图,SW2022新增功能(中文)（SW2025新增功能(中文)作剖视图）
 TechDraw_ComplexSection,复杂剖面视图,,,阶梯剖视图,Aligned/Stepped Section,复杂剖面,
 TechDraw_DetailView,局部视图,局部视图,Detail View,,,,SW2018新增功能(中文)

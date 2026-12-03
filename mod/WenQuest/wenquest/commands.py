@@ -182,13 +182,18 @@ def register():
     Gui.addCommand("WQ_ViewOrientation", ViewOrientation())
     Gui.addCommand("WQ_RestoreDefaults", RestoreDefaults())
     Gui.addCommand("WQ_ClassicFreeCAD", ClassicFreeCAD())
+    from .drawing import Standard3View
+
+    Gui.addCommand("WQ_Standard3View", Standard3View())
 
 
 def first_run():
     """新装第一次启动：写 SolidWorks 风格缺省。返回改了的项。"""
     p = FreeCAD.ParamGet(PARAM_PATH)
-    if p.GetInt("DefaultsVersion", 0) >= defaults.VERSION:
+    old = p.GetInt("DefaultsVersion", 0)
+    if old >= defaults.VERSION:
         return []
     done = defaults.apply(FreeCAD.ParamGet, defaults.set_shortcut_freecad)
-    _apply_navigation_now()
+    if old == 0:  # 老用户升级只补新项，不动他的导航方式
+        _apply_navigation_now()
     return done

@@ -66,6 +66,9 @@ def available(cmd):
 
 
 # ---------------------------------------------------------------- 按钮
+ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup"}
+
+
 def command_action(cmd, parent):
     """给 FreeCAD 命令做一个命令区用的 QAction。命令不存在返回 None。"""
     if not available(cmd):
@@ -79,7 +82,13 @@ def command_action(cmd, parent):
     tip = "<b>{}</b><br>{}<br><i>{}</i>".format(terms.label(cmd), src.statusTip() if src else info.get("toolTip", ""), cmd)
     a.setToolTip(tip)
     if src is not None:
-        a.setIcon(src.icon())
+        icon = src.icon()
+        if icon.isNull() and cmd in ICON_FROM:  # 问渠命令借 FreeCAD 命令的图标（注册时那个工作台的图标还没加载）
+            try:
+                icon = Gui.Command.get(ICON_FROM[cmd]).getAction()[0].icon()
+            except Exception:
+                pass
+        a.setIcon(icon)
         a.setEnabled(src.isEnabled())
 
         def sync(src=src, a=a):
@@ -355,6 +364,12 @@ class Ribbon(QtWidgets.QWidget):
             from . import taskpanel
 
             self._docked = taskpanel.dock_left(raise_tasks=False)
+            try:
+                idle = not Gui.Control.activeDialog()
+            except Exception:
+                idle = True
+            if self._docked and idle:  # 启动时左边先显示模型树（FreeCAD 可能记着上次停在任务面板）
+                self._back_to_tree()
 
     def _task(self):
         """有任务面板时统一样式（细则 1.3）。"""

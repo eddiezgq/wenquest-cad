@@ -55,7 +55,7 @@ SBAR_DEFAULT = {
     "assembly": ["Assembly_Insert", "Assembly_CreateJointFixed", "Assembly_CreateJointRevolute",
                  "Assembly_CreateJointSlider", "Assembly_ToggleGrounded", "Assembly_SolveAssembly",
                  "Assembly_CreateView", "Std_Measure"],
-    "drawing": ["TechDraw_View", "TechDraw_ProjectionGroup", "TechDraw_SectionView", "TechDraw_DetailView",
+    "drawing": ["TechDraw_View", "WQ_Standard3View", "TechDraw_SectionView", "TechDraw_DetailView",
                 "TechDraw_Dimension", "TechDraw_Annotation", "TechDraw_Balloon", "TechDraw_SurfaceFinishSymbols"],
 }
 SBAR_TITLES = {"part": ("零件", "Part"), "sketch": ("草图", "Sketch"), "assembly": ("装配体", "Assembly"),

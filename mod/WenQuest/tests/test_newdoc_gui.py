@@ -114,3 +114,40 @@ def test_gb_title_block_date_and_sheet_numbers():
     et = page.Template.EditableTexts
     assert et["designer_date"] == datetime.date.today().isoformat()
     assert et["sheet_number"] == "1" and et["sheet_count"] == "1"
+
+
+def test_standard_3_view_places_front_top_left_first_angle():
+    """SolidWorks 标准三视图：一次放主、俯、左；国标第一角（俯视在下、左视在右）；主视图方向是零件前视。
+    12-03 Eddie 本机：原来接的是 FreeCAD 投影组，只放一个、方向是 3D 窗口当时的等轴测。"""
+    import FreeCADGui as Gui
+
+    from fcutil import new_doc, rect_sketch
+    from wenquest import drawing, newdoc
+
+    doc = new_doc()
+    body, sk = rect_sketch(doc, 40, 20)
+    pad = body.newObject("PartDesign::Pad", "Pad")
+    pad.Profile = sk
+    pad.Length = 10
+    doc.recompute()
+    Gui.ActiveDocument.ActiveView.viewIsometric()  # 3D 窗口停在等轴测，也不能影响主视图方向
+    _doc, page = newdoc.new_drawing(doc=doc)
+    pump(0.5)
+    assert Gui.Command.get("WQ_Standard3View").isActive()
+    Gui.runCommand("WQ_Standard3View")
+    pump(1.0)
+    grps = [o for o in doc.Objects if o.TypeId == "TechDraw::DrawProjGroup"]
+    assert len(grps) == 1
+    g = grps[0]
+    assert g.ProjectionType == "First angle"
+    types = {v.Type: v for v in g.Views}
+    assert set(types) == {"Front", "Top", "Left"}
+    d = types["Front"].Direction
+    assert abs(d.x) < 1e-9 and abs(d.y + 1) < 1e-9 and abs(d.z) < 1e-9
+    # 第一角：俯视图在主视图下方，左视图在主视图右方（相对位置，单位 mm）
+    assert types["Top"].Y < types["Front"].Y and abs(types["Top"].X - types["Front"].X) < 1e-6
+    assert types["Left"].X > types["Front"].X and abs(types["Left"].Y - types["Front"].Y) < 1e-6
+    assert g.Source == [body]
+    # 放在图框里（12-03 第一次写的时候放到了图纸左下角外面）
+    w, h = float(page.Template.Width), float(page.Template.Height)
+    assert 0.2 * w < g.X < 0.6 * w and 0.4 * h < g.Y < 0.8 * h

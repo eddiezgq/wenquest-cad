@@ -128,6 +128,7 @@ DRAWING_LAYOUT = [
     "TechDraw_PageTemplate",
     "|",
     "TechDraw_View",
+    "WQ_Standard3View",
     "TechDraw_ProjectionGroup",
     "TechDraw_SectionView",
     "TechDraw_ComplexSection",

@@ -182,3 +182,23 @@ def test_gb_title_block_fields_are_editable_and_autofilled():
     assert fields["title"] == "title" and fields["scale"] == "scale" and fields["designer"] == "author"
     assert fields["designer_date"] == "date" and fields["company"] == "organization"
     assert fields["sheet_count"] == "page_count" and fields["sheet_number"] == "page_number"
+
+
+def test_upgrading_from_version_1_only_adds_the_new_items():
+    """老用户（第 1 版缺省已写）升级：只补第 2 版新加的项，他自己改过的旧设置不动。"""
+    p = FakeParams()
+    p(PARAM_PATH)["DefaultsVersion"] = 1
+    p(defaults.VIEW)["NavigationStyle"] = "Gui::BlenderNavigationStyle"
+    keys = {}
+    done = defaults.apply(p, lambda c, k: keys.setdefault(c, k) is not None)
+    assert done == ["SyncView"] and keys == {}
+    assert p(defaults.TREEVIEW)["SyncView"] is False
+    assert p(defaults.VIEW)["NavigationStyle"] == "Gui::BlenderNavigationStyle"
+    assert p(PARAM_PATH)["DefaultsVersion"] == defaults.VERSION
+    assert defaults.apply(p, None) == []
+
+
+def test_new_install_turns_off_tree_view_sync():
+    p = FakeParams()
+    defaults.apply(p, None)
+    assert p(defaults.TREEVIEW)["SyncView"] is False

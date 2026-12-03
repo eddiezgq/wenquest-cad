@@ -1,12 +1,13 @@
 """首次运行缺省（细则第一节 1.7、第二节“新装才改缺省”）。
 
 只在没写过本模块标记（DefaultsVersion）时改；用户以后自己改的设置不动。
+版本升了只补新加的项（plan 里每项带“从第几版起”），老用户已经改过的旧项不动。
 命令区里的“恢复 SolidWorks 风格缺省”调用 apply(force=True)。
 """
 
 from . import PARAM_PATH, WORKBENCH
 
-VERSION = 1
+VERSION = 2
 
 # 启动时在后台加载：命令区要用这些工作台的命令，不用再切工作台（FreeCAD 自己的 BackgroundAutoloadModules 机制）
 PRELOAD = [
@@ -43,6 +44,7 @@ UNITS = "User parameter:BaseApp/Preferences/Units"
 PARTDESIGN = "User parameter:BaseApp/Preferences/Mod/PartDesign"
 TECHDRAW = "User parameter:BaseApp/Preferences/Mod/TechDraw/General"
 OVERLAY_RIGHT = "User parameter:BaseApp/MainWindow/DockWindows/OverlayRight"
+TREEVIEW = "User parameter:BaseApp/Preferences/TreeView"
 
 
 def plan():
@@ -60,7 +62,21 @@ def plan():
         # 问渠把它放在左边和模型树叠在一起（SolidWorks 属性管理器的位置）；浮层要关掉，
         # 否则右边留一个空浮层，第一次按 Esc 先被它吃掉（关浮层），取消不了参数面板。
         (OVERLAY_RIGHT, "String", "Widgets", ""),
-    ]
+    ] + [item for item, _since in _ADDED]
+
+
+# 第 2 版起（12-03 Eddie 本机）：在工程图里点模型树的零件，FreeCAD 会跳到零件的 3D 窗口（树与视图同步），
+# 命令区跟着换成零件页，下一下就点错了命令。SolidWorks 在设计树里选东西不切窗口：关掉同步。
+_ADDED = [
+    ((TREEVIEW, "Bool", "SyncView", False), 2),
+]
+
+
+def _items(since):
+    """since 版以后新加的项（since=0 = 全部）。"""
+    if since <= 0:
+        return plan()
+    return [item for item, v in _ADDED if v > since]
 
 
 def applied(param):
@@ -74,8 +90,9 @@ def apply(param, shortcuts=None, force=False):
     """
     if applied(param) and not force:
         return []
+    old_version = 0 if force else param(PARAM_PATH).GetInt("DefaultsVersion", 0)
     done = []
-    for path, kind, name, value in plan():
+    for path, kind, name, value in _items(old_version):
         grp = param(path)
         if kind == "String" and name == "BackgroundAutoloadModules":
             # 合并，不覆盖用户已有的后台加载
@@ -83,7 +100,7 @@ def apply(param, shortcuts=None, force=False):
             value = ",".join(old + [w for w in PRELOAD if w not in old])
         getattr(grp, "Set" + kind)(name, value)
         done.append(name)
-    if shortcuts is not None:
+    if shortcuts is not None and old_version == 0:
         for cmd, key in VIEW_SHORTCUTS.items():
             if shortcuts(cmd, key):
                 done.append(cmd)
