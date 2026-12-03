@@ -1,7 +1,7 @@
 """材料明细表 + 零件序号（细则-对标SW-2 第 4 步，对标表 6.9；SolidWorks 的“材料明细表”“自动零件序号”）。
 
 - 明细表：从装配体读零件（App::Link 指向同一个零件的合并、数量自动数），按 GB/T 10609.2 明细栏的格式画在
-  标题栏正上方：序号、代号、名称、数量、材料、重量（单件、总计）、备注；序号从下往上排。
+  标题栏正上方：序号、代号、名称、数量、材料、质量（单件、总计）、备注；序号从下往上排。
   列宽 8 / 40 / 44 / 8 / 38 / 10 / 12 / 20（合计 180，和标题栏同宽），行高 7——照 GB/T 10609.2-2009 的常用格式，
   标准原文在线拿不到，等 Eddie 核（见细则偏差）。
 - 零件序号：给视图里每种零件放一个序号气泡，号码就是明细表的行号；指引线起点在零件的投影中心。
@@ -20,7 +20,7 @@ from .i18n import tr
 V = FreeCAD.Vector
 COLS = [("序号", 8), ("代号", 40), ("名称", 44), ("数量", 8), ("材料", 38), ("单件", 10), ("总计", 12), ("备注", 20)]
 ROW = 7.0
-HEAD = 14.0  # 表头两行：重量下面再分单件、总计
+HEAD = 14.0  # 表头两行：上半格单件、总计，下半格“质量”一整格（GB/T 10609.2-2009 图 A.1）
 LW = 0.35
 FONT = "osifont, 'Noto Sans CJK SC', sans-serif"
 TAG = "WQBom"  # 明细表符号上记着装配体名和每行的零件
@@ -108,15 +108,14 @@ def bom_svg(rows):
     out = ['<rect x="0" y="0" width="{:g}" height="{:g}" {}/>'.format(w, h, st)]
     hy = len(rows) * ROW
     for i, x in enumerate(xs[1:], 1):
-        if i == 6:  # 单件、总计之间：表头上半格是“重量”一整格，不画
-            out.append('<path d="M {:g},0 L {:g},{:g}" {}/>'.format(x, x, hy, st))
-            out.append('<path d="M {:g},{:g} L {:g},{:g}" {}/>'.format(x, hy + HEAD / 2, x, h, st))
+        if i == 6:  # 单件、总计之间：数据行和表头上半格有线，下半格“质量”一整格不画
+            out.append('<path d="M {:g},0 L {:g},{:g}" {}/>'.format(x, x, hy + HEAD / 2, st))
         else:
             out.append('<path d="M {:g},0 L {:g},{:g}" {}/>'.format(x, x, h, st))
     for r in range(len(rows) + 1):
         y = r * ROW
         out.append('<path d="M 0,{:g} L {:g},{:g}" {}/>'.format(y, w, y, st))
-    # 表头：重量一格横跨单件、总计
+    # 表头：“质量”一格横跨单件、总计（在下半格）
     wx = xs[5]
     ww = COLS[5][1] + COLS[6][1]
     out.append('<path d="M {:g},{:g} L {:g},{:g}" {}/>'.format(wx, hy + HEAD / 2, wx + ww, hy + HEAD / 2, st))
@@ -128,10 +127,10 @@ def bom_svg(rows):
 
     for i, (name, cw) in enumerate(COLS):
         if i in (5, 6):
-            out.append(text(name, xs[i] + cw / 2, hy + HEAD * 0.75, cw))
+            out.append(text(name, xs[i] + cw / 2, hy + HEAD * 0.25, cw))
         else:
             out.append(text(name, xs[i] + cw / 2, hy + HEAD / 2, cw))
-    out.append(text("重量", wx + ww / 2, hy + HEAD * 0.25, ww))
+    out.append(text("质量", wx + ww / 2, hy + HEAD * 0.75, ww))
     for j, row in enumerate(rows):
         y = hy - (j + 1) * ROW + ROW / 2  # 第 1 行紧挨表头
         vals = [str(row["no"]), row["code"], row["name"], str(row["qty"]), row["material"], row["unit"],

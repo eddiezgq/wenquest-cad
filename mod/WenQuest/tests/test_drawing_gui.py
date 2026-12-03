@@ -350,3 +350,30 @@ def test_model_items_on_a_stepped_shaft():
     got = sorted((d.References2D[0][0].Type, round(float(d.getRawValue()), 3)) for d in placed)
     assert got == sorted([("Front", 30.0), ("Front", 20.0), ("Left", 10.0)]), (got, missed)
     assert [m.value for m in missed] == [6.0]
+
+
+def test_bom_header_and_gdt_symbols_follow_the_standards():
+    """GB/T 10609.2-2009 图 A.1：表头上半格单件、总计，下半格“质量”；GB/T 1182-2018 附录 F 量得的符号大小。"""
+    import re
+
+    from wenquest import bom, gdt
+
+    svg, w, h = bom.bom_svg([])
+    assert (w, h) == (180, 14) and "质量" in svg and "重量" not in svg
+    ys = {t: float(y) for y, t in re.findall(r'<text x="[^"]+" y="([^"]+)"[^>]*>([^<]+)</text>', svg)}
+    assert ys["单件"] < 7 < ys["质量"] and ys["总计"] < 7
+
+    def box(key):
+        d = " ".join(re.findall(r' d="([^"]+)"', gdt.symbol_paths(key, 0, 0, 7)))
+        nums = [float(v) for v in re.findall(r"-?\d+\.\d+", d)]
+        if key.startswith("profile"):  # 弧：取起止点和半径
+            x1, y1, r, _, x2, _ = nums[:6]
+            return x2 - x1, r, y1
+        xs, ys_ = nums[0::2], nums[1::2]
+        return max(xs) - min(xs), max(ys_) - min(ys_), max(ys_)
+
+    for key, (bw, bh) in {"perpendicularity": (0.73, 0.71), "angularity": (0.71, 0.69),
+                          "profile_surface": (0.75, 0.375)}.items():
+        got_w, got_h, bottom = box(key)
+        assert abs(got_w - bw * 7) < 0.1 and abs(got_h - bh * 7) < 0.15, (key, got_w, got_h)
+        assert 7 * 0.5 < bottom < 7, key

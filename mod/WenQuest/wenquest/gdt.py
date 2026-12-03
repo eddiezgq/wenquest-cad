@@ -3,7 +3,10 @@
 按 GB/T 1182-2018：框格分格——第一格是特征项目符号，第二格是公差值（圆、圆柱形公差带前加 Φ，
 后面可加 Ⓜ Ⓛ Ⓔ 等要求），后面各格是基准字母。框格高 = 2 倍字高（字高 3.5 → 框高 7 mm），符号格是正方形。
 基准符号：方框里写大写字母，细实线连到涂黑（或空白）三角形，三角形贴在被测要素上。
-符号的线条比例是问渠照标准图例画的（标准原文在线拿不到，等 Eddie 核图例，见细则偏差）。
+符号大小：GB/T 1182-2018 附录 F（12-03 Eddie 给的原文）图 F.1、F.4、F.5 的方格图上量得——框高 F 时，
+⊥ 宽 0.73F、高 0.71F，∠ 宽 0.71F、高 0.69F（斜边约 45°），⌓ 宽 0.75F、高 0.39F（半圆），上下各留约 0.15F；
+这几个照量出来的画，线轮廓度 ⌒ 用 ⌓ 的弧。其余符号的比例标准 5 章注说见 ISO 7083（GB/T 18594），原文没拿到，
+照表 1 的图样画，待核。
 
 框格、基准都用 TechDraw 的符号对象（DrawViewSymbol，内容是这里生成的 SVG，框格的引线和箭头也画在里面），
 挂在所选的视图上（Owner），视图挪动跟着走。
@@ -67,18 +70,19 @@ def symbol_paths(key, x, y, s):
         rr = r * 0.8
         return circ(c[0], c[1], rr) + line(c[0] - rr - s * 0.12, B, c[0] - rr + s * 0.12 + s * 0.1, T) + \
             line(c[0] + rr - s * 0.12 - s * 0.1, B, c[0] + rr + s * 0.12, T)
-    if key == "profile_line":
-        return '<path d="M {:.3f},{:.3f} A {:.3f},{:.3f} 0 0 1 {:.3f},{:.3f}" {}/>'.format(
-            L, c[1] + r * 0.6, r * 1.1, r * 1.1, R, c[1] + r * 0.6, st)
-    if key == "profile_surface":
-        return '<path d="M {:.3f},{:.3f} A {:.3f},{:.3f} 0 0 1 {:.3f},{:.3f} Z" {}/>'.format(
-            L, c[1] + r * 0.6, r * 1.1, r * 1.1, R, c[1] + r * 0.6, st)
+    if key in ("profile_line", "profile_surface"):  # 附录 F 图 F.5：宽 0.75F 的半圆，上下居中
+        pr = s * 0.375
+        by = y + s * (0.5 + 0.39 / 2)
+        return '<path d="M {:.3f},{:.3f} A {:.3f},{:.3f} 0 0 1 {:.3f},{:.3f}{}" {}/>'.format(
+            c[0] - pr, by, pr, pr, c[0] + pr, by, " Z" if key == "profile_surface" else "", st)
     if key == "parallelism":
         return line(L + s * 0.12, B, L + s * 0.32, T) + line(R - s * 0.32, B, R - s * 0.12, T)
-    if key == "perpendicularity":
-        return line(L, B, R, B) + line(c[0], B, c[0], T)
-    if key == "angularity":
-        return line(L, B, R, B) + line(L, B, R, T + s * 0.05)
+    if key == "perpendicularity":  # 图 F.1：宽 0.73F、高 0.71F
+        pl, pr_, pt, pb = c[0] - s * 0.365, c[0] + s * 0.365, y + s * 0.14, y + s * 0.85
+        return line(pl, pb, pr_, pb) + line(c[0], pb, c[0], pt)
+    if key == "angularity":  # 图 F.4：宽 0.71F、高 0.69F
+        al, ar, at, ab = c[0] - s * 0.355, c[0] + s * 0.355, y + s * 0.155, y + s * 0.845
+        return line(al, ab, ar, ab) + line(al, ab, ar, at)
     if key == "position":
         return circ(c[0], c[1], r * 0.75) + line(L, c[1], R, c[1]) + line(c[0], T - s * 0.05, c[0], B + s * 0.05)
     if key == "coaxiality":
