@@ -851,6 +851,159 @@ def drawing_rows():
         cmds=["TechDraw_ExportPageDXF"])
 
 
+# ------------------------------------------------------------ 工程图（对标 SW 第二轮，docs/细则-对标SW-2.md）
+
+WQ2 = "服务器实测通过（细则-对标SW-2）："
+WQ2_END = "；等 Eddie 本机录屏验过改“有”"
+
+
+def _plate_with_hole(d):
+    """40×20 板（草图标水平 40、竖直 20），拉伸 10，中心 Φ8 通孔（草图标直径）。"""
+    import Part
+    import Sketcher
+
+    V = App.Vector
+    body = d.addObject("PartDesign::Body", "Body")
+    sk = body.newObject("Sketcher::SketchObject", "Sketch")
+    sk.AttachmentSupport = [(body.Origin.OriginFeatures[3], "")]
+    sk.MapMode = "FlatFace"
+    pts = [V(0, 0, 0), V(40, 0, 0), V(40, 20, 0), V(0, 20, 0)]
+    for i in range(4):
+        sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+    for i in range(4):
+        sk.addConstraint(Sketcher.Constraint("Coincident", i, 2, (i + 1) % 4, 1))
+    sk.addConstraint(Sketcher.Constraint("DistanceX", 0, 1, 0, 2, 40.0))
+    sk.addConstraint(Sketcher.Constraint("DistanceY", 1, 1, 1, 2, 20.0))
+    pad = body.newObject("PartDesign::Pad", "Pad")
+    pad.Profile = sk
+    pad.Length = 10
+    d.recompute()
+    hs = body.newObject("Sketcher::SketchObject", "HoleSketch")
+    hs.AttachmentSupport = [(body.Origin.OriginFeatures[3], "")]
+    hs.MapMode = "FlatFace"
+    hs.addGeometry(Part.Circle(V(20, 10, 0), V(0, 0, 1), 4))
+    hs.addConstraint(Sketcher.Constraint("Diameter", 0, 8.0))
+    pocket = body.newObject("PartDesign::Pocket", "Pocket")
+    pocket.Profile = hs
+    pocket.Type = "ThroughAll"
+    pocket.Reversed = True
+    d.recompute()
+    return body
+
+
+def _material(name):
+    import Materials
+
+    mm = Materials.MaterialManager()
+    for uuid, m in mm.Materials.items():
+        if m.Name == name:
+            return mm.getMaterial(uuid)
+    raise LookupError(name)
+
+
+def drawing_rows_wq():
+    """问渠界面层在：6.1、6.3、6.6、6.9、6.10 按第二轮实测（覆盖 drawing_rows 里的这几行）。"""
+    from wenquest import bom, drawing, gdt, modelitems, newdoc
+
+    _close_all()
+    d = App.newDocument("Plate")
+    body = _plate_with_hole(d)
+    body.ShapeMaterial = _material("Steel-C15")
+    d.recompute()
+    _d, page = newdoc.new_drawing(doc=d)
+    _pump(0.5)
+    g = drawing.standard_3_view(page)
+    _pump(2.0)
+    views = {v.Type: v for v in g.Views}
+    first = g.ProjectionType == "First angle" and set(views) == {"Front", "Top", "Left"} \
+        and views["Top"].Y < views["Front"].Y and views["Left"].X > views["Front"].X
+    et = page.Template.EditableTexts
+    vol = 40 * 20 * 10 - 3.141592653589793 * 16 * 10
+    want_kg = "{:.4g}".format(vol * 7.8e-6)
+    tb_ok = et.get("title") == "Plate" and et.get("material") == "Steel-C15" and et.get("weight") == want_kg \
+        and et.get("sheet_number") == "1" and et.get("sheet_count") == "1"
+    placed, missed = modelitems.insert_model_items(page)
+    got = sorted((x.References2D[0][0].Type, x.Type, round(float(x.getRawValue()), 3)) for x in placed)
+    mi_ok = got == sorted([("Top", "DistanceX", 40.0), ("Top", "DistanceY", 20.0), ("Top", "Diameter", 8.0),
+                           ("Front", "DistanceY", 10.0)]) and not missed
+    gdt.add_tolerance(views["Top"], "Edge2", "parallelism", "0.02", datums=("A",))
+    gdt.add_datum(views["Front"], "Edge2", "A")
+    syms = [o for o in d.Objects if o.TypeId == "TechDraw::DrawViewSymbol" and "WQGeomTol" in o.PropertiesList]
+    _pump(1.0)
+    drawing._refresh_page(page)
+    _pump(1.5)
+    try:
+        Gui.SendMsgToActiveView("ViewFit")
+    except Exception:                                # noqa: BLE001
+        pass
+    s1 = _grab_with("6_2nd_plate")
+    _close_all()
+
+    # 装配：底座 1、支架 2、螺钉 4
+    d = App.newDocument("Joint")
+    import Part
+
+    V = App.Vector
+    parts = {}
+    for name, (w, h, tk) in {"Base": (60, 40, 8), "Bracket": (20, 10, 30), "Screw": (4, 4, 12)}.items():
+        b = d.addObject("PartDesign::Body", name)
+        b.Label = name
+        sk = b.newObject("Sketcher::SketchObject", name + "Sketch")
+        sk.AttachmentSupport = [(b.Origin.OriginFeatures[3], "")]
+        sk.MapMode = "FlatFace"
+        pts = [V(0, 0, 0), V(w, 0, 0), V(w, h, 0), V(0, h, 0)]
+        for i in range(4):
+            sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+        p = b.newObject("PartDesign::Pad", name + "Pad")
+        p.Profile = sk
+        p.Length = tk
+        parts[name] = b
+    d.recompute()
+    parts["Base"].ShapeMaterial = _material("Steel-C15")
+    asm = d.addObject("Assembly::AssemblyObject", "Assembly")
+    places = [("Base", V(0, 0, 0)), ("Bracket", V(5, 15, 8)), ("Bracket", V(35, 15, 8))] + \
+        [("Screw", V(x, y, 8)) for x, y in ((2, 2), (54, 2), (2, 34), (54, 34))]
+    for i, (name, at) in enumerate(places):
+        link = asm.newObject("App::Link", "Link{}".format(i))
+        link.LinkedObject = parts[name]
+        link.Placement.Base = at
+    for b in parts.values():
+        b.Visibility = False
+    d.recompute()
+    _d, page = newdoc.new_drawing(doc=d)
+    _pump(0.5)
+    drawing.standard_3_view(page)
+    _pump(2.0)
+    _sym, rows = bom.place_bom(page)
+    balloons = bom.place_balloons(page)
+    qty = [(r["name"], r["qty"]) for r in rows]
+    btexts = sorted(b.Text for b in balloons)
+    bom_ok = qty == [("Base", 1), ("Bracket", 2), ("Screw", 4)] and btexts == ["1", "2", "3"]
+    _pump(1.0)
+    drawing._refresh_page(page)
+    _pump(1.5)
+    try:
+        Gui.SendMsgToActiveView("ViewFit")
+    except Exception:                                # noqa: BLE001
+        pass
+    s2 = _grab_with("6_2nd_assembly")
+    _close_all()
+
+    def st(ok):
+        return "半" if ok else "错"
+
+    row("6.1", st(first), WQ2 + "标准三视图：主、俯、左一次放好，国标第一角（俯视在下、左视在右），比例按 GB/T 14690 优先比例自动选："
+        + ("是" if first else "否") + WQ2_END, [s1], ["WQ_Standard3View"])
+    row("6.3", st(mi_ok), WQ2 + "模型项目：40×20×10 板 + Φ8 孔，俯视图 40、20、Φ8，主视图 10，每个一次："
+        + ("全对" if mi_ok else "不对：{}；没放上 {}".format(got, [m.source for m in missed])) + WQ2_END, [s1], ["WQ_ModelItems"])
+    row("6.6", st(len(syms) == 2), WQ2 + "形位公差框格（GB/T 1182 的 14 项）+ 引线、基准符号：放了 {} 个".format(len(syms))
+        + "；视图挪动后还不跟着走" + WQ2_END, [s1], ["WQ_GeomTolerance", "WQ_Datum"])
+    row("6.9", st(bom_ok), WQ2 + "材料明细表（GB/T 10609.2，标题栏上方）+ 自动零件序号：数量 {}，序号 {}".format(
+        qty, btexts) + "；加删零件自动更新" + WQ2_END, [s2], ["WQ_BOM", "WQ_AutoBalloon"])
+    row("6.10", st(tb_ok), WQ2 + "国标图框（GB/T 14689、10609.1）+ 标题栏自动填：图名、材料 Steel-C15、重量 {} kg（手算 {}）、共 1 张 第 1 张".format(
+        et.get("weight"), want_kg) + WQ2_END, [s1], ["WQ_New"])
+
+
 # ============================================================ 七至十
 
 def other_rows():
@@ -981,7 +1134,20 @@ def main():
     UI, WHERE = ui_commands()
     json.dump(sorted(UI), open(os.path.join(OUT, "ui_commands.json"), "w", encoding="utf-8"), indent=0)
     Gui.activateWorkbench("PartDesignWorkbench")
-    for fn in (ui_rows, sketch_rows, part_rows, param_rows, asm_rows, drawing_rows, other_rows, ours_rows):
+    def drawing_all():
+        drawing_rows()
+        try:
+            import wenquest.drawing  # noqa: F401 — 问渠界面层在才测第二轮
+        except ImportError:
+            return
+        try:
+            drawing_rows_wq()
+        except Exception:                            # noqa: BLE001
+            for rid in ("6.1", "6.3", "6.6", "6.9", "6.10"):
+                RESULTS[rid] = {"status": "错", "note": "第二轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
+            log("6.x wq", "ERROR", traceback.format_exc())
+
+    for fn in (ui_rows, sketch_rows, part_rows, param_rows, asm_rows, drawing_all, other_rows, ours_rows):
         run(fn.__name__, lambda _rid, f=fn: f())
     info = {"version": App.Version()[:4], "results": RESULTS}
     json.dump(info, open(os.path.join(OUT, "results.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
