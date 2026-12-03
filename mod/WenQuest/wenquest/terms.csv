@@ -129,3 +129,4 @@ WQ_ToggleSuppress,,压缩,Suppress,,,解除压缩,SW2019新增功能(中文);SW2
 Std_ToggleVisibility,切换可见性,隐藏/显示,Hide/Show,,,隐藏;显示,SW2019新增功能(中文);SW2025新增功能(中文)
 WQ_OpenPart,,打开零件,Open Part,,,,待核
 Std_TransformManip,,移动零部件,Move Component,,,移动,待核
+WQ_New,,新建,New,,,新建文档;新建零件;新建装配体;新建工程图,SW2025新增功能(中文)（新建 SOLIDWORKS 文档）

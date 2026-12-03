@@ -171,6 +171,9 @@ class OpenPart:
 
 
 def register():
+    from .newdoc import NewCommand
+
+    Gui.addCommand("WQ_New", NewCommand())
     Gui.addCommand("WQ_ToggleSuppress", ToggleSuppress())
     Gui.addCommand("WQ_OpenPart", OpenPart())
     from .search import FocusSearch

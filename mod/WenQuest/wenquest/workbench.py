@@ -64,7 +64,7 @@ class WenQuestWorkbench(FreeCADGui.Workbench):
 
     def Initialize(self):
         # 菜单名 FreeCAD 按 Latin-1 读，中文会乱码：先用英文名建，Activated 里再把标题改成中文
-        self.appendMenu(MENU, ["WQ_CommandSearch", "WQ_ViewOrientation", "Separator", "WQ_RestoreDefaults", "WQ_ClassicFreeCAD"])
+        self.appendMenu(MENU, ["WQ_New", "Separator", "WQ_CommandSearch", "WQ_ViewOrientation", "Separator", "WQ_RestoreDefaults", "WQ_ClassicFreeCAD"])
 
     def Activated(self):
         from PySide import QtCore
@@ -97,6 +97,12 @@ def setup():
     commands.register()
     FreeCADGui.addWorkbench(WenQuestWorkbench())
     assert WORKBENCH == WenQuestWorkbench.__name__
+    try:
+        from . import newdoc
+
+        newdoc.set_default_template()  # “新建图纸”缺省用国标 A3（每次启动都对一下路径）
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: GB template not set: {}\n".format(e))
     try:
         done = commands.first_run()
         if done:

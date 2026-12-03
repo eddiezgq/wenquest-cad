@@ -31,10 +31,11 @@ VIEW_SHORTCUTS = {
     "Std_ViewIsometric": "Ctrl+7",
     "Std_AlignToSelection": "Ctrl+8",
     "WQ_ViewOrientation": "Space",
+    "WQ_New": "Ctrl+N",  # SolidWorks：Ctrl+N 打开“新建”对话框（零件 / 装配体 / 工程图）
 }
 
 # 这些键原来归别的命令：给 SolidWorks 用法让出来（空格原来是“切换可见”；启动时它的按钮还没建，按名字清）
-FREE_KEYS = {"Space": ["Std_ToggleVisibility"]}
+FREE_KEYS = {"Space": ["Std_ToggleVisibility"], "Ctrl+N": ["Std_New"]}
 
 GENERAL = "User parameter:BaseApp/Preferences/General"
 VIEW = "User parameter:BaseApp/Preferences/View"

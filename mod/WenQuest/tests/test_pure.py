@@ -107,3 +107,77 @@ def test_label_prefers_solidworks_then_wenquest_name():
     assert terms.label("PartDesign_Pad", "en") == "Extruded Boss/Base"
     assert terms.label("Assembly_CreateJointSlider", "zh") == "滑动"
     assert terms.clean("测量(&M)") == "测量" and terms.clean("1 前视图") == "前视图"
+
+
+# ---------------------------------------------------------------- 国标图纸（第 6 步）
+# 期望值照 GB/T 14689-2008 表 1 另抄一遍（不用 gbsheets 里的常数，免得自己对自己）
+GB_TABLE = {"A0": (841, 1189, 20, 10), "A1": (594, 841, 20, 10), "A2": (420, 594, 10, 10),
+            "A3": (297, 420, 10, 5), "A4": (210, 297, 10, 5)}  # B, L, e, c；a = 25
+
+
+def _parse(path):
+    import xml.etree.ElementTree as ET
+
+    root = ET.parse(path).getroot()
+    ns = {"s": "http://www.w3.org/2000/svg"}
+    return root, ns
+
+
+def test_twenty_gb_sheets_are_generated_and_up_to_date():
+    import os
+
+    from wenquest import gbsheets
+
+    names = gbsheets.all_names()
+    assert len(names) == 20 == len(set(names))
+    for n in names:
+        p = os.path.join(gbsheets.TEMPLATE_DIR, n)
+        assert os.path.exists(p), n
+        size = n.split("_")[1]
+        land = "_Landscape_" in n
+        bind = n.endswith("_Binding.svg")
+        with open(p, encoding="utf-8") as f:
+            assert f.read() == gbsheets.svg(size, land, bind), n  # 改了生成程序就要重新生成
+
+
+def test_gb_sheet_sizes_frames_and_title_block():
+    import os
+
+    from wenquest import gbsheets
+
+    for n in gbsheets.all_names():
+        _, size, orient, kind = n[:-4].split("_")
+        b, l, e, c = GB_TABLE[size]
+        w, h = (l, b) if orient == "Landscape" else (b, l)
+        root, ns = _parse(os.path.join(gbsheets.TEMPLATE_DIR, n))
+        assert root.get("width") == "%dmm" % w and root.get("height") == "%dmm" % h, n
+        fr = root.find("s:rect[@id='frame']", ns)
+        x, y, fw, fh = (float(fr.get(k)) for k in ("x", "y", "width", "height"))
+        if kind == "Binding":
+            assert (x, y, w - x - fw, h - y - fh) == (25, c, c, c), n
+        else:
+            assert (x, y, w - x - fw, h - y - fh) == (e, e, e, e), n
+        tb = root.find("s:g[@id='titleblock']", ns)
+        tx, ty = (float(v) for v in tb.get("transform")[len("translate("):-1].split(","))
+        tf = tb.find("s:rect[@id='titleblock_frame']", ns)
+        assert (float(tf.get("width")), float(tf.get("height"))) == (180, 56), n
+        assert abs(tx + 180 - (x + fw)) < 1e-9 and abs(ty + 56 - (y + fh)) < 1e-9, n  # 右下角，贴着图框
+        assert tx >= x - 1e-9, n  # 放得下（A4 竖放留装订边正好 180 宽）
+        marks = root.find("s:g[@id='centering_marks']", ns)
+        assert len(marks.findall("s:path", ns)) == 4, n
+
+
+def test_gb_title_block_fields_are_editable_and_autofilled():
+    import os
+
+    from wenquest import gbsheets
+
+    root, ns = _parse(os.path.join(gbsheets.TEMPLATE_DIR, gbsheets.DEFAULT))
+    fc = "{%s}" % gbsheets.NS
+    fields = {t.get(fc + "editable"): t.get(fc + "autofill") for t in root.iter("{http://www.w3.org/2000/svg}text")
+              if t.get(fc + "editable")}
+    for f in ["title", "drawing_number", "company", "material", "scale", "sheet", "designer", "designer_date",
+              "checker", "approver", "weight", "stage"]:
+        assert f in fields, f
+    assert fields["title"] == "title" and fields["scale"] == "scale" and fields["designer"] == "author"
+    assert fields["designer_date"] == "date" and fields["company"] == "organization"
