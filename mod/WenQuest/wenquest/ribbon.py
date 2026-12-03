@@ -66,7 +66,7 @@ def available(cmd):
 
 
 # ---------------------------------------------------------------- 按钮
-ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup"}
+ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "TechDraw_LengthDimension"}
 
 
 def command_action(cmd, parent):

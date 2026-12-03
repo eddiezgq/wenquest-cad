@@ -92,3 +92,60 @@ def test_weight_follows_a_material_change():
     w2 = float(page.Template.EditableTexts["weight"])
     assert page.Template.EditableTexts["material"] == "Aluminum-6061-T6"
     assert w2 < w1 * 0.5  # 铝约是钢的三分之一
+
+
+def _plate_with_hole(doc):
+    """40×20 的板（草图里标了水平 40、竖直 20），拉伸 10；中心一个直径 8 的通孔（草图标直径）。"""
+    import FreeCAD
+    import Part
+    import Sketcher
+
+    V = FreeCAD.Vector
+    body, sk = rect_sketch(doc, 40, 20)
+    sk.addConstraint(Sketcher.Constraint("DistanceX", 0, 1, 0, 2, 40.0))
+    sk.addConstraint(Sketcher.Constraint("DistanceY", 1, 1, 1, 2, 20.0))
+    pad = body.newObject("PartDesign::Pad", "Pad")
+    pad.Profile = sk
+    pad.Length = 10
+    doc.recompute()
+    hs = body.newObject("Sketcher::SketchObject", "HoleSketch")
+    hs.AttachmentSupport = [(body.Origin.OriginFeatures[3], "")]
+    hs.MapMode = "FlatFace"
+    hs.addGeometry(Part.Circle(V(20, 10, 0), V(0, 0, 1), 4))
+    hs.addConstraint(Sketcher.Constraint("Diameter", 0, 8.0))
+    pocket = body.newObject("PartDesign::Pocket", "Pocket")
+    pocket.Profile = hs
+    pocket.Type = "ThroughAll"
+    pocket.Reversed = True
+    doc.recompute()
+    assert abs(body.Shape.Volume - (40 * 20 * 10 - 3.141592653589793 * 16 * 10)) < 1e-3  # 手算
+    return body
+
+
+def test_model_items_bring_the_driving_dimensions_into_the_views():
+    """6.3：草图的 40、20、Φ8 放在俯视图，拉伸深度 10 放在主视图；每个只一次，数值与零件一致。"""
+    from wenquest import drawing, modelitems, newdoc
+
+    doc = new_doc("Plate")
+    body = _plate_with_hole(doc)
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    drawing.standard_3_view(page)
+    pump(0.5)
+    placed, missed = modelitems.insert_model_items(page)
+    pump(0.5)
+    got = sorted((d.References2D[0][0].Type, d.Type, round(float(d.getRawValue()), 3)) for d in placed)
+    assert got == sorted([("Top", "DistanceX", 40.0), ("Top", "DistanceY", 20.0), ("Top", "Diameter", 8.0),
+                          ("Front", "DistanceY", 10.0)]), (got, missed)
+    assert missed == []
+    # 尺寸放在视图轮廓外面（不压线）：俯视图 40 在下边以下、20 在右边以外（图纸 mm = 零件 mm × 比例）
+    k = [v for v in page.Views if v.TypeId == "TechDraw::DrawProjGroup"][0].Scale
+    for d in placed:
+        if d.References2D[0][0].Type == "Top" and d.Type == "DistanceX":
+            assert float(d.Y) < -10 * k
+        if d.References2D[0][0].Type == "Top" and d.Type == "DistanceY":
+            assert float(d.X) > 20 * k
+    # 再点一次不重复放
+    placed2, missed2 = modelitems.insert_model_items(page)
+    assert placed2 == [] and missed2 == []
+    assert len([o for o in doc.Objects if o.TypeId == "TechDraw::DrawViewDimension"]) == 4

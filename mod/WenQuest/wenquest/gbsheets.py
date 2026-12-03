@@ -162,7 +162,7 @@ def svg(size, landscape, binding):
               .format(x + cw / 2, y + ch / 2 + fs * 0.35, round(fs, 2), escape(lab)))
         if field:
             big = field in ("title", "company")
-            fs = 5 if big else 3.5
+            fs = 5 if big else (2.5 if cw <= 16 else 3.5)  # 签字区的日期格 16 mm 放不下 3.5 号的 2026-12-03
             auto_attr = ' freecad:autofill="{}"'.format(auto) if auto else ""
             a('    <text id="{f}" x="{x:g}" y="{y:g}" freecad:editable="{f}"{au} '
               'style="font-size:{fs}px;text-anchor:middle"><tspan> </tspan></text>'

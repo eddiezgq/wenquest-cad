@@ -185,6 +185,9 @@ def register():
     from .drawing import Standard3View
 
     Gui.addCommand("WQ_Standard3View", Standard3View())
+    from .modelitems import ModelItems
+
+    Gui.addCommand("WQ_ModelItems", ModelItems())
 
 
 def first_run():

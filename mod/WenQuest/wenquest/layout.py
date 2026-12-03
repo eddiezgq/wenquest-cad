@@ -143,6 +143,7 @@ DRAWING_LAYOUT = [
 ]
 
 DRAWING_ANNOTATE = [
+    "WQ_ModelItems",
     "TechDraw_Dimension",
     "TechDraw_HoleShaftFit",
     "|",

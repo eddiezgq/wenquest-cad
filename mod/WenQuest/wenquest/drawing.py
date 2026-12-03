@@ -46,6 +46,29 @@ def source_objects(doc):
             and not o.Shape.isNull()]
 
 
+# GB/T 14690-1993 优先比例（原值、放大、缩小）
+GB_SCALES = [10.0, 5.0, 2.0, 1.0, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01]
+SPACING = 30.0  # 三视图之间的距离（mm，图纸上）
+FILL = 0.55  # 三视图（含间距）最多占图框宽、高的这个比例
+
+
+def gb_scale(objs, w, h):
+    """选一个国标优先比例，让主、俯、左三视图（第一角）合起来占图纸一半左右。算不出来返回 None。"""
+    try:
+        bb = objs[0].Shape.BoundBox
+        for o in objs[1:]:
+            bb.add(o.Shape.BoundBox)
+    except Exception:
+        return None
+    lx, ly, lz = bb.XLength, bb.YLength, bb.ZLength
+    if max(lx, ly, lz) <= 0:
+        return None
+    for s in GB_SCALES:  # 主视宽 lx、左视宽 ly 并排；主视高 lz、俯视高 ly 上下
+        if s * (lx + ly) + SPACING <= FILL * w and s * (lz + ly) + SPACING <= FILL * h:
+            return s
+    return GB_SCALES[-1]
+
+
 def standard_3_view(page=None, objs=None):
     """放标准三视图（第一角：主、俯、左）。返回投影组；放不了返回 None。"""
     page = page or active_page()
@@ -65,7 +88,15 @@ def standard_3_view(page=None, objs=None):
     grp.Y = h * 0.62
     grp.Source = objs
     grp.ProjectionType = "First angle"
-    grp.ScaleType = "Automatic"
+    s = gb_scale(objs, w, h)
+    if s:
+        grp.ScaleType = "Custom"
+        grp.Scale = s
+    else:
+        grp.ScaleType = "Automatic"
+    for prop in ("spacingX", "spacingY"):  # 视图之间留出标尺寸的地方
+        if prop in grp.PropertiesList:
+            setattr(grp, prop, SPACING)
     front = grp.addProjection("Front")
     front = doc.getObject(front) if isinstance(front, str) else front
     front.Direction = FreeCAD.Vector(0, -1, 0)
