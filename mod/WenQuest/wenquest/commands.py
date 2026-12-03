@@ -188,6 +188,10 @@ def register():
     from .modelitems import ModelItems
 
     Gui.addCommand("WQ_ModelItems", ModelItems())
+    from .gdt import DatumCommand, GeomToleranceCommand
+
+    Gui.addCommand("WQ_GeomTolerance", GeomToleranceCommand())
+    Gui.addCommand("WQ_Datum", DatumCommand())
 
 
 def first_run():

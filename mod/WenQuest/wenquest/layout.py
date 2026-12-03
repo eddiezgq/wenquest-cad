@@ -146,6 +146,8 @@ DRAWING_ANNOTATE = [
     "WQ_ModelItems",
     "TechDraw_Dimension",
     "TechDraw_HoleShaftFit",
+    "WQ_GeomTolerance",
+    "WQ_Datum",
     "|",
     "TechDraw_Annotation",
     "TechDraw_RichTextAnnotation",

@@ -149,3 +149,75 @@ def test_model_items_bring_the_driving_dimensions_into_the_views():
     placed2, missed2 = modelitems.insert_model_items(page)
     assert placed2 == [] and missed2 == []
     assert len([o for o in doc.Objects if o.TypeId == "TechDraw::DrawViewDimension"]) == 4
+
+
+def _plate_drawing():
+    from wenquest import drawing, newdoc
+
+    doc = new_doc("Plate")
+    _plate_with_hole(doc)
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    g = drawing.standard_3_view(page)
+    pump(1.0)
+    views = {v.Type: v for v in g.Views}
+    return doc, page, g, views
+
+
+def test_all_fourteen_tolerance_frames_are_valid_svg():
+    """6.6：GB/T 1182 的 14 个特征项目都能画；框高 7（2 倍 3.5 号字），符号格是正方形，基准各占一格。"""
+    import xml.etree.ElementTree as ET
+
+    from wenquest import gdt
+
+    assert len(gdt.KEYS) == 14
+    for key in gdt.KEYS:
+        svg, w, h = gdt.frame_svg(key, "0.02", datums=("A", "B"))
+        root = ET.fromstring(svg)
+        assert h == 7.0 and w >= 7.0 * 4 - 1e-9, key  # 符号 + 公差 + 两个基准
+        assert len(root) >= 5, key
+    svg, w, h, cx, cy = gdt.datum_svg("A", (0, -1))
+    ET.fromstring(svg)
+
+
+def test_tolerance_frame_and_datum_sit_on_the_selected_edges():
+    """框格的引线箭头落在所选边的中点；基准三角的底边中点也落在边上（图纸 mm = 组位置 + 视图偏移 + 零件 mm × 比例）。"""
+    import json
+
+    from wenquest import gdt
+
+    doc, page, g, views = _plate_drawing()
+    k = float(g.Scale)
+    front = views["Front"]
+    sym = gdt.add_datum(front, "Edge2", "A")  # 主视图下边：零件里 y = -5
+    data = json.loads(sym.WQGeomTol)
+    assert data["data"] == ["datum", "A"] and data["edge"] == "Edge2"
+    _svg, _w, _h, cx, cy = gdt.datum_svg("A", (0, -1))
+    foot_y = float(sym.Y) - cy
+    assert abs(foot_y - (float(g.Y) + float(front.Y) - 5 * k)) < 1e-6
+    assert abs(float(sym.X) - cx - (float(g.X) + float(front.X))) < 1e-6
+    top = views["Top"]
+    fr = gdt.add_tolerance(top, "Edge2", "parallelism", "0.02", datums=("A",))
+    d = json.loads(fr.WQGeomTol)["data"]
+    assert d[:2] == ["parallelism", "0.02"] and d[-1] == ["A"]
+
+
+def test_geometric_tolerance_command_uses_the_selected_edge():
+    import FreeCADGui as Gui
+
+    doc, page, g, views = _plate_drawing()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, views["Top"].Name, "Edge2")
+    assert Gui.Command.get("WQ_GeomTolerance").isActive()
+    from wenquest import gdt
+
+    dlg = gdt.GeomToleranceCommand().Activated()
+    pump(0.3)
+    dlg.kind.setCurrentIndex(gdt.KEYS.index("perpendicularity"))
+    dlg.value.setText("0.05")
+    dlg.datums[0].setText("a")
+    dlg.dlg.accept()
+    pump(0.5)
+    syms = [o for o in doc.Objects if o.TypeId == "TechDraw::DrawViewSymbol" and "WQGeomTol" in o.PropertiesList]
+    assert len(syms) == 1
+    assert "perpendicularity" in syms[0].WQGeomTol and '"A"' in syms[0].WQGeomTol

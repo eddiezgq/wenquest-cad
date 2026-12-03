@@ -133,3 +133,5 @@ Std_TransformManip,,移动零部件,Move Component,,,移动,SW2018新增功能(�
 WQ_New,,新建,New,,,新建文档;新建零件;新建装配体;新建工程图,SW2025新增功能(中文)（新建 SOLIDWORKS 文档）
 Std_SetMaterial,,编辑材料,Edit Material,,,材料;设置材料,待核
 WQ_ModelItems,,模型项目,Model Items,,,插入模型尺寸;模型尺寸,待核
+WQ_GeomTolerance,,形位公差,Geometric Tolerance,,,几何公差;公差框格,待核
+WQ_Datum,,基准特征,Datum Feature,,,基准符号;基准,待核

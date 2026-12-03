@@ -1,0 +1,386 @@
+"""形位公差框格、基准符号（细则-对标SW-2 第 3 步，对标表 6.6；SolidWorks 的“形位公差”“基准特征”）。
+
+按 GB/T 1182-2018：框格分格——第一格是特征项目符号，第二格是公差值（圆、圆柱形公差带前加 Φ，
+后面可加 Ⓜ Ⓛ Ⓔ 等要求），后面各格是基准字母。框格高 = 2 倍字高（字高 3.5 → 框高 7 mm），符号格是正方形。
+基准符号：方框里写大写字母，细实线连到涂黑（或空白）三角形，三角形贴在被测要素上。
+符号的线条比例是问渠照标准图例画的（标准原文在线拿不到，等 Eddie 核图例，见细则偏差）。
+
+框格、基准都用 TechDraw 的符号对象（DrawViewSymbol，内容是这里生成的 SVG），框格再加一条
+引线（DrawLeaderLine）从所选的边连过来。都挂在所选的视图上，视图挪动跟着走。
+"""
+
+from xml.sax.saxutils import escape
+
+import FreeCAD
+
+from .i18n import tr
+
+V = FreeCAD.Vector
+H = 7.0  # 框格高（mm）
+FONT_H = 3.5
+LW = 0.35  # 线宽
+FONT = "osifont, 'Noto Sans CJK SC', sans-serif"
+
+# 特征项目：键 → (中文, 英文, 有无基准)。顺序照 GB/T 1182 表 1
+CHARACTERISTICS = [
+    ("straightness", "直线度", "Straightness", False),
+    ("flatness", "平面度", "Flatness", False),
+    ("circularity", "圆度", "Circularity", False),
+    ("cylindricity", "圆柱度", "Cylindricity", False),
+    ("profile_line", "线轮廓度", "Profile of a line", None),
+    ("profile_surface", "面轮廓度", "Profile of a surface", None),
+    ("parallelism", "平行度", "Parallelism", True),
+    ("perpendicularity", "垂直度", "Perpendicularity", True),
+    ("angularity", "倾斜度", "Angularity", True),
+    ("position", "位置度", "Position", None),
+    ("coaxiality", "同轴度", "Coaxiality", True),
+    ("symmetry", "对称度", "Symmetry", True),
+    ("circular_runout", "圆跳动", "Circular runout", True),
+    ("total_runout", "全跳动", "Total runout", True),
+]
+KEYS = [c[0] for c in CHARACTERISTICS]
+MODIFIERS = {"": "", "M": "Ⓜ", "L": "Ⓛ", "E": "Ⓔ", "P": "Ⓟ"}
+
+
+def symbol_paths(key, x, y, s):
+    """特征项目符号：画在左上角 (x, y)、边长 s 的方格中间。返回 SVG 片段。"""
+    c = (x + s / 2, y + s / 2)
+    r = s * 0.28
+    st = 'fill="none" stroke="#000" stroke-width="{}" stroke-linecap="round"'.format(LW)
+    L, R, T, B = x + s * 0.2, x + s * 0.8, y + s * 0.25, y + s * 0.75
+
+    def line(x1, y1, x2, y2):
+        return '<path d="M {:.3f},{:.3f} L {:.3f},{:.3f}" {}/>'.format(x1, y1, x2, y2, st)
+
+    def circ(cx, cy, rr):
+        return '<circle cx="{:.3f}" cy="{:.3f}" r="{:.3f}" {}/>'.format(cx, cy, rr, st)
+
+    if key == "straightness":
+        return line(L, c[1], R, c[1])
+    if key == "flatness":
+        d = s * 0.12
+        return '<path d="M {:.3f},{:.3f} L {:.3f},{:.3f} L {:.3f},{:.3f} L {:.3f},{:.3f} Z" {}/>'.format(
+            L, B - d, L + s * 0.15, T + d, R, T + d, R - s * 0.15, B - d, st)
+    if key == "circularity":
+        return circ(c[0], c[1], r)
+    if key == "cylindricity":
+        rr = r * 0.8
+        return circ(c[0], c[1], rr) + line(c[0] - rr - s * 0.12, B, c[0] - rr + s * 0.12 + s * 0.1, T) + \
+            line(c[0] + rr - s * 0.12 - s * 0.1, B, c[0] + rr + s * 0.12, T)
+    if key == "profile_line":
+        return '<path d="M {:.3f},{:.3f} A {:.3f},{:.3f} 0 0 1 {:.3f},{:.3f}" {}/>'.format(
+            L, c[1] + r * 0.6, r * 1.1, r * 1.1, R, c[1] + r * 0.6, st)
+    if key == "profile_surface":
+        return '<path d="M {:.3f},{:.3f} A {:.3f},{:.3f} 0 0 1 {:.3f},{:.3f} Z" {}/>'.format(
+            L, c[1] + r * 0.6, r * 1.1, r * 1.1, R, c[1] + r * 0.6, st)
+    if key == "parallelism":
+        return line(L + s * 0.12, B, L + s * 0.32, T) + line(R - s * 0.32, B, R - s * 0.12, T)
+    if key == "perpendicularity":
+        return line(L, B, R, B) + line(c[0], B, c[0], T)
+    if key == "angularity":
+        return line(L, B, R, B) + line(L, B, R, T + s * 0.05)
+    if key == "position":
+        return circ(c[0], c[1], r * 0.75) + line(L, c[1], R, c[1]) + line(c[0], T - s * 0.05, c[0], B + s * 0.05)
+    if key == "coaxiality":
+        return circ(c[0], c[1], r) + circ(c[0], c[1], r * 0.5)
+    if key == "symmetry":
+        return line(L + s * 0.1, c[1] - s * 0.14, R - s * 0.1, c[1] - s * 0.14) + line(L, c[1], R, c[1]) + \
+            line(L + s * 0.1, c[1] + s * 0.14, R - s * 0.1, c[1] + s * 0.14)
+    if key in ("circular_runout", "total_runout"):
+        out = line(L + s * 0.1, B, R - s * 0.1, T) + _arrow_head(R - s * 0.1, T, L + s * 0.1, B, s * 0.18)
+        if key == "total_runout":
+            out = line(L, B, L + s * 0.25, T) + _arrow_head(L + s * 0.25, T, L, B, s * 0.18) + \
+                line(L + s * 0.3, B, R, T) + _arrow_head(R, T, L + s * 0.3, B, s * 0.18) + line(L, B, L + s * 0.3, B)
+        return out
+    raise KeyError(key)
+
+
+def _arrow_head(tx, ty, fx, fy, size):
+    """从 (fx, fy) 指向 (tx, ty) 的实心箭头。"""
+    import math
+
+    a = math.atan2(ty - fy, tx - fx)
+    p1 = (tx - size * math.cos(a - 0.35), ty - size * math.sin(a - 0.35))
+    p2 = (tx - size * math.cos(a + 0.35), ty - size * math.sin(a + 0.35))
+    return '<path d="M {:.3f},{:.3f} L {:.3f},{:.3f} L {:.3f},{:.3f} Z" fill="#000" stroke="none"/>'.format(
+        tx, ty, p1[0], p1[1], p2[0], p2[1])
+
+
+def _text_w(text):
+    """估一个字串在 3.5 号字下的宽度（mm）：数字、字母约 0.6 倍字高，Ⓜ 这类圈字母约 1 倍。"""
+    w = 0.0
+    for ch in text:
+        w += FONT_H * (1.0 if ord(ch) > 0x2000 else 0.62)
+    return w
+
+
+def frame_svg(key, value, diameter=False, modifier="", datums=(), leader=None):
+    """形位公差框格的 SVG（单位 mm）。返回 (svg, 宽, 高)；给了 leader=(dx, dy)（从框格左端中点到被测边的
+    图纸 mm，y 向上）时连引线和箭头一起画，返回 (svg, 宽, 高, cx, cy)：cx、cy 是包围盒中心相对框格左端中点的位置
+    （cx 向右、cy 向下）。"""
+    if key not in KEYS:
+        raise KeyError(key)
+    tol = ("Φ" if diameter else "") + str(value) + MODIFIERS.get(modifier, modifier)
+    cells = [H, max(H, _text_w(tol) + 3.0)] + [max(H, _text_w(d) + 3.0) for d in datums]
+    w = sum(cells)
+    parts = ['<rect x="0" y="0" width="{:.3f}" height="{:.3f}" fill="none" stroke="#000" stroke-width="{}"/>'
+             .format(w, H, LW)]
+    x = 0.0
+    for cw in cells[:-1]:
+        x += cw
+        parts.append('<path d="M {:.3f},0 L {:.3f},{:.3f}" stroke="#000" stroke-width="{}"/>'.format(x, x, H, LW))
+    parts.append(symbol_paths(key, 0, 0, H))
+    texts = [tol] + list(datums)
+    x = H
+    for t, cw in zip(texts, cells[1:]):
+        parts.append('<text x="{:.3f}" y="{:.3f}" font-size="{}" font-family="{}" text-anchor="middle">{}</text>'
+                     .format(x + cw / 2, H / 2 + FONT_H * 0.36, FONT_H, FONT, escape(t)))
+        x += cw
+    if leader is None:
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="{w:.3f}mm" height="{h:.3f}mm" '
+               'viewBox="0 0 {w:.3f} {h:.3f}">{body}</svg>').format(w=w, h=H, body="".join(parts))
+        return svg, w, H
+    dx, dy = leader
+    sx = 0.0 if dx <= 0 else w  # 引线从靠近目标那一端出来
+    tx, ty = sx + dx, H / 2 - dy  # SVG 里 y 向下
+    knee = sx + (-3.0 if dx <= 0 else 3.0)
+    parts.append('<path d="M {:.3f},{:.3f} L {:.3f},{:.3f} L {:.3f},{:.3f}" fill="none" stroke="#000" '
+                 'stroke-width="{}"/>'.format(sx, H / 2, knee, H / 2, tx, ty, LW * 0.7))
+    parts.append(_arrow_head(tx, ty, knee, H / 2, 2.5))
+    pad = 1.5
+    x0, x1 = min(0.0, tx) - pad, max(w, tx) + pad
+    y0, y1 = min(0.0, ty) - pad, max(H, ty) + pad
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="{bw:.3f}mm" height="{bh:.3f}mm" '
+           'viewBox="{x0:.3f} {y0:.3f} {bw:.3f} {bh:.3f}">{body}</svg>').format(
+        bw=x1 - x0, bh=y1 - y0, x0=x0, y0=y0, body="".join(parts))
+    cx, cy = (x0 + x1) / 2 - sx, (y0 + y1) / 2 - H / 2
+    return svg, w, H, cx, cy
+
+
+def datum_svg(letter, direction=(0.0, 1.0)):
+    """基准符号：涂黑三角（底边贴被测要素）+ 细实线 + 方框（7×7，字母正立）。
+
+    direction 是从被测要素指向方框的方向（图纸上，y 向上），缺省朝上。
+    返回 (svg, 宽, 高, cx, cy)：cx、cy 是包围盒中心相对三角底边中点的位置（图纸 mm，y 向上）。"""
+    import math
+
+    s = H
+    stem = 4.0
+    tri = 3.0
+    th = tri * 0.866
+    dx, dy = direction
+    ln = math.hypot(dx, dy) or 1.0
+    dx, dy = dx / ln, -dy / ln  # 换成 SVG 的 y 向下
+    px, py = -dy, dx  # 垂直方向
+    apex = (dx * th, dy * th)
+    b1 = (px * tri / 2, py * tri / 2)
+    b2 = (-px * tri / 2, -py * tri / 2)
+    stem_end = (dx * (th + stem), dy * (th + stem))
+    # 方框中心：沿方向再走半个方框（方框对角方向也要让开，按方向在 x、y 上各走半边）
+    bc = (stem_end[0] + dx * s / 2, stem_end[1] + dy * s / 2)
+    if abs(dx) > abs(dy):
+        bc = (stem_end[0] + math.copysign(s / 2, dx), stem_end[1])
+    else:
+        bc = (stem_end[0], stem_end[1] + math.copysign(s / 2, dy))
+    bx, by = bc[0] - s / 2, bc[1] - s / 2
+    parts = [
+        '<path d="M {:.3f},{:.3f} L {:.3f},{:.3f} L {:.3f},{:.3f} Z" fill="#000" stroke="none"/>'.format(
+            apex[0], apex[1], b1[0], b1[1], b2[0], b2[1]),
+        '<path d="M {:.3f},{:.3f} L {:.3f},{:.3f}" stroke="#000" stroke-width="{}"/>'.format(
+            apex[0], apex[1], stem_end[0], stem_end[1], LW * 0.7),
+        '<rect x="{:.3f}" y="{:.3f}" width="{:.3f}" height="{:.3f}" fill="none" stroke="#000" stroke-width="{}"/>'
+        .format(bx, by, s, s, LW),
+        '<text x="{:.3f}" y="{:.3f}" font-size="{}" font-family="{}" text-anchor="middle">{}</text>'.format(
+            bc[0], bc[1] + FONT_H * 0.36, FONT_H, FONT, escape(letter)),
+    ]
+    pad = 0.5
+    xs = [b1[0], b2[0], apex[0], bx, bx + s]
+    ys = [b1[1], b2[1], apex[1], by, by + s]
+    x0, x1, y0, y1 = min(xs) - pad, max(xs) + pad, min(ys) - pad, max(ys) + pad
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="{bw:.3f}mm" height="{bh:.3f}mm" '
+           'viewBox="{x0:.3f} {y0:.3f} {bw:.3f} {bh:.3f}">{body}</svg>').format(
+        bw=x1 - x0, bh=y1 - y0, x0=x0, y0=y0, body="".join(parts))
+    return svg, x1 - x0, y1 - y0, (x0 + x1) / 2, -(y0 + y1) / 2
+
+
+# ---------------------------------------------------------------- 放到图纸上
+def _edge_point(view, sub):
+    """所选边在视图里的中点和方向（零件 mm、视图中心为原点，y 向上）。用端点算：直线边够用。"""
+    i = int(sub[4:])
+    e = view.getEdgeByIndex(i)
+    a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
+    if (b - a).Length < 1e-9:  # 整圆：取圆心正上方那一点
+        c = e.Curve
+        return V(c.Center.x, c.Center.y + c.Radius, 0), V(1, 0, 0)
+    return V((a.x + b.x) / 2, (a.y + b.y) / 2, 0), V(b.x - a.x, b.y - a.y, 0)
+
+
+def _view_xy(view):
+    """视图在图纸上的位置（投影组里的视图 = 组的位置 + 自己的偏移）。"""
+    x, y = float(view.X), float(view.Y)
+    groups = {o.Name: o for o in view.InList if o.TypeId == "TechDraw::DrawProjGroup"}  # 主视图被组引用两次（Views、Anchor）
+    for o in groups.values():
+        x += float(o.X)
+        y += float(o.Y)
+    return x, y
+
+
+def add_tolerance(view, sub, key, value, diameter=False, modifier="", datums=(), offset=(15.0, 12.0)):
+    """在 view 的边 sub（"EdgeN"）上标形位公差：框格 + 带箭头的引线（画在同一个符号里）。返回符号对象。"""
+    doc = view.Document
+    page = view.findParentPage()
+    k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
+    p, _t = _edge_point(view, sub)
+    vx, vy = _view_xy(view)
+    target = V(vx + p.x * k, vy + p.y * k, 0)  # 图纸 mm，y 向上
+    ox, oy = offset
+    if p.x < 0:  # 边在视图左半边：框格放左边
+        ox = -ox
+    svg, w, h, cx, cy = frame_svg(key, value, diameter, modifier, datums, leader=(-ox, -oy))
+    sym = doc.addObject("TechDraw::DrawViewSymbol", "GeomTolerance")
+    sym.Symbol = svg
+    page.addView(sym)
+    # 框格左端中点 = 目标点 + (ox, oy)；符号的 X/Y 是整个符号包围盒的中心
+    sym.X = target.x + ox + cx
+    sym.Y = target.y + oy - cy
+    _tag(sym, view, sub, key, value, diameter, modifier, list(datums))
+    doc.recompute()
+    return sym
+
+
+def add_datum(view, sub, letter, offset=12.0):
+    """在 view 的边 sub 上放基准符号（三角贴边、方框朝外）。返回符号对象。"""
+    doc = view.Document
+    page = view.findParentPage()
+    k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
+    p, t = _edge_point(view, sub)
+    vx, vy = _view_xy(view)
+    # 方向：边的法向里朝视图外的那一侧（离视图中心远的方向）
+    n = V(-t.y, t.x, 0)
+    if n.Length < 1e-9:
+        n = V(0, -1, 0)
+    n.normalize()
+    if n.dot(p) < 0:
+        n = -n
+    svg, w, h, cx, cy = datum_svg(letter, (n.x, n.y))
+    sym = doc.addObject("TechDraw::DrawViewSymbol", "Datum" + letter)
+    sym.Symbol = svg
+    page.addView(sym)
+    foot = V(vx + p.x * k, vy + p.y * k, 0)  # 三角底边中点贴在边的中点
+    sym.X, sym.Y = foot.x + cx, foot.y + cy
+    _tag(sym, view, sub, "datum", letter)
+    doc.recompute()
+    return sym
+
+
+def _tag(sym, view, sub, *data):
+    import json
+
+    sym.addProperty("App::PropertyString", "WQGeomTol", "WenQuest", "问渠形位公差的参数（JSON）")
+    sym.WQGeomTol = json.dumps({"view": view.Name, "edge": sub, "data": list(data)}, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------- 命令
+def _selected_edge():
+    import FreeCADGui as Gui
+
+    for s in Gui.Selection.getSelectionEx():
+        o = s.Object
+        if o.isDerivedFrom("TechDraw::DrawViewPart"):
+            for n in s.SubElementNames:
+                if n.startswith("Edge"):
+                    return o, n
+    return None, None
+
+
+class GeomToleranceDialog:
+    def __init__(self, datum_only=False):
+        from PySide import QtGui
+
+        try:
+            from PySide import QtWidgets
+        except ImportError:
+            QtWidgets = QtGui
+        import FreeCADGui as Gui
+
+        self.dlg = d = QtWidgets.QDialog(Gui.getMainWindow())
+        d.setObjectName("WQ_GeomTolDialog")
+        d.setWindowTitle(tr("基准特征", "Datum Feature") if datum_only else tr("形位公差", "Geometric Tolerance"))
+        form = QtWidgets.QFormLayout(d)
+        self.datum_only = datum_only
+        if datum_only:
+            self.letter = QtWidgets.QLineEdit("A")
+            self.letter.setMaxLength(2)
+            form.addRow(tr("基准字母", "Letter"), self.letter)
+        else:
+            self.kind = QtWidgets.QComboBox()
+            for key, zh, en, _ in CHARACTERISTICS:
+                self.kind.addItem(tr(zh, en), key)
+            self.value = QtWidgets.QLineEdit("0.02")
+            self.dia = QtWidgets.QCheckBox(tr("公差带是圆柱（Φ）", "Cylindrical zone (Φ)"))
+            self.mod = QtWidgets.QComboBox()
+            for k, t in [("", tr("无", "None")), ("M", "Ⓜ " + tr("最大实体要求", "MMR")),
+                         ("L", "Ⓛ " + tr("最小实体要求", "LMR")), ("E", "Ⓔ " + tr("包容要求", "Envelope"))]:
+                self.mod.addItem(t, k)
+            self.datums = [QtWidgets.QLineEdit() for _ in range(3)]
+            form.addRow(tr("项目", "Characteristic"), self.kind)
+            form.addRow(tr("公差值", "Tolerance"), self.value)
+            form.addRow("", self.dia)
+            form.addRow(tr("要求", "Modifier"), self.mod)
+            for i, e in enumerate(self.datums):
+                e.setMaxLength(2)
+                form.addRow(tr("第 {} 基准", "Datum {}").format(i + 1), e)
+        box = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+        box.button(QtWidgets.QDialogButtonBox.Ok).setText(tr("确定", "OK"))
+        box.button(QtWidgets.QDialogButtonBox.Cancel).setText(tr("取消", "Cancel"))
+        box.accepted.connect(d.accept)
+        box.rejected.connect(d.reject)
+        form.addRow(box)
+
+    def values(self):
+        if self.datum_only:
+            return {"letter": self.letter.text().strip().upper() or "A"}
+        return {"key": self.kind.currentData(), "value": self.value.text().strip(),
+                "diameter": self.dia.isChecked(), "modifier": self.mod.currentData(),
+                "datums": tuple(e.text().strip().upper() for e in self.datums if e.text().strip())}
+
+
+class GeomToleranceCommand:
+    datum_only = False
+
+    def GetResources(self):
+        if self.datum_only:
+            return {"MenuText": tr("基准特征", "Datum Feature"),
+                    "ToolTip": tr("先选视图里的一条边，再点：放基准符号（GB/T 1182）",
+                                  "Select an edge in a view, then place a datum symbol (GB/T 1182)"),
+                    "Pixmap": "TechDraw_Annotation"}
+        return {"MenuText": tr("形位公差", "Geometric Tolerance"),
+                "ToolTip": tr("先选视图里的一条边，再点：放形位公差框格和引线（GB/T 1182）",
+                              "Select an edge in a view, then place a tolerance frame with a leader (GB/T 1182)"),
+                "Pixmap": "TechDraw_Annotation"}
+
+    def IsActive(self):
+        return _selected_edge()[0] is not None
+
+    def Activated(self):
+        view, sub = _selected_edge()
+        if view is None:
+            return None
+        dlg = GeomToleranceDialog(self.datum_only)
+
+        def done(result):
+            if not result:
+                return
+            v = dlg.values()
+            if self.datum_only:
+                add_datum(view, sub, v["letter"])
+            else:
+                add_tolerance(view, sub, v["key"], v["value"], v["diameter"], v["modifier"], v["datums"])
+
+        dlg.dlg.finished.connect(done)
+        dlg.dlg.open()
+        return dlg
+
+
+class DatumCommand(GeomToleranceCommand):
+    datum_only = True
