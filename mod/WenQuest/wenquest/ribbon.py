@@ -67,7 +67,8 @@ def available(cmd):
 
 # ---------------------------------------------------------------- 按钮
 ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "TechDraw_LengthDimension",
-             "WQ_GeomTolerance": "TechDraw_Annotation", "WQ_Datum": "TechDraw_Annotation"}
+             "WQ_GeomTolerance": "TechDraw_Annotation", "WQ_Datum": "TechDraw_Annotation",
+             "WQ_BOM": "TechDraw_SpreadsheetView", "WQ_AutoBalloon": "TechDraw_Balloon"}
 
 
 def command_action(cmd, parent):
@@ -400,6 +401,9 @@ class Ribbon(QtWidgets.QWidget):
             page = drawing.active_page()
             if page is not None and not Gui.Control.activeDialog():
                 drawing.autofill_title_block(page)
+                from . import bom
+
+                bom.refresh(page)  # 装配改了：明细表、序号跟着改（对标表 6.9）
         except Exception as e:  # 标题栏填不上不影响画图
             FreeCAD.Console.PrintLog("WenQuest: title block autofill: {}\n".format(e))
 

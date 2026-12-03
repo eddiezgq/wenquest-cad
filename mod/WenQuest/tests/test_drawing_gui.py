@@ -221,3 +221,85 @@ def test_geometric_tolerance_command_uses_the_selected_edge():
     syms = [o for o in doc.Objects if o.TypeId == "TechDraw::DrawViewSymbol" and "WQGeomTol" in o.PropertiesList]
     assert len(syms) == 1
     assert "perpendicularity" in syms[0].WQGeomTol and '"A"' in syms[0].WQGeomTol
+
+
+def _joint_assembly(doc):
+    """装配：底座 1、支架 2、螺钉 4（螺钉是同一个零件的 4 个实例）。底座、支架有材料，螺钉没设材料。"""
+    import FreeCAD
+
+    V = FreeCAD.Vector
+    parts = {}
+    for name, (w, h, t) in {"Base": (60, 40, 8), "Bracket": (20, 10, 30), "Screw": (4, 4, 12)}.items():
+        b, s = rect_sketch(doc, w, h)
+        b.Label = name
+        s.Label = name + "Sketch"
+        p = b.newObject("PartDesign::Pad", name + "Pad")
+        p.Profile = s
+        p.Length = t
+        parts[name] = b
+    doc.recompute()
+    parts["Base"].ShapeMaterial = _material("Steel-C15")
+    parts["Bracket"].ShapeMaterial = _material("Aluminum-6061-T6")
+    parts["Base"].addProperty("App::PropertyString", "DrawingNumber", "Base", "")
+    parts["Base"].DrawingNumber = "WQ-J1-001"
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    places = [("Base", V(0, 0, 0)), ("Bracket", V(5, 15, 8)), ("Bracket", V(35, 15, 8))] + \
+        [("Screw", V(x, y, 8)) for x, y in ((2, 2), (54, 2), (2, 34), (54, 34))]
+    for i, (name, at) in enumerate(places):
+        link = asm.newObject("App::Link", "Link{}".format(i))
+        link.LinkedObject = parts[name]
+        link.Placement.Base = at
+    for b in parts.values():
+        b.Visibility = False
+    doc.recompute()
+    return asm, parts
+
+
+def test_bom_counts_parts_and_balloons_follow_the_row_numbers():
+    """6.9：同一零件合并、数量自动数；序号号码 = 明细表行号；重量 = 体积 × 密度（没材料不填）。"""
+    from wenquest import bom, drawing, newdoc
+
+    doc = new_doc("Joint")
+    asm, parts = _joint_assembly(doc)
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    g = drawing.standard_3_view(page)
+    assert g.Source == [asm]
+    pump(1.0)
+    sym, rows = bom.place_bom(page)
+    got = [(r["no"], r["name"], r["qty"], r["code"], r["material"]) for r in rows]
+    assert got == [(1, "Base", 1, "WQ-J1-001", "Steel-C15"), (2, "Bracket", 2, "", "Aluminum-6061-T6"),
+                   (3, "Screw", 4, "", "")]
+    assert rows[0]["unit"] == "0.1498"  # 60×40×8 = 19200 mm³ × 7.8e-6 = 0.14976 kg
+    assert rows[1]["unit"] == "0.0162" and rows[1]["total"] == "0.0324"  # 20×10×30 = 6000 mm³ × 2.7e-6 × 2
+    assert rows[2]["unit"] == ""  # 螺钉没设材料：不填
+    balloons = bom.place_balloons(page)
+    assert sorted(b.Text for b in balloons) == ["1", "2", "3"]
+    # 加一个支架、删两颗螺钉：更新后数量、序号都对
+    link = asm.newObject("App::Link", "LinkX")
+    link.LinkedObject = parts["Bracket"]
+    doc.removeObject("Link3")
+    doc.removeObject("Link4")
+    doc.recompute()
+    assert bom.refresh(page)
+    data = __import__("json").loads(sym.WQBom)
+    assert [q for _k, q in data["rows"]] == [1, 3, 2]
+    assert sorted(o.Text for o in page.Views if o.TypeId == "TechDraw::DrawViewBalloon") == ["1", "2", "3"]
+    assert not bom.refresh(page)  # 没变就不动
+
+
+def test_bom_sits_on_top_of_the_title_block():
+    from wenquest import bom, drawing, gbsheets, newdoc
+
+    doc = new_doc("Joint")
+    asm, parts = _joint_assembly(doc)
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    drawing.standard_3_view(page)
+    sym, rows = bom.place_bom(page)
+    g = gbsheets.geometry("A3", True, False)
+    tx, ty, tw, th = g["titleblock"]
+    _svg, w, h = bom.bom_svg(rows)
+    assert w == 180 and h == bom.HEAD + 7 * len(rows)
+    assert abs(float(sym.X) - w / 2 - tx) < 1e-6  # 左边和标题栏对齐
+    assert abs(float(sym.Y) - h / 2 - (g["height"] - ty)) < 1e-6  # 下边贴着标题栏上边

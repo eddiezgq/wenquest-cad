@@ -153,6 +153,8 @@ DRAWING_ANNOTATE = [
     "TechDraw_RichTextAnnotation",
     "TechDraw_LeaderLine",
     "TechDraw_Balloon",
+    "WQ_AutoBalloon",
+    "WQ_BOM",
     "|",
     "TechDraw_SurfaceFinishSymbols",
     "TechDraw_WeldSymbol",

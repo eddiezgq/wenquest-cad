@@ -192,6 +192,10 @@ def register():
 
     Gui.addCommand("WQ_GeomTolerance", GeomToleranceCommand())
     Gui.addCommand("WQ_Datum", DatumCommand())
+    from .bom import AutoBalloonCommand, BomCommand
+
+    Gui.addCommand("WQ_BOM", BomCommand())
+    Gui.addCommand("WQ_AutoBalloon", AutoBalloonCommand())
 
 
 def first_run():

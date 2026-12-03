@@ -135,3 +135,5 @@ Std_SetMaterial,,编辑材料,Edit Material,,,材料;设置材料,待核
 WQ_ModelItems,,模型项目,Model Items,,,插入模型尺寸;模型尺寸,待核
 WQ_GeomTolerance,,形位公差,Geometric Tolerance,,,几何公差;公差框格,待核
 WQ_Datum,,基准特征,Datum Feature,,,基准符号;基准,待核
+WQ_BOM,,材料明细表,Bill of Materials,,,明细表;明细栏;BOM,SW2019新增功能(中文);SW2025新增功能(中文)
+WQ_AutoBalloon,,自动零件序号,AutoBalloon,,,零件序号;序号,待核

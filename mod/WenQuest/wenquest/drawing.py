@@ -39,6 +39,9 @@ def source_objects(doc):
     sel = [o for o in Gui.Selection.getSelection(doc.Name) if not _is_drawing(o) and hasattr(o, "Shape")]
     if sel:
         return sel
+    asms = [o for o in doc.Objects if o.TypeId == "Assembly::AssemblyObject"]
+    if asms:  # 装配体文档：整个装配出图（明细表、序号跟着它）
+        return asms[:1]
     bodies = [o for o in doc.Objects if o.TypeId == "PartDesign::Body"]
     if bodies:
         return bodies
@@ -180,7 +183,7 @@ def title_values(page):
         return {}
     doc = page.Document
     out = {}
-    name = doc.Label if src.Label in ("Body", "实体") else src.Label
+    name = doc.Label if src.Label in ("Body", "实体", "Assembly", "装配体", "装配") else src.Label
     out["title"] = name
     for p in NUMBER_PROPS:
         v = getattr(src, p, None)
