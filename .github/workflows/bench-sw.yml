@@ -35,8 +35,8 @@ jobs:
           WQ_DELAY_MS: "15000"
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
-          $extra = @()
-          if ("${{ inputs.wenquest_mod }}" -eq "true") { $extra = @("-AddMod", (Resolve-Path kit\mod\WenQuest).Path) }
+          $extra = @{}   # 数组展开会把 "-AddMod" 当成位置参数，要用哈希表
+          if ("${{ inputs.wenquest_mod }}" -eq "true") { $extra = @{ AddMod = (Resolve-Path kit\mod\WenQuest).Path } }
           & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_sw.py -MaxWait 3000 @extra
           Get-Content "$env:WQ_BENCH_OUT\log.txt" -Tail 60 -ErrorAction SilentlyContinue
       - name: 结果与截图
