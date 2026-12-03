@@ -193,9 +193,14 @@ def test_tolerance_frame_and_datum_sit_on_the_selected_edges():
     data = json.loads(sym.WQGeomTol)
     assert data["data"] == ["datum", "A"] and data["edge"] == "Edge2"
     _svg, _w, _h, cx, cy = gdt.datum_svg("A", (0, -1))
-    foot_y = float(sym.Y) - cy
-    assert abs(foot_y - (float(g.Y) + float(front.Y) - 5 * k)) < 1e-6
-    assert abs(float(sym.X) - cx - (float(g.X) + float(front.X))) < 1e-6
+    px, py = gdt.page_xy(sym)
+    assert abs(py - cy - (float(g.Y) + float(front.Y) - 5 * k)) < 1e-6
+    assert abs(px - cx - (float(g.X) + float(front.X))) < 1e-6
+    assert sym.Owner == front  # 挂在视图上：视图挪动跟着走
+    g.X = float(g.X) - 30
+    doc.recompute()
+    px2, _py2 = gdt.page_xy(sym)
+    assert abs(px2 - (px - 30)) < 1e-6
     top = views["Top"]
     fr = gdt.add_tolerance(top, "Edge2", "parallelism", "0.02", datums=("A",))
     d = json.loads(fr.WQGeomTol)["data"]

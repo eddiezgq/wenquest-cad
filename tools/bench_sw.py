@@ -997,7 +997,7 @@ def drawing_rows_wq():
     row("6.3", st(mi_ok), WQ2 + "模型项目：40×20×10 板 + Φ8 孔，俯视图 40、20、Φ8，主视图 10，每个一次："
         + ("全对" if mi_ok else "不对：{}；没放上 {}".format(got, [m.source for m in missed])) + WQ2_END, [s1], ["WQ_ModelItems"])
     row("6.6", st(len(syms) == 2), WQ2 + "形位公差框格（GB/T 1182 的 14 项）+ 引线、基准符号：放了 {} 个".format(len(syms))
-        + "；视图挪动后还不跟着走" + WQ2_END, [s1], ["WQ_GeomTolerance", "WQ_Datum"])
+        + "，挂在视图上跟着走" + WQ2_END, [s1], ["WQ_GeomTolerance", "WQ_Datum"])
     row("6.9", st(bom_ok), WQ2 + "材料明细表（GB/T 10609.2，标题栏上方）+ 自动零件序号：数量 {}，序号 {}".format(
         qty, btexts) + "；加删零件自动更新" + WQ2_END, [s2], ["WQ_BOM", "WQ_AutoBalloon"])
     row("6.10", st(tb_ok), WQ2 + "国标图框（GB/T 14689、10609.1）+ 标题栏自动填：图名、材料 Steel-C15、重量 {} kg（手算 {}）、共 1 张 第 1 张".format(

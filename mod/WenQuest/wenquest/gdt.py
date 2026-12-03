@@ -5,8 +5,8 @@
 基准符号：方框里写大写字母，细实线连到涂黑（或空白）三角形，三角形贴在被测要素上。
 符号的线条比例是问渠照标准图例画的（标准原文在线拿不到，等 Eddie 核图例，见细则偏差）。
 
-框格、基准都用 TechDraw 的符号对象（DrawViewSymbol，内容是这里生成的 SVG），框格再加一条
-引线（DrawLeaderLine）从所选的边连过来。都挂在所选的视图上，视图挪动跟着走。
+框格、基准都用 TechDraw 的符号对象（DrawViewSymbol，内容是这里生成的 SVG，框格的引线和箭头也画在里面），
+挂在所选的视图上（Owner），视图挪动跟着走。
 """
 
 from xml.sax.saxutils import escape
@@ -241,8 +241,7 @@ def add_tolerance(view, sub, key, value, diameter=False, modifier="", datums=(),
     sym.Symbol = svg
     page.addView(sym)
     # 框格左端中点 = 目标点 + (ox, oy)；符号的 X/Y 是整个符号包围盒的中心
-    sym.X = target.x + ox + cx
-    sym.Y = target.y + oy - cy
+    _own(sym, view, target.x + ox + cx, target.y + oy - cy)
     _tag(sym, view, sub, key, value, diameter, modifier, list(datums))
     doc.recompute()
     return sym
@@ -267,10 +266,30 @@ def add_datum(view, sub, letter, offset=12.0):
     sym.Symbol = svg
     page.addView(sym)
     foot = V(vx + p.x * k, vy + p.y * k, 0)  # 三角底边中点贴在边的中点
-    sym.X, sym.Y = foot.x + cx, foot.y + cy
+    _own(sym, view, foot.x + cx, foot.y + cy)
     _tag(sym, view, sub, "datum", letter)
     doc.recompute()
     return sym
+
+
+def _own(sym, view, x, y):
+    """符号挂在视图上（Owner），位置记成相对视图：视图挪动、投影组重排时跟着走。x、y 是图纸上的位置。"""
+    vx, vy = _view_xy(view)
+    try:
+        sym.Owner = view
+        sym.X, sym.Y = x - vx, y - vy
+    except Exception:  # 没有 Owner 的老版本：放在图纸上
+        sym.X, sym.Y = x, y
+
+
+def page_xy(sym):
+    """符号在图纸上的位置（挂在视图上的加上视图位置）。"""
+    x, y = float(sym.X), float(sym.Y)
+    owner = getattr(sym, "Owner", None)
+    if owner is not None:
+        vx, vy = _view_xy(owner)
+        x, y = x + vx, y + vy
+    return x, y
 
 
 def _tag(sym, view, sub, *data):
