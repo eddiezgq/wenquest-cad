@@ -8,7 +8,7 @@
  "results": {
   "1.1": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 5 页 78 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 5 页 79 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_assembly_en.png",
@@ -61,7 +61,7 @@
   },
   "1.9": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 131 行，SolidWorks 叫法 106 个，其中 69 个对到 SolidWorks 官方中文资料原文，37 个待核；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 138 行，SolidWorks 叫法 112 个，其中 78 个对到 SolidWorks 官方中文资料原文，34 个待核；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_part_zh.png"
@@ -539,13 +539,12 @@
   },
   "6.1": {
    "status": "半",
-   "note": "三视图（前、俯、右）放进图纸：3 个视图；第一角 / 第三角可选（未逐个核）",
+   "note": "服务器实测通过（细则-对标SW-2）：标准三视图：主、俯、左一次放好，国标第一角（俯视在下、左视在右），比例按 GB/T 14690 优先比例自动选：是；等 Eddie 本机录屏验过改“有”",
    "shots": [
-    "6_drawing.png"
+    "6_2nd_plate.png"
    ],
    "commands": {
-    "TechDraw_ProjectionGroup": true,
-    "TechDraw_View": true
+    "WQ_Standard3View": true
    }
   },
   "6.2": {
@@ -560,10 +559,14 @@
    }
   },
   "6.3": {
-   "status": "无",
-   "note": "没有“模型项目”（把零件尺寸自动带进工程图），只能逐个标",
-   "shots": [],
-   "commands": {}
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-2）：模型项目：40×20×10 板 + Φ8 孔，俯视图 40、20、Φ8，主视图 10，每个一次：全对；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "6_2nd_plate.png"
+   ],
+   "commands": {
+    "WQ_ModelItems": true
+   }
   },
   "6.4": {
    "status": "半",
@@ -585,10 +588,15 @@
    }
   },
   "6.6": {
-   "status": "无",
-   "note": "没有形位公差框、基准符号命令（只能插 SVG 图片符号）",
-   "shots": [],
-   "commands": {}
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-2）：形位公差框格（GB/T 1182 的 14 项）+ 引线、基准符号：放了 2 个，挂在视图上跟着走；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "6_2nd_plate.png"
+   ],
+   "commands": {
+    "WQ_GeomTolerance": true,
+    "WQ_Datum": true
+   }
   },
   "6.7": {
    "status": "半",
@@ -611,18 +619,24 @@
   },
   "6.9": {
    "status": "半",
-   "note": "有零件序号、能放表格；缺：序号与明细表联动；位置：AssemblyWorkbench 菜单/工具栏",
-   "shots": [],
+   "note": "服务器实测通过（细则-对标SW-2）：材料明细表（GB/T 10609.2，标题栏上方）+ 自动零件序号：数量 [('Base', 1), ('Bracket', 2), ('Screw', 4)]，序号 ['1', '2', '3']；加删零件自动更新；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "6_2nd_assembly.png"
+   ],
    "commands": {
-    "TechDraw_Balloon": true,
-    "TechDraw_SpreadsheetView": true
+    "WQ_BOM": true,
+    "WQ_AutoBalloon": true
    }
   },
   "6.10": {
    "status": "半",
-   "note": "有模板、填模板字段；没有国标图框组，标题栏不自动取零件属性",
-   "shots": [],
-   "commands": {}
+   "note": "服务器实测通过（细则-对标SW-2）：国标图框（GB/T 14689、10609.1）+ 标题栏自动填：图名、材料 Steel-C15、重量 0.05848 kg（手算 0.05848）、共 1 张 第 1 张；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "6_2nd_plate.png"
+   ],
+   "commands": {
+    "WQ_New": true
+   }
   },
   "6.11": {
    "status": "无",
