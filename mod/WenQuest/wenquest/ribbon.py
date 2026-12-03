@@ -72,7 +72,8 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_Interference": "Part_Common", "WQ_Clearance": "Std_MeasureDistance",
              "WQ_CollisionDetection": "Part_CheckGeometry", "WQ_StopAtCollision": "Std_DlgParameter",
              "WQ_LimitDistance": "Assembly_CreateJointSlider", "WQ_LimitAngle": "Assembly_CreateJointRevolute",
-             "WQ_WidthMate": "Assembly_CreateJointDistance", "WQ_SymmetricMate": "Assembly_CreateJointParallel"}
+             "WQ_WidthMate": "Assembly_CreateJointDistance", "WQ_SymmetricMate": "Assembly_CreateJointParallel",
+             "WQ_SmartMate": "Assembly_CreateJointFixed"}
 
 
 def command_action(cmd, parent):
@@ -369,6 +370,13 @@ class Ribbon(QtWidgets.QWidget):
         from . import popups
 
         popups.hook_active_view()
+        if kind == "assembly":  # 装配文档的三维视图：按住 Alt 拖 = 智能配合（对标表 5.5）
+            try:
+                from . import smartmate
+
+                smartmate.install_alt_drag()
+            except Exception:
+                pass
         if not self._docked:  # 任务面板放左边（启动时它可能还没建好，这里补做一次）
             from . import taskpanel
 

@@ -106,6 +106,11 @@ class Watcher:
         """检查这一步。返回碰上的零件对 [(a 标签, b 标签)]。"""
         names = set(names or self.pending)
         self.pending = set()
+        try:
+            if self.doc.Name not in FreeCAD.listDocuments():
+                return []
+        except Exception:  # 文档已关
+            return []
         if not names:
             return []
         self._refresh_items()

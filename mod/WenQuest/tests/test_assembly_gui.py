@@ -650,3 +650,179 @@ def test_limit_angle_holds_in_a_real_drag():
         assert abs(sweep(list(range(90, -91, -5))) - 0.0) < 0.5
     finally:
         Gui.ActiveDocument.resetEdit()
+
+
+# ---------------------------------------------------------------- 5.5 智能配合
+def _peg_and_plate(doc):
+    """带 Φ8 通孔的板（40×40×10，孔心 (20, 20)，接地）+ Φ8×20 的销（放在旁边）。"""
+    import FreeCAD
+
+    plate_box = doc.addObject("Part::Box", "PlateBox")
+    plate_box.Length, plate_box.Width, plate_box.Height = 40, 40, 10
+    hole = doc.addObject("Part::Cylinder", "Hole")
+    hole.Radius, hole.Height = 4, 10
+    hole.Placement.Base = FreeCAD.Vector(20, 20, 0)
+    plate = doc.addObject("Part::Cut", "PlateCut")
+    plate.Base, plate.Tool = plate_box, hole
+    pin = doc.addObject("Part::Cylinder", "PinPart")
+    pin.Radius, pin.Height = 4, 20
+    doc.recompute()
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    a = asm.newObject("App::Link", "Plate")
+    a.LinkedObject = plate
+    b = asm.newObject("App::Link", "Pin")
+    b.LinkedObject = pin
+    b.Placement.Base = FreeCAD.Vector(70, 10, 0)
+    for o in (plate_box, hole, plate, pin):
+        o.Visibility = False
+    doc.recompute()
+    _ground(asm, a)
+    return asm, a, b, plate, pin
+
+
+def _edge_circle_at(shape, z):
+    for i, e in enumerate(shape.Edges):
+        if "Circle" in e.Curve.TypeId and abs(e.Curve.Center.z - z) < 1e-6:
+            return "Edge{}".format(i + 1)
+    raise LookupError(z)
+
+
+def _cyl_face(shape):
+    for i, f in enumerate(shape.Faces):
+        if "Cylinder" in f.Surface.TypeId:
+            return "Face{}".format(i + 1)
+    raise LookupError("cylinder")
+
+
+def _axis_of(link):
+    """销的轴线（世界坐标）：(底面圆心, 方向)。"""
+    import FreeCAD
+
+    pl = link.Placement
+    return pl.multVec(FreeCAD.Vector(0, 0, 0)), pl.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+
+
+def test_smart_mate_peg_into_hole_by_circular_edges():
+    """销的底圆边拖到孔的上圆边：转动配合；销轴线和孔轴线重合（< 0.01 mm），销底面落在板上表面。"""
+    import FreeCAD
+
+    from wenquest import smartmate
+
+    doc = new_doc("Peg")
+    asm, plate_l, pin_l, plate, pin = _peg_and_plate(doc)
+    r_pin = _ref(asm, "Pin." + _edge_circle_at(pin.Shape, 0))
+    r_hole = _ref(asm, "Plate." + _edge_circle_at(plate.Shape, 10))
+    assert smartmate.infer(asm, r_pin, r_hole) == "Revolute"
+    j, kind = smartmate.smart_mate(asm, r_pin, r_hole)
+    assert kind == "Revolute" and j.JointType == "Revolute"
+    base, axis = _axis_of(pin_l)
+    hole_axis_pt = FreeCAD.Vector(20, 20, 0)
+    off = (base - hole_axis_pt) - axis * (base - hole_axis_pt).dot(axis)
+    assert off.Length < 0.01 and abs(abs(axis.z) - 1) < 1e-6
+    assert abs(base.z - 10.0) < 0.01  # 销的底圆心在孔上口
+
+
+def test_smart_mate_cylinder_faces_make_concentric():
+    import FreeCAD
+
+    from wenquest import smartmate
+
+    doc = new_doc("Concentric")
+    asm, plate_l, pin_l, plate, pin = _peg_and_plate(doc)
+    r_pin = _ref(asm, "Pin." + _cyl_face(pin.Shape))
+    r_hole = _ref(asm, "Plate." + _cyl_face(plate.Shape))
+    j, kind = smartmate.smart_mate(asm, r_pin, r_hole)
+    assert kind == "Cylindrical"
+    base, axis = _axis_of(pin_l)
+    off = (base - FreeCAD.Vector(20, 20, 0))
+    off = off - axis * off.dot(axis)
+    assert off.Length < 0.01 and abs(abs(axis.z) - 1) < 1e-6
+
+
+def test_smart_mate_planes_become_coincident_and_face_each_other():
+    """方块的底面拖到底座的上表面：距离 0，两面重合、法向相反。"""
+    import FreeCAD
+
+    from wenquest import mates, smartmate
+
+    doc = new_doc("Planes")
+    asm, links = _boxes_assembly(doc, [(0, 0, 0), (50, 10, 30)])
+    _ground(asm, links[0])
+    cube = doc.getObject("Cube").Shape
+    r_top = _ref(asm, "Block1." + _face_at(cube, (0, 0, 1), 20))
+    r_bottom = _ref(asm, "Block2." + _face_at(cube, (0, 0, -1), 0))
+    j, kind = smartmate.smart_mate(asm, r_bottom, r_top)
+    assert kind == "Distance" and abs(mates._f(j.Distance)) < 1e-9
+    fb = mates.face_world(asm, mates.ref_path(asm, r_bottom))
+    c, n = mates.plane_of(fb)
+    assert abs(c.z - 20.0) < 1e-6 and abs(n.z + 1.0) < 1e-6  # 贴在上表面、朝下
+    assert links[1].Placement.Base.z > 19.9  # 方块在底座上面，没穿进去
+
+
+def test_smart_mate_refuses_unknown_pairs():
+    from wenquest import smartmate
+
+    doc = new_doc("Unknown")
+    asm, plate_l, pin_l, plate, pin = _peg_and_plate(doc)
+    n_before = len(doc.Objects)
+    r_pt = _ref(asm, "Pin.Vertex1")
+    r_cyl = _ref(asm, "Plate." + _cyl_face(plate.Shape))
+    assert smartmate.infer(asm, r_pt, r_cyl) is None
+    assert smartmate.smart_mate(asm, r_pt, r_cyl) == (None, None)
+    assert len(doc.Objects) == n_before
+
+
+def test_alt_drag_in_the_3d_view_makes_a_smart_mate():
+    """真鼠标：三维视图里按住 Alt，从方块 2 的侧面拖到方块 1 的侧面上松开：建好重合配合。"""
+    import FreeCAD
+    import FreeCADGui as Gui
+    from PySide import QtCore, QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    try:
+        from PySide6 import QtTest
+    except ImportError:
+        from PySide2 import QtTest
+
+    from wenquest import smartmate
+
+    doc = new_doc("AltDrag")
+    asm, links = _boxes_assembly(doc, [(0, 0, 0), (60, 0, 0)])
+    _ground(asm, links[0])
+    v = Gui.ActiveDocument.ActiveView
+    v.viewTop()
+    v.fitAll()
+    pump(0.3)
+    h = smartmate.install_alt_drag(v)
+    vp = [w for w in Gui.getMainWindow().findChildren(QtWidgets.QWidget)
+          if w.metaObject().className() == "Gui::View3DInventorViewer"][-1]
+    vp = vp.viewport() if hasattr(vp, "viewport") else vp
+
+    def scr(x, y, z=20):
+        px, py = v.getPointOnViewport(FreeCAD.Vector(x, y, z))
+        return QtCore.QPoint(int(px), int(vp.height() - py))
+
+    alt = QtCore.Qt.AltModifier
+    QtTest.QTest.mousePress(vp, QtCore.Qt.LeftButton, alt, scr(70, 10))  # 方块 2 的上表面
+    pump(0.1)
+    for k in range(1, 11):
+        p = scr(70 - 6 * k, 10)
+        ev = QtGui.QMouseEvent(QtCore.QEvent.MouseMove, QtCore.QPointF(p), QtCore.QPointF(vp.mapToGlobal(p)),
+                               QtCore.Qt.NoButton, QtCore.Qt.LeftButton, alt)
+        QtWidgets.QApplication.sendEvent(vp, ev)
+        pump(0.02)
+    QtTest.QTest.mouseRelease(vp, QtCore.Qt.LeftButton, alt, scr(10, 10))  # 方块 1 的上表面
+    pump(0.5)
+    j, kind = h.last
+    assert kind == "Distance" and j is not None
+    # 两个上表面重合、法向相反：方块 2 翻过来扣在方块 1 的上表面上
+    from wenquest import mates
+
+    cube = doc.getObject("Cube").Shape
+    top = _face_at(cube, (0, 0, 1), 20)
+    c1, n1 = mates.plane_of(mates.face_world(asm, "Block1." + top))
+    c2, n2 = mates.plane_of(mates.face_world(asm, "Block2." + top))
+    assert abs(c1.z - c2.z) < 1e-6 and n1.dot(n2) < -0.999

@@ -210,6 +210,9 @@ def register():
     Gui.addCommand("WQ_LimitAngle", LimitAngleCommand())
     Gui.addCommand("WQ_WidthMate", WidthCommand())
     Gui.addCommand("WQ_SymmetricMate", SymmetricCommand())
+    from .smartmate import SmartMateCommand
+
+    Gui.addCommand("WQ_SmartMate", SmartMateCommand())
 
 
 def first_run():

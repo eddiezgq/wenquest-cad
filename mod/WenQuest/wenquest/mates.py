@@ -391,6 +391,14 @@ class _Updater:
         finally:
             self.busy = False
 
+    def _later(self, doc):
+        try:
+            if doc.Name not in FreeCAD.listDocuments():
+                return
+        except Exception:  # 文档已关
+            return
+        self._run(doc)
+
     def slotRecomputedDocument(self, doc):
         self._run(doc)
 
@@ -406,7 +414,7 @@ class _Updater:
         try:
             from PySide import QtCore
 
-            QtCore.QTimer.singleShot(0, lambda d=doc: self._run(d) if d.Name in FreeCAD.listDocuments() else None)
+            QtCore.QTimer.singleShot(0, lambda d=doc: self._later(d))
         except Exception:
             self._run(doc)
 

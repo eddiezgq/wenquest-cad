@@ -109,6 +109,7 @@ ASSEMBLY = [
     "Assembly_Insert",
     "Assembly_InsertNewPart",
     "|",
+    "WQ_SmartMate",
     ("下拉", "配合", "Mate", "Assembly_CreateJointFixed",
      ["Assembly_CreateJointFixed", "Assembly_CreateJointRevolute", "Assembly_CreateJointCylindrical",
       "Assembly_CreateJointSlider", "Assembly_CreateJointBall", "Assembly_CreateJointDistance",
