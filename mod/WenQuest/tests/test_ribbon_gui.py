@@ -170,3 +170,12 @@ def test_view_orientation_menu_offers_the_solidworks_views():
     assert menu is not None
     assert len(menu.actions()) == 8
     menu.hide()
+
+
+def test_wenquest_menu_title_is_not_garbled():
+    from wenquest import i18n, workbench
+
+    pump(0.3)
+    a = workbench._menu_title()
+    assert a is not None
+    assert a.text() == ("问渠" if i18n.lang() == "zh" else "WenQuest")

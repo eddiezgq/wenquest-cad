@@ -20,6 +20,7 @@ OBJECT_NAME = "WQ_CommandManager"
 BIG = 28    # 大按钮图标
 SMALL = 16  # 小按钮图标
 ROWS = 3    # 小按钮一列放几个
+BIG_PER_SECTION = 2  # 长的段前几个用大按钮
 
 
 # ---------------------------------------------------------------- 当前文档是什么
@@ -134,7 +135,7 @@ def _sections(items):
 
 
 class Page(QtWidgets.QWidget):
-    """一页：一段一段排；每段前两个是大按钮，其余小按钮三行一列（同 SolidWorks 命令管理器）。"""
+    """一页：一段一段排；短的段（≤3 个）全是大按钮，长的段第一个大、其余小按钮三行一列（同 SolidWorks 命令管理器）。"""
 
     def __init__(self, key, items, parent=None):
         super().__init__(parent)
@@ -148,7 +149,7 @@ class Page(QtWidgets.QWidget):
         for sec in _sections(items):
             widgets = []  # (widget, big)
             for i, it in enumerate(sec):
-                big = len(sec) <= 3 or i < 2
+                big = len(sec) <= 3 or i < BIG_PER_SECTION
                 if isinstance(it, tuple):
                     b, acts = _group_button(it, self, big)
                     for a in acts:
@@ -213,10 +214,22 @@ class Ribbon(QtWidgets.QWidget):
         top.addWidget(self.tabs)
         top.addStretch(1)
         self.corner = QtWidgets.QHBoxLayout()
+        from .search import SearchBox
+
+        self.search = SearchBox()
+        self.corner.addWidget(self.search)
         top.addLayout(self.corner)
         v.addLayout(top)
         self.stack = QtWidgets.QStackedWidget()
-        v.addWidget(self.stack)
+        # 窗口窄、一页放不下时左右滚动（不换行，保持 SolidWorks 的排法）
+        self.scroll = QtWidgets.QScrollArea()
+        self.scroll.setObjectName("WQ_RibbonScroll")
+        self.scroll.setWidget(self.stack)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.scroll.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
+        v.addWidget(self.scroll)
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(300)
         self.timer.timeout.connect(self.poll)
@@ -280,7 +293,15 @@ class Ribbon(QtWidgets.QWidget):
     def _show_tab(self, i):
         key = self.tabs.tabData(i)
         if key in self.pages:
+            # 栈的大小只按当前页算（否则按最宽的一页算，窄页也会出滚动条）
+            for k, p in self.pages.items():
+                pol = QtWidgets.QSizePolicy.Preferred if k == key else QtWidgets.QSizePolicy.Ignored
+                p.setSizePolicy(pol, pol)
             self.stack.setCurrentWidget(self.pages[key])
+            self.stack.adjustSize()
+            h = self.pages[key].sizeHint().height()
+            sb = self.scroll.horizontalScrollBar().sizeHint().height()
+            self.scroll.setFixedHeight(h + (sb if self.pages[key].sizeHint().width() > self.scroll.width() else 0))
             self.changed.emit(self.kind or "", key)
 
     def page(self, key=None):
@@ -291,6 +312,7 @@ class Ribbon(QtWidgets.QWidget):
         kind = doc_kind()
         if kind != self.kind or len(Gui.listCommands()) != self._ncmds:
             self.build(kind)
+            self.search.refresh()
         sk = editing_sketch()
         if sk and not self._sketch:
             self._before_sketch = self.current_key()

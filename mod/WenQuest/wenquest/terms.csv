@@ -1,0 +1,125 @@
+command,freecad_zh,sw_zh,sw_en,wq_zh,wq_en,alias,source
+PartDesign_Pad,凸台,拉伸凸台/基体,Extruded Boss/Base,,,拉伸;凸台,待核
+PartDesign_Revolution,旋转,旋转凸台/基体,Revolved Boss/Base,,,旋转,待核
+PartDesign_AdditivePipe,添加式管道,扫描,Swept Boss/Base,,,扫描凸台,待核
+PartDesign_AdditiveLoft,添加式放样,放样凸台/基体,Lofted Boss/Base,,,放样,待核
+PartDesign_AdditiveHelix,添加式螺旋,,,螺旋凸台,Helical Boss,螺旋,
+PartDesign_Pocket,凹坑,拉伸切除,Extruded Cut,,,切除;凹槽,SW2019新增功能(中文);SW2022新增功能(中文)
+PartDesign_Groove,挖槽,旋转切除,Revolved Cut,,,,SW2019新增功能(中文)
+PartDesign_SubtractivePipe,减料管道,扫描切除,Swept Cut,,,,SW2019新增功能(中文)
+PartDesign_SubtractiveLoft,减料放样,放样切割,Lofted Cut,,,放样切除,待核
+PartDesign_SubtractiveHelix,减料螺旋,,,螺旋切除,Helical Cut,螺纹,
+PartDesign_Fillet,圆角,圆角,Fillet,,,,SW2019新增功能(中文);SW2025新增功能(中文)
+PartDesign_Chamfer,倒角,倒角,Chamfer,,,,SW2019新增功能(中文);SW2025新增功能(中文)
+PartDesign_Draft,拔模,拔模,Draft,,,,SW2025新增功能(中文)（拔模特征）
+PartDesign_Thickness,抽壳,抽壳,Shell,,,壳,SW2025新增功能(中文)
+PartDesign_LinearPattern,线性阵列,线性阵列,Linear Pattern,,,,SW2019新增功能(中文);SW2025新增功能(中文)
+PartDesign_PolarPattern,环形阵列,圆形阵列,Circular Pattern,,,圆周阵列;环形阵列,SW2025新增功能(中文)（SW2018新增功能(中文)作圆周阵列）
+PartDesign_Mirrored,镜像,镜向,Mirror,,,镜像,SW2019新增功能(中文);SW2022新增功能(中文)
+PartDesign_MultiTransform,多变形,,,组合阵列,Multi-Transform,多变形,
+PartDesign_Hole,孔,异型孔向导,Hole Wizard,,,孔,SW2019新增功能(中文);SW2025新增功能(中文)
+PartDesign_Plane,基准面,基准面,Plane,,,,SW2025新增功能(中文)
+PartDesign_Line,基准线,基准轴,Axis,,,参考轴;基准线,待核（SW2022新增功能(中文)作参考轴）
+PartDesign_Point,基准点,点,Point,,,基准点,待核
+PartDesign_CoordinateSystem,局部坐标系,坐标系,Coordinate System,,,,SW2025新增功能(中文)
+PartDesign_Boolean,布尔运算,组合,Combine,,,布尔,SW2025新增功能(中文)
+PartDesign_Body,新建实体,,,新建实体,New Body,,
+PartDesign_NewSketch,新建草图,草图绘制,Sketch,,,草图;新建草图,待核
+Sketcher_LeaveSketch,离开草图,退出草图,Exit Sketch,,,离开草图,SW2018新增功能(中文)
+Sketcher_Dimension,尺寸标注,智能尺寸,Smart Dimension,,,尺寸,SW2022新增功能(中文)
+Sketcher_ConstrainCoincidentUnified,重合约束,重合,Coincident,,,,SW2019新增功能(中文)
+Sketcher_ConstrainHorizontal,水平约束,水平,Horizontal,,,,待核
+Sketcher_ConstrainVertical,竖直约束,竖直,Vertical,,,,待核
+Sketcher_ConstrainParallel,平行约束,平行,Parallel,,,,SW2019新增功能(中文);SW2022新增功能(中文)
+Sketcher_ConstrainPerpendicular,垂直约束,垂直,Perpendicular,,,,SW2019新增功能(中文)
+Sketcher_ConstrainTangent,相切/共线约束,相切,Tangent,,,,SW2019新增功能(中文);SW2022新增功能(中文)
+Sketcher_ConstrainEqual,相等约束,相等,Equal,,,,待核
+Sketcher_ConstrainSymmetric,对称约束,对称,Symmetric,,,,SW2019新增功能(中文);SW2022新增功能(中文)
+Sketcher_ConstrainLock,锁定位置,固定,Fix,,,锁定,SW2019新增功能(中文)
+Sketcher_ConstrainBlock,固定约束,,,固定整个实体,Block,,
+Sketcher_CreateLine,线,直线,Line,,,线,SW2025新增功能(中文)
+Sketcher_CreatePolyline,折线,,,折线,Polyline,,
+Sketcher_CreateRectangle,矩形,边角矩形,Corner Rectangle,,,矩形,SW2025新增功能(中文)
+Sketcher_CreateRectangle_Center,居中矩形,中心矩形,Center Rectangle,,,,待核
+Sketcher_CreateCircle,从圆心创建圆,圆,Circle,,,,待核
+Sketcher_CreateArc,从圆心创建圆弧,圆心/起/终点画弧,Centerpoint Arc,,,圆弧,待核
+Sketcher_Create3PointArc,三点创建圆弧,3 点圆弧,3 Point Arc,,,三点圆弧,待核
+Sketcher_CreateRegularPolygon,多边形,多边形,Polygon,,,,待核
+Sketcher_CreateSlot,拉槽,槽口,Slot,,,,SW2019新增功能(中文);SW2022新增功能(中文)
+Sketcher_CreateBSpline,贝塞尔曲线,样条曲线,Spline,,,B 样条,SW2025新增功能(中文)
+Sketcher_CreateEllipseByCenter,从中心创建椭圆,椭圆,Ellipse,,,,待核
+Sketcher_CreatePoint,点,点,Point,,,,待核
+Sketcher_CreateFillet,圆角,绘制圆角,Sketch Fillet,,,,待核
+Sketcher_CreateChamfer,倒角,绘制倒角,Sketch Chamfer,,,,待核
+Sketcher_Trimming,修剪边,剪裁实体,Trim Entities,,,修剪,SW2019新增功能(中文)
+Sketcher_Extend,延伸边,延伸实体,Extend Entities,,,延伸,待核
+Sketcher_Split,分割边,分割实体,Split Entities,,,分割,SW2019新增功能(中文)
+Sketcher_Projection,外部投影,转换实体,Convert Entities,,,转换实体引用;外部几何,SW2019新增功能(中文)
+Sketcher_Intersection,外部相交,相交曲线,Intersection Curve,,,交线,SW2019新增功能(中文)
+Sketcher_Offset,偏移,偏移实体,Offset Entities,,,等距实体;偏移,SW2019新增功能(中文)
+Sketcher_Symmetry,镜像,镜向实体,Mirror Entities,,,镜像,SW2018新增功能(中文)
+Sketcher_RectangularArray,Rectangular Array,线性草图阵列,Linear Sketch Pattern,,,矩形阵列,待核（SW2025新增功能(中文)有“线形和圆形草图阵列”）
+Sketcher_Rotate,旋转 / 极坐标变换,圆形草图阵列,Circular Sketch Pattern,,,旋转实体;圆周草图阵列,SW2025新增功能(中文)（SW2018新增功能(中文)作圆周草图阵列）
+Sketcher_Translate,移动 / 阵列变换,移动实体,Move Entities,,,平移,SW2019新增功能(中文)
+Sketcher_Scale,缩放,缩放实体比例,Scale Entities,,,缩放,待核
+Sketcher_ValidateSketch,验证草图,检查草图合法性,Check Sketch for Feature,,,验证草图,待核
+Std_Measure,测量,测量,Measure,,,,SW2022新增功能(中文)
+Part_CheckGeometry,检查几何,检查,Check,,,检查几何,待核
+Std_ToggleClipPlane,修剪视图,剖面视图,Section View,,,剖切,SW2022新增功能(中文)
+Part_SectionCut,持久剖面切割,,,持久剖面,Persistent Section Cut,,
+Assembly_CreateAssembly,New Assembly,,,新建装配体,New Assembly,装配体,
+Assembly_Insert,Component,插入零部件,Insert Components,,,,SW2019新增功能(中文);SW2025新增功能(中文)
+Assembly_InsertNewPart,New Part,新零件,New Part,,,,SW2025新增功能(中文)
+Assembly_CreateJointFixed,Fixed Joint,锁定,Lock,,,固定配合,待核
+Assembly_CreateJointRevolute,Revolute Joint,铰链,Hinge,,,转动副,SW2025新增功能(中文)（铰链配合）
+Assembly_CreateJointCylindrical,Cylindrical Joint,同心,Concentric,,,圆柱副,SW2022新增功能(中文)
+Assembly_CreateJointSlider,Slider Joint,,,滑动,Slider,移动副,
+Assembly_CreateJointBall,Ball Joint,,,球铰,Ball,球副,
+Assembly_CreateJointDistance,Distance Joint,距离,Distance,,,,SW2025新增功能(中文)
+Assembly_CreateJointParallel,Parallel Joint,平行,Parallel,,,,SW2019新增功能(中文)
+Assembly_CreateJointPerpendicular,Perpendicular Joint,垂直,Perpendicular,,,,SW2019新增功能(中文);SW2018新增功能(中文)
+Assembly_CreateJointAngle,Angle Joint,角度,Angle,,,,SW2025新增功能(中文)
+Assembly_CreateJointRackPinion,Rack and Pinion Joint,齿条小齿轮,Rack Pinion,,,齿轮齿条,待核
+Assembly_CreateJointScrew,Screw Joint,螺旋,Screw,,,丝杠,待核
+Assembly_CreateJointGears,Gears Joint,齿轮,Gear,,,,待核
+Assembly_CreateJointBelt,Belt Joint,,,皮带,Belt,,
+Assembly_ToggleGrounded,Toggle Grounded,固定,Fix,,,接地,待核
+Assembly_SolveAssembly,Solve Assembly,,,求解装配,Solve Assembly,,
+Assembly_CreateView,Exploded View,爆炸视图,Exploded View,,,,SW2018新增功能(中文);SW2019新增功能(中文)
+Assembly_CreateBom,Bill of Materials,材料明细表,Bill of Materials,,,BOM,SW2019新增功能(中文);SW2025新增功能(中文)
+Assembly_CreateSimulation,Simulation,运动算例,Motion Study,,,仿真,SW2019新增功能(中文);SW2022新增功能(中文)
+TechDraw_PageDefault,新建页面,,,新建图纸,New Sheet,页面,
+TechDraw_PageTemplate,从模板新建页面,,,从模板新建图纸,New Sheet From Template,,
+TechDraw_View,新建视图,模型视图,Model View,,,,SW2025新增功能(中文)
+TechDraw_ProjectionGroup,投影组,标准三视图,Standard 3 View,,,投影视图;三视图,待核
+TechDraw_SectionView,截面视图,剖面视图,Section View,,,剖视图,SW2022新增功能(中文)（SW2025新增功能(中文)作剖视图）
+TechDraw_ComplexSection,复杂剖面视图,,,阶梯剖视图,Aligned/Stepped Section,复杂剖面,
+TechDraw_DetailView,局部视图,局部视图,Detail View,,,,SW2018新增功能(中文)
+TechDraw_BrokenView,破损视图,断裂视图,Break,,,,SW2018新增功能(中文)
+TechDraw_ActiveView,活动视图,,,插入当前 3D 视图,Insert Active 3D View,活动视图,
+TechDraw_HoleShaftFit,孔/轴配合,,,孔轴配合公差,Hole/Shaft Fit,配合公差,
+TechDraw_RichTextAnnotation,富文本注释,,,富文本注释,Rich Text Note,,
+TechDraw_LeaderLine,引线,,,引线,Leader Line,,
+TechDraw_2LineCenterLine,在2线之间添加中心线,,,两线中心线,Centerline Between 2 Lines,中心线,
+TechDraw_ExportPageDXF,以DXF格式导出页面,,,另存为 DXF,Save as DXF,,
+TechDraw_ExportPageSVG,以SVG格式导出页面,,,另存为 SVG,Save as SVG,,
+TechDraw_Dimension,尺寸标注,智能尺寸,Smart Dimension,,,尺寸,SW2022新增功能(中文)
+TechDraw_Annotation,文本注释,注释,Note,,,,SW2019新增功能(中文);SW2025新增功能(中文)
+TechDraw_Balloon,气球注释,零件序号,Balloon,,,气球,SW2018新增功能(中文);SW2019新增功能(中文)
+TechDraw_SurfaceFinishSymbols,表面粗糙度符号,表面粗糙度符号,Surface Finish,,,粗糙度,SW2025新增功能(中文)
+TechDraw_WeldSymbol,焊接符号,焊接符号,Weld Symbol,,,,SW2025新增功能(中文)
+TechDraw_Hatch,图像剖面线,区域剖面线/填充,Area Hatch/Fill,,,剖面线,SW2018新增功能(中文)
+TechDraw_FaceCenterLine,两平面之间的中心线,中心线,Centerline,,,,待核
+TechDraw_ExtensionCircleCenterLines,圆中心线,中心符号线,Center Mark,,,,待核
+TechDraw_ExtensionThreadHoleSide,装饰性螺纹孔侧视图,,,装饰螺纹线（孔）,Cosmetic Thread (Hole),装饰螺纹线,
+TechDraw_ExtensionThreadBoltSide,装饰性螺纹螺栓侧视图,,,装饰螺纹线（螺栓）,Cosmetic Thread (Bolt),装饰螺纹线,
+TechDraw_FillTemplateFields,更新模板字段,,,填写标题栏,Fill Title Block,,
+Std_ViewFront,前视图,前视,Front,,,,SW2019新增功能(中文);SW2022新增功能(中文)
+Std_ViewRear,后视,后视,Back,,,,SW2019新增功能(中文);SW2022新增功能(中文)
+Std_ViewLeft,左视,左视,Left,,,,SW2019新增功能(中文)（左视图）
+Std_ViewRight,右视,右视,Right,,,,SW2019新增功能(中文)
+Std_ViewTop,上视,上视,Top,,,,SW2019新增功能(中文);SW2022新增功能(中文)
+Std_ViewBottom,底部,下视,Bottom,,,底视,待核
+Std_ViewIsometric,等轴测,等轴测,Isometric,,,,SW2019新增功能(中文)
+Std_AlignToSelection,与所选对齐,正视于,Normal To,,,,待核
+WQ_ViewOrientation,,视图方向,View Orientation,,,视图定向,SW2019新增功能(中文)

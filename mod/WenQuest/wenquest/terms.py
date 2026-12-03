@@ -1,13 +1,17 @@
 """命令的 SolidWorks 叫法（细则 1.9）：对照表 terms.csv。
 
-列：command, freecad_zh, sw_zh, sw_en, source
-- freecad_zh：FreeCAD 1.1 原来的中文名（从中文界面导出，搜索时也认）
-- sw_zh / sw_en：SolidWorks 2026 中文版 / 英文版叫法；SolidWorks 没有对应命令的留空，用 FreeCAD 原名
-- source：出处（SolidWorks 2026 帮助的页面）
+列：command, freecad_zh, sw_zh, sw_en, wq_zh, wq_en, alias, source
+- freecad_zh：FreeCAD 1.1 原来的中文名（从中文界面导出；搜索时也认）
+- sw_zh / sw_en：SolidWorks 中文版 / 英文版叫法；SolidWorks 没有对应命令的留空
+- wq_zh / wq_en：SolidWorks 没有、FreeCAD 原名又不好懂（或没翻译）时，问渠自己起的名字
+- alias：搜索时也认的别名，分号隔开（例如旧版叫法“圆周阵列”）
+- source：SolidWorks 叫法的出处（SolidWorks 官方中文版《新增功能》某年）；“待核”= 还没在官方中文资料里找到原文
+显示顺序：SolidWorks 叫法 → 问渠起的名字 → FreeCAD 原名。
 """
 
 import csv
 import os
+import re
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 CSV = os.path.join(_HERE, "terms.csv")
@@ -39,11 +43,16 @@ def freecad_text(cmd):
         import FreeCADGui
 
         acts = FreeCADGui.Command.get(cmd).getAction()
-        if acts:
-            return acts[0].text().replace("&", "")
-        return FreeCADGui.Command.get(cmd).getInfo().get("menuText", cmd).replace("&", "")
+        text = acts[0].text() if acts else FreeCADGui.Command.get(cmd).getInfo().get("menuText", cmd)
     except Exception:
         return cmd
+    return clean(text)
+
+
+def clean(text):
+    """去掉菜单快捷字母：“测量(&M)”“1 前视图”→“测量”“前视图”。"""
+    text = re.sub(r"\s*\(&?\w\)$", "", text.replace("&&", "\0")).replace("&", "").replace("\0", "&")
+    return re.sub(r"^\d\s+", "", text).strip()
 
 
 def label(cmd, lang=None):
@@ -53,9 +62,9 @@ def label(cmd, lang=None):
     lang = lang or i18n.lang()
     row = table().get(cmd)
     if row:
-        name = row.get("sw_zh" if lang == "zh" else "sw_en")
-        if name:
-            return name
+        for col in (("sw_zh", "wq_zh") if lang == "zh" else ("sw_en", "wq_en")):
+            if row.get(col):
+                return row[col]
     return freecad_text(cmd)
 
 
@@ -63,18 +72,23 @@ def names(cmd):
     """搜索时认的全部名字。"""
     out = [cmd]
     row = table().get(cmd) or {}
-    for k in ("sw_zh", "sw_en", "freecad_zh"):
+    for k in ("sw_zh", "sw_en", "wq_zh", "wq_en", "freecad_zh"):
         if row.get(k):
             out.append(row[k])
+    out += [a for a in (row.get("alias") or "").split(";") if a]
     t = freecad_text(cmd)
     if t and t not in out:
         out.append(t)
     try:
         import FreeCADGui
 
-        en = FreeCADGui.Command.get(cmd).getInfo().get("menuText", "").replace("&", "")
+        en = clean(FreeCADGui.Command.get(cmd).getInfo().get("menuText", ""))
         if en and en not in out:
             out.append(en)
     except Exception:
         pass
-    return out
+    seen = []
+    for n in out:
+        if n and n not in seen:
+            seen.append(n)
+    return seen

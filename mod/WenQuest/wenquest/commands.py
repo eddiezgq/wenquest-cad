@@ -33,10 +33,10 @@ def _qt():
 
 
 class ViewOrientation:
-    """空格：在鼠标处弹出视向菜单（SolidWorks 的“视图定向”）。"""
+    """空格：在鼠标处弹出视向菜单（SolidWorks 的“视图方向”）。"""
 
     def GetResources(self):
-        return {"MenuText": tr("视图定向", "View Orientation"),
+        return {"MenuText": tr("视图方向", "View Orientation"),
                 "ToolTip": tr("弹出视向菜单：前视、上视、等轴测、正视于……", "Pick a standard view"),
                 "Pixmap": "view-axonometric"}
 
@@ -47,12 +47,14 @@ class ViewOrientation:
         QtGui, QtWidgets = _qt()
         menu = QtWidgets.QMenu(Gui.getMainWindow())
         menu.setObjectName("WQ_ViewOrientationMenu")
-        for cmd, zh, en in VIEWS:
+        from . import terms
+
+        for cmd, _zh, _en in VIEWS:
             try:
                 src = Gui.Command.get(cmd).getAction()[0]
-                a = menu.addAction(src.icon(), tr(zh, en))
+                a = menu.addAction(src.icon(), terms.label(cmd))
             except Exception:
-                a = menu.addAction(tr(zh, en))
+                a = menu.addAction(terms.label(cmd))
             a.triggered.connect(lambda checked=False, c=cmd: Gui.runCommand(c))
         menu.popup(QtGui.QCursor.pos())
 
@@ -100,6 +102,9 @@ class ClassicFreeCAD:
 
 
 def register():
+    from .search import FocusSearch
+
+    Gui.addCommand("WQ_CommandSearch", FocusSearch())
     Gui.addCommand("WQ_ViewOrientation", ViewOrientation())
     Gui.addCommand("WQ_RestoreDefaults", RestoreDefaults())
     Gui.addCommand("WQ_ClassicFreeCAD", ClassicFreeCAD())

@@ -76,3 +76,34 @@ def test_layout_commands_are_unique_within_a_page():
         for key, _zh, _en, items in pages:
             cmds = layout.commands(items)
             assert len(cmds) == len(set(cmds)), key
+
+
+def test_terms_table_every_solidworks_name_says_where_it_comes_from():
+    from wenquest import terms
+
+    t = terms.reload()
+    assert len(t) > 100
+    for cmd, row in t.items():
+        if row["sw_zh"]:
+            assert row["sw_en"], cmd
+            assert row["source"], cmd  # 出处或“待核”
+        else:
+            assert row["wq_zh"] and row["wq_en"], cmd  # SolidWorks 没有的，问渠自己起名，中英都要
+
+
+def test_terms_cover_every_partdesign_sketch_assembly_and_drawing_button():
+    from wenquest import layout, terms
+
+    t = terms.table()
+    missing = [c for c in layout.all_commands()
+               if c.startswith(("PartDesign_", "Sketcher_", "Assembly_", "TechDraw_")) and c not in t]
+    assert missing == []
+
+
+def test_label_prefers_solidworks_then_wenquest_name():
+    from wenquest import terms
+
+    assert terms.label("PartDesign_Pad", "zh") == "拉伸凸台/基体"
+    assert terms.label("PartDesign_Pad", "en") == "Extruded Boss/Base"
+    assert terms.label("Assembly_CreateJointSlider", "zh") == "滑动"
+    assert terms.clean("测量(&M)") == "测量" and terms.clean("1 前视图") == "前视图"
