@@ -39,6 +39,8 @@ FREE_KEYS = {"Space": ["Std_ToggleVisibility"]}
 GENERAL = "User parameter:BaseApp/Preferences/General"
 VIEW = "User parameter:BaseApp/Preferences/View"
 UNITS = "User parameter:BaseApp/Preferences/Units"
+PARTDESIGN = "User parameter:BaseApp/Preferences/Mod/PartDesign"
+TECHDRAW = "User parameter:BaseApp/Preferences/Mod/TechDraw/General"
 
 
 def plan():
@@ -49,6 +51,9 @@ def plan():
         (VIEW, "String", "NavigationStyle", NAVIGATION),
         (VIEW, "Bool", "ZoomAtCursor", True),
         (UNITS, "Int", "UserSchema", 0),  # 标准（mm、kg、s、°）；FreeCAD 没有 SolidWorks 的 mm-g-s
+        # 点实体、双击工程图时 FreeCAD 会自己切到零件设计 / 工程图工作台，命令区就没了：关掉
+        (PARTDESIGN, "Bool", "SwitchToWB", False),
+        (TECHDRAW, "Bool", "SwitchToWB", False),
     ]
 
 

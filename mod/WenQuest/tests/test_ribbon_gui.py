@@ -179,3 +179,50 @@ def test_wenquest_menu_title_is_not_garbled():
     a = workbench._menu_title()
     assert a is not None
     assert a.text() == ("问渠" if i18n.lang() == "zh" else "WenQuest")
+
+
+def test_editing_features_and_sketches_stays_in_wenquest():
+    """FreeCAD 编辑零件设计特征、草图时会自己切工作台；在问渠里编辑，命令区要一直在。"""
+    import FreeCADGui as Gui
+
+    from wenquest import WORKBENCH, ribbon
+
+    doc = new_doc()
+    body, sk = rect_sketch(doc, 20, 10)
+    Gui.Selection.addSelection(sk)
+    ribbon.ribbon().page("features").actions_by_cmd["PartDesign_Pad"].trigger()
+    pump(0.6)
+    assert Gui.Control.activeDialog()
+    assert Gui.activeWorkbench().name() == WORKBENCH
+    assert ribbon.dock().isVisible()
+    finish_task()
+    pump(0.3)
+    assert Gui.activeWorkbench().name() == WORKBENCH
+    Gui.ActiveDocument.setEdit(sk.Name)
+    pump(0.6)
+    assert Gui.activeWorkbench().name() == WORKBENCH
+    ribbon.ribbon().poll()
+    assert ribbon.ribbon().current_key() == "sketch"
+    Gui.ActiveDocument.resetEdit()
+    pump(0.6)
+    assert Gui.activeWorkbench().name() == WORKBENCH
+
+
+def test_switching_workbench_by_hand_hides_the_command_manager_and_back_shows_it():
+    import FreeCADGui as Gui
+
+    from wenquest import WORKBENCH, ribbon
+
+    Gui.activateWorkbench("PartWorkbench")
+    pump(0.3)
+    assert not ribbon.dock().isVisible()
+    Gui.activateWorkbench(WORKBENCH)
+    pump(0.3)
+    assert ribbon.dock().isVisible()
+
+
+def test_new_install_turns_off_freecad_auto_switching():
+    import FreeCAD
+
+    assert not FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/PartDesign").GetBool("SwitchToWB", True)
+    assert not FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/TechDraw/General").GetBool("SwitchToWB", True)

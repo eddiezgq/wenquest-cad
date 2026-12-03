@@ -201,6 +201,7 @@ class Ribbon(QtWidgets.QWidget):
         self._ncmds = 0
         self._sketch = False
         self._before_sketch = None
+        self._task_done = False
         v = QtWidgets.QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
@@ -321,6 +322,20 @@ class Ribbon(QtWidgets.QWidget):
             if self._before_sketch and self._before_sketch != "sketch":
                 self.select(self._before_sketch)
         self._sketch = sk
+        self._task()
+
+    def _task(self):
+        """有任务面板时统一样式（细则 1.3）。"""
+        try:
+            active = Gui.Control.activeDialog()
+        except Exception:
+            active = False
+        if active and not self._task_done:
+            from . import taskpanel
+
+            self._task_done = taskpanel.decorate() > 0
+        elif not active:
+            self._task_done = False
 
     def start(self):
         self.build()

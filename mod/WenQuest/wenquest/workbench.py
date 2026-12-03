@@ -23,6 +23,37 @@ def _menu_title():
     return None
 
 
+# 编辑这些模块的对象时，FreeCAD 会自己切到它们的工作台（零件设计特征：PartDesign ViewProvider::setEdit；
+# 草图：ViewObject.EditingWorkbench；装配、工程图同理）。在问渠里编辑时切回问渠，命令区不消失；
+# 编辑结束 FreeCAD 按原样切回“原来的工作台”= 问渠。
+AUTO_SWITCH = ("PartDesignWorkbench", "SketcherWorkbench", "AssemblyWorkbench", "TechDrawWorkbench")
+
+
+def _editing():
+    try:
+        gd = FreeCADGui.ActiveDocument
+        if gd is not None and gd.getInEdit() is not None:
+            return True
+        return bool(FreeCADGui.Control.activeDialog())
+    except Exception:
+        return False
+
+
+def _after_switch():
+    from . import ribbon
+
+    try:
+        now = FreeCADGui.activeWorkbench().name()
+    except Exception:
+        now = ""
+    if now == WORKBENCH:
+        return
+    if now in AUTO_SWITCH and _editing():
+        FreeCADGui.activateWorkbench(WORKBENCH)
+        return
+    ribbon.hide()
+
+
 class WenQuestWorkbench(FreeCADGui.Workbench):
     MenuText = "问渠"
     ToolTip = "问渠 CAD：SolidWorks 式命令区（特征 / 草图 / 装配 / 工程图……），不用切工作台"
@@ -41,9 +72,10 @@ class WenQuestWorkbench(FreeCADGui.Workbench):
         QtCore.QTimer.singleShot(0, _menu_title)
 
     def Deactivated(self):
-        from . import ribbon
+        from PySide import QtCore
 
-        ribbon.hide()
+        # 先别收命令区：可能是编辑特征、草图时 FreeCAD 自己切走的，切回来后再看
+        QtCore.QTimer.singleShot(0, _after_switch)
 
     def GetClassName(self):
         return "Gui::PythonWorkbench"

@@ -35,6 +35,11 @@ def main(argv):
     import FreeCADGui
 
     FreeCADGui.showMainWindow()
+    # FreeCAD 自己的程序在 __main__ 里有 App、Gui；不少命令用 doCommand("App....") 执行，这里补上，和真程序一样
+    import __main__
+
+    __main__.App = __main__.FreeCAD = FreeCAD
+    __main__.Gui = __main__.FreeCADGui = FreeCADGui
     import pytest
 
     rc = pytest.main(["-p", "no:cacheprovider", "-q", "-m", "gui", os.path.join(HERE)] + argv)

@@ -1,0 +1,180 @@
+"""任务面板统一样式（细则 1.3，SolidWorks 的属性管理器）：
+
+每个命令的参数面板，顶上一条：左边命令名（SolidWorks 叫法），右边绿 ✓（确定）、红 ✗（取消）。
+FreeCAD 1.1 的任务面板按钮本来就在顶上（TaskDialog::North），Enter = 确定、Esc = 取消也是它自带的；
+这里只统一标题、图标和样式，不改各命令自己的面板内容。
+"""
+
+import FreeCADGui as Gui
+from PySide import QtCore, QtGui
+
+try:
+    from PySide import QtWidgets
+except ImportError:
+    QtWidgets = QtGui
+
+from . import terms
+from .i18n import tr
+
+OK_COLOR = "#2e8b3a"
+CANCEL_COLOR = "#c62828"
+BAND = "#e8f0fa"
+MARK = "wq_decorated"
+
+# 正在编辑的对象类型 → 命令（面板标题用这个命令的 SolidWorks 叫法）
+TYPE_TO_CMD = {
+    "PartDesign::Pad": "PartDesign_Pad",
+    "PartDesign::Pocket": "PartDesign_Pocket",
+    "PartDesign::Revolution": "PartDesign_Revolution",
+    "PartDesign::Groove": "PartDesign_Groove",
+    "PartDesign::AdditivePipe": "PartDesign_AdditivePipe",
+    "PartDesign::SubtractivePipe": "PartDesign_SubtractivePipe",
+    "PartDesign::AdditiveLoft": "PartDesign_AdditiveLoft",
+    "PartDesign::SubtractiveLoft": "PartDesign_SubtractiveLoft",
+    "PartDesign::AdditiveHelix": "PartDesign_AdditiveHelix",
+    "PartDesign::SubtractiveHelix": "PartDesign_SubtractiveHelix",
+    "PartDesign::Fillet": "PartDesign_Fillet",
+    "PartDesign::Chamfer": "PartDesign_Chamfer",
+    "PartDesign::Draft": "PartDesign_Draft",
+    "PartDesign::Thickness": "PartDesign_Thickness",
+    "PartDesign::LinearPattern": "PartDesign_LinearPattern",
+    "PartDesign::PolarPattern": "PartDesign_PolarPattern",
+    "PartDesign::Mirrored": "PartDesign_Mirrored",
+    "PartDesign::MultiTransform": "PartDesign_MultiTransform",
+    "PartDesign::Hole": "PartDesign_Hole",
+    "PartDesign::Plane": "PartDesign_Plane",
+    "PartDesign::Line": "PartDesign_Line",
+    "PartDesign::Point": "PartDesign_Point",
+    "PartDesign::CoordinateSystem": "PartDesign_CoordinateSystem",
+    "PartDesign::Boolean": "PartDesign_Boolean",
+}
+
+
+def _mark_icon(kind, size=20):
+    pm = QtGui.QPixmap(size, size)
+    pm.fill(QtCore.Qt.transparent)
+    p = QtGui.QPainter(pm)
+    p.setRenderHint(QtGui.QPainter.Antialiasing)
+    pen = QtGui.QPen(QtGui.QColor(OK_COLOR if kind == "ok" else CANCEL_COLOR))
+    pen.setWidthF(size * 0.16)
+    pen.setCapStyle(QtCore.Qt.RoundCap)
+    pen.setJoinStyle(QtCore.Qt.RoundJoin)
+    p.setPen(pen)
+    s = float(size)
+    if kind == "ok":
+        p.drawPolyline([QtCore.QPointF(s * 0.18, s * 0.55), QtCore.QPointF(s * 0.42, s * 0.78), QtCore.QPointF(s * 0.84, s * 0.24)])
+    else:
+        p.drawLine(QtCore.QPointF(s * 0.24, s * 0.24), QtCore.QPointF(s * 0.76, s * 0.76))
+        p.drawLine(QtCore.QPointF(s * 0.76, s * 0.24), QtCore.QPointF(s * 0.24, s * 0.76))
+    p.end()
+    return QtGui.QIcon(pm)
+
+
+def editing_command():
+    """正在编辑的对象对应的命令名；不知道返回 None。"""
+    try:
+        vp = Gui.ActiveDocument.getInEdit() if Gui.ActiveDocument else None
+        return TYPE_TO_CMD.get(vp.Object.TypeId) if vp else None
+    except Exception:
+        return None
+
+
+def title_text():
+    cmd = editing_command()
+    if cmd:
+        return terms.label(cmd)
+    try:
+        vp = Gui.ActiveDocument.getInEdit() if Gui.ActiveDocument else None
+        if vp is not None:
+            return vp.Object.Label
+    except Exception:
+        pass
+    return tr("参数", "Parameters")
+
+
+def controls():
+    """主窗口里所有任务面板的按钮条（FreeCAD 的 TaskEditControl）。"""
+    out = []
+    for w in Gui.getMainWindow().findChildren(QtWidgets.QWidget):
+        try:
+            if w.metaObject().className() == "Gui::TaskView::TaskEditControl":
+                out.append(w)
+        except RuntimeError:
+            pass
+    return out
+
+
+def dock_left():
+    """任务面板放到左边、和模型树叠在一起（SolidWorks 的属性管理器在设计树的位置）。
+
+    只在第一次做（参数 TasksDockedLeft）；以后用户自己挪到哪儿就在哪儿，FreeCAD 会记住。
+    """
+    import FreeCAD
+
+    from . import PARAM_PATH
+
+    p = FreeCAD.ParamGet(PARAM_PATH)
+    mw = Gui.getMainWindow()
+    tasks = mw.findChild(QtWidgets.QDockWidget, "Tasks")
+    if tasks is None:
+        return False
+    left = QtCore.Qt.LeftDockWidgetArea
+    if not p.GetBool("TasksDockedLeft", False):
+        model = mw.findChild(QtWidgets.QDockWidget, "Model")
+        tasks.setFloating(False)
+        mw.addDockWidget(left, tasks)
+        if model is not None and model.isVisible():
+            mw.tabifyDockWidget(model, tasks)
+        p.SetBool("TasksDockedLeft", True)
+    if mw.dockWidgetArea(tasks) == left:
+        tasks.show()
+        tasks.raise_()
+    return mw.dockWidgetArea(tasks) == left
+
+
+def decorate():
+    """给当前的任务面板加标题、✓ ✗。已经加过的不重复加。返回加了几个。"""
+    try:
+        dock_left()
+    except Exception:
+        pass
+    n = 0
+    for ctl in controls():
+        if not ctl.isVisible():
+            continue
+        box = ctl.findChild(QtWidgets.QDialogButtonBox)
+        if box is None:
+            continue
+        title = ctl.findChild(QtWidgets.QLabel, "WQ_TaskTitle")
+        if ctl.property(MARK) and title is not None:
+            title.setText(title_text())
+            continue
+        lay = ctl.layout()
+        title = QtWidgets.QLabel(title_text(), ctl)
+        title.setObjectName("WQ_TaskTitle")
+        f = title.font()
+        f.setBold(True)
+        f.setPointSizeF(f.pointSizeF() * 1.15)
+        title.setFont(f)
+        lay.insertWidget(0, title, 1)
+        box.setCenterButtons(False)
+        for b in box.buttons():
+            role = box.buttonRole(b)
+            if role == QtWidgets.QDialogButtonBox.AcceptRole:
+                b.setText(tr("确定", "OK"))
+                b.setIcon(_mark_icon("ok"))
+                b.setToolTip(tr("确定（Enter）", "OK (Enter)"))
+                b.setObjectName("WQ_TaskOK")
+            elif role == QtWidgets.QDialogButtonBox.RejectRole:
+                b.setText(tr("取消", "Cancel"))
+                b.setIcon(_mark_icon("cancel"))
+                b.setToolTip(tr("取消（Esc）", "Cancel (Esc)"))
+                b.setObjectName("WQ_TaskCancel")
+            b.setIconSize(QtCore.QSize(20, 20))
+        ctl.setStyleSheet(
+            "Gui--TaskView--TaskEditControl {{ background: {0}; border-bottom: 1px solid #b9cbe3; }}"
+            " QLabel#WQ_TaskTitle {{ color: #1f3f66; padding: 2px 6px; }}".format(BAND))
+        ctl.setAttribute(QtCore.Qt.WA_StyledBackground, True)
+        ctl.setProperty(MARK, True)
+        n += 1
+    return n
