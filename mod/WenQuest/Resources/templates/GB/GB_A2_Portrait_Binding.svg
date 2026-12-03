@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:freecad="https://www.freecad.org/wiki/index.php?title=Svg_Namespace" width="420mm" height="594mm" viewBox="0 0 420 594" version="1.1">
   <title>GB/T 14689 A2 竖放 留装订边</title>
-  <desc>问渠 CAD 国标图纸：幅面、图框按 GB/T 14689-2008；标题栏外框 180×56 按 GB/T 10609.1-2008，格子为问渠简化排法。由 wenquest/gbsheets.py 生成。</desc>
+  <desc>问渠 CAD 国标图纸：幅面、图框按 GB/T 14689-2008；标题栏外框 180×56 按 GB/T 10609.1-2008，格子按标准附录 A（右边名称及代号区的分格待核）。由 wenquest/gbsheets.py 生成。</desc>
   <rect id="sheet_edge" x="0" y="0" width="420" height="594" style="fill:none;stroke:#000;stroke-width:0.35"/>
   <rect id="frame" x="25" y="10" width="385" height="574" style="fill:none;stroke:#000;stroke-width:0.7"/>
   <g id="centering_marks" style="fill:none;stroke:#000;stroke-width:0.7">
@@ -12,68 +12,107 @@
   </g>
   <g id="titleblock" transform="translate(230,528)" style="font-family:FangSong, 'FangSong_GB2312', SimSun, 'Noto Serif CJK SC', serif;fill:#000">
     <rect id="titleblock_frame" x="0" y="0" width="180" height="56" style="fill:none;stroke:#000;stroke-width:0.7"/>
-    <rect x="0" y="0" width="60" height="16" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="30" y="9.2" style="font-size:3.5px;text-anchor:middle">标记  处数  更改文件号  签名  年月日</text>
-    <rect x="0" y="16" width="12" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="6" y="21.2" style="font-size:3.5px;text-anchor:middle">设计</text>
-    <rect x="12" y="16" width="28" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="designer" x="26" y="21.225" freecad:editable="designer" freecad:autofill="author" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="40" y="16" width="20" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="designer_date" x="50" y="21.225" freecad:editable="designer_date" freecad:autofill="date" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="0" y="24" width="12" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="6" y="29.2" style="font-size:3.5px;text-anchor:middle">审核</text>
-    <rect x="12" y="24" width="28" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="checker" x="26" y="29.225" freecad:editable="checker" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="40" y="24" width="20" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="checker_date" x="50" y="29.225" freecad:editable="checker_date" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="0" y="32" width="12" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="6" y="37.2" style="font-size:3.5px;text-anchor:middle">工艺</text>
-    <rect x="12" y="32" width="28" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="process" x="26" y="37.225" freecad:editable="process" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="40" y="32" width="20" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="process_date" x="50" y="37.225" freecad:editable="process_date" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="0" y="40" width="12" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="6" y="45.2" style="font-size:3.5px;text-anchor:middle">标准化</text>
-    <rect x="12" y="40" width="28" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="standardization" x="26" y="45.225" freecad:editable="standardization" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="40" y="40" width="20" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="standardization_date" x="50" y="45.225" freecad:editable="standardization_date" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="0" y="48" width="12" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="6" y="53.2" style="font-size:3.5px;text-anchor:middle">批准</text>
-    <rect x="12" y="48" width="28" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="approver" x="26" y="53.225" freecad:editable="approver" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="40" y="48" width="20" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="approver_date" x="50" y="53.225" freecad:editable="approver_date" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="60" y="0" width="25" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="72.5" y="5.2" style="font-size:3.5px;text-anchor:middle">材料</text>
-    <rect x="85" y="0" width="25" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="material" x="97.5" y="5.225" freecad:editable="material" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="60" y="8" width="50" height="16" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="material_mark" x="85" y="17.225" freecad:editable="material_mark" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="60" y="24" width="25" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="72.5" y="29.2" style="font-size:3.5px;text-anchor:middle">阶段标记</text>
-    <rect x="85" y="24" width="25" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="stage" x="97.5" y="29.225" freecad:editable="stage" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="60" y="32" width="25" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="72.5" y="37.2" style="font-size:3.5px;text-anchor:middle">重量</text>
-    <rect x="85" y="32" width="25" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="weight" x="97.5" y="37.225" freecad:editable="weight" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="60" y="40" width="25" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="72.5" y="45.2" style="font-size:3.5px;text-anchor:middle">比例</text>
-    <rect x="85" y="40" width="25" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="scale" x="97.5" y="45.225" freecad:editable="scale" freecad:autofill="scale" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="60" y="48" width="50" height="8" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text x="64" y="53.2" style="font-size:3.5px;text-anchor:middle">共</text>
-    <text id="sheet_count" x="73" y="53.225" freecad:editable="sheet_count" freecad:autofill="page_count" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <text x="81.5" y="53.2" style="font-size:3.5px;text-anchor:middle">张</text>
-    <text x="88.5" y="53.2" style="font-size:3.5px;text-anchor:middle">第</text>
-    <text id="sheet_number" x="97" y="53.225" freecad:editable="sheet_number" freecad:autofill="page_number" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
-    <text x="106" y="53.2" style="font-size:3.5px;text-anchor:middle">张</text>
-    <rect x="110" y="0" width="70" height="16" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="company" x="145" y="9.75" freecad:editable="company" freecad:autofill="organization" style="font-size:5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="110" y="16" width="70" height="20" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="title" x="145" y="27.75" freecad:editable="title" freecad:autofill="title" style="font-size:5px;text-anchor:middle"><tspan> </tspan></text>
-    <rect x="110" y="36" width="70" height="20" style="fill:none;stroke:#000;stroke-width:0.35"/>
-    <text id="drawing_number" x="145" y="47.75" freecad:editable="drawing_number" style="font-size:5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="0" y="0" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="10" y="0" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="20" y="0" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="36" y="0" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="52" y="0" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="64" y="0" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="0" y="7" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="10" y="7" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="20" y="7" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="36" y="7" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="52" y="7" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="64" y="7" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="0" y="14" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="10" y="14" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="20" y="14" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="36" y="14" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="52" y="14" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="64" y="14" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="0" y="21" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="5" y="25.725" style="font-size:3.5px;text-anchor:middle">标记</text>
+    <rect x="10" y="21" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="15" y="25.725" style="font-size:3.5px;text-anchor:middle">处数</text>
+    <rect x="20" y="21" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="28" y="25.725" style="font-size:3.5px;text-anchor:middle">分区</text>
+    <rect x="36" y="21" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="44" y="25.55" style="font-size:3px;text-anchor:middle">更改文件号</text>
+    <rect x="52" y="21" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="58" y="25.725" style="font-size:3.5px;text-anchor:middle">签名</text>
+    <rect x="64" y="21" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="72" y="25.55" style="font-size:3px;text-anchor:middle">年、月、日</text>
+    <rect x="0" y="28" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="6" y="32.725" style="font-size:3.5px;text-anchor:middle">设计</text>
+    <rect x="12" y="28" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="designer" x="18" y="32.725" freecad:editable="designer" freecad:autofill="author" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="24" y="28" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="designer_date" x="32" y="32.725" freecad:editable="designer_date" freecad:autofill="date" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="40" y="28" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="46" y="32.725" style="font-size:3.5px;text-anchor:middle">标准化</text>
+    <rect x="52" y="28" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="standardization" x="58" y="32.725" freecad:editable="standardization" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="64" y="28" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="standardization_date" x="72" y="32.725" freecad:editable="standardization_date" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="0" y="35" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="6" y="39.725" style="font-size:3.5px;text-anchor:middle">审核</text>
+    <rect x="12" y="35" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="checker" x="18" y="39.725" freecad:editable="checker" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="24" y="35" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="checker_date" x="32" y="39.725" freecad:editable="checker_date" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="40" y="35" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="52" y="35" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="64" y="35" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="0" y="42" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="12" y="42" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="24" y="42" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="40" y="42" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="52" y="42" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="64" y="42" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <rect x="0" y="49" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="6" y="53.725" style="font-size:3.5px;text-anchor:middle">工艺</text>
+    <rect x="12" y="49" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="process" x="18" y="53.725" freecad:editable="process" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="24" y="49" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="process_date" x="32" y="53.725" freecad:editable="process_date" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="40" y="49" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="46" y="53.725" style="font-size:3.5px;text-anchor:middle">批准</text>
+    <rect x="52" y="49" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="approver" x="58" y="53.725" freecad:editable="approver" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="64" y="49" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="approver_date" x="72" y="53.725" freecad:editable="approver_date" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="80" y="0" width="50" height="21" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="material" x="105" y="11.725" freecad:editable="material" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="80" y="21" width="26" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="93" y="25.725" style="font-size:3.5px;text-anchor:middle">阶段标记</text>
+    <rect x="106" y="21" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="112" y="25.725" style="font-size:3.5px;text-anchor:middle">重量</text>
+    <rect x="118" y="21" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="124" y="25.725" style="font-size:3.5px;text-anchor:middle">比例</text>
+    <rect x="80" y="28" width="6.5" height="18" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="stage" x="83.25" y="38.225" freecad:editable="stage" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="86.5" y="28" width="6.5" height="18" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="stage2" x="89.75" y="38.225" freecad:editable="stage2" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="93" y="28" width="6.5" height="18" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="stage3" x="96.25" y="38.225" freecad:editable="stage3" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="99.5" y="28" width="6.5" height="18" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="stage4" x="102.75" y="38.225" freecad:editable="stage4" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="106" y="28" width="12" height="18" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="weight" x="112" y="38.225" freecad:editable="weight" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="118" y="28" width="12" height="18" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="scale" x="124" y="38.225" freecad:editable="scale" freecad:autofill="scale" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="80" y="46" width="50" height="10" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text x="84" y="52.225" style="font-size:3.5px;text-anchor:middle">共</text>
+    <text id="sheet_count" x="93" y="52.225" freecad:editable="sheet_count" freecad:autofill="page_count" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <text x="101.5" y="52.225" style="font-size:3.5px;text-anchor:middle">张</text>
+    <text x="108.5" y="52.225" style="font-size:3.5px;text-anchor:middle">第</text>
+    <text id="sheet_number" x="117" y="52.225" freecad:editable="sheet_number" freecad:autofill="page_number" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
+    <text x="126" y="52.225" style="font-size:3.5px;text-anchor:middle">张</text>
+    <rect x="130" y="0" width="50" height="21" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="company" x="155" y="12.25" freecad:editable="company" freecad:autofill="organization" style="font-size:5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="130" y="21" width="50" height="25" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="title" x="155" y="35.25" freecad:editable="title" freecad:autofill="title" style="font-size:5px;text-anchor:middle"><tspan> </tspan></text>
+    <rect x="130" y="46" width="50" height="10" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="drawing_number" x="155" y="52.225" freecad:editable="drawing_number" style="font-size:3.5px;text-anchor:middle"><tspan> </tspan></text>
   </g>
 </svg>

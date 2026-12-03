@@ -7,7 +7,7 @@ PartDesign_AdditiveHelix,添加式螺旋,,,螺旋凸台,Helical Boss,螺旋,
 PartDesign_Pocket,凹坑,拉伸切除,Extruded Cut,,,切除;凹槽,SW2019新增功能(中文);SW2022新增功能(中文)
 PartDesign_Groove,挖槽,旋转切除,Revolved Cut,,,,SW2019新增功能(中文)
 PartDesign_SubtractivePipe,减料管道,扫描切除,Swept Cut,,,,SW2019新增功能(中文)
-PartDesign_SubtractiveLoft,减料放样,放样切割,Lofted Cut,,,放样切除,待核
+PartDesign_SubtractiveLoft,减料放样,放样切除,Lofted Cut,,,放样切割,SW2018新增功能(中文)
 PartDesign_SubtractiveHelix,减料螺旋,,,螺旋切除,Helical Cut,螺纹,
 PartDesign_Fillet,圆角,圆角,Fillet,,,,SW2019新增功能(中文);SW2025新增功能(中文)
 PartDesign_Chamfer,倒角,倒角,Chamfer,,,,SW2019新增功能(中文);SW2025新增功能(中文)
@@ -44,10 +44,10 @@ Sketcher_CreateRectangle_Center,居中矩形,中心矩形,Center Rectangle,,,,�
 Sketcher_CreateCircle,从圆心创建圆,圆,Circle,,,,待核
 Sketcher_CreateArc,从圆心创建圆弧,圆心/起/终点画弧,Centerpoint Arc,,,圆弧,待核
 Sketcher_Create3PointArc,三点创建圆弧,3 点圆弧,3 Point Arc,,,三点圆弧,待核
-Sketcher_CreateRegularPolygon,多边形,多边形,Polygon,,,,待核
+Sketcher_CreateRegularPolygon,多边形,多边形,Polygon,,,,SW2018新增功能(中文)（草图油墨可生成的形状）
 Sketcher_CreateSlot,拉槽,槽口,Slot,,,,SW2019新增功能(中文);SW2022新增功能(中文)
 Sketcher_CreateBSpline,贝塞尔曲线,样条曲线,Spline,,,B 样条,SW2025新增功能(中文)
-Sketcher_CreateEllipseByCenter,从中心创建椭圆,椭圆,Ellipse,,,,待核
+Sketcher_CreateEllipseByCenter,从中心创建椭圆,椭圆,Ellipse,,,,SW2018新增功能(中文)（草图油墨可生成的形状）;SW2019新增功能(中文)（转换为椭圆）
 Sketcher_CreatePoint,点,点,Point,,,,待核
 Sketcher_CreateFillet,圆角,绘制圆角,Sketch Fillet,,,,待核
 Sketcher_CreateChamfer,倒角,绘制倒角,Sketch Chamfer,,,,待核
@@ -58,13 +58,13 @@ Sketcher_Projection,外部投影,转换实体,Convert Entities,,,转换实体引
 Sketcher_Intersection,外部相交,相交曲线,Intersection Curve,,,交线,SW2019新增功能(中文)
 Sketcher_Offset,偏移,偏移实体,Offset Entities,,,等距实体;偏移,SW2019新增功能(中文)
 Sketcher_Symmetry,镜像,镜向实体,Mirror Entities,,,镜像,SW2018新增功能(中文)
-Sketcher_RectangularArray,Rectangular Array,线性草图阵列,Linear Sketch Pattern,,,矩形阵列,待核（SW2025新增功能(中文)有“线形和圆形草图阵列”）
+Sketcher_RectangularArray,Rectangular Array,线性草图阵列,Linear Sketch Pattern,,,矩形阵列,SW2022新增功能(中文)（“单击线性草图阵列（“草图”工具栏）”）
 Sketcher_Rotate,旋转 / 极坐标变换,圆形草图阵列,Circular Sketch Pattern,,,旋转实体;圆周草图阵列,SW2025新增功能(中文)（SW2018新增功能(中文)作圆周草图阵列）
 Sketcher_Translate,移动 / 阵列变换,移动实体,Move Entities,,,平移,SW2019新增功能(中文)
 Sketcher_Scale,缩放,缩放实体比例,Scale Entities,,,缩放,待核
 Sketcher_ValidateSketch,验证草图,检查草图合法性,Check Sketch for Feature,,,验证草图,待核
 Std_Measure,测量,测量,Measure,,,,SW2022新增功能(中文)
-Part_CheckGeometry,检查几何,检查,Check,,,检查几何,待核
+Part_CheckGeometry,检查几何,检查,Check,,,检查几何,SW2018新增功能(中文)（工具 > 评估 > 检查）
 Std_ToggleClipPlane,修剪视图,剖面视图,Section View,,,剖切,SW2022新增功能(中文)
 Part_SectionCut,持久剖面切割,,,持久剖面,Persistent Section Cut,,
 Assembly_CreateAssembly,New Assembly,,,新建装配体,New Assembly,装配体,
@@ -110,8 +110,8 @@ TechDraw_Balloon,气球注释,零件序号,Balloon,,,气球,SW2018新增功能(�
 TechDraw_SurfaceFinishSymbols,表面粗糙度符号,表面粗糙度符号,Surface Finish,,,粗糙度,SW2025新增功能(中文)
 TechDraw_WeldSymbol,焊接符号,焊接符号,Weld Symbol,,,,SW2025新增功能(中文)
 TechDraw_Hatch,图像剖面线,区域剖面线/填充,Area Hatch/Fill,,,剖面线,SW2018新增功能(中文)
-TechDraw_FaceCenterLine,两平面之间的中心线,中心线,Centerline,,,,待核
-TechDraw_ExtensionCircleCenterLines,圆中心线,中心符号线,Center Mark,,,,待核
+TechDraw_FaceCenterLine,两平面之间的中心线,中心线,Centerline,,,,SW2021新增功能(中文)
+TechDraw_ExtensionCircleCenterLines,圆中心线,中心符号线,Center Mark,,,,SW2021新增功能(中文)
 TechDraw_ExtensionThreadHoleSide,装饰性螺纹孔侧视图,,,装饰螺纹线（孔）,Cosmetic Thread (Hole),装饰螺纹线,
 TechDraw_ExtensionThreadBoltSide,装饰性螺纹螺栓侧视图,,,装饰螺纹线（螺栓）,Cosmetic Thread (Bolt),装饰螺纹线,
 TechDraw_FillTemplateFields,更新模板字段,,,填写标题栏,Fill Title Block,,
@@ -129,5 +129,5 @@ PartDesign_MoveTip,,退回,Roll Back,,,回退;设为结尾,SW2025新增功能(�
 WQ_ToggleSuppress,,压缩,Suppress,,,解除压缩,SW2019新增功能(中文);SW2025新增功能(中文)
 Std_ToggleVisibility,切换可见性,隐藏/显示,Hide/Show,,,隐藏;显示,SW2019新增功能(中文);SW2025新增功能(中文)
 WQ_OpenPart,,打开零件,Open Part,,,,待核
-Std_TransformManip,,移动零部件,Move Component,,,移动,待核
+Std_TransformManip,,移动零部件,Move Component,,,移动,SW2018新增功能(中文);SW2019新增功能(中文)
 WQ_New,,新建,New,,,新建文档;新建零件;新建装配体;新建工程图,SW2025新增功能(中文)（新建 SOLIDWORKS 文档）

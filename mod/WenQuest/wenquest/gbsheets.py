@@ -5,7 +5,7 @@
 - 留装订边：装订边 a = 25，其余三边 c（A0–A2 为 10，A3、A4 为 5）
 - 不留装订边：四边 e（A0、A1 为 20，A2–A4 为 10）
 - 图框粗实线，纸边细实线；四边中点画对中符号（粗实线，从纸边伸进图框 5 mm）
-标题栏：右下角，外框 180 × 56（GB/T 10609.1-2008）；格子是问渠的简化排法（不是标准附录 A 的全部格子），
+标题栏：右下角，外框 180 × 56（GB/T 10609.1-2008）；格子按标准附录 A 的排法（见 _cells 的说明），
 可填字段用 FreeCAD 的 freecad:editable，图名、比例、设计人、日期、单位名称、张次由 FreeCAD 自动填。
 
 运行本文件重新生成：python -m wenquest.gbsheets <输出目录>
@@ -48,55 +48,77 @@ def geometry(size, landscape, binding):
     return {"width": w, "height": h, "margins": m, "frame": frame, "titleblock": tb}
 
 
-# 标题栏简化排法：列宽（左 → 右）与行高（上 → 下），单位 mm
-_COLS = [12, 28, 20, 25, 25, 70]   # 签字区：标签 | 签名 | 年月日；其他区：两列；名称及代号区（合计 180）
+# 标题栏格子（GB/T 10609.1-2008 附录 A 的排法）。左 80、中 50、右 50 三列，每行 7、共 8 行 = 56。
+# 依据：JB/T 5054.3-2000 附录 A 格式 2（按 GB/T 10609.1 排）抽出的尺寸：更改区列宽 10 10 16 16 12 16、
+# 签字区列宽 12 12 16 12 12 16、8×7=(56)、阶段标记 4×6.5(=26)、18、10、50、180。
+# 中间一列的行高（材料标记 21 | 标签 7 | 18 | 10）是按这些数对出来的；右边名称及代号区的分格没有查到原文，
+# 是问渠的排法（12-03，等 Eddie 拿 GB/T 10609.1 原文核）。
+ROW = 7
+CHANGE_COLS = [10, 10, 16, 16, 12, 16]   # 标记 处数 分区 更改文件号 签名 年、月、日
+SIGN_COLS = [12, 12, 16, 12, 12, 16]     # 设计 (签名) (年月日) 标准化 (签名) (年月日)
+MID_X, MID_W = 80, 50
+RIGHT_X, RIGHT_W = 130, 50
+
+
+def _xs(widths):
+    out, x = [], 0
+    for w in widths:
+        out.append(x)
+        x += w
+    return out
 
 
 def _cells():
     """标题栏里每个格子：(标签, 字段名, autofill, x, y, w, h[, 画框])，相对标题栏左上角；画框缺省是。"""
-    x0 = 0
-    cols = []
-    for wdt in _COLS:
-        cols.append(x0)
-        x0 += wdt
-    sign = [("设计", "designer", "author", "designer_date", "date"),
-            ("审核", "checker", None, "checker_date", None),
-            ("工艺", "process", None, "process_date", None),
-            ("标准化", "standardization", None, "standardization_date", None),
-            ("批准", "approver", None, "approver_date", None)]
     cells = []
-    # 签字区（左 60 mm，下面 5 行；上面 2 行留给更改记录）
-    cells.append(("标记  处数  更改文件号  签名  年月日", None, None, 0, 0, 60, 16))
-    for i, (lab, f1, a1, f2, a2) in enumerate(sign):
-        y = 16 + i * 8
-        cells.append((lab, None, None, 0, y, _COLS[0], 8))
-        cells.append(("", f1, a1, cols[1], y, _COLS[1], 8))
-        cells.append(("", f2, a2, cols[2], y, _COLS[2], 8))
-    # 其他区（中 50 mm）
-    mx = cols[3]
-    cells.append(("材料", None, None, mx, 0, 25, 8))
-    cells.append(("", "material", None, mx + 25, 0, 25, 8))
-    cells.append(("", "material_mark", None, mx, 8, 50, 16))
-    cells.append(("阶段标记", None, None, mx, 24, 25, 8))
-    cells.append(("", "stage", None, mx + 25, 24, 25, 8))
-    cells.append(("重量", None, None, mx, 32, 25, 8))
-    cells.append(("", "weight", None, mx + 25, 32, 25, 8))
-    cells.append(("比例", None, None, mx, 40, 25, 8))
-    cells.append(("", "scale", "scale", mx + 25, 40, 25, 8))
-    # “共 n 张 第 m 张”排在一格里（12-03 Eddie 本机截图：原来写成“共 张 第 张 | 0 / 1”）
-    cells.append(("", None, None, mx, 48, 50, 8))
-    cells.append(("共", None, None, mx, 48, 8, 8, False))
-    cells.append(("", "sheet_count", "page_count", mx + 8, 48, 10, 8, False))
-    cells.append(("张", None, None, mx + 18, 48, 7, 8, False))
-    cells.append(("第", None, None, mx + 25, 48, 7, 8, False))
-    cells.append(("", "sheet_number", "page_number", mx + 32, 48, 10, 8, False))
-    cells.append(("张", None, None, mx + 42, 48, 8, 8, False))
-    # 名称及代号区（右 70 mm）
-    rx = cols[5]
-    rw = _COLS[5]
-    cells.append(("", "company", "organization", rx, 0, rw, 16))
-    cells.append(("", "title", "title", rx, 16, rw, 20))
-    cells.append(("", "drawing_number", None, rx, 36, rw, 20))
+    cx = _xs(CHANGE_COLS)
+    # 更改区：上 3 行空着填更改记录，第 4 行是表头
+    for r in range(3):
+        for x, w in zip(cx, CHANGE_COLS):
+            cells.append(("", None, None, x, r * ROW, w, ROW))
+    for lab, x, w in zip(["标记", "处数", "分区", "更改文件号", "签名", "年、月、日"], cx, CHANGE_COLS):
+        cells.append((lab, None, None, x, 3 * ROW, w, ROW))
+    # 签字区：设计 / 标准化、审核、（空）、工艺 / 批准
+    sx = _xs(SIGN_COLS)
+    rows = [(("设计", "designer", "author", "designer_date", "date"),
+             ("标准化", "standardization", None, "standardization_date", None)),
+            (("审核", "checker", None, "checker_date", None), None),
+            (None, None),
+            (("工艺", "process", None, "process_date", None),
+             ("批准", "approver", None, "approver_date", None))]
+    for i, (left, right) in enumerate(rows):
+        y = (4 + i) * ROW
+        for half, (lab_i, f1_i, f2_i) in ((left, (0, 1, 2)), (right, (3, 4, 5))):
+            if half is None:
+                for j in (lab_i, f1_i, f2_i):
+                    cells.append(("", None, None, sx[j], y, SIGN_COLS[j], ROW))
+                continue
+            lab, f1, a1, f2, a2 = half
+            cells.append((lab, None, None, sx[lab_i], y, SIGN_COLS[lab_i], ROW))
+            cells.append(("", f1, a1, sx[f1_i], y, SIGN_COLS[f1_i], ROW))
+            cells.append(("", f2, a2, sx[f2_i], y, SIGN_COLS[f2_i], ROW))
+    # 中间：材料标记（21）| 阶段标记 4×6.5、重量 12、比例 12 的标签行（7）和填写行（18）| 共 张 第 张（10）
+    mx = MID_X
+    cells.append(("", "material", None, mx, 0, MID_W, 21))
+    cells.append(("阶段标记", None, None, mx, 21, 26, ROW))
+    cells.append(("重量", None, None, mx + 26, 21, 12, ROW))
+    cells.append(("比例", None, None, mx + 38, 21, 12, ROW))
+    for k in range(4):
+        cells.append(("", "stage" if k == 0 else "stage{}".format(k + 1), None, mx + k * 6.5, 28, 6.5, 18))
+    cells.append(("", "weight", None, mx + 26, 28, 12, 18))
+    cells.append(("", "scale", "scale", mx + 38, 28, 12, 18))
+    cells.append(("", None, None, mx, 46, MID_W, 10))
+    cells.append(("共", None, None, mx, 46, 8, 10, False))
+    cells.append(("", "sheet_count", "page_count", mx + 8, 46, 10, 10, False))
+    cells.append(("张", None, None, mx + 18, 46, 7, 10, False))
+    cells.append(("第", None, None, mx + 25, 46, 7, 10, False))
+    cells.append(("", "sheet_number", "page_number", mx + 32, 46, 10, 10, False))
+    cells.append(("张", None, None, mx + 42, 46, 8, 10, False))
+    # 右边：单位名称、图样名称、图样代号
+    rx = RIGHT_X
+    cells.append(("", "company", "organization", rx, 0, RIGHT_W, 21))
+    cells.append(("", "title", "title", rx, 21, RIGHT_W, 25))
+    cells.append(("", "drawing_number", None, rx, 46, RIGHT_W, 10))
     return cells
 
 
@@ -113,7 +135,7 @@ def svg(size, landscape, binding):
     a('  <title>{}</title>'.format(escape("GB/T 14689 {} {} {}".format(
         size, "横放" if landscape else "竖放", "留装订边" if binding else "不留装订边"))))
     a('  <desc>问渠 CAD 国标图纸：幅面、图框按 GB/T 14689-2008；标题栏外框 180×56 按 GB/T 10609.1-2008，'
-      '格子为问渠简化排法。由 wenquest/gbsheets.py 生成。</desc>')
+      '格子按标准附录 A（右边名称及代号区的分格待核）。由 wenquest/gbsheets.py 生成。</desc>')
     a('  <rect id="sheet_edge" x="0" y="0" width="{}" height="{}" style="fill:none;stroke:#000;stroke-width:{}"/>'
       .format(w, h, THIN))
     a('  <rect id="frame" x="{}" y="{}" width="{}" height="{}" style="fill:none;stroke:#000;stroke-width:{}"/>'
@@ -135,10 +157,11 @@ def svg(size, landscape, binding):
             a('    <rect x="{:g}" y="{:g}" width="{:g}" height="{:g}" style="fill:none;stroke:#000;stroke-width:{}"/>'
               .format(x, y, cw, ch, THIN))
         if lab:
-            a('    <text x="{:g}" y="{:g}" style="font-size:3.5px;text-anchor:middle">{}</text>'
-              .format(x + cw / 2, y + ch / 2 + 1.2, escape(lab)))
+            fs = min(3.5, (cw - 1.0) / max(len(lab), 1))  # 窄格子（更改文件号 16 mm）字小一号
+            a('    <text x="{:g}" y="{:g}" style="font-size:{:g}px;text-anchor:middle">{}</text>'
+              .format(x + cw / 2, y + ch / 2 + fs * 0.35, round(fs, 2), escape(lab)))
         if field:
-            big = field in ("title", "drawing_number", "company")
+            big = field in ("title", "company")
             fs = 5 if big else 3.5
             auto_attr = ' freecad:autofill="{}"'.format(auto) if auto else ""
             a('    <text id="{f}" x="{x:g}" y="{y:g}" freecad:editable="{f}"{au} '
