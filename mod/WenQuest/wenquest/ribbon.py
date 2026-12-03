@@ -235,6 +235,20 @@ class Ribbon(QtWidgets.QWidget):
         self.timer.setInterval(300)
         self.timer.timeout.connect(self.poll)
 
+    def changeEvent(self, ev):
+        """切换界面语言（特色 T8：中英一键切换）：命令区、搜索框、菜单标题跟着换。"""
+        if ev.type() == QtCore.QEvent.LanguageChange:
+            QtCore.QTimer.singleShot(0, self._relabel)
+        super().changeEvent(ev)
+
+    def _relabel(self):
+        from . import workbench
+
+        self.build(self.kind)
+        self.search.setPlaceholderText(tr("搜索命令（Ctrl+F）", "Search commands (Ctrl+F)"))
+        self.search.refresh()
+        workbench._menu_title()
+
     # -- 建页
     def build(self, kind=None):
         kind = kind or doc_kind()

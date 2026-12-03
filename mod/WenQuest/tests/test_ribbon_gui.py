@@ -226,3 +226,28 @@ def test_new_install_turns_off_freecad_auto_switching():
 
     assert not FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/PartDesign").GetBool("SwitchToWB", True)
     assert not FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/TechDraw/General").GetBool("SwitchToWB", True)
+
+
+def test_switching_language_relabels_the_command_manager():
+    """特色 T8：中英一键切换，命令区跟着换（不用重启）。"""
+    import FreeCADGui as Gui
+
+    from wenquest import i18n, ribbon
+
+    new_doc()
+    r = ribbon.ribbon()
+    start = Gui.getLocale()
+    try:
+        Gui.setLocale("English")
+        pump(0.5)
+        assert i18n.lang() == "en"
+        assert r.tabs.tabText(0) == "Features"
+        assert r.page("features").actions_by_cmd["PartDesign_Pad"].text() == "Extruded Boss/Base"
+        Gui.setLocale("Chinese (Simplified)")
+        pump(0.5)
+        assert i18n.lang() == "zh"
+        assert r.tabs.tabText(0) == "特征"
+        assert r.page("features").actions_by_cmd["PartDesign_Pad"].text() == "拉伸凸台/基体"
+    finally:
+        Gui.setLocale(start or "English")
+        pump(0.5)

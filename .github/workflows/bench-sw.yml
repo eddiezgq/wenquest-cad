@@ -8,6 +8,10 @@ on:
       tag:
         description: 发布版标签
         default: v0.7.0-beta
+      wenquest_mod:
+        description: 装好后换上仓库里最新的 mod/WenQuest（问渠界面层，对标 SW 第一轮）
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -31,7 +35,9 @@ jobs:
           WQ_DELAY_MS: "15000"
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
-          & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_sw.py -MaxWait 3000
+          $extra = @()
+          if ("${{ inputs.wenquest_mod }}" -eq "true") { $extra = @("-AddMod", (Resolve-Path kit\mod\WenQuest).Path) }
+          & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_sw.py -MaxWait 3000 @extra
           Get-Content "$env:WQ_BENCH_OUT\log.txt" -Tail 60 -ErrorAction SilentlyContinue
       - name: 结果与截图
         if: always()

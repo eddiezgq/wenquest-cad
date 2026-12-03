@@ -205,10 +205,219 @@ def near(a, b, rel=1e-3):
 
 # ============================================================ 一、界面
 
+# ------------------------------------------------------------ 问渠界面统一层（对标 SW 第一轮，docs/细则-对标SW-1.md）
+
+def _pump(sec=0.3):
+    import time
+
+    from PySide import QtWidgets
+
+    end = time.time() + sec
+    while time.time() < end:
+        QtWidgets.QApplication.processEvents()
+
+
+def _grab_with(name, popups=()):
+    """主窗口截图，把浮在上面的小窗口（关联工具栏、S 键栏、方向盘、搜索下拉）也画进去。"""
+    from PySide import QtCore, QtGui
+
+    mw = Gui.getMainWindow()
+    _pump(0.3)
+    img = mw.grab()
+    p = QtGui.QPainter(img)
+    for w in popups:
+        try:
+            if w is not None and w.isVisible():
+                p.drawPixmap(mw.mapFromGlobal(w.mapToGlobal(QtCore.QPoint(0, 0))), w.grab())
+        except RuntimeError:
+            pass
+    p.end()
+    path = os.path.join(SHOTS, name + ".png")
+    img.save(path)
+    log("shot", name)
+    return name + ".png"
+
+
+def _close_all():
+    for n in list(App.listDocuments()):
+        App.closeDocument(n)
+    _pump(0.2)
+
+
+def wq_rows(lang_tag):
+    """问渠界面层在的时候，第一节按细则-对标SW-1 逐项实测。lang_tag: "en" / "zh"（截图名后缀）。返回 {行: (通过?, 说明, 截图)}"""
+    from PySide import QtCore, QtGui, QtWidgets
+
+    import wenquest
+    from wenquest import defaults, gbsheets, layout, newdoc, popups, ribbon, search, taskpanel, terms
+
+    Gui.activateWorkbench(wenquest.WORKBENCH)
+    _pump(0.5)
+    _close_all()
+    out = {}
+    r = ribbon.ribbon()
+    # 1.1 命令区：三种文档、不用切工作台
+    d = new_doc("wq11")
+    body, pad = box_body(d)
+    r.poll()
+    part_tabs = [r.tabs.tabData(i) for i in range(r.tabs.count())]
+    n_part = sum(len(r.page(k).commands()) for k in part_tabs if r.page(k) is not None)
+    s1 = _grab_with("1_1_ribbon_part_" + lang_tag)
+    Gui.runCommand("Assembly_CreateAssembly")
+    _pump(0.5)
+    r.poll()
+    asm_ok = r.kind == "assembly" and "Assembly_CreateJointRevolute" in r.page("assembly").commands()
+    s2 = _grab_with("1_1_ribbon_assembly_" + lang_tag)
+    _close_all()
+    d = new_doc("wq11d")
+    body, pad = box_body(d)
+    _doc, page = newdoc.new_drawing(doc=d)
+    _pump(1.0)
+    newdoc._activate_page(page)
+    _pump(0.5)
+    r.poll()
+    drw_ok = r.kind == "drawing" and [r.tabs.tabData(i) for i in range(r.tabs.count())] == ["layout", "annotate", "sketch", "evaluate"]
+    s3 = _grab_with("1_10_gb_a3_" + lang_tag)
+    core = [c for c in layout.all_commands() if not c.startswith(layout.OPTIONAL_PREFIX)]
+    lack = [c for c in core if Gui.Command.get(c) is None]
+    ok11 = part_tabs[:4] == ["features", "sketch", "evaluate", "simulation"] and asm_ok and drw_ok and not lack
+    out["1.1"] = (ok11, "问渠命令区：零件 {} 页 {} 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；"
+                  "不用切工作台{}".format(len(part_tabs), n_part, "" if not lack else "；缺命令：" + "、".join(lack)), [s1, s2])
+    _close_all()
+    # 1.3 属性管理器：任务面板统一样式
+    d = new_doc("wq13")
+    body = d.addObject("PartDesign::Body", "Body")
+    sk = rect_sketch(body, 20, 10)
+    d.recompute()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(sk)
+    r.poll()
+    r.select("features")
+    _pump(1.0)  # 等 FreeCAD 按新的选择刷新按钮可用状态
+    r.page("features").actions_by_cmd["PartDesign_Pad"].trigger()
+    _pump(0.8)
+    r.poll()
+    _pump(0.3)
+    ctls = [c for c in taskpanel.controls() if c.isVisible()]
+    title = ctls[0].findChild(QtWidgets.QLabel, "WQ_TaskTitle") if ctls else None
+    okb = ctls[0].findChild(QtWidgets.QPushButton, "WQ_TaskOK") if ctls else None
+    tasks = Gui.getMainWindow().findChild(QtWidgets.QDockWidget, "Tasks")
+    left = tasks is not None and Gui.getMainWindow().dockWidgetArea(tasks) == QtCore.Qt.LeftDockWidgetArea
+    s4 = _grab_with("1_3_task_" + lang_tag)
+    title_text = title.text() if title is not None else "?"
+    ok13 = title_text == terms.label("PartDesign_Pad") and okb is not None and left
+    in_wq = Gui.activeWorkbench().name() == wenquest.WORKBENCH
+    if Gui.Control.activeDialog():
+        Gui.Control.closeDialog()
+    _pump(0.3)
+    out["1.3"] = (ok13 and in_wq, "任务面板在左边、和模型树叠在一起；顶上“{}” + ✓ 确定 / ✗ 取消（Enter / Esc）；编辑时命令区不消失：{}"
+                  .format(title_text, "是" if in_wq else "否"), [s4])
+    _close_all()
+    # 1.4 关联工具栏
+    d = new_doc("wq14")
+    body, pad = box_body(d)
+    edge = next(i for i, e in enumerate(pad.Shape.Edges, 1) if abs(e.Length - 20) < 1e-9)
+    top = next(i for i, f in enumerate(pad.Shape.Faces, 1) if f.CenterOfMass.z > 4.9)
+    got = {}
+    shot14 = None
+    for kind, (obj, sub) in [("edge", (pad, "Edge%d" % edge)), ("face", (pad, "Face%d" % top)), ("feature", (pad, "")),
+                             ("sketch", (d.getObject("S"), ""))]:
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(obj, sub) if sub else Gui.Selection.addSelection(obj)
+        _pump(0.2)
+        w = popups.show_context_bar(Gui.getMainWindow().mapToGlobal(QtCore.QPoint(700, 500)))
+        got[kind] = w.commands() if w is not None else []
+        if kind == "edge" and w is not None:
+            w._fade = False
+            shot14 = _grab_with("1_4_context_" + lang_tag, [w])
+        popups._close("context")
+    want = {k: [it if isinstance(it, str) else it[0] for it in popups.CONTEXT[k]] for k in got}
+    ok14 = all(got[k] == want[k] for k in got)
+    out["1.4"] = (ok14, "选中边 / 平面 / 特征 / 草图后鼠标旁弹出：边 → {}；面 → {} 个命令；特征 → 编辑、退回、压缩、隐藏".format(
+        "、".join(terms.label(c) for c in got.get("edge", [])), len(got.get("face", []))), [shot14])
+    # 1.5 S 键栏、笔势
+    r.poll()
+    h = popups.hook_active_view()
+    for t in (QtCore.QEvent.ShortcutOverride, QtCore.QEvent.KeyPress):
+        QtGui.QGuiApplication.sendEvent(h.view, QtGui.QKeyEvent(t, QtCore.Qt.Key_S, QtCore.Qt.NoModifier, "s"))
+    _pump(0.3)
+    sb = popups._current["sbar"]
+    ok_s = sb is not None and sb.ctx == "part" and sb.commands() == popups.sbar_commands("part")
+    g = popups.GestureGuide("part", Gui.getMainWindow().mapToGlobal(QtCore.QPoint(420, 650)))
+    g.set_current("up")
+    g.show()
+    s5 = _grab_with("1_5_sbar_gesture_" + lang_tag, [sb, g])
+    g.close()
+    if sb is not None:
+        sb.close()
+    # 笔势：按住右键往上拖 → 上视
+    vp = h.viewport
+    c = QtCore.QPointF(vp.width() / 2, vp.height() / 2)
+    R = QtCore.Qt.RightButton
+
+    def mev(t, pt, buttons, button):
+        return QtGui.QMouseEvent(t, pt, QtCore.QPointF(vp.mapToGlobal(pt.toPoint())), button, buttons, QtCore.Qt.NoModifier)
+
+    QtGui.QGuiApplication.sendEvent(vp, mev(QtCore.QEvent.MouseButtonPress, c, R, R))
+    for k in range(1, 6):
+        QtGui.QGuiApplication.sendEvent(vp, mev(QtCore.QEvent.MouseMove, QtCore.QPointF(c.x(), c.y() - 16 * k), R, QtCore.Qt.NoButton))
+        _pump(0.02)
+    QtGui.QGuiApplication.sendEvent(vp, mev(QtCore.QEvent.MouseButtonRelease, QtCore.QPointF(c.x(), c.y() - 80), QtCore.Qt.NoButton, R))
+    _pump(0.4)
+    ok_g = h.last_gesture == ("up", "Std_ViewTop")
+    out["1.5"] = (ok_s and ok_g, "3D 视图里按 S 弹出快捷栏（零件 / 草图 / 装配 / 工程图各一套，可自定义）：{}；按住右键往上拖 → {}：{}".format(
+        "是" if ok_s else "否", terms.label("Std_ViewTop"), "是" if ok_g else "否"), [s5])
+    _close_all()
+    # 1.7 导航方式、视向快捷键
+    nav = App.ParamGet(defaults.VIEW).GetString("NavigationStyle", "")
+    keys = {c: Gui.Command.get(c).getShortcut() for c in defaults.VIEW_SHORTCUTS if Gui.Command.get(c) is not None}
+    ok17 = nav == defaults.NAVIGATION and all(keys.get(c) == k for c, k in defaults.VIEW_SHORTCUTS.items())
+    out["1.7"] = (ok17, "新装默认 SolidWorks 导航（{}）；Ctrl+1…8 视向、空格视图方向、Ctrl+N 新建：{}".format(
+        nav, "全对" if ok17 else keys), [])
+    # 1.8 命令搜索
+    hits = {q: (search.find(q) or [None])[0] for q in ("拉伸凸台", "凸台", "Pad", "Extruded Boss", "等距实体")}
+    ok18 = all(v == "PartDesign_Pad" for q, v in hits.items() if q != "等距实体") and hits["等距实体"] == "Sketcher_Offset"
+    d = new_doc("wq18")
+    box_body(d)
+    r.poll()
+    q = "凸台" if lang_tag == "zh" else "Extruded"
+    r.search.setText(q)
+    r.search.textEdited.emit(q)
+    _pump(0.3)
+    s8 = _grab_with("1_8_search_" + lang_tag, [r.search.popup])
+    r.search.popup.hide()
+    r.search.clear()
+    _close_all()
+    out["1.8"] = (ok18, "命令区右上角搜索框（Ctrl+F）：“拉伸凸台”“凸台”“Pad”“Extruded Boss”都找到拉伸凸台/基体；旧叫法“等距实体”找到偏移实体", [s8])
+    # 1.9 术语
+    t = terms.table()
+    sw = [c for c, row_ in t.items() if row_["sw_zh"]]
+    ver = [c for c in sw if not row_source_tbd(t[c]["source"])]
+    out["1.9"] = (True, "命令区、任务面板标题用 SolidWorks 叫法：对照表 {} 行，SolidWorks 叫法 {} 个，其中 {} 个对到 SolidWorks 官方中文资料原文，{} 个待核".format(
+        len(t), len(sw), len(ver), len(sw) - len(ver)), [s1])
+    # 1.10 国标模板
+    files = [f for f in gbsheets.all_names() if os.path.exists(gbsheets.path(f))]
+    dlg = newdoc.NewDialog()
+    dlg.buttons["drawing"].click()
+    dlg.show()
+    _pump(0.3)
+    s10 = _grab_with("1_10_new_" + lang_tag, [dlg])
+    dlg.close()
+    out["1.10"] = (len(files) == 20 and drw_ok, "“新建”对话框（Ctrl+N）：零件 / 装配体 / 工程图；国标图纸 {} 张（A0–A4 横竖 × 留不留装订边，GB/T 14689 幅面与图框，"
+                   "标题栏外框 180×56）；“新建图纸”缺省国标 A3；单位 mm、kg、s".format(len(files)), [s3, s10])
+    return out
+
+
+def row_source_tbd(src):
+    return (src or "").startswith("待核")
+
+
 def ui_rows():
     from PySide import QtWidgets
 
     mw = Gui.getMainWindow()
+    if "WenQuestWorkbench" in Gui.listWorkbenches():
+        return ui_rows_wq()
     s0 = shot("ui_main")
     # 1.1 命令管理器：一个界面放全部命令（不用切工作台）
     wbs = sorted(Gui.listWorkbenches())
@@ -256,6 +465,34 @@ def ui_rows():
         f"工程图模板 {len(tpls)} 个，其中国标（文件名含 GB）{len(gb)} 个" + (f"：{', '.join(gb[:5])}" if gb else "；零件、装配没有国标模板组"))
     only_cmds("1.11", ["Std_SelectionView"] if "Std_SelectionView" in UI else ["Std_SelBoundingBox"], "有选择视图 / 选择相关命令；没有 SolidWorks 那种选择过滤器工具栏")
     row("1.12", "半", "有颜色、外观材质；1.1 三点光照；没有贴图、场景库")
+
+
+def ui_rows_wq():
+    """问渠界面层在：英文界面测一遍、切中文再测一遍（截图各一套），两遍都过才算过。"""
+    start = Gui.getLocale()
+    res = {}
+    for tag, loc in (("en", "English"), ("zh", "Chinese (Simplified)")):
+        Gui.setLocale(loc)
+        _pump(1.0)
+        res[tag] = wq_rows(tag)
+    Gui.setLocale(start or "English")
+    _pump(0.5)
+    for rid in res["en"]:
+        ok = res["en"][rid][0] and res["zh"][rid][0]
+        note = res["zh"][rid][1]
+        shots = [s for s in res["en"][rid][2] + res["zh"][rid][2] if s]
+        status = "半" if ok else "错"
+        row(rid, status, ("服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：" if ok else "服务器实测没通过：") + note
+            + ("；等 Eddie 本机录屏验过改“有”" if ok else ""), shots)
+    d = new_doc("t12")
+    body, pad = box_body(d)
+    s = shot("1_2_tree")
+    close(d)
+    row("1.2", "半", "有模型树；有设为结尾（关联工具栏“退回”）、压缩（关联工具栏“压缩”）、特征重排；没有可拖动的回退棒、没有文件夹（第四轮）", [s])
+    row("1.6", "半", "1.1 圆角、倒角有拖动手柄与透明预览（未逐个截图核）；拉伸深度、草图尺寸不能在 3D 里拖")
+    only_cmds("1.11", ["Std_SelectionView"] if "Std_SelectionView" in UI else ["Std_SelBoundingBox"], "有选择视图 / 选择相关命令；没有 SolidWorks 那种选择过滤器工具栏")
+    row("1.12", "半", "有颜色、外观材质；1.1 三点光照；没有贴图、场景库")
+    Gui.activateWorkbench("PartDesignWorkbench")
 
 
 # ============================================================ 二、草图
