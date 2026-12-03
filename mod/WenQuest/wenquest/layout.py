@@ -35,6 +35,7 @@ FEATURES = [
     "PartDesign_Boolean",
     "|",
     "PartDesign_Body",
+    "Std_SetMaterial",  # 编辑材料：工程图标题栏的材料、重量从这里来（第二轮 6.10）
 ]
 
 SKETCH = [

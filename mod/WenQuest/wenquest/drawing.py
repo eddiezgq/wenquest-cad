@@ -73,6 +73,8 @@ def standard_3_view(page=None, objs=None):
     grp.addProjection("Top")
     grp.addProjection("Left")
     doc.recompute()
+    autofill_title_block(page)
+    doc.recompute()
     _refresh_page(page)
     return grp
 
@@ -105,3 +107,107 @@ class Standard3View:
         if grp is None:
             FreeCAD.Console.PrintWarning(tr("标准三视图：没有找到图纸或零件\n", "Standard 3 View: no sheet or part found\n"))
         return grp
+
+
+# ---------------------------------------------------------------- 标题栏自动填（细则-对标SW-2 第 1 步，对标表 6.10）
+AUTO_PROP = "WQAutoFill"  # 图纸上记着上次自动填的值：格子里还是这个值（或空着）才更新，用户手填的不动
+NUMBER_PROPS = ("DrawingNumber", "PartNumber", "图号")
+
+
+def page_source(page):
+    """图纸上第一个零件视图的源零件。"""
+    for v in page.Views:
+        src = getattr(v, "Source", None)
+        if src:
+            return src[0]
+    return None
+
+
+def material_of(obj):
+    """(材料名, 密度 kg/mm³)；没设材料（FreeCAD 的 Default）返回 (None, None)：不估。"""
+    m = getattr(obj, "ShapeMaterial", None)
+    if m is None or not m.Name or m.Name == "Default":
+        return None, None
+    try:
+        d = m.PhysicalProperties.get("Density")
+        rho = FreeCAD.Units.Quantity(d).getValueAs("kg/mm^3").Value if d else None  # 材料里没写密度：不算重量
+    except Exception:
+        rho = None
+    return m.Name, rho
+
+
+def scale_text(s):
+    if s >= 1:
+        return "{:g} : 1".format(round(s, 4))
+    return "1 : {:g}".format(round(1.0 / s, 4))
+
+
+def title_values(page):
+    """要自动填的字段 → 值；算不出来的不给（不填空值、不估）。"""
+    src = page_source(page)
+    if src is None:
+        return {}
+    doc = page.Document
+    out = {}
+    name = doc.Label if src.Label in ("Body", "实体") else src.Label
+    out["title"] = name
+    for p in NUMBER_PROPS:
+        v = getattr(src, p, None)
+        if isinstance(v, str) and v.strip():
+            out["drawing_number"] = v.strip()
+            break
+    mat, rho = material_of(src)
+    if mat:
+        out["material"] = mat
+        try:
+            vol = src.Shape.Volume  # mm³
+        except Exception:
+            vol = None
+        if rho and vol and vol > 0:
+            out["weight"] = "{:.4g}".format(vol * rho)  # kg
+    views = [v for v in page.Views if getattr(v, "Source", None)]
+    if views:
+        out["scale"] = scale_text(float(views[0].Scale))
+    return out
+
+
+def autofill_title_block(page):
+    """把零件的名称、图号、材料、重量、比例填进国标标题栏。返回改了的字段。"""
+    import json
+
+    tmpl = getattr(page, "Template", None)
+    if tmpl is None or not hasattr(tmpl, "EditableTexts"):
+        return []
+    vals = title_values(page)
+    if not vals:
+        return []
+    et = dict(tmpl.EditableTexts)
+    if AUTO_PROP not in page.PropertiesList:
+        page.addProperty("App::PropertyString", AUTO_PROP, "WenQuest", "问渠自动填进标题栏的值（JSON）")
+        page.setPropertyStatus(AUTO_PROP, ["Hidden"])
+    before = page.getPropertyByName(AUTO_PROP) or "{}"
+    try:
+        last = json.loads(before)
+    except ValueError:
+        last = {}
+    changed = []
+    for f, v in vals.items():
+        if f not in et:
+            continue
+        cur = et[f].strip()
+        # FreeCAD 自己把图名填成文档名、把比例填成图纸比例：这两种也算“没人动过”
+        mine = (not cur or cur == last.get(f, "").strip()
+                or (f == "title" and cur == page.Document.Label)
+                or (f == "scale" and cur == scale_text(float(page.Scale))))
+        if not mine:
+            continue  # 用户手填的不动
+        if cur != v:
+            et[f] = v
+            changed.append(f)
+        last[f] = v
+    if changed:
+        tmpl.EditableTexts = et
+    after = json.dumps(last, ensure_ascii=False, sort_keys=True)
+    if after != before:  # 没变就不写，免得文档白白标成“已修改”
+        setattr(page, AUTO_PROP, after)
+    return changed

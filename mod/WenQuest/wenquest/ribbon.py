@@ -356,6 +356,9 @@ class Ribbon(QtWidgets.QWidget):
                 self.select(self._before_sketch)
         self._sketch = sk
         self._hide_foreign_toolbars()
+        self._ticks = getattr(self, "_ticks", 0) + 1
+        if kind == "drawing" and self._ticks % 10 == 0:  # 约 3 秒一次：标题栏跟着零件的材料、比例更新（对标表 6.10）
+            self._autofill()
         self._task()
         from . import popups
 
@@ -387,6 +390,17 @@ class Ribbon(QtWidgets.QWidget):
             self._task_done = False
 
     _foreign = None
+
+    @staticmethod
+    def _autofill():
+        from . import drawing
+
+        try:
+            page = drawing.active_page()
+            if page is not None and not Gui.Control.activeDialog():
+                drawing.autofill_title_block(page)
+        except Exception as e:  # 标题栏填不上不影响画图
+            FreeCAD.Console.PrintLog("WenQuest: title block autofill: {}\n".format(e))
 
     def _hide_foreign_toolbars(self):
         """零件设计、草图、装配、工程图自己的工具栏不在问渠里出现：命令都在命令区。
