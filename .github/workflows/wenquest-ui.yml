@@ -1,0 +1,29 @@
+# 问渠界面统一层（mod/WenQuest，对标 SolidWorks 第一轮）的测试：Linux + conda 的 FreeCAD 1.1 + xvfb。
+# 只在 mod/WenQuest 改动时跑；不打安装包（安装包里的实测见 bench-sw.yml）。
+name: WenQuest UI tests
+on:
+  push:
+    paths: ["mod/WenQuest/**", ".github/workflows/wenquest-ui.yml"]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: fc
+          create-args: freecad=1.1 python=3.11 pytest
+          cache-environment: true
+      - name: 纯 Python 测试
+        shell: bash -el {0}
+        run: python -m pytest -q mod/WenQuest/tests
+      - name: 界面测试（中文、英文各一遍）
+        shell: bash -el {0}
+        run: |
+          sudo apt-get install -y -qq xvfb > /dev/null
+          for L in "Chinese (Simplified)" English; do
+            echo "== $L"
+            WQ_LANG="$L" PYTHONPATH="$CONDA_PREFIX/lib" xvfb-run -a -s "-screen 0 1600x1000x24" python mod/WenQuest/tests/run_gui.py
+          done

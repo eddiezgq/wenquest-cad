@@ -94,6 +94,17 @@ $lib = Join-Path $ModDir "FreeCADAIParts\lib"
 if ($rc -ne 0 -or -not (Test-Path (Join-Path $ModDir "FreeCADAIParts\InitGui.py"))) { Fail "工作台安装失败（见 logs\ai-install.log 与 .err）" }
 Step "  已装好"
 
+# 对标 SolidWorks 第一轮（docs\细则-对标SW-1.md）：问渠界面统一层（命令区、SolidWorks 式缺省），跟本仓库走
+$WQ = Join-Path $ModDir "WenQuest"
+$WQSrc = Join-Path $Kit "mod\WenQuest"
+if (Test-Path $WQSrc) {
+    Step "  装问渠界面层（$WQ）"
+    if (Test-Path $WQ) { Remove-Item -Recurse -Force $WQ }
+    Copy-Item -Recurse $WQSrc $WQ
+    Remove-Item -Recurse -Force (Join-Path $WQ "tests") -ErrorAction SilentlyContinue
+    if (-not (Test-Path (Join-Path $WQ "InitGui.py"))) { Fail "问渠界面层没装上" }
+}
+
 Step "5/5 冒烟检查（不调用 AI 模型）"
 $env:WQCAD_AI_LIB = $lib
 $env:WQCAD_OUT = Join-Path $Logs "ai-smoke.json"

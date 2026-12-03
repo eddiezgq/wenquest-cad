@@ -1,0 +1,172 @@
+"""第 1、2 步：首次运行缺省、问渠工作台、命令区（细则-对标SW-1 第四节 1、2）。"""
+
+import pytest
+
+from fcutil import close_all, finish_task, new_doc, pump, rect_sketch
+
+pytestmark = pytest.mark.gui
+
+
+@pytest.fixture(autouse=True)
+def _clean():
+    close_all()
+    yield
+    close_all()
+
+
+def test_new_install_starts_in_wenquest_with_solidworks_defaults():
+    import FreeCAD
+    import FreeCADGui as Gui
+
+    from wenquest import WORKBENCH
+
+    assert Gui.activeWorkbench().name() == WORKBENCH
+    view = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/View")
+    assert view.GetString("NavigationStyle") == "Gui::SolidWorksNavigationStyle"
+    for cmd, key in [("Std_ViewFront", "Ctrl+1"), ("Std_ViewIsometric", "Ctrl+7"), ("Std_AlignToSelection", "Ctrl+8"),
+                     ("WQ_ViewOrientation", "Space")]:
+        assert Gui.Command.get(cmd).getShortcut() == key, cmd
+    # 空格只归“视图定向”：原来的“切换可见”让出来，免得一个键两个命令
+    assert Gui.Command.get("Std_ToggleVisibility").getShortcut() != "Space"
+
+
+def test_new_3d_views_use_solidworks_navigation():
+    doc = new_doc()
+    import FreeCADGui as Gui
+
+    assert Gui.ActiveDocument.ActiveView.getNavigationType() == "Gui::SolidWorksNavigationStyle"
+    assert doc is not None
+
+
+def test_every_freecad_command_in_the_layout_exists():
+    import FreeCADGui as Gui
+
+    from wenquest import layout
+
+    pump(1.0)
+    missing = [c for c in layout.all_commands()
+               if not c.startswith(layout.OPTIONAL_PREFIX) and Gui.Command.get(c) is None]
+    assert missing == []
+
+
+def test_part_document_pages_and_buttons():
+    from wenquest import ribbon
+
+    new_doc()
+    r = ribbon.ribbon()
+    r.poll()
+    assert r.kind == "part"
+    assert [r.tabs.tabData(i) for i in range(r.tabs.count())] == ["features", "sketch", "evaluate", "simulation", "ai"]
+    feats = r.page("features").commands()
+    for c in ["PartDesign_Pad", "PartDesign_Pocket", "PartDesign_Revolution", "PartDesign_Fillet", "PartDesign_Chamfer",
+              "PartDesign_Thickness", "PartDesign_LinearPattern", "PartDesign_Hole", "PartDesign_Plane"]:
+        assert c in feats, c
+    # 没装 AI 工作台：问渠 AI 页只有“加载问渠 AI”
+    assert r.page("ai").commands() == []
+
+
+def test_assembly_and_drawing_documents_switch_pages():
+    import FreeCADGui as Gui
+
+    from wenquest import ribbon
+
+    doc = new_doc()
+    r = ribbon.ribbon()
+    Gui.runCommand("Assembly_CreateAssembly")
+    pump(0.5)
+    r.poll()
+    assert r.kind == "assembly"
+    assert r.current_key() == "assembly"
+    assert "Assembly_CreateJointRevolute" in r.page("assembly").commands()
+    body, sk = rect_sketch(doc)
+    page = doc.addObject("TechDraw::DrawPage", "Page")
+    tmpl = doc.addObject("TechDraw::DrawSVGTemplate", "Template")
+    import os
+
+    import FreeCAD
+
+    tmpl.Template = os.path.join(FreeCAD.getResourceDir(), "Mod", "TechDraw", "Templates", "ISO", "A4_Landscape_blank.svg")
+    page.Template = tmpl
+    doc.recompute()
+    page.ViewObject.show()
+    pump(1.0)
+    r.poll()
+    assert r.kind == "drawing"
+    assert [r.tabs.tabData(i) for i in range(r.tabs.count())] == ["layout", "annotate", "sketch", "evaluate"]
+
+
+def test_editing_a_sketch_turns_to_the_sketch_page_and_back():
+    import FreeCADGui as Gui
+
+    from wenquest import ribbon
+
+    doc = new_doc()
+    body, sk = rect_sketch(doc)
+    r = ribbon.ribbon()
+    r.poll()
+    r.select("features")
+    Gui.ActiveDocument.setEdit(sk.Name)
+    pump(0.5)
+    r.poll()
+    assert r.current_key() == "sketch"
+    assert r.page().actions_by_cmd["Sketcher_CreateLine"].isEnabled()
+    Gui.ActiveDocument.resetEdit()
+    pump(0.5)
+    r.poll()
+    assert r.current_key() == "features"
+
+
+def test_pad_and_fillet_from_the_command_manager_give_the_hand_calculated_volume():
+    import FreeCADGui as Gui
+
+    from wenquest import ribbon
+
+    doc = new_doc()
+    body, sk = rect_sketch(doc, 20, 10)
+    r = ribbon.ribbon()
+    r.poll()
+    r.select("features")
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(sk)
+    pump(0.5)
+    act = r.page("features").actions_by_cmd["PartDesign_Pad"]
+    assert act.isEnabled()
+    act.trigger()
+    pump(0.5)
+    pad = doc.getObject("Pad")
+    pad.Length = 5
+    doc.recompute()
+    finish_task()
+    assert abs(body.Shape.Volume - 1000.0) < 1e-6  # 20 × 10 × 5
+    # 圆角：选一条长 20 的边，R1（默认），体积 = 1000 − (1 − π/4)·r²·L
+    import math
+
+    edge = next(i for i, e in enumerate(pad.Shape.Edges, 1) if abs(e.Length - 20) < 1e-9)
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(pad, "Edge%d" % edge)
+    pump(0.3)
+    r.page("features").actions_by_cmd["PartDesign_Fillet"].trigger()
+    pump(0.5)
+    fil = doc.getObject("Fillet")
+    fil.Radius = 2
+    doc.recompute()
+    finish_task()
+    assert abs(body.Shape.Volume - (1000 - (1 - math.pi / 4) * 4 * 20)) < 1e-3
+
+
+def test_view_orientation_menu_offers_the_solidworks_views():
+    import FreeCADGui as Gui
+
+    from PySide import QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    new_doc()
+    Gui.runCommand("WQ_ViewOrientation")
+    pump(0.3)
+    menu = Gui.getMainWindow().findChild(QtWidgets.QMenu, "WQ_ViewOrientationMenu")
+    assert menu is not None
+    assert len(menu.actions()) == 8
+    menu.hide()

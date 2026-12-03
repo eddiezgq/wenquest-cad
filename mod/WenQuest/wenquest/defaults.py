@@ -1,0 +1,99 @@
+"""首次运行缺省（细则第一节 1.7、第二节“新装才改缺省”）。
+
+只在没写过本模块标记（DefaultsVersion）时改；用户以后自己改的设置不动。
+命令区里的“恢复 SolidWorks 风格缺省”调用 apply(force=True)。
+"""
+
+from . import PARAM_PATH, WORKBENCH
+
+VERSION = 1
+
+# 启动时在后台加载：命令区要用这些工作台的命令，不用再切工作台（FreeCAD 自己的 BackgroundAutoloadModules 机制）
+PRELOAD = [
+    "PartDesignWorkbench",
+    "SketcherWorkbench",
+    "AssemblyWorkbench",
+    "TechDrawWorkbench",
+    "FemWorkbench",
+    "PartWorkbench",
+]
+
+NAVIGATION = "Gui::SolidWorksNavigationStyle"
+
+# SolidWorks 的视向快捷键；FreeCAD 原来的数字键（0–6）留着
+VIEW_SHORTCUTS = {
+    "Std_ViewFront": "Ctrl+1",
+    "Std_ViewRear": "Ctrl+2",
+    "Std_ViewLeft": "Ctrl+3",
+    "Std_ViewRight": "Ctrl+4",
+    "Std_ViewTop": "Ctrl+5",
+    "Std_ViewBottom": "Ctrl+6",
+    "Std_ViewIsometric": "Ctrl+7",
+    "Std_AlignToSelection": "Ctrl+8",
+    "WQ_ViewOrientation": "Space",
+}
+
+# 这些键原来归别的命令：给 SolidWorks 用法让出来（空格原来是“切换可见”；启动时它的按钮还没建，按名字清）
+FREE_KEYS = {"Space": ["Std_ToggleVisibility"]}
+
+GENERAL = "User parameter:BaseApp/Preferences/General"
+VIEW = "User parameter:BaseApp/Preferences/View"
+UNITS = "User parameter:BaseApp/Preferences/Units"
+
+
+def plan():
+    """要写的参数：[(路径, 类型, 名字, 值)]。纯数据，便于测试。"""
+    return [
+        (GENERAL, "String", "AutoloadModule", WORKBENCH),
+        (GENERAL, "String", "BackgroundAutoloadModules", ",".join(PRELOAD)),
+        (VIEW, "String", "NavigationStyle", NAVIGATION),
+        (VIEW, "Bool", "ZoomAtCursor", True),
+        (UNITS, "Int", "UserSchema", 0),  # 标准（mm、kg、s、°）；FreeCAD 没有 SolidWorks 的 mm-g-s
+    ]
+
+
+def applied(param):
+    return param(PARAM_PATH).GetInt("DefaultsVersion", 0) >= VERSION
+
+
+def apply(param, shortcuts=None, force=False):
+    """param(path) -> FreeCAD 参数组；shortcuts: {命令: 键} 的写入函数 set_shortcut(cmd, key)。
+
+    返回实际改了的项（列表），没改返回 []。
+    """
+    if applied(param) and not force:
+        return []
+    done = []
+    for path, kind, name, value in plan():
+        grp = param(path)
+        if kind == "String" and name == "BackgroundAutoloadModules":
+            # 合并，不覆盖用户已有的后台加载
+            old = [x for x in grp.GetString(name).split(",") if x]
+            value = ",".join(old + [w for w in PRELOAD if w not in old])
+        getattr(grp, "Set" + kind)(name, value)
+        done.append(name)
+    if shortcuts is not None:
+        for cmd, key in VIEW_SHORTCUTS.items():
+            if shortcuts(cmd, key):
+                done.append(cmd)
+    param(PARAM_PATH).SetInt("DefaultsVersion", VERSION)
+    return done
+
+
+def set_shortcut_freecad(cmd, key):
+    """把快捷键给 cmd；别的命令占着这个键就先让出来（例如空格原来是“切换可见”）。"""
+    import FreeCADGui
+
+    try:
+        c = FreeCADGui.Command.get(cmd)
+    except Exception:
+        c = None
+    if c is None:
+        return False
+    others = list(FreeCADGui.Command.listByShortcut(key) or []) + FREE_KEYS.get(key, [])
+    for other in others:
+        o = FreeCADGui.Command.get(other) if other != cmd else None
+        if o is not None:  # 启动时按钮还没建，getShortcut() 读不出来，所以不先比对，直接清
+            o.setShortcut("")
+    c.setShortcut(key)
+    return True

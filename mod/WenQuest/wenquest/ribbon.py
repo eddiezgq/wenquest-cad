@@ -1,0 +1,365 @@
+"""问渠命令区（细则 1.1）：主窗口上方一条分页的命令区，页随文档类型变，不用切工作台。
+
+放在一个没有标题栏的停靠窗里（FreeCAD 切工作台时会收起不认识的工具栏，停靠窗不受影响）。
+每个按钮是自己的 QAction：文字用 SolidWorks 叫法，点了执行 FreeCAD 命令，可用状态跟着原命令走。
+"""
+
+import FreeCAD
+import FreeCADGui as Gui
+from PySide import QtCore, QtGui
+
+try:
+    from PySide import QtWidgets
+except ImportError:  # 老 PySide 封装
+    QtWidgets = QtGui
+
+from . import i18n, layout, terms
+from .i18n import tr
+
+OBJECT_NAME = "WQ_CommandManager"
+BIG = 28    # 大按钮图标
+SMALL = 16  # 小按钮图标
+ROWS = 3    # 小按钮一列放几个
+
+
+# ---------------------------------------------------------------- 当前文档是什么
+def doc_kind():
+    """'drawing' | 'assembly' | 'part'。当前窗口是工程图页 → 工程图；文档里有装配 → 装配体；其他 → 零件。"""
+    try:
+        mdi = Gui.getMainWindow().findChild(QtWidgets.QMdiArea)
+        sub = mdi.activeSubWindow() if mdi else None
+        w = sub.widget() if sub else None
+        if w is not None and "TechDraw" in w.metaObject().className():
+            return "drawing"
+    except Exception:
+        pass
+    doc = FreeCAD.ActiveDocument
+    if doc is not None:
+        for o in doc.Objects:
+            if o.TypeId == "Assembly::AssemblyObject":
+                return "assembly"
+    return "part"
+
+
+def editing_sketch():
+    try:
+        gd = Gui.ActiveDocument
+        vp = gd.getInEdit() if gd else None
+        return bool(vp) and vp.Object.TypeId == "Sketcher::SketchObject"
+    except Exception:
+        return False
+
+
+def available(cmd):
+    try:
+        return Gui.Command.get(cmd) is not None
+    except Exception:
+        return False
+
+
+# ---------------------------------------------------------------- 按钮
+def command_action(cmd, parent):
+    """给 FreeCAD 命令做一个命令区用的 QAction。命令不存在返回 None。"""
+    if not available(cmd):
+        return None
+    fc = Gui.Command.get(cmd)
+    src = (fc.getAction() or [None])[0]
+    a = QtGui.QAction(parent)
+    a.setObjectName("wq:" + cmd)
+    a.setText(terms.label(cmd))
+    info = fc.getInfo()
+    tip = "<b>{}</b><br>{}<br><i>{}</i>".format(terms.label(cmd), src.statusTip() if src else info.get("toolTip", ""), cmd)
+    a.setToolTip(tip)
+    if src is not None:
+        a.setIcon(src.icon())
+        a.setEnabled(src.isEnabled())
+
+        def sync(src=src, a=a):
+            try:
+                a.setEnabled(src.isEnabled())
+            except RuntimeError:  # 原命令的 QAction 已经没了
+                pass
+
+        src.changed.connect(sync)
+    a.setProperty("wq_command", cmd)
+    a.triggered.connect(lambda checked=False, c=cmd: Gui.runCommand(c))
+    return a
+
+
+def _button(action, big):
+    b = QtWidgets.QToolButton()
+    b.setDefaultAction(action)
+    b.setAutoRaise(True)
+    if big:
+        b.setToolButtonStyle(QtCore.Qt.ToolButtonTextUnderIcon)
+        b.setIconSize(QtCore.QSize(BIG, BIG))
+        b.setMinimumWidth(56)
+    else:
+        b.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+        b.setIconSize(QtCore.QSize(SMALL, SMALL))
+    b.setObjectName("wqbtn:" + (action.property("wq_command") or action.text()))
+    return b
+
+
+def _group_button(item, parent, big):
+    _tag, zh, en, icon_cmd, cmds = item
+    acts = [a for a in (command_action(c, parent) for c in cmds) if a is not None]
+    if not acts:
+        return None, []
+    menu = QtWidgets.QMenu(parent)
+    for a in acts:
+        menu.addAction(a)
+    head = QtGui.QAction(parent)
+    head.setText(tr(zh, en))
+    icon_src = next((a for a in acts if a.property("wq_command") == icon_cmd), acts[0])
+    head.setIcon(icon_src.icon())
+    head.setMenu(menu)
+    head.setProperty("wq_command", "group:" + en)
+    head.triggered.connect(lambda checked=False, a=acts[0]: a.trigger())
+    b = _button(head, big)
+    b.setPopupMode(QtWidgets.QToolButton.MenuButtonPopup)
+    b.setMenu(menu)
+    return b, acts
+
+
+def _sections(items):
+    sec = [[]]
+    for it in items:
+        if it == "|":
+            if sec[-1]:
+                sec.append([])
+        else:
+            sec[-1].append(it)
+    return [s for s in sec if s]
+
+
+class Page(QtWidgets.QWidget):
+    """一页：一段一段排；每段前两个是大按钮，其余小按钮三行一列（同 SolidWorks 命令管理器）。"""
+
+    def __init__(self, key, items, parent=None):
+        super().__init__(parent)
+        self.key = key
+        self.setObjectName("wqpage:" + key)
+        self.actions_by_cmd = {}
+        row = QtWidgets.QHBoxLayout(self)
+        row.setContentsMargins(4, 2, 4, 2)
+        row.setSpacing(2)
+        first = True
+        for sec in _sections(items):
+            widgets = []  # (widget, big)
+            for i, it in enumerate(sec):
+                big = len(sec) <= 3 or i < 2
+                if isinstance(it, tuple):
+                    b, acts = _group_button(it, self, big)
+                    for a in acts:
+                        self.actions_by_cmd[a.property("wq_command")] = a
+                else:
+                    a = command_action(it, self)
+                    b = _button(a, big) if a is not None else None
+                    if a is not None:
+                        self.actions_by_cmd[it] = a
+                if b is not None:
+                    widgets.append((b, big))
+            if not widgets:
+                continue
+            if not first:
+                line = QtWidgets.QFrame()
+                line.setFrameShape(QtWidgets.QFrame.VLine)
+                line.setFrameShadow(QtWidgets.QFrame.Sunken)
+                row.addWidget(line)
+            first = False
+            small = []
+            for w, big in widgets:
+                if big:
+                    row.addWidget(w)
+                else:
+                    small.append(w)
+            for c in range(0, len(small), ROWS):
+                col = QtWidgets.QVBoxLayout()
+                col.setSpacing(0)
+                for w in small[c:c + ROWS]:
+                    col.addWidget(w)
+                col.addStretch(1)
+                row.addLayout(col)
+        row.addStretch(1)
+
+    def commands(self):
+        return list(self.actions_by_cmd)
+
+
+class Ribbon(QtWidgets.QWidget):
+    """命令区本体：上面页签 + 搜索框，下面当前页。"""
+
+    changed = QtCore.Signal(str, str)  # 文档类型, 页
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("WQ_Ribbon")
+        self.kind = None
+        self.pages = {}
+        self._ncmds = 0
+        self._sketch = False
+        self._before_sketch = None
+        v = QtWidgets.QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        top = QtWidgets.QHBoxLayout()
+        top.setContentsMargins(4, 0, 4, 0)
+        self.tabs = QtWidgets.QTabBar()
+        self.tabs.setObjectName("WQ_Tabs")
+        self.tabs.setDrawBase(False)
+        self.tabs.setExpanding(False)
+        self.tabs.currentChanged.connect(self._show_tab)
+        top.addWidget(self.tabs)
+        top.addStretch(1)
+        self.corner = QtWidgets.QHBoxLayout()
+        top.addLayout(self.corner)
+        v.addLayout(top)
+        self.stack = QtWidgets.QStackedWidget()
+        v.addWidget(self.stack)
+        self.timer = QtCore.QTimer(self)
+        self.timer.setInterval(300)
+        self.timer.timeout.connect(self.poll)
+
+    # -- 建页
+    def build(self, kind=None):
+        kind = kind or doc_kind()
+        keep = self.current_key()
+        self.kind = kind
+        self._ncmds = len(Gui.listCommands())
+        while self.stack.count():
+            w = self.stack.widget(0)
+            self.stack.removeWidget(w)
+            w.deleteLater()
+        self.pages = {}
+        self.tabs.blockSignals(True)
+        while self.tabs.count():
+            self.tabs.removeTab(0)
+        for key, zh, en, items in layout.PAGES[kind]:
+            page = Page(key, items)
+            if key == "ai" and not page.commands():
+                page = self._ai_placeholder()
+            self.pages[key] = page
+            self.stack.addWidget(page)
+            i = self.tabs.addTab(tr(zh, en))
+            self.tabs.setTabData(i, key)
+        self.tabs.blockSignals(False)
+        keys = [self.tabs.tabData(i) for i in range(self.tabs.count())]
+        self.select(keep if keep in keys else keys[0])
+        self.changed.emit(self.kind, self.current_key())
+
+    def _ai_placeholder(self):
+        page = QtWidgets.QWidget()
+        page.setObjectName("wqpage:ai")
+        page.commands = lambda: []
+        h = QtWidgets.QHBoxLayout(page)
+        b = QtWidgets.QPushButton(tr("加载问渠 AI", "Load WenQuest AI"))
+        b.setObjectName("WQ_LoadAI")
+        b.clicked.connect(load_ai)
+        ok = layout.AI_WORKBENCH in Gui.listWorkbenches()
+        b.setEnabled(ok)
+        h.addWidget(b)
+        if not ok:
+            h.addWidget(QtWidgets.QLabel(tr("没有装 AI 工作台，或者没有授权", "The AI workbench is not installed or not licensed")))
+        h.addStretch(1)
+        return page
+
+    # -- 页签
+    def current_key(self):
+        i = self.tabs.currentIndex()
+        return self.tabs.tabData(i) if i >= 0 else None
+
+    def select(self, key):
+        for i in range(self.tabs.count()):
+            if self.tabs.tabData(i) == key:
+                self.tabs.setCurrentIndex(i)
+                self._show_tab(i)
+                return True
+        return False
+
+    def _show_tab(self, i):
+        key = self.tabs.tabData(i)
+        if key in self.pages:
+            self.stack.setCurrentWidget(self.pages[key])
+            self.changed.emit(self.kind or "", key)
+
+    def page(self, key=None):
+        return self.pages.get(key or self.current_key())
+
+    # -- 跟着文档、编辑状态走
+    def poll(self):
+        kind = doc_kind()
+        if kind != self.kind or len(Gui.listCommands()) != self._ncmds:
+            self.build(kind)
+        sk = editing_sketch()
+        if sk and not self._sketch:
+            self._before_sketch = self.current_key()
+            self.select("sketch")
+        elif self._sketch and not sk:
+            if self._before_sketch and self._before_sketch != "sketch":
+                self.select(self._before_sketch)
+        self._sketch = sk
+
+    def start(self):
+        self.build()
+        self.timer.start()
+
+    def stop(self):
+        self.timer.stop()
+
+
+def load_ai():
+    """加载 AI 工作台（会弹它自己的首次设置），然后回到问渠。"""
+    from . import WORKBENCH
+
+    try:
+        Gui.activateWorkbench(layout.AI_WORKBENCH)
+    finally:
+        Gui.activateWorkbench(WORKBENCH)
+
+
+# ---------------------------------------------------------------- 停靠窗
+_dock = None
+
+
+def dock():
+    """主窗口上方的命令区停靠窗（只建一次）。"""
+    global _dock
+    if _dock is not None:
+        try:
+            _dock.objectName()
+            return _dock
+        except RuntimeError:
+            _dock = None
+    mw = Gui.getMainWindow()
+    d = QtWidgets.QDockWidget(mw)
+    d.setObjectName(OBJECT_NAME)
+    d.setWindowTitle(tr("问渠命令区", "WenQuest CommandManager"))
+    d.setTitleBarWidget(QtWidgets.QWidget(d))
+    d.setFeatures(QtWidgets.QDockWidget.NoDockWidgetFeatures)
+    d.setAllowedAreas(QtCore.Qt.TopDockWidgetArea)
+    r = Ribbon(d)
+    d.setWidget(r)
+    d.ribbon = r
+    mw.addDockWidget(QtCore.Qt.TopDockWidgetArea, d)
+    _dock = d
+    return d
+
+
+def ribbon():
+    return dock().ribbon
+
+
+def show():
+    d = dock()
+    d.show()
+    d.ribbon.start()
+
+
+def hide():
+    if _dock is not None:
+        try:
+            _dock.ribbon.stop()
+            _dock.hide()
+        except RuntimeError:
+            pass

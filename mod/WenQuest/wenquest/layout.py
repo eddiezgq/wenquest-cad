@@ -1,0 +1,239 @@
+"""命令区各页放什么（细则第三节表 1）。
+
+一项是 FreeCAD 命令名；"|" 是分隔；("下拉", 中文, 英文, 图标命令, [命令…]) 是带下拉菜单的按钮。
+只放真能用的命令：FreeCAD 里没有的，命令区自动跳过（测试会报出来）。
+文字用 terms.csv 里的 SolidWorks 叫法（terms.label）。
+"""
+
+# 零件文档 --------------------------------------------------------------------------------
+FEATURES = [
+    "PartDesign_Pad",
+    "PartDesign_Revolution",
+    "PartDesign_AdditivePipe",
+    "PartDesign_AdditiveLoft",
+    "PartDesign_AdditiveHelix",
+    "|",
+    "PartDesign_Pocket",
+    "PartDesign_Groove",
+    "PartDesign_SubtractivePipe",
+    "PartDesign_SubtractiveLoft",
+    "PartDesign_SubtractiveHelix",
+    "|",
+    "PartDesign_Fillet",
+    "PartDesign_Chamfer",
+    "PartDesign_Draft",
+    "PartDesign_Thickness",
+    "|",
+    "PartDesign_LinearPattern",
+    "PartDesign_PolarPattern",
+    "PartDesign_Mirrored",
+    "PartDesign_MultiTransform",
+    "|",
+    "PartDesign_Hole",
+    ("下拉", "参考几何体", "Reference Geometry", "PartDesign_Plane",
+     ["PartDesign_Plane", "PartDesign_Line", "PartDesign_Point", "PartDesign_CoordinateSystem"]),
+    "PartDesign_Boolean",
+    "|",
+    "PartDesign_Body",
+]
+
+SKETCH = [
+    "PartDesign_NewSketch",
+    "Sketcher_LeaveSketch",
+    "|",
+    "Sketcher_Dimension",
+    ("下拉", "几何关系", "Relations", "Sketcher_ConstrainCoincidentUnified",
+     ["Sketcher_ConstrainCoincidentUnified", "Sketcher_ConstrainHorizontal", "Sketcher_ConstrainVertical",
+      "Sketcher_ConstrainParallel", "Sketcher_ConstrainPerpendicular", "Sketcher_ConstrainTangent",
+      "Sketcher_ConstrainEqual", "Sketcher_ConstrainSymmetric", "Sketcher_ConstrainLock",
+      "Sketcher_ConstrainBlock"]),
+    "|",
+    "Sketcher_CreateLine",
+    "Sketcher_CreatePolyline",
+    "Sketcher_CreateRectangle",
+    "Sketcher_CreateRectangle_Center",
+    "Sketcher_CreateCircle",
+    "Sketcher_CreateArc",
+    "Sketcher_Create3PointArc",
+    "Sketcher_CreateRegularPolygon",
+    "Sketcher_CreateSlot",
+    "Sketcher_CreateBSpline",
+    "Sketcher_CreateEllipseByCenter",
+    "Sketcher_CreatePoint",
+    "Sketcher_CreateFillet",
+    "Sketcher_CreateChamfer",
+    "|",
+    "Sketcher_Trimming",
+    "Sketcher_Extend",
+    "Sketcher_Split",
+    "Sketcher_Projection",
+    "Sketcher_Intersection",
+    "Sketcher_Offset",
+    "Sketcher_Symmetry",
+    "Sketcher_RectangularArray",
+    "Sketcher_Rotate",
+    "Sketcher_Translate",
+    "Sketcher_Scale",
+    "|",
+    "Sketcher_ValidateSketch",
+]
+
+EVALUATE = [
+    "Std_Measure",
+    "Part_CheckGeometry",
+    "|",
+    "Std_ToggleClipPlane",
+    "Part_SectionCut",
+]
+
+SIMULATION = [
+    "FEM_Analysis",
+    "FEM_MaterialSolid",
+    "FEM_ConstraintFixed",
+    "FEM_ConstraintForce",
+    "FEM_ConstraintPressure",
+    "FEM_MeshGmshFromShape",
+    "FEM_MeshNetgenFromShape",
+    "FEM_SolverCalculiX",
+    "FEM_SolverRun",
+    "FEM_ResultShow",
+    "|",
+    "FAP_Mbd",
+    "FAP_MbdAssembly",
+]
+
+# 装配文档 --------------------------------------------------------------------------------
+ASSEMBLY = [
+    "Assembly_CreateAssembly",
+    "Assembly_Insert",
+    "Assembly_InsertNewPart",
+    "|",
+    ("下拉", "配合", "Mate", "Assembly_CreateJointFixed",
+     ["Assembly_CreateJointFixed", "Assembly_CreateJointRevolute", "Assembly_CreateJointCylindrical",
+      "Assembly_CreateJointSlider", "Assembly_CreateJointBall", "Assembly_CreateJointDistance",
+      "Assembly_CreateJointParallel", "Assembly_CreateJointPerpendicular", "Assembly_CreateJointAngle",
+      "Assembly_CreateJointRackPinion", "Assembly_CreateJointScrew", "Assembly_CreateJointGears",
+      "Assembly_CreateJointBelt"]),
+    "Assembly_ToggleGrounded",
+    "Assembly_SolveAssembly",
+    "|",
+    "Assembly_CreateView",
+    "Assembly_CreateBom",
+    "Assembly_CreateSimulation",
+]
+
+# 工程图 ----------------------------------------------------------------------------------
+DRAWING_LAYOUT = [
+    "TechDraw_PageDefault",
+    "TechDraw_PageTemplate",
+    "|",
+    "TechDraw_View",
+    "TechDraw_ProjectionGroup",
+    "TechDraw_SectionView",
+    "TechDraw_ComplexSection",
+    "TechDraw_DetailView",
+    "TechDraw_BrokenView",
+    "TechDraw_ActiveView",
+    "|",
+    "TechDraw_ExportPageDXF",
+    "TechDraw_ExportPageSVG",
+    "Std_PrintPdf",
+]
+
+DRAWING_ANNOTATE = [
+    "TechDraw_Dimension",
+    "TechDraw_HoleShaftFit",
+    "|",
+    "TechDraw_Annotation",
+    "TechDraw_RichTextAnnotation",
+    "TechDraw_LeaderLine",
+    "TechDraw_Balloon",
+    "|",
+    "TechDraw_SurfaceFinishSymbols",
+    "TechDraw_WeldSymbol",
+    "TechDraw_Hatch",
+    "|",
+    "TechDraw_FaceCenterLine",
+    "TechDraw_2LineCenterLine",
+    "TechDraw_ExtensionCircleCenterLines",
+    "TechDraw_ExtensionThreadHoleSide",
+    "TechDraw_ExtensionThreadBoltSide",
+    "|",
+    "TechDraw_FillTemplateFields",
+]
+
+# 问渠 AI 页：AI 工作台（freecad-ai-parts）的命令；没装或没授权时这一页只有“加载问渠 AI”
+AI = [
+    "FAP_ChatPanel",
+    "FAP_Selection",
+    "FAP_Browser",
+    "FAP_Connect",
+    "FAP_Joints",
+    "FAP_Checks",
+    "FAP_Bom",
+    "|",
+    "FAP_AiDesign",
+    "FAP_RobotDesign",
+    "FAP_NewPart",
+    "FAP_Enterprise",
+    "|",
+    "FAP_Analyses",
+    "FAP_Fea",
+    "FAP_Optimize",
+    "FAP_Topo",
+    "FAP_Twin",
+    "FAP_Cam",
+    "FAP_Cfd",
+    "|",
+    "FAP_Help",
+]
+
+# 每种文档的页：(键, 中文, 英文, 内容)
+PAGES = {
+    "part": [
+        ("features", "特征", "Features", FEATURES),
+        ("sketch", "草图", "Sketch", SKETCH),
+        ("evaluate", "评估", "Evaluate", EVALUATE),
+        ("simulation", "仿真", "Simulation", SIMULATION),
+        ("ai", "问渠 AI", "WenQuest AI", AI),
+    ],
+    "assembly": [
+        ("assembly", "装配体", "Assembly", ASSEMBLY),
+        ("sketch", "草图", "Sketch", SKETCH),
+        ("evaluate", "评估", "Evaluate", EVALUATE),
+        ("simulation", "仿真", "Simulation", SIMULATION),
+        ("ai", "问渠 AI", "WenQuest AI", AI),
+    ],
+    "drawing": [
+        ("layout", "视图布局", "View Layout", DRAWING_LAYOUT),
+        ("annotate", "注解", "Annotation", DRAWING_ANNOTATE),
+        ("sketch", "草图", "Sketch", SKETCH),
+        ("evaluate", "评估", "Evaluate", EVALUATE),
+    ],
+}
+
+AI_WORKBENCH = "AiPartsWorkbench"
+OPTIONAL_PREFIX = "FAP_"  # AI 工作台的命令：没装、没授权时没有，命令区跳过
+
+
+def commands(items):
+    """展开一页里的全部命令名（含下拉里的）。"""
+    out = []
+    for it in items:
+        if it == "|":
+            continue
+        if isinstance(it, tuple):
+            out.extend(it[4])
+        else:
+            out.append(it)
+    return out
+
+
+def all_commands():
+    seen = []
+    for pages in PAGES.values():
+        for _k, _zh, _en, items in pages:
+            for c in commands(items):
+                if c not in seen:
+                    seen.append(c)
+    return seen

@@ -201,6 +201,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "install" }
           $Env = "$Src\.pixi\envs\default"
           Copy-Item "$env:GITHUB_WORKSPACE\kit\branding.xml" "$Env\Library\bin\branding.xml" -Force
+          # 对标 SolidWorks 第一轮（docs/细则-对标SW-1.md）：问渠界面统一层（命令区等），CAD 本身的界面，不过授权门
+          $WQ = "$Env\Library\Mod\WenQuest"
+          if (Test-Path $WQ) { Remove-Item -Recurse -Force $WQ }
+          Copy-Item -Recurse "$env:GITHUB_WORKSPACE\kit\mod\WenQuest" $WQ
+          Remove-Item -Recurse -Force "$WQ\tests" -ErrorAction SilentlyContinue
+          if (-not (Test-Path "$WQ\InitGui.py")) { throw "问渠界面层没装上" }
           $Repo = "$env:ROOT\freecad-ai-parts"
           git clone --quiet https://github.com/eddiezgq/freecad-ai-parts.git $Repo
           git -C $Repo -c advice.detachedHead=false checkout --quiet "${{ inputs.ai_commit }}"
