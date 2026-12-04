@@ -115,14 +115,17 @@ class Watcher:
             return []
         self._refresh_items()
         hits = self.colliding_pairs(names)
-        clear_hits(self.doc)
         if not hits:
             for n in names:
                 o = self.doc.getObject(n)
                 if o is not None:
                     self.good[n] = FreeCAD.Placement(o.Placement)
+            if self.hits and stop_at_collision() and self._still_touching(names):
+                return self.hits  # 停住后鼠标接着往里拖：零件留在接触处，红色不闪掉
+            clear_hits(self.doc)
             self.hits = []
             return []
+        clear_hits(self.doc)
         if stop_at_collision():
             now = {n: FreeCAD.Placement(self.doc.getObject(n).Placement) for n in names if self.doc.getObject(n)}
             before = {n: self.good.get(n, now[n]) for n in now}
@@ -144,6 +147,23 @@ class Watcher:
             show_hits(self.doc, hits)
         self.hits = [(a.label, b.label) for a, b, _c in hits]
         return self.hits
+
+    def _still_touching(self, names):
+        """动的零件还贴着别的零件（最近距离 < 0.01 mm）：上一步碰上停住后才问，平时不算。"""
+        moved = self._moved_items(names)
+        others = [it for it in self.items if it not in moved]
+        for a in moved:
+            box = FreeCAD.BoundBox(a.shape.BoundBox)
+            box.enlarge(0.01)
+            for b in others:
+                if not box.intersect(b.shape.BoundBox):
+                    continue
+                try:
+                    if a.shape.distToShape(b.shape)[0] < 0.01:
+                        return True
+                except Exception:
+                    continue
+        return False
 
     # ------------------------------------------------------------ 观察者
     def changed(self, obj, prop):

@@ -168,6 +168,8 @@ def test_drag_stops_at_contact():
         assert hit is not None and len(hit.Group) == 1
         faces = hit.Group[0].Shape.Faces
         assert faces and all(abs(f.BoundBox.XMin - 50) < 0.5 or abs(f.BoundBox.XMax - 40) < 0.5 for f in faces)
+        _drag(doc, slider, [40])  # 停住后还贴着（不穿进去）：红色留着，不闪掉
+        assert w.hits == [("Slider", "Stop")] and doc.getObject(collision.HIT_GROUP) is not None
         _drag(doc, slider, [30])  # 往回拖：不碰，放得下，红色去掉
         assert abs(slider.Placement.Base.x - 30.0) < 1e-9
         assert doc.getObject(collision.HIT_GROUP) is None
