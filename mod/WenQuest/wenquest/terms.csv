@@ -162,3 +162,6 @@ WQ_CosmeticThread,,装饰螺纹线,Cosmetic Thread,,,装饰螺纹,待核
 WQ_ThreadsToDrawing,,,,装饰螺纹线进工程图,Cosmetic Threads to Drawing,螺纹线,待核
 WQ_ConfigurationManager,,ConfigurationManager,ConfigurationManager,配置管理器,ConfigurationManager,配置,待核
 WQ_ComponentConfiguration,,零部件属性（配置）,Component Properties (Configuration),零部件配置,Component Configuration,配置,待核
+WQ_NewFolder,,添加到新文件夹,Add to New Folder,加到新文件夹,Add to New Folder,文件夹,待核
+WQ_DissolveFolder,,解散文件夹,Dissolve Folder,,,文件夹,待核
+WQ_SuppressFolder,,压缩,Suppress,压缩 / 解除压缩文件夹,Suppress / Unsuppress Folder,文件夹,待核

@@ -244,6 +244,11 @@ def register():
 
     Gui.addCommand("WQ_ConfigurationManager", ConfigurationManagerCommand())
     Gui.addCommand("WQ_ComponentConfiguration", ComponentConfigurationCommand())
+    from .tree4b import DissolveFolderCommand, NewFolderCommand, SuppressFolderCommand
+
+    Gui.addCommand("WQ_NewFolder", NewFolderCommand())
+    Gui.addCommand("WQ_DissolveFolder", DissolveFolderCommand())
+    Gui.addCommand("WQ_SuppressFolder", SuppressFolderCommand())
 
 
 def first_run():

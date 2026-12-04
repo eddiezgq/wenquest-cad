@@ -148,6 +148,9 @@ def setup():
         # GB 柱头孔表写进用户数据目录，孔特征“沉孔类型”里能选（细则-对标SW-4 第 6 步）。
         # 要读 FreeCAD 的螺纹规格表（建一个临时文档），等主窗口起来以后再做。
         QtCore.QTimer.singleShot(1500, holes.install_quietly)
+        from . import tree4b
+
+        QtCore.QTimer.singleShot(1200, tree4b.setup_gui)  # 设计树回退棒、文件夹右键（细则-对标SW-4b）
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: GB hole tables not installed: {}\n".format(e))
     try:
