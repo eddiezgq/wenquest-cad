@@ -93,6 +93,8 @@ Remove-Item Env:\PYTHONPATH
 $lib = Join-Path $ModDir "FreeCADAIParts\lib"
 if ($rc -ne 0 -or -not (Test-Path (Join-Path $ModDir "FreeCADAIParts\InitGui.py"))) { Fail "工作台安装失败（见 logs\ai-install.log 与 .err）" }
 Step "  已装好"
+# 导出动画用的 ffmpeg（freecad-ai-parts ADR-0175，问渠 CAD 0.7.4）：下载不了只警告，导出动画只出图片
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Kit "tools\get-ffmpeg.ps1") -Lib $lib -Work $Logs -Optional 2>&1 | Write-Host
 
 # 对标 SolidWorks 第一轮（docs\细则-对标SW-1.md）：问渠界面统一层（命令区、SolidWorks 式缺省），跟本仓库走
 $WQ = Join-Path $ModDir "WenQuest"

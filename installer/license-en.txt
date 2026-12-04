@@ -4,5 +4,7 @@
 2. WenQuest CAD is based on the open-source FreeCAD (LGPL 2.1 or later) and Open CASCADE Technology (LGPL 2.1 with exception) and includes fixes to them.
    As LGPL requires, the source of these fixes is at https://github.com/eddiezgq/wenquest-cad (patches folder), and you may replace the FreeCAD and OCCT libraries under env\Library\bin with your own builds.
    Other bundled open-source components (Python, Qt, VTK, CalculiX, Gmsh, etc.) remain under their own licences; see the licence files in the env folder.
+   FFmpeg for animation export (LGPL 2.1 or later; unmodified LGPL build from BtbN/FFmpeg-Builds, run as a separate program) is in
+   env\Library\Mod\FreeCADAIParts\lib\third_party\ffmpeg with its licence and source note (SOURCE.txt); source code at https://ffmpeg.org .
 3. WenQuest's own parts (AI workbench, parts library, calculation programs) are copyright WenQuest, for your own use during the licence term; no copying, resale or reverse engineering.
 4. The beta is provided as is; results must be checked by the user. AI drafts, people confirm. Example data are fictitious.

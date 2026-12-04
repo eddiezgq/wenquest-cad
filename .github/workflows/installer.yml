@@ -230,6 +230,9 @@ jobs:
           pixi run python -m freecad_addon.install --standalone --mod-dir "$Env/Library/Mod"
           if (-not (Test-Path "$Env\Library\Mod\FreeCADAIParts\InitGui.py")) { throw "AI 工作台没装上" }
           Remove-Item Env:\PYTHONPATH
+          # 导出动画用的 LGPL 版 ffmpeg（freecad-ai-parts ADR-0175，0.7.4）：装进 AI 工作台 lib，核对校验和；装不上就报错（安装包必须带）
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\kit\tools\get-ffmpeg.ps1" -Lib "$Env\Library\Mod\FreeCADAIParts\lib" -Work $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw "ffmpeg" }
           # 第 175 轮：测试版一年授权（授权码由问渠学习平台发，wq_license 内置美国、国内两把公钥）；AI 工作台的程序只放字节码
           $M = "$Env\Library\Mod\FreeCADAIParts"
           Copy-Item "$env:GITHUB_WORKSPACE\kit\installer\wq_license.py", "$env:GITHUB_WORKSPACE\kit\installer\wq_gate.py" "$M\lib\"

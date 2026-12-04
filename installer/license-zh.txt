@@ -4,5 +4,7 @@
 2. 问渠 CAD 基于开源软件 FreeCAD（LGPL 2.1 或更高版本）和 Open CASCADE Technology（LGPL 2.1，带例外），并包含对它们的修正。
    按 LGPL 的要求：这些修正的源代码可在 https://github.com/eddiezgq/wenquest-cad （patches 目录）取得；您可以用自己编译的同名库替换安装目录 env\Library\bin 下的 FreeCAD、OCCT 库。
    其他随附的开源组件（Python、Qt、VTK、CalculiX、Gmsh 等）各自适用其原许可证，见 env 目录下各组件的许可证文件。
+   导出动画用的 FFmpeg（LGPL 2.1 或更高版本，BtbN/FFmpeg-Builds 的 LGPL 版，未经修改，作为单独程序调用）在
+   env\Library\Mod\FreeCADAIParts\lib\third_party\ffmpeg，附许可证和来源（SOURCE.txt）；源码 https://ffmpeg.org 。
 3. 问渠自己的部分（AI 工作台、零件库、计算程序）版权归问渠所有，仅供您本人在授权期内使用，不得复制、转售或反向工程。
 4. 测试版按“现状”提供，计算结果须由使用者核对确认；AI 只起草，由人确认。示例数据为虚构示例。
