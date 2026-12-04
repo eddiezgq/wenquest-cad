@@ -1296,6 +1296,39 @@ def part_rows_wq4():
         ["WQ_ConfigurationManager", "WQ_ComponentConfiguration"])
     _close_all()
 
+    # 1.2 设计树：回退、文件夹（4b）
+    try:
+        from wenquest import tree4b
+    except ImportError:
+        return
+    d = new_doc("Tree4b")
+    b = d.addObject("PartDesign::Body", "Body")
+    bx = b.newObject("PartDesign::AdditiveBox", "Box")
+    bx.Length = bx.Width = bx.Height = 20.0
+    cy = b.newObject("PartDesign::AdditiveCylinder", "Cylinder")
+    cy.Radius, cy.Height = 5.0, 30.0
+    cy.Placement.Base = V(10, 10, 0)
+    sp = b.newObject("PartDesign::AdditiveSphere", "Sphere")
+    sp.Radius = 5.0
+    sp.Placement.Base = V(10, 10, 30)
+    d.recompute()
+    v_end = b.Shape.Volume
+    tree4b.set_tip(b, bx)
+    v_box = b.Shape.Volume
+    tree4b.roll_to_end(b)
+    f = tree4b.new_folder([cy, sp])
+    tree4b.set_folder_suppressed(f, True)
+    v_sup = b.Shape.Volume
+    tree4b.set_folder_suppressed(f, False)
+    hand_end = 8000 + math.pi * 250 + 2 / 3 * math.pi * 125
+    ok = abs(v_end - hand_end) < 1e-6 and abs(v_box - 8000) < 1e-6 and abs(v_sup - 8000) < 1e-6 and \
+        [m.Name for m in f.Members] == ["Cylinder", "Sphere"]
+    shot("1_2_tree4b", d)
+    row("1.2", "半" if ok else "错", ("服务器实测通过（细则-对标SW-4b）：" if ok else "【没过】") + "设计树：回退到长方体 → 体积 {:.3f}（手算 8000），"
+        "退回到结尾 {:.3f}（手算 {:.3f}）；圆柱、球收进文件夹，压缩文件夹 → {:.3f}；可拖动的蓝色回退棒、右键菜单由界面测试用真鼠标验"
+        .format(v_box, v_end, hand_end, v_sup) + WQ4_END, ["1_2_tree4b.png"], ["WQ_NewFolder"])
+    _close_all()
+
 
 # ============================================================ 六、工程图
 
