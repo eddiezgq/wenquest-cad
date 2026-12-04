@@ -154,16 +154,27 @@ def _group_button(item, parent, big):
     menu = QtWidgets.QMenu(parent)
     for a in acts:
         menu.addAction(a)
-    head = QtGui.QAction(parent)
-    head.setText(tr(zh, en))
+    # 不用“带菜单的 QAction 当按钮的默认动作”：Qt 6 下那样按钮的下拉里多套一层
+    # （点开只有一个“高级配合 ▸”，再进一层才是命令），点按钮本身也没反应——12-03 本机实测发现。
+    # 按钮自己放文字、图标和菜单，点按钮本身运行第一个命令，点小箭头弹出全部命令。
+    b = QtWidgets.QToolButton()
+    b.setAutoRaise(True)
+    b.setText(tr(zh, en))
     icon_src = next((a for a in acts if a.property("wq_command") == icon_cmd), acts[0])
-    head.setIcon(icon_src.icon())
-    head.setMenu(menu)
-    head.setProperty("wq_command", "group:" + en)
-    head.triggered.connect(lambda checked=False, a=acts[0]: a.trigger())
-    b = _button(head, big)
-    b.setPopupMode(QtWidgets.QToolButton.MenuButtonPopup)
+    b.setIcon(icon_src.icon())
+    b.setToolTip(tr(zh, en) + "<br>" + "<br>".join(a.text() for a in acts))
+    if big:
+        b.setToolButtonStyle(QtCore.Qt.ToolButtonTextUnderIcon)
+        b.setIconSize(QtCore.QSize(BIG, BIG))
+        b.setMinimumWidth(max(56, b.fontMetrics().horizontalAdvance(b.text()) + 28))
+    else:
+        b.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+        b.setIconSize(QtCore.QSize(SMALL, SMALL))
+    b.setObjectName("wqbtn:group:" + en)
     b.setMenu(menu)
+    b.setPopupMode(QtWidgets.QToolButton.MenuButtonPopup)
+    b.clicked.connect(lambda checked=False, a=acts[0]: a.trigger())
+    b._wq_menu, b._wq_acts = menu, acts  # Python 这边也拿住，免得被回收
     return b, acts
 
 

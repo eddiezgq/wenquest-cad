@@ -302,14 +302,15 @@ class CheckPanel:
         else:
             self.results = clearances(self.items, self.limit.value())
         self.table.setRowCount(len(self.results))
+        self.shown = []  # 每行对应的临时对象（红色干涉体 / 橙色间隙线）
         for r, res in enumerate(self.results):
             a, b, val = res[0], res[1], res[2]
             for c, t in enumerate((a.label, b.label, "{:.3f}".format(val))):
                 self.table.setItem(r, c, QtWidgets.QTableWidgetItem(t))
             if self.mode == "interference":
-                show_interference(self.doc, res[3])
+                self.shown.append(show_interference(self.doc, res[3]))
             else:
-                show_gap(self.doc, res[3], res[4])
+                self.shown.append(show_gap(self.doc, res[3], res[4]))
         if self.mode == "interference" and self.results:
             self._see_through()
         if self.mode == "interference":
@@ -328,7 +329,8 @@ class CheckPanel:
             set_transparency(it.obj, chosen if it in pair else others)
 
     def _picked(self):
-        """选一行：这对零件半透明（40 %）、其余几乎透明（85 %），这对零件选中。"""
+        """选一行：这对零件半透明（40 %）、其余几乎透明（85 %）。不改选择：零件或干涉体一选中就变成选中色，
+        把红色干涉体盖住（12-03 本机实测发现选中零件后红色看不清）。"""
         import FreeCADGui as Gui
 
         rows = sorted({i.row() for i in self.table.selectedIndexes()})
@@ -337,9 +339,6 @@ class CheckPanel:
         a, b = self.results[rows[0]][0], self.results[rows[0]][1]
         self._see_through((a, b), others=85, chosen=40)
         Gui.Selection.clearSelection()
-        for it in (a, b):
-            if it.root is not None:
-                Gui.Selection.addSelection(it.root.Document.Name, it.root.Name, it.sub)
 
     def _restore(self):
         for name, look in self._saved.items():

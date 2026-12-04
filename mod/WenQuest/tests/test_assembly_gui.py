@@ -116,6 +116,7 @@ def test_interference_panel_lists_and_cleans_up():
     panel.table.selectRow(0)
     pump(0.1)
     assert [get(k) for k in links] == [40, 40, 85]  # 同一零件的三个实例各管各的
+    assert not Gui.Selection.getSelectionEx()  # 不选零件：选中色会盖住红色干涉体（12-03 本机实测）
     panel.reject()
     pump(0.2)
     assert not [o for o in doc.Objects if o.Name.startswith("WQ_")]
@@ -229,6 +230,45 @@ def test_ribbon_switch_buttons_toggle_and_show_state():
         assert not collision.enabled() and not b.isChecked()
     finally:
         collision.enable(False)
+
+
+def test_advanced_mates_dropdown_lists_the_commands_directly():
+    """命令区“高级配合”下拉：点开直接是 4 个命令（不再多一层），点按钮本身运行第一个命令（限制距离）。
+    12-03 本机实测发现：下拉里只有一个“高级配合 ▸”，点按钮本身没反应。"""
+    import FreeCADGui as Gui
+    from PySide import QtCore, QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    try:
+        from PySide6 import QtTest
+    except ImportError:
+        from PySide2 import QtTest
+
+    from wenquest import mates, taskpanel
+
+    doc = new_doc("Dropdown")
+    _slider_assembly(doc)
+    pump(1.0)
+    btn = [b for b in Gui.getMainWindow().findChildren(QtWidgets.QToolButton)
+           if b.objectName() == "wqbtn:group:Advanced Mates" and b.isVisible()]
+    assert btn, "命令区上没找到“高级配合”"
+    b = btn[0]
+    names = [a.property("wq_command") for a in b.menu().actions()]
+    assert names == ["WQ_LimitDistance", "WQ_LimitAngle", "WQ_WidthMate", "WQ_SymmetricMate"]
+    assert all(a.menu() is None for a in b.menu().actions())
+    shown = []
+    old = mates._message
+    mates._message = shown.append  # 没选面时提示，不弹模态框挡住测试
+    try:
+        Gui.Selection.clearSelection()
+        QtTest.QTest.mouseClick(b, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, QtCore.QPoint(8, b.height() // 2))
+        pump(0.3)
+    finally:
+        mates._message = old
+    assert taskpanel._LAST["cmd"] == "WQ_LimitDistance" and shown
 
 
 def test_solver_moves_are_not_checked():
