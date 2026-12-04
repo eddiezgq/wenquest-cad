@@ -11,6 +11,10 @@ on:
       version:
         description: 新版本号（安装包名、标签 v<版本>）
         default: 0.3.0-beta.2
+      wenquest_mod:
+        description: 换成本仓库 main 上的问渠界面层（Python，不重新编译；12-04 加：4b 全是 Python，不用等 5 小时的整包编译）
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -31,6 +35,16 @@ jobs:
           $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=C:\wq-src" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "安装失败 $($p.ExitCode)" }
           if (-not (Test-Path "C:\wq-src\env\Library\bin\FreeCAD.exe")) { throw "装好的目录里没有 FreeCAD.exe" }
+      - name: 换问渠界面层（勾了 wenquest_mod 才换）
+        if: ${{ inputs.wenquest_mod }}
+        shell: pwsh
+        run: |
+          $WQ = "C:\wq-src\env\Library\Mod\WenQuest"
+          if (Test-Path $WQ) { Remove-Item -Recurse -Force $WQ }
+          Copy-Item -Recurse kit\mod\WenQuest $WQ
+          Remove-Item -Recurse -Force "$WQ\tests" -ErrorAction SilentlyContinue
+          if (-not (Test-Path "$WQ\InitGui.py")) { throw "问渠界面层没装上" }
+          "界面层：$(git -C kit rev-parse --short HEAD)"
       - name: 改路径、重新打包
         shell: pwsh
         run: |
@@ -60,4 +74,4 @@ jobs:
         run: |
           $tag = "v${{ inputs.version }}"
           gh release delete $tag --repo ${{ github.repository }} --yes --cleanup-tag 2>$null
-          gh release create $tag --repo ${{ github.repository }} --prerelease --title "问渠 CAD ${{ inputs.version }}（测试版）" --notes "修 ${{ inputs.tag }}：装好后启动报 no Qt platform plugin could be initialized（Qt 配置写死了打包机路径）。程序内容与 ${{ inputs.tag }} 相同。安装教程见问渠官网下载页。" (Get-ChildItem out\*.exe, out\*.sha256 | ForEach-Object FullName)
+          gh release create $tag --repo ${{ github.repository }} --prerelease --title "问渠 CAD ${{ inputs.version }}（测试版）" --notes "${{ inputs.wenquest_mod && format('在 {0} 上换成 main 上最新的问渠界面层（Python），C++ 部分与 {0} 相同。', inputs.tag) || format('修 {0}：装好后启动报 no Qt platform plugin could be initialized（Qt 配置写死了打包机路径）。程序内容与 {0} 相同。', inputs.tag) }}安装教程见问渠官网下载页。" (Get-ChildItem out\*.exe, out\*.sha256 | ForEach-Object FullName)
