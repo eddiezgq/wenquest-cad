@@ -149,3 +149,7 @@ WQ_PathMate,,路径配合,Path Mate,,,路径,待核
 WQ_LinearCoupler,,线性/线性耦合,Linear/Linear Coupler,线性耦合,Linear Coupler,耦合,待核
 WQ_SmartMate,,智能配合,SmartMates,,,自动配合,待核
 WQ_MassProperties,,质量属性,Mass Properties,,,质量;惯量;质心,待核
+WQ_VariableFillet,,变半径圆角,Variable Size Fillet,,,变半径,待核
+WQ_FaceFillet,,面圆角,Face Fillet,,,面圆角,待核
+WQ_FullRoundFillet,,完整圆角,Full Round Fillet,,,完整圆角,待核
+WQ_FilletExpert,,FilletXpert,FilletXpert,圆角专家,FilletXpert,圆角专家,待核

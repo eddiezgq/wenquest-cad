@@ -219,6 +219,12 @@ def register():
     from .massprops import MassPropertiesCommand
 
     Gui.addCommand("WQ_MassProperties", MassPropertiesCommand())
+    from .fillets import FaceFilletCommand, FilletExpertCommand, FullRoundCommand, VariableFilletCommand
+
+    Gui.addCommand("WQ_VariableFillet", VariableFilletCommand())
+    Gui.addCommand("WQ_FaceFillet", FaceFilletCommand())
+    Gui.addCommand("WQ_FullRoundFillet", FullRoundCommand())
+    Gui.addCommand("WQ_FilletExpert", FilletExpertCommand())
 
 
 def first_run():

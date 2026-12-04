@@ -128,3 +128,172 @@ def test_mass_properties_dialog_opens_from_ribbon():
     pump()
     assert "kg·m²" in d.text.toPlainText()
     d.dlg.close()
+
+
+# ---------------------------------------------------------------- 3.5 圆角
+def _edge_name(shape, p0, p1):
+    """形体上两端点是 p0、p1 的直线边的名字。"""
+    import FreeCAD
+
+    a, b = FreeCAD.Vector(*p0), FreeCAD.Vector(*p1)
+    for i, e in enumerate(shape.Edges, 1):
+        v = [x.Point for x in e.Vertexes]
+        if len(v) == 2 and ({(v[0] - a).Length < 1e-6, (v[1] - b).Length < 1e-6} == {True} or
+                            {(v[0] - b).Length < 1e-6, (v[1] - a).Length < 1e-6} == {True}):
+            return "Edge{}".format(i)
+    raise LookupError((p0, p1))
+
+
+def _face_name(shape, axis, value):
+    """形体上法向沿 axis（0/1/2）、位置在 value 的平面的名字。"""
+    for i, f in enumerate(shape.Faces, 1):
+        bb = f.BoundBox
+        lo, hi = (bb.XMin, bb.XMax) if axis == 0 else (bb.YMin, bb.YMax) if axis == 1 else (bb.ZMin, bb.ZMax)
+        if abs(lo - value) < 1e-6 and abs(hi - value) < 1e-6:
+            return "Face{}".format(i)
+    raise LookupError((axis, value))
+
+
+def _end_radius(shape, x):
+    """x = 常数的端面上曲线边的曲率半径（圆角截面）。"""
+    out = []
+    for f in shape.Faces:
+        bb = f.BoundBox
+        if abs(bb.XMin - x) < 1e-6 and abs(bb.XMax - x) < 1e-6:
+            for e in f.Edges:
+                if e.Curve.__class__.__name__ != "Line":
+                    t = 0.5 * (e.FirstParameter + e.LastParameter)
+                    out.append(1.0 / e.curvatureAt(t))
+    assert len(out) == 1, out
+    return out[0]
+
+
+def test_variable_fillet_radius_at_both_ends():
+    """3.5 变半径：20×10×10 方块，沿 x 的上后边，起点半径 1、终点半径 3：两端面上的圆角截面半径是 1.000、3.000。"""
+    from wenquest import fillets
+
+    doc = new_doc("VarFillet")
+    body = _box_body(doc, (20.0, 10.0, 10.0))
+    e = _edge_name(body.Tip.Shape, (0, 10, 10), (20, 10, 10))
+    f = fillets.variable_fillet(body, [e], 1.0, 3.0)
+    assert body.Tip is f and f.Shape.isValid() and f.Shape.Solids
+    ends = sorted([_end_radius(f.Shape, 0.0), _end_radius(f.Shape, 20.0)])
+    assert abs(ends[0] - 1.0) < 1e-3 and abs(ends[1] - 3.0) < 1e-3
+
+
+def test_face_fillet_equals_edge_fillet_on_shared_edge():
+    """3.5 面圆角：上面、后面两组面倒 R2，和在它们公共边上直接倒 R2 的 FreeCAD 圆角体积相同。"""
+    from wenquest import fillets
+
+    doc = new_doc("FaceFillet")
+    body = _box_body(doc, (20.0, 10.0, 10.0))
+    tip = body.Tip.Shape
+    top, back = _face_name(tip, 2, 10.0), _face_name(tip, 1, 10.0)
+    assert fillets.shared_edges(tip, [top], [back]) == [_edge_name(tip, (0, 10, 10), (20, 10, 10))]
+    f = fillets.face_fillet(body, [top], [back], 2.0)
+    ref = tip.makeFillet(2.0, [tip.getElement(_edge_name(tip, (0, 10, 10), (20, 10, 10)))])
+    assert abs(f.Shape.Volume - ref.Volume) < 1e-6
+    # 手算：1000×2 − (1 − π/4)·r²·L
+    assert abs(f.Shape.Volume - (2000.0 - (1 - math.pi / 4) * 4 * 20)) < 1e-6
+
+
+def test_face_fillet_refuses_faces_that_do_not_meet():
+    """两组面不相邻：报错（特征标红、没有形体），不硬做。"""
+    from wenquest import fillets
+
+    doc = new_doc("FaceFilletBad")
+    body = _box_body(doc, (20.0, 10.0, 10.0))
+    tip = body.Tip.Shape
+    f = fillets.face_fillet(body, [_face_name(tip, 2, 10.0)], [_face_name(tip, 2, 0.0)], 2.0)
+    assert "Invalid" in f.State or "Error" in str(f.State) or f.Shape.isNull()
+
+
+def test_full_round_fillet_volume():
+    """3.5 完整圆角：100×40×10 的板，端面 x = 100 做完整圆角（侧面是上、下面）：端头变 R5 半圆柱面，
+    体积少 2 × (1 − π/4) × 5² × 40 = 429.204 mm³。"""
+    from wenquest import fillets
+
+    doc = new_doc("FullRound")
+    body = _box_body(doc, (100.0, 40.0, 10.0))
+    tip = body.Tip.Shape
+    f = fillets.full_round(body, _face_name(tip, 2, 10.0), _face_name(tip, 0, 100.0), _face_name(tip, 2, 0.0))
+    assert f.Shape.isValid()
+    assert abs((40000.0 - f.Shape.Volume) - 2 * (1 - math.pi / 4) * 25 * 40) < 1e-6
+    assert abs(f.Radius.Value - 5.0) < 1e-9
+    cyl = [x for x in f.Shape.Faces if x.Surface.__class__.__name__ == "Cylinder"]
+    assert len(cyl) == 1 and abs(cyl[0].Surface.Radius - 5.0) < 1e-9
+    assert abs(f.Shape.BoundBox.XMax - 100.0) < 1e-9
+
+
+def test_fillet_expert_groups_and_changes_a_group():
+    """3.5 圆角专家：两个 R2（FreeCAD 圆角、问渠面圆角）和一个 R3，分 2 组；R2 组改 R1.5，两个都改，
+    体积和直接按新半径倒的一样。"""
+    from wenquest import fillets
+
+    doc = new_doc("Xpert")
+    body = _box_body(doc, (100.0, 60.0, 40.0))
+    s0 = body.Tip.Shape
+    e1 = _edge_name(s0, (0, 0, 0), (100, 0, 0))
+    fa = body.newObject("PartDesign::Fillet", "Fillet")
+    fa.Base = (doc.getObject("Box"), [e1])
+    fa.Radius = 2.0
+    doc.recompute()
+    s1 = fa.Shape
+    top, back = _face_name(s1, 2, 40.0), _face_name(s1, 1, 60.0)
+    fb = fillets.face_fillet(body, [top], [back], 2.0)
+    s2 = fb.Shape
+    e3 = _edge_name(s2, (0, 60, 0), (100, 60, 0))
+    fc = body.newObject("PartDesign::Fillet", "Fillet001")
+    fc.Base = (fb, [e3])
+    fc.Radius = 3.0
+    doc.recompute()
+    g = fillets.groups(body)
+    assert [(r, [o.Name for o in objs]) for r, objs in g] == [(2.0, [fa.Name, fb.Name]), (3.0, [fc.Name])]
+    assert fillets.set_group_radius(body, 2.0, 1.5) == 2
+    assert fa.Radius.Value == 1.5 and fb.Radius.Value == 1.5
+    ref = s0.makeFillet(1.5, [s0.getElement(e1)])
+    ref = ref.makeFillet(1.5, [ref.getElement(_edge_name(ref, (0, 60, 40), (100, 60, 40)))])
+    ref = ref.makeFillet(3.0, [ref.getElement(_edge_name(ref, (0, 60, 0), (100, 60, 0)))])
+    assert abs(body.Tip.Shape.Volume - ref.Volume) < 1e-6
+
+
+def test_fillet_dropdown_has_four_new_commands():
+    """命令区“特征”页的“圆角”下拉：FreeCAD 圆角 + 问渠 4 个。"""
+    from wenquest import layout
+
+    drop = [it for it in layout.FEATURES if isinstance(it, tuple) and it[1] == "圆角"]
+    assert drop and drop[0][4] == ["PartDesign_Fillet", "WQ_VariableFillet", "WQ_FaceFillet",
+                                   "WQ_FullRoundFillet", "WQ_FilletExpert"]
+
+
+def test_variable_fillet_from_command_and_reopen(tmp_path, monkeypatch):
+    """界面：选边 → 命令区“变半径圆角” → 填 1、3；圆角专家面板打开能看到分组；存盘重开后改半径还能重算。"""
+    import FreeCAD
+    import FreeCADGui as Gui
+
+    from wenquest import fillets, pdfeature
+
+    doc = new_doc("VarCmd")
+    body = _box_body(doc, (20.0, 10.0, 10.0))
+    e = _edge_name(body.Tip.Shape, (0, 10, 10), (20, 10, 10))
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, body.Tip.Name, e)
+    monkeypatch.setitem(pdfeature.ASK, "numbers", lambda title, fields: [1.0, 3.0])
+    assert Gui.Command.get("WQ_VariableFillet").isActive()
+    Gui.runCommand("WQ_VariableFillet")
+    pump()
+    f = body.Tip
+    assert f.WQType == "WQVariableFillet" and f.Edges == [e]
+    Gui.Selection.clearSelection()
+    Gui.runCommand("WQ_FilletExpert")
+    pump()
+    assert fillets._LAST_EXPERT is not None and fillets._LAST_EXPERT.table.rowCount() == 0  # 变半径不归组
+    Gui.Control.closeDialog()
+    path = str(tmp_path / "var.FCStd")
+    doc.saveAs(path)
+    FreeCAD.closeDocument(doc.Name)
+    doc = FreeCAD.openDocument(path)
+    f = [o for o in doc.Objects if getattr(o, "WQType", "") == "WQVariableFillet"][0]
+    f.RadiusEnd = 2.0
+    doc.recompute()
+    assert f.Shape.isValid() and abs(_end_radius(f.Shape, 20.0) - 2.0) < 1e-3 or abs(_end_radius(f.Shape, 0.0) - 2.0) < 1e-3
