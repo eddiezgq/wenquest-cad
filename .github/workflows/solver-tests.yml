@@ -1,0 +1,35 @@
+# 求解器补丁（patches/ondsel/）的测试：取 FreeCAD 1.1.4 里的 OndselSolver 子模块，打上补丁，编出来跑它的测试
+# （问渠高级配合 WQMates.*，和手算 / 解析解对照；原有测试照跑，结果只记录）。几分钟，改了求解器补丁才跑。
+name: Solver tests
+on:
+  push:
+    paths: ["patches/ondsel/**", ".github/workflows/solver-tests.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: kit }
+      - name: 取 OndselSolver（FreeCAD 1.1.4 用的那个提交）、打补丁
+        run: |
+          git clone --quiet https://github.com/FreeCAD/OndselSolver.git ondsel
+          git -C ondsel checkout --quiet 30e9b64e8bf881d438d4b88834f9ba3674865418
+          while IFS=$'\t' read -r f d; do
+            [ -z "$f" ] && continue
+            git -C ondsel apply --whitespace=nowarn "$GITHUB_WORKSPACE/kit/patches/ondsel/$f" || { echo "::error::求解器补丁打不上：$f"; exit 1; }
+          done < kit/patches/ondsel/series.txt
+      - name: 编译
+        run: |
+          sudo apt-get install -y -qq ninja-build > /dev/null
+          cmake -S ondsel -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DONDSELSOLVER_BUILD_TESTS=ON > /dev/null
+          ninja -C build
+      - name: 问渠高级配合的测试（必须全过）
+        working-directory: build/tests
+        run: ./test_run --gtest_filter='WQMates.*'
+      - name: 原有测试（只记录：上游 1.1.4 本来就有 6 条失败、拖动日志那 3 条会崩）
+        working-directory: build/tests
+        run: ./test_run --gtest_filter='OndselSolver.*:-*runPreDrag*' || true

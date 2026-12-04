@@ -383,6 +383,18 @@ class _Updater:
         asm = assembly_of(doc)
         if asm is None:
             return
+        from . import nativemates
+
+        if nativemates.supported():
+            # 3b：宽度、对称在求解器里；第三轮的旧配合换成原生的，零件形状改了重算坐标系和路径
+            self.busy = True
+            try:
+                nativemates.migrate(asm)
+                if nativemates.mates_of(asm) and nativemates.refresh(asm):
+                    asm.solve()
+            finally:
+                self.busy = False
+            return
         if not any(mate_data(j).get("kind") in ("width", "symmetric") for j in _joints(asm)):
             return
         self.busy = True
@@ -527,7 +539,13 @@ class LimitDistanceCommand(_MateCommand):
             raise ValueError(tr("限制距离要选两个平面", "Select two planar faces"))
         now = abs(_signed(asm, p1, p2)[0])
         r = _ask_range(tr("限制距离", "Limit Distance"), "mm", now)
-        if r is not None:
+        if r is None:
+            return
+        from . import nativemates
+
+        if nativemates.supported():  # 3b：只限距离，不建滑动配合
+            nativemates.limit_distance(asm, refs[0], refs[1], *r)
+        else:
             limit_distance(asm, refs[0], refs[1], *r)
 
 
@@ -545,7 +563,13 @@ class LimitAngleCommand(_MateCommand):
             raise ValueError(tr("限制角度要选两个平面", "Select two planar faces"))
         now = math.degrees(a[1].getAngle(b[1]))
         r = _ask_range(tr("限制角度", "Limit Angle"), "°", now)
-        if r is not None:
+        if r is None:
+            return
+        from . import nativemates
+
+        if nativemates.supported():  # 3b：只限夹角，不要求转动配合
+            nativemates.limit_angle(asm, refs[0], refs[1], *r)
+        else:
             limit_angle(asm, refs[0], refs[1], *r)
 
 
@@ -556,7 +580,15 @@ class WidthCommand(_MateCommand):
            "Select the two groove faces, then the two tab faces; the tab is centred in the groove")
 
     def make(self, asm, refs):
-        width_mate(asm, refs[:2], refs[2:])
+        from . import nativemates
+
+        if nativemates.supported():  # 3b：居中写进求解器，拖槽、拖凸台都行
+            for r in refs:
+                if plane_of(face_world(asm, ref_path(asm, r))) is None:
+                    raise ValueError(tr("宽度配合要选平面", "Width mate needs planar faces"))
+            nativemates.width(asm, refs[:2], refs[2:])
+        else:
+            width_mate(asm, refs[:2], refs[2:])
 
 
 class SymmetricCommand(_MateCommand):
@@ -566,4 +598,137 @@ class SymmetricCommand(_MateCommand):
            "Select the symmetry plane, then a face on each of two parts")
 
     def make(self, asm, refs):
-        symmetric_mate(asm, refs[0], refs[1], refs[2])
+        from . import nativemates
+
+        if nativemates.supported():  # 3b：双向对称
+            for r in refs:
+                if plane_of(face_world(asm, ref_path(asm, r))) is None:
+                    raise ValueError(tr("对称配合要选平面", "Symmetric mate needs planar faces"))
+            nativemates.symmetric(asm, refs[0], refs[1], refs[2])
+        else:
+            symmetric_mate(asm, refs[0], refs[1], refs[2])
+
+
+def _ask_number(title, label, value, unit="", decimals=4):
+    from PySide import QtGui
+
+    QtWidgets = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+    import FreeCADGui as Gui
+
+    dlg = QtWidgets.QDialog(Gui.getMainWindow())
+    dlg.setWindowTitle(title)
+    lay = QtWidgets.QFormLayout(dlg)
+    box = QtWidgets.QDoubleSpinBox()
+    box.setDecimals(decimals)
+    box.setRange(-1e6, 1e6)
+    box.setValue(value)
+    if unit:
+        box.setSuffix(" " + unit)
+    lay.addRow(label, box)
+    bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+    bb.accepted.connect(dlg.accept)
+    bb.rejected.connect(dlg.reject)
+    lay.addRow(bb)
+    if not (dlg.exec_() if hasattr(dlg, "exec_") else dlg.exec()):
+        return None
+    return box.value()
+
+
+def _ask_path(length):
+    """路径配合的选项：是否按沿路径距离驱动、距离多少；零件的 z 是否跟随切线。返回 (距离或 None, 跟随) 或 None。"""
+    from PySide import QtGui
+
+    QtWidgets = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+    import FreeCADGui as Gui
+
+    dlg = QtWidgets.QDialog(Gui.getMainWindow())
+    dlg.setWindowTitle(tr("路径配合", "Path Mate"))
+    lay = QtWidgets.QFormLayout(dlg)
+    lay.addRow(QtWidgets.QLabel(tr("路径长 {:.3f} mm", "Path length {:.3f} mm").format(length)))
+    drive = QtWidgets.QCheckBox(tr("按沿路径距离驱动", "Drive by distance along the path"))
+    dist = QtWidgets.QDoubleSpinBox()
+    dist.setDecimals(3)
+    dist.setRange(0.0, max(length, 0.0))
+    dist.setSuffix(" mm")
+    pct = QtWidgets.QDoubleSpinBox()
+    pct.setDecimals(2)
+    pct.setRange(0.0, 100.0)
+    pct.setSuffix(" %")
+    dist.valueChanged.connect(lambda v: pct.blockSignals(True) or pct.setValue(100.0 * v / length if length else 0)
+                              or pct.blockSignals(False))
+    pct.valueChanged.connect(lambda v: dist.blockSignals(True) or dist.setValue(length * v / 100.0)
+                             or dist.blockSignals(False))
+    follow = QtWidgets.QCheckBox(tr("姿态跟随路径（零件的 z 方向沿切线）", "Follow the path (part z along the tangent)"))
+    lay.addRow(drive)
+    lay.addRow(tr("沿路径距离", "Distance along path"), dist)
+    lay.addRow(tr("百分比", "Percent"), pct)
+    lay.addRow(follow)
+    bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+    bb.accepted.connect(dlg.accept)
+    bb.rejected.connect(dlg.reject)
+    lay.addRow(bb)
+    if not (dlg.exec_() if hasattr(dlg, "exec_") else dlg.exec()):
+        return None
+    return (dist.value() if drive.isChecked() else None), follow.isChecked()
+
+
+class PathCommand(_MateCommand):
+    NEED = 2
+    MENU = ("路径配合", "Path Mate")
+    TIP = ("先选零件上的一个点（顶点或圆边的圆心），再选路径（一条或几条相连的边），再点此命令",
+           "Select a point on the part (vertex or circular edge), then the path edges")
+
+    def IsActive(self):
+        from . import nativemates
+
+        return _MateCommand.IsActive(self) and nativemates.supported()
+
+    def Activated(self):
+        from . import nativemates
+
+        asm, refs = _selected_refs()
+        if asm is None:
+            return
+        if len(refs) < 2:
+            _message(tr(*self.TIP))
+            return
+        doc = asm.Document
+        doc.openTransaction(tr(*self.MENU))
+        try:
+            obj = nativemates.path(asm, refs[0], refs[1:])
+            opts = _ask_path(obj.PathLength)
+            if opts is None:
+                doc.abortTransaction()
+                return
+            drive, follow = opts
+            if follow:
+                obj.FollowPath = True
+                nativemates._turn_to_tangent(asm, obj)
+            if drive is not None:
+                obj.PathDrive, obj.PathDistance = True, drive
+            asm.solve()
+            doc.commitTransaction()
+        except (ValueError, LookupError) as e:
+            doc.abortTransaction()
+            _message(str(e))
+
+
+class LinearCouplerCommand(_MateCommand):
+    NEED = 4
+    MENU = ("线性耦合", "Linear Coupler")
+    TIP = ("依次选：零件 A 上沿移动方向的边（或法向沿移动方向的面）、A 的参考零件上任意一个元素、"
+           "零件 B 上沿移动方向的边或面、B 的参考零件上任意一个元素，再点此命令，填比例",
+           "Select A's direction edge, any element of A's reference part, B's direction edge, any element "
+           "of B's reference part, then set the ratio")
+
+    def IsActive(self):
+        from . import nativemates
+
+        return _MateCommand.IsActive(self) and nativemates.supported()
+
+    def make(self, asm, refs):
+        from . import nativemates
+
+        r = _ask_number(tr("线性耦合", "Linear Coupler"), tr("比例（B 走的 / A 走的）", "Ratio (B / A)"), 1.0)
+        if r is not None:
+            nativemates.linear_coupler(asm, refs[0], refs[1], refs[2], refs[3], r)

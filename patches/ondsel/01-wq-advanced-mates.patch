@@ -1,0 +1,1424 @@
+diff --git a/OndselSolver/ASMTWQMate.cpp b/OndselSolver/ASMTWQMate.cpp
+new file mode 100644
+index 0000000..a2f4e2c
+--- /dev/null
++++ b/OndselSolver/ASMTWQMate.cpp
+@@ -0,0 +1,102 @@
++/***************************************************************************
++ *   WenQuest CAD: see ASMTWQMate.h                                        *
++ ***************************************************************************/
++
++#include <cmath>
++
++#include "ASMTWQMate.h"
++#include "ASMTAssembly.h"
++#include "ASMTMarker.h"
++#include "CREATE.h"
++#include "EndFramec.h"
++#include "SimulationStoppingError.h"
++#include "System.h"
++#include "Units.h"
++#include "WQAngleLimitIJ.h"
++#include "WQMateJoint.h"
++
++using namespace MbD;
++
++std::shared_ptr<ASMTWQMate> MbD::ASMTWQMate::With()
++{
++    auto asmt = std::make_shared<ASMTWQMate>();
++    asmt->initialize();
++    return asmt;
++}
++
++std::shared_ptr<ItemIJ> MbD::ASMTWQMate::mbdClassNew()
++{
++    return CREATE<WQMateJoint>::With();
++}
++
++void MbD::ASMTWQMate::createMbD(std::shared_ptr<System> mbdSys, std::shared_ptr<Units> mbdUnits)
++{
++    ASMTJoint::createMbD(mbdSys, mbdUnits);
++    auto jt = std::static_pointer_cast<WQMateJoint>(mbdObject);
++    jt->kind = kind;
++    jt->ratio = ratio;
++    for (auto& name : extraMarkers) {
++        auto mkr = root()->markerAt(name);
++        if (!mkr) {
++            throw SimulationStoppingError("WQ mate: marker not found: " + name);
++        }
++        jt->extra.push_back(std::static_pointer_cast<EndFramec>(mkr->mbdObject));
++    }
++    if (kind == "Path") {
++        const double k = 1.0 / mbdUnits->length;
++        auto c = std::make_shared<WQCurve>();
++        c->closed = pathClosed;
++        for (double v : pathS) c->s.push_back(v * k);
++        for (double v : pathP) c->p.push_back(v * k);
++        c->t = pathT;  // unit tangents: d p / d s, no unit
++        jt->curve = c;
++        jt->pathDrive = pathDrive;
++        jt->pathDistance = pathDistance * k;
++        jt->followPath = followPath;
++    }
++}
++
++void MbD::ASMTWQMate::storeOnLevel(std::ofstream& os, size_t level)
++{
++    ASMTJoint::storeOnLevel(os, level);
++    storeOnLevelString(os, level + 1, "WQKind");
++    storeOnLevelString(os, level + 2, kind);
++    for (auto& m : extraMarkers) {
++        storeOnLevelString(os, level + 1, "WQMarker");
++        storeOnLevelString(os, level + 2, m);
++    }
++    storeOnLevelString(os, level + 1, "WQRatio");
++    storeOnLevelDouble(os, level + 2, ratio);
++}
++
++std::shared_ptr<ASMTWQAngleLimit> MbD::ASMTWQAngleLimit::With()
++{
++    auto asmt = std::make_shared<ASMTWQAngleLimit>();
++    asmt->initialize();
++    return asmt;
++}
++
++std::shared_ptr<ItemIJ> MbD::ASMTWQAngleLimit::mbdClassNew()
++{
++    return WQAngleLimitIJ::With();
++}
++
++void MbD::ASMTWQAngleLimit::createMbD(std::shared_ptr<System> mbdSys, std::shared_ptr<Units> mbdUnits)
++{
++    // the limit is an angle; the solver works on its cosine (cos falls as the angle grows)
++    const double angle = std::stod(limit);
++    const std::string t = type;
++    limit = std::to_string(std::cos(angle));
++    type = (t == "=<") ? "=>" : "=<";
++    ASMTLimit::createMbD(mbdSys, mbdUnits);
++    auto lim = std::static_pointer_cast<LimitIJ>(mbdObject);
++    lim->limit = std::cos(angle);  // no unit scaling for a cosine
++    limit = std::to_string(angle);
++    type = t;
++}
++
++void MbD::ASMTWQAngleLimit::storeOnLevel(std::ofstream& os, size_t level)
++{
++    storeOnLevelString(os, level, "WQAngleLimit");
++    ASMTLimit::storeOnLevel(os, level);
++}
+diff --git a/OndselSolver/ASMTWQMate.h b/OndselSolver/ASMTWQMate.h
+new file mode 100644
+index 0000000..5094acb
+--- /dev/null
++++ b/OndselSolver/ASMTWQMate.h
+@@ -0,0 +1,43 @@
++/***************************************************************************
++ *   WenQuest CAD advanced mates, ASMT layer (细则-对标SW-3b).              *
++ *   markerI, markerJ as usual; extra markers in extraMarkers.             *
++ ***************************************************************************/
++
++#pragma once
++
++#include <vector>
++
++#include "ASMTJoint.h"
++#include "ASMTLimit.h"
++
++namespace MbD {
++    class ASMTWQMate : public ASMTJoint
++    {
++    public:
++        static std::shared_ptr<ASMTWQMate> With();
++        std::shared_ptr<ItemIJ> mbdClassNew() override;
++        void createMbD(std::shared_ptr<System> mbdSys, std::shared_ptr<Units> mbdUnits) override;
++        void storeOnLevel(std::ofstream& os, size_t level) override;
++
++        std::string kind;
++        std::vector<std::string> extraMarkers;
++        double ratio = 1.0;
++        // Path: samples in the curve marker (J) frame, lengths in the assembly length unit
++        std::vector<double> pathS, pathP, pathT;
++        bool pathClosed = false;
++        bool pathDrive = false;
++        double pathDistance = 0.0;
++        bool followPath = false;
++    };
++
++    // limit on the angle between the z axes of markers I and J, given in radians (0..pi);
++    // the solver limits cos(angle), so "=<" on the angle becomes "=>" on the cosine.
++    class ASMTWQAngleLimit : public ASMTLimit
++    {
++    public:
++        static std::shared_ptr<ASMTWQAngleLimit> With();
++        std::shared_ptr<ItemIJ> mbdClassNew() override;
++        void createMbD(std::shared_ptr<System> mbdSys, std::shared_ptr<Units> mbdUnits) override;
++        void storeOnLevel(std::ofstream& os, size_t level) override;
++    };
++}
+diff --git a/OndselSolver/CMakeLists.txt b/OndselSolver/CMakeLists.txt
+index 6836e72..26656b9 100644
+--- a/OndselSolver/CMakeLists.txt
++++ b/OndselSolver/CMakeLists.txt
+@@ -47,6 +47,10 @@ set(ONDSELSOLVER_SRC
+         ASMTFixedJoint.cpp
+         ASMTForceTorque.cpp
+         ASMTGearJoint.cpp
++        ASMTWQMate.cpp
++        WQAngleLimitIJ.cpp
++        WQFrameConstraint.cpp
++        WQMateJoint.cpp
+         ASMTGeneralMotion.cpp
+         ASMTInPlaneJoint.cpp
+         ASMTItem.cpp
+@@ -358,6 +362,11 @@ set(ONDSELSOLVER_HEADERS
+         ASMTFixedJoint.h
+         ASMTForceTorque.h
+         ASMTGearJoint.h
++        ASMTWQMate.h
++        WQAngleLimitIJ.h
++        WQFrameConstraint.h
++        WQHD.h
++        WQMateJoint.h
+         ASMTGeneralMotion.h
+         ASMTInLineJoint.h
+         ASMTInPlaneJoint.h
+diff --git a/OndselSolver/WQAngleLimitIJ.cpp b/OndselSolver/WQAngleLimitIJ.cpp
+new file mode 100644
+index 0000000..ac4403d
+--- /dev/null
++++ b/OndselSolver/WQAngleLimitIJ.cpp
+@@ -0,0 +1,33 @@
++/***************************************************************************
++ *   WenQuest CAD: see WQAngleLimitIJ.h                                    *
++ ***************************************************************************/
++
++#include "WQAngleLimitIJ.h"
++#include "System.h"
++#include "WQMateJoint.h"
++
++using namespace MbD;
++
++std::shared_ptr<WQAngleLimitIJ> MbD::WQAngleLimitIJ::With()
++{
++    auto lim = std::make_shared<WQAngleLimitIJ>();
++    lim->initialize();
++    return lim;
++}
++
++void MbD::WQAngleLimitIJ::initializeGlobally()
++{
++    if (constraints->empty()) {
++        auto con = std::make_shared<WQFormulaConstraint>(
++            std::vector<EndFrmsptr>{frmI, frmJ},
++            [](WQFormulaConstraint& c) { return c.axis(0, 2).dot(c.axis(1, 2)); },
++            "WQAngleLimitCos");
++        con->initialize();
++        con->setConstant(limit);
++        addConstraint(con);
++        this->root()->hasChanged = true;
++    }
++    else {
++        LimitIJ::initializeGlobally();
++    }
++}
+diff --git a/OndselSolver/WQAngleLimitIJ.h b/OndselSolver/WQAngleLimitIJ.h
+new file mode 100644
+index 0000000..cbc950c
+--- /dev/null
++++ b/OndselSolver/WQAngleLimitIJ.h
+@@ -0,0 +1,16 @@
++/***************************************************************************
++ *   WenQuest CAD: limit on cos(angle between z of I and z of J).          *
++ ***************************************************************************/
++
++#pragma once
++
++#include "LimitIJ.h"
++
++namespace MbD {
++    class WQAngleLimitIJ : public LimitIJ
++    {
++    public:
++        static std::shared_ptr<WQAngleLimitIJ> With();
++        void initializeGlobally() override;
++    };
++}
+diff --git a/OndselSolver/WQFrameConstraint.cpp b/OndselSolver/WQFrameConstraint.cpp
+new file mode 100644
+index 0000000..f26ff97
+--- /dev/null
++++ b/OndselSolver/WQFrameConstraint.cpp
+@@ -0,0 +1,217 @@
++/***************************************************************************
++ *   WenQuest CAD: see WQFrameConstraint.h                                 *
++ ***************************************************************************/
++
++#include "WQFrameConstraint.h"
++#include "EndFrameqc.h"
++#include "FullColumn.h"
++#include "FullMatrix.h"
++#include "SparseMatrix.h"
++
++using namespace MbD;
++
++WQFrameConstraint::WQFrameConstraint(std::vector<EndFrmsptr> frms) : frames(std::move(frms))
++{
++    iqX.assign(frames.size(), SIZE_MAX);
++    iqE.assign(frames.size(), SIZE_MAX);
++}
++
++WQVec3 WQFrameConstraint::position(size_t f)
++{
++    WQVec3 r;
++    auto& frm = frames[f];
++    const size_t o = 7 * f;
++    for (size_t c = 0; c < 3; c++) {
++        r.c[c].v = frm->rOeO->at(c);
++    }
++    if (!frm->isEndFrameqc()) {
++        return r;
++    }
++    auto q = std::static_pointer_cast<EndFrameqc>(frm);
++    for (size_t c = 0; c < 3; c++) {
++        r.c[c].g[o + c] = 1.0;
++        for (size_t k = 0; k < 4; k++) {
++            r.c[c].g[o + 3 + k] = q->prOeOpE->at(c)->at(k);
++            for (size_t l = 0; l < 4; l++) {
++                r.c[c].H(o + 3 + k, o + 3 + l) = q->pprOeOpEpE->at(k)->at(l)->at(c);
++            }
++        }
++    }
++    return r;
++}
++
++WQVec3 WQFrameConstraint::axis(size_t f, size_t j)
++{
++    WQVec3 a;
++    auto& frm = frames[f];
++    const size_t o = 7 * f;
++    for (size_t c = 0; c < 3; c++) {
++        a.c[c].v = frm->aAOe->at(c)->at(j);
++    }
++    if (!frm->isEndFrameqc()) {
++        return a;
++    }
++    auto q = std::static_pointer_cast<EndFrameqc>(frm);
++    for (size_t c = 0; c < 3; c++) {
++        for (size_t k = 0; k < 4; k++) {
++            a.c[c].g[o + 3 + k] = q->pAOepE->at(k)->at(c)->at(j);
++            for (size_t l = 0; l < 4; l++) {
++                a.c[c].H(o + 3 + k, o + 3 + l) = q->ppAOepEpE->at(k)->at(l)->at(c)->at(j);
++            }
++        }
++    }
++    return a;
++}
++
++void WQFrameConstraint::calcPostDynCorrectorIteration()
++{
++    val = evaluate();
++    aG = val.v - aConstant;
++}
++
++void WQFrameConstraint::postInput()
++{
++    if (aConstant == fromInput()) {
++        aConstant = evaluate().v;
++    }
++    Constraint::postInput();
++}
++
++void WQFrameConstraint::useEquationNumbers()
++{
++    for (size_t f = 0; f < frames.size(); f++) {
++        if (frames[f]->isEndFrameqc()) {
++            auto q = std::static_pointer_cast<EndFrameqc>(frames[f]);
++            iqX[f] = q->iqX();
++            iqE[f] = q->iqE();
++        }
++        else {
++            iqX[f] = iqE[f] = SIZE_MAX;
++        }
++    }
++}
++
++size_t WQFrameConstraint::gq(size_t local) const
++{
++    const size_t f = local / 7, k = local % 7;
++    if (f >= frames.size()) {
++        return SIZE_MAX;
++    }
++    if (k < 3) {
++        return iqX[f] == SIZE_MAX ? SIZE_MAX : iqX[f] + k;
++    }
++    return iqE[f] == SIZE_MAX ? SIZE_MAX : iqE[f] + (k - 3);
++}
++
++double WQFrameConstraint::qdot(size_t local) const
++{
++    const size_t f = local / 7, k = local % 7;
++    if (f >= frames.size() || !frames[f]->isEndFrameqc()) {
++        return 0.0;
++    }
++    auto q = std::static_pointer_cast<EndFrameqc>(frames[f]);
++    return k < 3 ? q->qXdot()->at(k) : q->qEdot()->at(k - 3);
++}
++
++double WQFrameConstraint::qddot(size_t local) const
++{
++    const size_t f = local / 7, k = local % 7;
++    if (f >= frames.size() || !frames[f]->isEndFrameqc()) {
++        return 0.0;
++    }
++    auto q = std::static_pointer_cast<EndFrameqc>(frames[f]);
++    return k < 3 ? q->qXddot()->at(k) : q->qEddot()->at(k - 3);
++}
++
++void WQFrameConstraint::fillPosICError(FColDsptr col)
++{
++    Constraint::fillPosICError(col);
++    const size_t n = 7 * frames.size();
++    for (size_t i = 0; i < n; i++) {
++        const size_t gi = gq(i);
++        if (gi != SIZE_MAX && val.g[i] != 0.0) {
++            col->atiplusNumber(gi, val.g[i] * lam);
++        }
++    }
++}
++
++void WQFrameConstraint::fillPosICJacob(SpMatDsptr mat)
++{
++    const size_t n = 7 * frames.size();
++    for (size_t i = 0; i < n; i++) {
++        const size_t gi = gq(i);
++        if (gi == SIZE_MAX) {
++            continue;
++        }
++        if (val.g[i] != 0.0) {
++            mat->atijplusNumber(iG, gi, val.g[i]);
++            mat->atijplusNumber(gi, iG, val.g[i]);
++        }
++        for (size_t j = 0; j < n; j++) {
++            const size_t gj = gq(j);
++            const double hij = val.H(i, j);
++            if (gj != SIZE_MAX && hij != 0.0) {
++                mat->atijplusNumber(gi, gj, hij * lam);
++            }
++        }
++    }
++}
++
++void WQFrameConstraint::fillPosKineJacob(SpMatDsptr mat)
++{
++    const size_t n = 7 * frames.size();
++    for (size_t i = 0; i < n; i++) {
++        const size_t gi = gq(i);
++        if (gi != SIZE_MAX && val.g[i] != 0.0) {
++            mat->atijplusNumber(iG, gi, val.g[i]);
++        }
++    }
++}
++
++void WQFrameConstraint::fillVelICJacob(SpMatDsptr mat)
++{
++    const size_t n = 7 * frames.size();
++    for (size_t i = 0; i < n; i++) {
++        const size_t gi = gq(i);
++        if (gi != SIZE_MAX && val.g[i] != 0.0) {
++            mat->atijplusNumber(iG, gi, val.g[i]);
++            mat->atijplusNumber(gi, iG, val.g[i]);
++        }
++    }
++}
++
++void WQFrameConstraint::fillAccICIterError(FColDsptr col)
++{
++    const size_t n = 7 * frames.size();
++    double sum = 0.0;
++    for (size_t i = 0; i < n; i++) {
++        const size_t gi = gq(i);
++        if (gi == SIZE_MAX) {
++            continue;
++        }
++        if (val.g[i] != 0.0) {
++            col->atiplusNumber(gi, val.g[i] * lam);
++            sum += val.g[i] * qddot(i);
++        }
++        const double qi = qdot(i);
++        if (qi == 0.0) {
++            continue;
++        }
++        for (size_t j = 0; j < n; j++) {
++            if (gq(j) != SIZE_MAX && val.H(i, j) != 0.0) {
++                sum += qi * val.H(i, j) * qdot(j);
++            }
++        }
++    }
++    col->atiplusNumber(iG, sum);
++}
++
++ConstraintType WQFrameConstraint::type()
++{
++    return displacement;
++}
++
++std::string WQFrameConstraint::constraintSpec()
++{
++    return spec;
++}
+diff --git a/OndselSolver/WQFrameConstraint.h b/OndselSolver/WQFrameConstraint.h
+new file mode 100644
+index 0000000..d7b9ce6
+--- /dev/null
++++ b/OndselSolver/WQFrameConstraint.h
+@@ -0,0 +1,58 @@
++/***************************************************************************
++ *   WenQuest CAD: a scalar constraint on up to four end frames that may   *
++ *   belong to different parts (OndselSolver's own constraints are on two  *
++ *   frames only). The subclass writes the function with WQHD; this class *
++ *   fills the error, Jacobian (with the lam-weighted Hessian), velocity   *
++ *   and acceleration terms for every frame.                               *
++ ***************************************************************************/
++
++#pragma once
++
++#include <limits>
++#include <memory>
++#include <vector>
++
++#include "Constraint.h"
++#include "WQHD.h"
++
++namespace MbD {
++    class EndFramec;
++    using EndFrmsptr = std::shared_ptr<EndFramec>;
++
++    class WQFrameConstraint : public Constraint
++    {
++    public:
++        explicit WQFrameConstraint(std::vector<EndFrmsptr> frms);
++
++        // value of the function (aG = value - aConstant)
++        virtual WQHD evaluate() = 0;
++
++        // seeds for the formula: world position / axis column of frame f
++        WQVec3 position(size_t f);
++        WQVec3 axis(size_t f, size_t j);
++
++        void calcPostDynCorrectorIteration() override;
++        void postInput() override;
++        void useEquationNumbers() override;
++        void fillPosICError(FColDsptr col) override;
++        void fillPosICJacob(SpMatDsptr mat) override;
++        void fillPosKineJacob(SpMatDsptr mat) override;
++        void fillVelICJacob(SpMatDsptr mat) override;
++        void fillAccICIterError(FColDsptr col) override;
++        ConstraintType type() override;
++        std::string constraintSpec() override;
++
++        // setConstant(sentinel) = take the constant from the input positions (no jump when created)
++        static double fromInput() { return std::numeric_limits<double>::lowest(); }
++
++        std::vector<EndFrmsptr> frames;
++        std::vector<size_t> iqX, iqE;
++        WQHD val;
++        std::string spec = "WQFrameConstraint";
++
++    private:
++        size_t gq(size_t local) const;  // local index (7 per frame) -> global equation index
++        double qdot(size_t local) const;
++        double qddot(size_t local) const;
++    };
++}
+diff --git a/OndselSolver/WQHD.h b/OndselSolver/WQHD.h
+new file mode 100644
+index 0000000..7a46ffd
+--- /dev/null
++++ b/OndselSolver/WQHD.h
+@@ -0,0 +1,91 @@
++/***************************************************************************
++ *   WenQuest CAD: value + gradient + Hessian of a scalar function of the  *
++ *   generalized coordinates of up to four end frames (7 each: qX, qE).    *
++ *   Used by the WQ constraints (linear coupler, symmetric, width, path,   *
++ *   angle limit). Exact first and second derivatives by forward mode.     *
++ ***************************************************************************/
++
++#pragma once
++
++#include <array>
++#include <cstddef>
++
++namespace MbD {
++    class WQHD
++    {
++    public:
++        static constexpr size_t MaxN = 28;  // 4 frames x (3 + 4)
++        double v = 0.0;
++        std::array<double, MaxN> g{};
++        std::array<double, MaxN * MaxN> h{};
++
++        WQHD() = default;
++        explicit WQHD(double value) : v(value) {}
++
++        double& H(size_t i, size_t j) { return h[i * MaxN + j]; }
++        double H(size_t i, size_t j) const { return h[i * MaxN + j]; }
++
++        WQHD operator+(const WQHD& o) const
++        {
++            WQHD r(*this);
++            r.v += o.v;
++            for (size_t i = 0; i < MaxN; i++) r.g[i] += o.g[i];
++            for (size_t i = 0; i < MaxN * MaxN; i++) r.h[i] += o.h[i];
++            return r;
++        }
++        WQHD operator-(const WQHD& o) const
++        {
++            WQHD r(*this);
++            r.v -= o.v;
++            for (size_t i = 0; i < MaxN; i++) r.g[i] -= o.g[i];
++            for (size_t i = 0; i < MaxN * MaxN; i++) r.h[i] -= o.h[i];
++            return r;
++        }
++        WQHD operator*(double k) const
++        {
++            WQHD r(*this);
++            r.v *= k;
++            for (auto& x : r.g) x *= k;
++            for (auto& x : r.h) x *= k;
++            return r;
++        }
++        WQHD operator+(double k) const
++        {
++            WQHD r(*this);
++            r.v += k;
++            return r;
++        }
++        WQHD operator-(double k) const
++        {
++            WQHD r(*this);
++            r.v -= k;
++            return r;
++        }
++        // product rule incl. second derivatives: (ab)'' = a b'' + b a'' + a' b'^T + b' a'^T
++        WQHD operator*(const WQHD& o) const
++        {
++            WQHD r;
++            r.v = v * o.v;
++            for (size_t i = 0; i < MaxN; i++) r.g[i] = v * o.g[i] + o.v * g[i];
++            for (size_t i = 0; i < MaxN; i++) {
++                for (size_t j = 0; j < MaxN; j++) {
++                    r.h[i * MaxN + j] = v * o.h[i * MaxN + j] + o.v * h[i * MaxN + j]
++                        + g[i] * o.g[j] + o.g[i] * g[j];
++                }
++            }
++            return r;
++        }
++    };
++
++    inline WQHD operator*(double k, const WQHD& a) { return a * k; }
++
++    struct WQVec3
++    {
++        WQHD c[3];
++        WQHD dot(const WQVec3& o) const { return c[0] * o.c[0] + c[1] * o.c[1] + c[2] * o.c[2]; }
++        WQVec3 operator+(const WQVec3& o) const { return {{c[0] + o.c[0], c[1] + o.c[1], c[2] + o.c[2]}}; }
++        WQVec3 operator-(const WQVec3& o) const { return {{c[0] - o.c[0], c[1] - o.c[1], c[2] - o.c[2]}}; }
++        WQVec3 operator*(double k) const { return {{c[0] * k, c[1] * k, c[2] * k}}; }
++        WQHD dotConst(const double* w) const { return c[0] * w[0] + c[1] * w[1] + c[2] * w[2]; }
++    };
++}
+diff --git a/OndselSolver/WQMateJoint.cpp b/OndselSolver/WQMateJoint.cpp
+new file mode 100644
+index 0000000..ba4cd8d
+--- /dev/null
++++ b/OndselSolver/WQMateJoint.cpp
+@@ -0,0 +1,269 @@
++/***************************************************************************
++ *   WenQuest CAD: see WQMateJoint.h                                       *
++ ***************************************************************************/
++
++#include <algorithm>
++#include <cmath>
++
++#include "WQMateJoint.h"
++#include "EndFramec.h"
++#include "FullColumn.h"
++#include "FullMatrix.h"
++#include "SimulationStoppingError.h"
++#include "System.h"
++
++using namespace MbD;
++
++WQFormulaConstraint::WQFormulaConstraint(std::vector<EndFrmsptr> frms, Formula f, std::string name)
++    : WQFrameConstraint(std::move(frms)), formula(std::move(f))
++{
++    spec = std::move(name);
++}
++
++WQHD WQFormulaConstraint::evaluate()
++{
++    return formula(*this);
++}
++
++// ------------------------------------------------------------------ curve
++double WQCurve::wrap(double u) const
++{
++    const double L = length();
++    if (!closed || L <= 0.0) {
++        return std::clamp(u, 0.0, L);
++    }
++    u = std::fmod(u, L);
++    return u < 0.0 ? u + L : u;
++}
++
++size_t WQCurve::segment(double u) const
++{
++    // last i with s[i] <= u, at most n-2
++    auto it = std::upper_bound(s.begin(), s.end(), u);
++    size_t i = it == s.begin() ? 0 : size_t(it - s.begin()) - 1;
++    return std::min(i, s.size() - 2);
++}
++
++void WQCurve::eval(double u, double* pt, double* d1, double* d2) const
++{
++    u = wrap(u);
++    const size_t i = segment(u);
++    const double h = s[i + 1] - s[i];
++    const double x = h > 0.0 ? (u - s[i]) / h : 0.0;
++    const double x2 = x * x, x3 = x2 * x;
++    const double h00 = 2 * x3 - 3 * x2 + 1, h10 = x3 - 2 * x2 + x, h01 = -2 * x3 + 3 * x2, h11 = x3 - x2;
++    const double d00 = (6 * x2 - 6 * x) / h, d10 = (3 * x2 - 4 * x + 1), d01 = (-6 * x2 + 6 * x) / h,
++                 d11 = (3 * x2 - 2 * x);
++    const double e00 = (12 * x - 6) / (h * h), e10 = (6 * x - 4) / h, e01 = (-12 * x + 6) / (h * h),
++                 e11 = (6 * x - 2) / h;
++    for (size_t c = 0; c < 3; c++) {
++        const double p0 = p[3 * i + c], p1 = p[3 * (i + 1) + c], t0 = t[3 * i + c], t1 = t[3 * (i + 1) + c];
++        if (pt) pt[c] = h00 * p0 + h10 * h * t0 + h01 * p1 + h11 * h * t1;
++        if (d1) d1[c] = d00 * p0 + d10 * t0 + d01 * p1 + d11 * t1;
++        if (d2) d2[c] = e00 * p0 + e10 * t0 + e01 * p1 + e11 * t1;
++    }
++}
++
++double WQCurve::closest(const double* q, double u0) const
++{
++    const size_t n = s.size();
++    if (n < 2) {
++        throw SimulationStoppingError("WQ path: the curve has fewer than two samples.");
++    }
++    auto dist2 = [&](double u) {
++        double c[3];
++        eval(u, c, nullptr, nullptr);
++        return (c[0] - q[0]) * (c[0] - q[0]) + (c[1] - q[1]) * (c[1] - q[1]) + (c[2] - q[2]) * (c[2] - q[2]);
++    };
++    // candidate start: global scan, or a window of a few segments around the last parameter
++    double best = 0.0, bestD = 1e300;
++    size_t i0 = 0, i1 = n - 1;
++    if (u0 >= 0.0) {
++        const size_t k = segment(wrap(u0));
++        i0 = k >= 4 ? k - 4 : 0;
++        i1 = std::min(n - 1, k + 5);
++    }
++    for (size_t i = i0; i < i1; i++) {
++        for (int m = 0; m <= 4; m++) {
++            const double u = s[i] + (s[i + 1] - s[i]) * m / 4.0;
++            const double d = dist2(u);
++            if (d < bestD) {
++                bestD = d;
++                best = u;
++            }
++        }
++    }
++    // Newton on f(u) = (c(u) - q) . c'(u)
++    double u = best;
++    for (int it = 0; it < 30; it++) {
++        double c[3], d1[3], d2[3];
++        eval(u, c, d1, d2);
++        double f = 0, fp = 0;
++        for (size_t k = 0; k < 3; k++) {
++            f += (c[k] - q[k]) * d1[k];
++            fp += d1[k] * d1[k] + (c[k] - q[k]) * d2[k];
++        }
++        if (fp <= 0.0) {
++            break;
++        }
++        double du = -f / fp;
++        const double h = s[std::min(segment(wrap(u)) + 1, n - 1)] - s[segment(wrap(u))];
++        du = std::clamp(du, -h, h);
++        double un = wrap(u + du);
++        if (std::fabs(un - u) < 1e-13 * (1.0 + length())) {
++            u = un;
++            break;
++        }
++        u = un;
++    }
++    return dist2(u) <= bestD ? u : best;
++}
++
++// ------------------------------------------------------------------ joint
++WQMateJoint::WQMateJoint() = default;
++
++WQMateJoint::WQMateJoint(const std::string& str) : Joint(str) {}
++
++std::vector<EndFrmsptr> WQMateJoint::allFrames()
++{
++    std::vector<EndFrmsptr> f{frmI, frmJ};
++    f.insert(f.end(), extra.begin(), extra.end());
++    return f;
++}
++
++namespace {
++    // two unit normals perpendicular to unit tangent t
++    void normalsOf(const double* t, double* n1, double* n2)
++    {
++        double e[3] = {0, 0, 0};
++        const double ax = std::fabs(t[0]), ay = std::fabs(t[1]), az = std::fabs(t[2]);
++        e[(ax <= ay && ax <= az) ? 0 : (ay <= az ? 1 : 2)] = 1.0;
++        n1[0] = t[1] * e[2] - t[2] * e[1];
++        n1[1] = t[2] * e[0] - t[0] * e[2];
++        n1[2] = t[0] * e[1] - t[1] * e[0];
++        const double l = std::sqrt(n1[0] * n1[0] + n1[1] * n1[1] + n1[2] * n1[2]);
++        for (int k = 0; k < 3; k++) n1[k] /= l;
++        n2[0] = t[1] * n1[2] - t[2] * n1[1];
++        n2[1] = t[2] * n1[0] - t[0] * n1[2];
++        n2[2] = t[0] * n1[1] - t[1] * n1[0];
++    }
++
++    // local (curve-frame) vector -> world, as WQVec3 depending on frame f's orientation
++    WQVec3 toWorld(WQFrameConstraint& c, size_t f, const double* v)
++    {
++        return c.axis(f, 0) * v[0] + c.axis(f, 1) * v[1] + c.axis(f, 2) * v[2];
++    }
++}
++
++void WQMateJoint::initializeGlobally()
++{
++    if (!constraints->empty()) {
++        Joint::initializeGlobally();
++        return;
++    }
++    auto frms = allFrames();
++    auto add = [&](WQFormulaConstraint::Formula f, const std::string& name, double constant) {
++        auto con = std::make_shared<WQFormulaConstraint>(frms, std::move(f), name);
++        con->initialize();
++        con->setConstant(constant);
++        addConstraint(con);
++    };
++
++    if (kind == "LinearCoupler") {
++        // frames: A (moves), refA, B (moves), refB; x = z(ref) . (r(part) - r(ref))
++        if (frms.size() != 4) throw SimulationStoppingError("WQ linear coupler needs four markers.");
++        const double r = ratio;
++        add([r](WQFormulaConstraint& c) {
++            WQHD x1 = c.axis(1, 2).dot(c.position(0) - c.position(1));
++            WQHD x2 = c.axis(3, 2).dot(c.position(2) - c.position(3));
++            return x2 - x1 * r;
++        }, "WQLinearCoupler", 0.0);  // the reference markers coincide with the parts' markers when the mate is made
++    }
++    else if (kind == "Symmetric") {
++        // frames: face A, face B, symmetry plane S (z = plane normal)
++        if (frms.size() != 3) throw SimulationStoppingError("WQ symmetric mate needs three markers.");
++        add([](WQFormulaConstraint& c) {
++            WQVec3 n = c.axis(2, 2), rs = c.position(2);
++            return n.dot(c.position(0) - rs) + n.dot(c.position(1) - rs);
++        }, "WQSymmetricPosition", 0.0);
++        for (size_t k = 0; k < 2; k++) {
++            add([k](WQFormulaConstraint& c) {
++                WQVec3 n = c.axis(2, 2), a = c.axis(0, 2);
++                WQHD an = a.dot(n);
++                WQVec3 m = a - WQVec3{{n.c[0] * an, n.c[1] * an, n.c[2] * an}} * 2.0;
++                return m.dot(c.axis(1, k));
++            }, k == 0 ? "WQSymmetricOrientationX" : "WQSymmetricOrientationY", 0.0);
++        }
++    }
++    else if (kind == "Width") {
++        // frames: groove face 1, groove face 2, tab face 1, tab face 2; centred along groove face 1's normal
++        if (frms.size() != 4) throw SimulationStoppingError("WQ width mate needs four markers.");
++        add([](WQFormulaConstraint& c) {
++            WQVec3 n = c.axis(0, 2);
++            return n.dot(c.position(0) + c.position(1) - c.position(2) - c.position(3)) * 0.5;
++        }, "WQWidth", 0.0);
++        // the tab stays square in the groove: its face normal parallel to the groove's
++        // (otherwise a free tab could centre itself by tilting)
++        for (size_t k = 0; k < 2; k++) {
++            add([k](WQFormulaConstraint& c) { return c.axis(2, 2).dot(c.axis(0, k)); },
++                k == 0 ? "WQWidthSquareX" : "WQWidthSquareY", 0.0);
++        }
++    }
++    else if (kind == "Path") {
++        // frames: point marker on the moving part (I), curve frame (J); the curve is in J's coordinates
++        if (!curve || curve->s.size() < 2) throw SimulationStoppingError("WQ path mate has no curve.");
++        auto self = this;
++        // closest point (values only) -> fixed parameter for this evaluation
++        auto locate = [self](WQFormulaConstraint& c, double* cl, double* tl) {
++            auto& rI = c.frames[0]->rOeO;
++            auto& rJ = c.frames[1]->rOeO;
++            auto& aJ = c.frames[1]->aAOe;
++            double q[3];
++            for (size_t k = 0; k < 3; k++) {
++                q[k] = 0;
++                for (size_t m = 0; m < 3; m++) q[k] += aJ->at(m)->at(k) * (rI->at(m) - rJ->at(m));
++            }
++            const double u = self->curve->closest(q, self->sLast);
++            self->sLast = u;
++            self->curve->eval(u, cl, tl, nullptr);
++            const double l = std::sqrt(tl[0] * tl[0] + tl[1] * tl[1] + tl[2] * tl[2]);
++            for (int k = 0; k < 3; k++) tl[k] /= l;
++            return u;
++        };
++        for (size_t k = 0; k < 2; k++) {
++            add([locate, k](WQFormulaConstraint& c) {
++                double cl[3], tl[3], n1[3], n2[3];
++                locate(c, cl, tl);
++                normalsOf(tl, n1, n2);
++                WQVec3 cw = c.position(1) + toWorld(c, 1, cl);
++                WQVec3 nw = toWorld(c, 1, k == 0 ? n1 : n2);
++                return nw.dot(c.position(0) - cw);
++            }, k == 0 ? "WQPathNormal1" : "WQPathNormal2", 0.0);
++        }
++        if (pathDrive) {
++            const double d = pathDistance;
++            add([locate](WQFormulaConstraint& c) {
++                double cl[3], tl[3];
++                const double u = locate(c, cl, tl);
++                WQVec3 cw = c.position(1) + toWorld(c, 1, cl);
++                WQVec3 tw = toWorld(c, 1, tl);
++                return tw.dot(c.position(0) - cw) + u;  // arc length of the projection
++            }, "WQPathDistance", d);
++        }
++        if (followPath) {
++            // the part's z follows the tangent: its x and y stay perpendicular to the tangent
++            // (the mate rotates the part to the tangent when it is created, so these start near 0)
++            for (size_t k = 0; k < 2; k++) {
++                add([locate, k](WQFormulaConstraint& c) {
++                    double cl[3], tl[3];
++                    locate(c, cl, tl);
++                    return toWorld(c, 1, tl).dot(c.axis(0, k));
++                }, k == 0 ? "WQPathFollowX" : "WQPathFollowY", 0.0);
++            }
++        }
++    }
++    else {
++        throw SimulationStoppingError("Unknown WQ mate kind: " + kind);
++    }
++    this->root()->hasChanged = true;
++}
+diff --git a/OndselSolver/WQMateJoint.h b/OndselSolver/WQMateJoint.h
+new file mode 100644
+index 0000000..e2e9306
+--- /dev/null
++++ b/OndselSolver/WQMateJoint.h
+@@ -0,0 +1,63 @@
++/***************************************************************************
++ *   WenQuest CAD advanced mates (细则-对标SW-3b):                          *
++ *   LinearCoupler, Symmetric, Width, Path, and the angle limit.           *
++ *   Frames: frmI, frmJ plus extra frames (markers K, L, ...).             *
++ ***************************************************************************/
++
++#pragma once
++
++#include <functional>
++#include <string>
++#include <vector>
++
++#include "Joint.h"
++#include "WQFrameConstraint.h"
++
++namespace MbD {
++    class WQFormulaConstraint : public WQFrameConstraint
++    {
++    public:
++        using Formula = std::function<WQHD(WQFormulaConstraint&)>;
++        WQFormulaConstraint(std::vector<EndFrmsptr> frms, Formula f, std::string name);
++        WQHD evaluate() override;
++        Formula formula;
++    };
++
++    // A curve given as samples: arc length s_i, point p_i, unit tangent t_i (in the curve frame).
++    // Evaluated as a cubic Hermite curve between samples (parameter = arc length).
++    class WQCurve
++    {
++    public:
++        std::vector<double> s;
++        std::vector<double> p;  // 3 per sample
++        std::vector<double> t;  // 3 per sample
++        bool closed = false;
++        double length() const { return s.empty() ? 0.0 : s.back(); }
++        void eval(double u, double* pt, double* d1, double* d2) const;
++        // closest parameter to point q (curve-frame coordinates), searched near u0 (or globally if u0 < 0)
++        double closest(const double* q, double u0) const;
++
++    private:
++        double wrap(double u) const;
++        size_t segment(double u) const;
++    };
++
++    class WQMateJoint : public Joint
++    {
++    public:
++        WQMateJoint();
++        WQMateJoint(const std::string& str);
++        void initializeGlobally() override;
++
++        std::string kind;                  // "LinearCoupler" | "Symmetric" | "Width" | "Path"
++        std::vector<EndFrmsptr> extra;     // frames after I and J
++        double ratio = 1.0;                // LinearCoupler
++        std::shared_ptr<WQCurve> curve;    // Path: curve in frame J
++        bool pathDrive = false;            // Path: drive by arc length
++        double pathDistance = 0.0;
++        bool followPath = false;           // Path: frame I z along the tangent
++        double sLast = -1.0;               // Path: last closest parameter
++
++        std::vector<EndFrmsptr> allFrames();
++    };
++}
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 7ca7034..3d4261c 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -52,6 +52,7 @@ target_include_directories(
+ target_sources(test_run
+ 	PRIVATE
+ 		${CMAKE_CURRENT_SOURCE_DIR}/test.cpp
++		${CMAKE_CURRENT_SOURCE_DIR}/wq_mates_test.cpp
+ )
+ target_link_libraries(test_run
+     gtest_main
+diff --git a/tests/wq_mates_test.cpp b/tests/wq_mates_test.cpp
+new file mode 100644
+index 0000000..f8e7138
+--- /dev/null
++++ b/tests/wq_mates_test.cpp
+@@ -0,0 +1,433 @@
++// WenQuest CAD advanced mates (细则-对标SW-3b): solver tests against hand calculation.
++// Assemblies are built the way FreeCAD's AssemblyObject builds them (parts, markers, fixed joint
++// to the assembly, joints), then solved (runPreDrag) and dragged (runDragStep).
++
++#include "pch.h"
++
++#include <cmath>
++#include <array>
++
++#include <ASMTAssembly.h>
++#include <ASMTFixedJoint.h>
++#include <ASMTMarker.h>
++#include <ASMTPart.h>
++#include <ASMTPrincipalMassMarker.h>
++#include <ASMTRevoluteJoint.h>
++#include <ASMTTranslationalJoint.h>
++#include <ASMTTranslationLimit.h>
++#include <ASMTWQMate.h>
++#include <CREATE.h>
++
++using namespace MbD;
++static const double kPi = 3.14159265358979323846;
++
++namespace {
++    using R = std::array<double, 9>;  // rotation matrix rows
++    const R I3 = {1, 0, 0, 0, 1, 0, 0, 0, 1};
++    const R ZtoX = {0, 0, 1, 0, 1, 0, -1, 0, 0};    // marker z along world x
++    const R ZtoY = {1, 0, 0, 0, 0, 1, 0, -1, 0};    // marker z along world y
++    const R ZtoMinusX = {0, 0, -1, 0, 1, 0, 1, 0, 0};
++
++    struct Asm
++    {
++        std::shared_ptr<ASMTAssembly> a = CREATE<ASMTAssembly>::With();
++        int n = 0;
++        Asm() { a->setName("OndselAssembly"); }
++
++        std::shared_ptr<ASMTPart> part(const std::string& name, double x, double y, double z)
++        {
++            auto p = CREATE<ASMTPart>::With();
++            p->setName(name);
++            auto mm = CREATE<ASMTPrincipalMassMarker>::With();
++            mm->setMass(1.0);
++            mm->setDensity(1.0);
++            mm->setMomentOfInertias(1.0, 1.0, 1.0);
++            p->setPrincipalMassMarker(mm);
++            p->setPosition3D(x, y, z);
++            p->setRotationMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
++            a->addPart(p);
++            return p;
++        }
++        std::string marker(std::shared_ptr<ASMTPart> p, double x, double y, double z, const R& r = I3)
++        {
++            auto m = CREATE<ASMTMarker>::With();
++            m->setName("m" + std::to_string(++n));
++            m->setPosition3D(x, y, z);
++            m->setRotationMatrix(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
++            p->addMarker(m);
++            return "/OndselAssembly/" + p->name + "/" + m->name;
++        }
++        void ground(std::shared_ptr<ASMTPart> p)
++        {
++            double x, y, z;
++            p->getPosition3D(x, y, z);
++            auto m1 = CREATE<ASMTMarker>::With();
++            m1->setName("ground-" + p->name);
++            m1->setPosition3D(x, y, z);
++            m1->setRotationMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
++            a->addMarker(m1);
++            auto j = CREATE<ASMTFixedJoint>::With();
++            j->setName("fix-" + p->name);
++            j->setMarkerI("/OndselAssembly/" + m1->name);
++            j->setMarkerJ(marker(p, 0, 0, 0));
++            a->addJoint(j);
++        }
++        template<class J>
++        void joint(const std::string& mi, const std::string& mj)
++        {
++            auto j = CREATE<J>::With();
++            j->setName("j" + std::to_string(++n));
++            j->setMarkerI(mi);
++            j->setMarkerJ(mj);
++            a->addJoint(j);
++        }
++        std::shared_ptr<ASMTWQMate> mate(const std::string& kind, std::vector<std::string> mk)
++        {
++            auto j = CREATE<ASMTWQMate>::With();
++            j->setName("wq" + std::to_string(++n));
++            j->kind = kind;
++            j->setMarkerI(mk[0]);
++            j->setMarkerJ(mk[1]);
++            j->extraMarkers.assign(mk.begin() + 2, mk.end());
++            a->addJoint(j);
++            return j;
++        }
++        void drag(std::shared_ptr<ASMTPart> p, double x, double y, double z)
++        {
++            p->updateMbDFromPosition3D(std::make_shared<FullColumn<double>>(ListD{x, y, z}));
++            auto v = std::make_shared<std::vector<std::shared_ptr<ASMTPart>>>();
++            v->push_back(p);
++            a->runDragStep(v);
++        }
++    };
++
++    std::array<double, 3> pos(std::shared_ptr<ASMTPart> p)
++    {
++        std::array<double, 3> r;
++        p->getPosition3D(r[0], r[1], r[2]);
++        return r;
++    }
++    // world z axis of a part (third column of its rotation matrix)
++    std::array<double, 3> zOf(std::shared_ptr<ASMTPart> p)
++    {
++        double q0, q1, q2, q3;
++        p->getQuarternions(q3, q0, q1, q2);  // same call order as FreeCAD
++        // rotation matrix from quaternion (w=q3; x=q0, y=q1, z=q2)
++        const double w = q3, x = q0, y = q1, z = q2;
++        return {2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)};
++    }
++}
++
++// ---------------------------------------------------------------- linear coupler
++TEST(WQMates, LinearCouplerRatio2)
++{
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto a = s.part("A", 0, 0, 0);
++    auto b = s.part("B", 0, 0, 0);
++    auto gA = s.marker(g, 0, 0, 0, ZtoX), aM = s.marker(a, 0, 0, 0, ZtoX);
++    auto gB = s.marker(g, 0, 0, 0, ZtoY), bM = s.marker(b, 0, 0, 0, ZtoY);
++    s.joint<ASMTTranslationalJoint>(gA, aM);
++    s.joint<ASMTTranslationalJoint>(gB, bM);
++    auto m = s.mate("LinearCoupler", {aM, gA, bM, gB});
++    m->ratio = 2.0;
++    s.a->runPreDrag();
++    // a drag pulls the dragged part toward the mouse and the solver shares the motion (least
++    // squares), so the check is the coupling itself: y_B = 2 x_A exactly
++    s.drag(a, 10, 0, 0);
++    auto pa = pos(a), pb = pos(b);
++    EXPECT_GT(pa[0], 9.0);
++    EXPECT_NEAR(pb[1], 2.0 * pa[0], 1e-6);
++    // dragging B drives A the other way round (the coupling is two-way)
++    s.drag(b, 0, -7, 0);
++    EXPECT_LT(pos(b)[1], -6.0);
++    EXPECT_NEAR(pos(b)[1], 2.0 * pos(a)[0], 1e-6);
++    s.a->runPostDrag();
++}
++
++TEST(WQMates, LinearCouplerNegativeRatio)
++{
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto a = s.part("A", 0, 0, 0);
++    auto b = s.part("B", 0, 5, 0);
++    auto gA = s.marker(g, 0, 0, 0, ZtoX), aM = s.marker(a, 0, 0, 0, ZtoX);
++    auto gB = s.marker(g, 0, 5, 0, ZtoX), bM = s.marker(b, 0, 0, 0, ZtoX);
++    s.joint<ASMTTranslationalJoint>(gA, aM);
++    s.joint<ASMTTranslationalJoint>(gB, bM);
++    s.mate("LinearCoupler", {aM, gA, bM, gB})->ratio = -0.5;
++    s.a->runPreDrag();
++    s.drag(a, 8, 0, 0);
++    EXPECT_GT(pos(a)[0], 7.0);
++    EXPECT_NEAR(pos(b)[0], -0.5 * pos(a)[0], 1e-6);
++    s.a->runPostDrag();
++}
++
++TEST(WQMates, LinearCouplerOnAMovingBase)
++{
++    // both rails on a carriage C that slides along z on the ground: the coupling is relative to C
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto c = s.part("C", 0, 0, 0);
++    auto a = s.part("A", 0, 0, 0);
++    auto b = s.part("B", 0, 0, 0);
++    s.joint<ASMTTranslationalJoint>(s.marker(g, 0, 0, 0), s.marker(c, 0, 0, 0));  // along z
++    auto cA = s.marker(c, 0, 0, 0, ZtoX), aM = s.marker(a, 0, 0, 0, ZtoX);
++    auto cB = s.marker(c, 0, 0, 0, ZtoY), bM = s.marker(b, 0, 0, 0, ZtoY);
++    s.joint<ASMTTranslationalJoint>(cA, aM);
++    s.joint<ASMTTranslationalJoint>(cB, bM);
++    s.mate("LinearCoupler", {aM, cA, bM, cB})->ratio = 2.0;
++    s.a->runPreDrag();
++    s.drag(a, 6, 0, 0);
++    EXPECT_GT(pos(a)[0], 5.0);
++    EXPECT_NEAR(pos(b)[1], 2.0 * pos(a)[0], 1e-6);
++    s.drag(c, 0, 0, 30);  // carriage moves; A and B ride along, coupling unchanged
++    EXPECT_GT(pos(c)[2], 29.0);
++    EXPECT_NEAR(pos(b)[1] - pos(c)[1], 2.0 * (pos(a)[0] - pos(c)[0]), 1e-6);
++    s.a->runPostDrag();
++}
++
++// ---------------------------------------------------------------- symmetric
++TEST(WQMates, SymmetricBothWays)
++{
++    // symmetry plane x = 0 (ground marker, z along x); B's left face at x = 10, C's right face mirrored
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto b = s.part("B", 10, 0, 0);
++    auto c = s.part("C", -30, 0, 0);
++    auto sm = s.marker(g, 0, 0, 0, ZtoX);
++    auto bf = s.marker(b, 0, 5, 5, ZtoMinusX);   // left face of B (normal -x)
++    auto cf = s.marker(c, 10, 5, 5, ZtoX);       // right face of C (normal +x)
++    // keep B, C on a rail along x so only the symmetry decides x
++    s.joint<ASMTTranslationalJoint>(s.marker(g, 0, 0, 0, ZtoX), s.marker(b, 0, 0, 0, ZtoX));
++    s.joint<ASMTTranslationalJoint>(s.marker(g, 0, 0, 0, ZtoX), s.marker(c, 0, 0, 0, ZtoX));
++    s.mate("Symmetric", {bf, cf, sm});
++    s.a->runPreDrag();
++    EXPECT_NEAR(pos(b)[0] + (pos(c)[0] + 10.0), 0.0, 1e-6);  // B left face = -(C right face)
++    s.drag(b, 25, 0, 0);
++    EXPECT_GT(pos(b)[0], 20.0);
++    EXPECT_NEAR(pos(c)[0] + 10.0, -pos(b)[0], 1e-6);
++    s.drag(c, -50, 0, 0);  // drag the second part: the first follows (3a could not)
++    EXPECT_GT(pos(b)[0], 30.0);
++    EXPECT_NEAR(pos(c)[0] + 10.0, -pos(b)[0], 1e-6);
++    s.a->runPostDrag();
++}
++
++TEST(WQMates, SymmetricPlaneOnAMovingPart)
++{
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto p = s.part("P", 0, 0, 0);  // carries the symmetry plane, slides along x
++    auto b = s.part("B", 10, 0, 0);
++    auto c = s.part("C", -20, 0, 0);
++    s.joint<ASMTTranslationalJoint>(s.marker(g, 0, 0, 0, ZtoX), s.marker(p, 0, 0, 0, ZtoX));
++    s.joint<ASMTTranslationalJoint>(s.marker(g, 0, 0, 0, ZtoX), s.marker(b, 0, 0, 0, ZtoX));
++    s.joint<ASMTTranslationalJoint>(s.marker(g, 0, 0, 0, ZtoX), s.marker(c, 0, 0, 0, ZtoX));
++    s.mate("Symmetric", {s.marker(b, 0, 0, 0, ZtoMinusX), s.marker(c, 0, 0, 0, ZtoX), s.marker(p, 0, 0, 0, ZtoX)});
++    s.a->runPreDrag();
++    s.drag(p, 10, 0, 0);
++    EXPECT_NEAR(pos(b)[0] + pos(c)[0], 2.0 * pos(p)[0], 1e-6);
++    s.a->runPostDrag();
++}
++
++// ---------------------------------------------------------------- width
++TEST(WQMates, WidthCentresTheTab)
++{
++    // groove faces at x = 10 and 26 (16 wide), tab 10 wide: centred tab left face at 13
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto t = s.part("T", 11, 0, 0);
++    s.joint<ASMTTranslationalJoint>(s.marker(g, 0, 0, 0, ZtoX), s.marker(t, 0, 0, 0, ZtoX));
++    s.mate("Width", {s.marker(g, 10, 0, 0, ZtoX), s.marker(g, 26, 0, 0, ZtoMinusX),
++                     s.marker(t, 0, 0, 0, ZtoMinusX), s.marker(t, 10, 0, 0, ZtoX)});
++    s.a->runPreDrag();
++    EXPECT_NEAR(pos(t)[0], 13.0, 1e-6);
++    s.drag(t, 20, 0, 0);  // dragging the tab: it stays centred
++    EXPECT_NEAR(pos(t)[0], 13.0, 1e-6);
++    s.a->runPostDrag();
++}
++
++// ---------------------------------------------------------------- pure limits
++TEST(WQMates, LimitDistanceOnlyLimitsTheDistance)
++{
++    // no slider between plate and block: distance of the block's face from the plate's face limited
++    // to 10..30 (TranslationLimit on two face markers), the block is otherwise free
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto b = s.part("B", 20, 0, 0);
++    auto gi = s.marker(g, 0, 0, 0, ZtoX), bj = s.marker(b, 0, 0, 0, ZtoX);
++    for (auto [type, lim] : {std::pair<std::string, double>{"=>", 10.0}, {"=<", 30.0}}) {
++        auto l = CREATE<ASMTTranslationLimit>::With();
++        l->setName("lim" + type);
++        l->setMarkerI(gi);  // value = (rJ - rI) . zI: the block's distance from the plate face
++        l->setMarkerJ(bj);
++        l->settype(type);
++        l->setlimit(std::to_string(lim));
++        l->settol("1.0e-9");
++        s.a->addLimit(l);
++    }
++    s.a->runPreDrag();
++    s.drag(b, 50, 7, 3);  // outward and sideways
++    auto p = pos(b);
++    EXPECT_NEAR(p[0], 30.0, 1e-6);
++    EXPECT_NEAR(p[1], 7.0, 1e-6);  // sideways motion is still free
++    EXPECT_NEAR(p[2], 3.0, 1e-6);
++    s.drag(b, -5, 7, 3);
++    EXPECT_NEAR(pos(b)[0], 10.0, 1e-6);
++    s.a->runPostDrag();
++}
++
++TEST(WQMates, LimitAngleWithoutARevolute)
++{
++    // door hinged by a revolute only to keep the test 1-DoF; the angle limit itself is the WQ one,
++    // between the plate normal (+z ground marker on x axis... ) and the door face normal
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto d = s.part("D", 0, 0, 0);
++    s.joint<ASMTRevoluteJoint>(s.marker(g, 0, 0, 0), s.marker(d, 0, 0, 0));  // about z
++    auto gm = s.marker(g, 0, 0, 0, ZtoY), dm = s.marker(d, 0, 0, 0, ZtoY);
++    for (auto [type, deg] : {std::pair<std::string, double>{"=>", 0.0}, {"=<", 90.0}}) {
++        auto l = CREATE<ASMTWQAngleLimit>::With();
++        l->setName("alim" + type);
++        l->setMarkerI(dm);
++        l->setMarkerJ(gm);
++        l->settype(type);
++        l->setlimit(std::to_string(deg * kPi / 180.0));
++        l->settol("1.0e-9");
++        s.a->addLimit(l);
++    }
++    s.a->runPreDrag();
++    // drag D rotated by 150 degrees about z: the angle between the normals stops at 90
++    const double th = 150.0 * kPi / 180.0;
++    d->updateMbDFromRotationMatrix(std::cos(th), -std::sin(th), 0, std::sin(th), std::cos(th), 0, 0, 0, 1);
++    auto v = std::make_shared<std::vector<std::shared_ptr<ASMTPart>>>();
++    v->push_back(d);
++    s.a->runDragStep(v);
++    double q0, q1, q2, q3;
++    d->getQuarternions(q3, q0, q1, q2);
++    const double ang = 2.0 * std::atan2(std::fabs(q2), q3) * 180.0 / kPi;
++    EXPECT_NEAR(ang, 90.0, 1e-4);
++    s.a->runPostDrag();
++}
++
++// ---------------------------------------------------------------- path
++namespace {
++    // circle of radius r in the xy plane of the curve frame, sampled every h of arc length
++    void circleSamples(ASMTWQMate& m, double r, int n)
++    {
++        for (int i = 0; i <= n; i++) {
++            const double t = 2.0 * kPi * i / n;
++            m.pathS.push_back(r * t);
++            m.pathP.insert(m.pathP.end(), {r * std::cos(t), r * std::sin(t), 0.0});
++            m.pathT.insert(m.pathT.end(), {-std::sin(t), std::cos(t), 0.0});
++        }
++        m.pathClosed = true;
++    }
++    void helixSamples(ASMTWQMate& m, double r, double pitch, double turns, int n)
++    {
++        const double c = pitch / (2.0 * kPi), k = std::sqrt(r * r + c * c);
++        for (int i = 0; i <= n; i++) {
++            const double t = 2.0 * kPi * turns * i / n;
++            m.pathS.push_back(k * t);
++            m.pathP.insert(m.pathP.end(), {r * std::cos(t), r * std::sin(t), c * t});
++            m.pathT.insert(m.pathT.end(), {-r * std::sin(t) / k, r * std::cos(t) / k, c / k});
++        }
++    }
++}
++
++TEST(WQMates, PathPointStaysOnACircle)
++{
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto p = s.part("P", 60, 10, 0);
++    auto m = s.mate("Path", {s.marker(p, 0, 0, 0), s.marker(g, 0, 0, 0)});
++    circleSamples(*m, 50.0, 160);  // ~2 mm between samples
++    s.a->runPreDrag();
++    auto q = pos(p);
++    EXPECT_NEAR(std::hypot(q[0], q[1]), 50.0, 1e-4);
++    EXPECT_NEAR(q[2], 0.0, 1e-6);
++    s.drag(p, 0, 70, 0);  // drag away from the curve: stays on it
++    q = pos(p);
++    EXPECT_NEAR(std::hypot(q[0], q[1]), 50.0, 1e-4);
++    s.a->runPostDrag();
++}
++
++TEST(WQMates, PathDrivenByDistance)
++{
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto p = s.part("P", 49, 2, 0);
++    auto m = s.mate("Path", {s.marker(p, 0, 0, 0), s.marker(g, 0, 0, 0)});
++    circleSamples(*m, 50.0, 160);
++    m->pathDrive = true;
++    m->pathDistance = 50.0 * kPi / 2.0;  // a quarter turn: 78.540
++    s.a->runPreDrag();
++    auto q = pos(p);
++    EXPECT_NEAR(q[0], 0.0, 1e-4);
++    EXPECT_NEAR(q[1], 50.0, 1e-4);
++}
++
++TEST(WQMates, PathOnAHelixHalfway)
++{
++    const double r = 20.0, pitch = 10.0, turns = 2.0;
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto p = s.part("P", 21, 0, 0);
++    auto m = s.mate("Path", {s.marker(p, 0, 0, 0), s.marker(g, 0, 0, 0)});
++    helixSamples(*m, r, pitch, turns, 200);
++    const double L = m->pathS.back();
++    m->pathDrive = true;
++    m->pathDistance = 0.5 * L;  // 50 %
++    s.a->runPreDrag();
++    auto q = pos(p);
++    // halfway = one full turn: (r, 0, pitch)
++    EXPECT_NEAR(q[0], r, 1e-4);
++    EXPECT_NEAR(q[1], 0.0, 1e-4);
++    EXPECT_NEAR(q[2], pitch, 1e-4);
++}
++
++TEST(WQMates, PathFollowTangent)
++{
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto p = s.part("P", 50, 0, 0);
++    p->setRotationMatrix(ZtoY[0], ZtoY[1], ZtoY[2], ZtoY[3], ZtoY[4], ZtoY[5], ZtoY[6], ZtoY[7], ZtoY[8]);  // z along the tangent at s = 0
++    auto m = s.mate("Path", {s.marker(p, 0, 0, 0), s.marker(g, 0, 0, 0)});
++    circleSamples(*m, 50.0, 160);
++    m->pathDrive = true;
++    m->pathDistance = 50.0 * kPi / 3.0;  // 60 degrees
++    m->followPath = true;
++    s.a->runPreDrag();
++    auto z = zOf(p);
++    const double t = kPi / 3.0;
++    const double c = std::fabs(z[0] * -std::sin(t) + z[1] * std::cos(t));  // |z . tangent|
++    EXPECT_NEAR(std::acos(std::min(1.0, c)) * 180.0 / kPi, 0.0, 0.01);
++}
++
++
++TEST(WQMates, WidthFreeTabStaysSquare)
++{
++    // no slider: the tab must not centre itself by tilting
++    Asm s;
++    auto g = s.part("G", 0, 0, 0);
++    s.ground(g);
++    auto t = s.part("T", 11, 0, 0);
++    s.mate("Width", {s.marker(g, 10, 0, 0, ZtoX), s.marker(g, 26, 0, 0, ZtoMinusX),
++                     s.marker(t, 0, 0, 0, ZtoMinusX), s.marker(t, 10, 0, 0, ZtoX)});
++    s.a->runPreDrag();
++    EXPECT_NEAR(pos(t)[0], 13.0, 1e-6);
++    auto z = zOf(t);
++    EXPECT_NEAR(z[2], 1.0, 1e-9);  // not tilted
++}

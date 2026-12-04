@@ -144,6 +144,15 @@ jobs:
             $n++
           }
           "打上 $n 个补丁"
+          # 求解器（OndselSolver）是子模块，在子模块里另按 patches/ondsel/series.txt 打（细则-对标SW-3b）
+          $m = 0
+          foreach ($line in Get-Content "$env:GITHUB_WORKSPACE\kit\patches\ondsel\series.txt" -Encoding UTF8) {
+            $file = $line.Split("`t")[0]; if (-not $file) { continue }
+            git -C src/3rdParty/OndselSolver apply --whitespace=nowarn "$env:GITHUB_WORKSPACE\kit\patches\ondsel\$file"
+            if ($LASTEXITCODE -ne 0) { throw "求解器补丁打不上：$file" }
+            $m++
+          }
+          "求解器打上 $m 个补丁"
           $t = [datetime]'2020-01-01'
           Get-ChildItem -Recurse -File -Force -Path $Src -Exclude .git | Where-Object { $_.FullName -notmatch '\\\.git\\' } | ForEach-Object { $_.LastWriteTime = $t }
       - name: 取上一段的编译结果

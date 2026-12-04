@@ -145,4 +145,6 @@ WQ_LimitDistance,,距离（限制）,Limit Distance,限制距离,Limit Distance,
 WQ_LimitAngle,,角度（限制）,Limit Angle,限制角度,Limit Angle,角度限制;限位,待核
 WQ_WidthMate,,宽度,Width,,,居中,待核
 WQ_SymmetricMate,,对称,Symmetric,,,,待核
+WQ_PathMate,,路径配合,Path Mate,,,路径,待核
+WQ_LinearCoupler,,线性/线性耦合,Linear/Linear Coupler,线性耦合,Linear Coupler,耦合,待核
 WQ_SmartMate,,智能配合,SmartMates,,,自动配合,待核

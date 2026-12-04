@@ -233,7 +233,7 @@ def test_ribbon_switch_buttons_toggle_and_show_state():
 
 
 def test_advanced_mates_dropdown_lists_the_commands_directly():
-    """命令区“高级配合”下拉：点开直接是 4 个命令（不再多一层），点按钮本身运行第一个命令（限制距离）。
+    """命令区“高级配合”下拉：点开直接是全部高级配合命令（不再多一层），点按钮本身运行第一个命令（限制距离）。
     12-03 本机实测发现：下拉里只有一个“高级配合 ▸”，点按钮本身没反应。"""
     import FreeCADGui as Gui
     from PySide import QtCore, QtGui
@@ -257,7 +257,8 @@ def test_advanced_mates_dropdown_lists_the_commands_directly():
     assert btn, "命令区上没找到“高级配合”"
     b = btn[0]
     names = [a.property("wq_command") for a in b.menu().actions()]
-    assert names == ["WQ_LimitDistance", "WQ_LimitAngle", "WQ_WidthMate", "WQ_SymmetricMate"]
+    assert names == ["WQ_LimitDistance", "WQ_LimitAngle", "WQ_WidthMate", "WQ_SymmetricMate", "WQ_PathMate",
+                     "WQ_LinearCoupler"]
     assert all(a.menu() is None for a in b.menu().actions())
     shown = []
     old = mates._message
@@ -536,10 +537,17 @@ def test_width_mate_centres_the_tab_and_follows_the_groove():
     assert abs(mates._f(j.Distance) - 3.0) < 1e-9
     assert abs(b.Placement.Base.x - 13.0) < 1e-6  # 两边各 3
     assert mates.mate_data(j)["kind"] == "width"
+    from wenquest import nativemates
+
+    if nativemates.supported():
+        assert nativemates.migrate(asm) == 1  # 3b 的求解器：打开文件时换成原生宽度（test_native_mates_gui 里细测）
     wall_r.Placement.Base = FreeCAD.Vector(30, 0, 0)  # 槽改成 20 宽
     doc.recompute()
     pump(0.2)
-    assert abs(mates._f(j.Distance) - 5.0) < 1e-9
+    if nativemates.supported():
+        assert [m.WQMateType for m in nativemates.mates_of(asm)] == ["Width"]
+    else:
+        assert abs(mates._f(j.Distance) - 5.0) < 1e-9
     assert abs(b.Placement.Base.x - 15.0) < 1e-6  # 两边各 5
 
 
@@ -614,6 +622,15 @@ def test_symmetric_mate_follows_by_itself():
                          _ref(asm, "C." + _face_at(box.Shape, (1, 0, 0), 10)))
     b.Placement = FreeCAD.Placement(FreeCAD.Vector(30, 0, 0), FreeCAD.Rotation())
     pump(0.3)
+    from wenquest import nativemates
+
+    if nativemates.supported():
+        # 3b：对称在求解器里、双向：改完位置求解一次，B、C 一起保持对称（不再是 C 单向跟着 B）
+        doc.recompute()
+        pump(0.2)
+        asm.solve()
+        assert abs(b.Placement.Base.x + (c.Placement.Base.x + 10)) < 1e-6, (b.Placement, c.Placement)
+        return
     assert abs(c.Placement.Base.x - (-40.0)) < 1e-6, c.Placement
 
 

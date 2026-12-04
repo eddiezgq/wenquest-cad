@@ -1,0 +1,267 @@
+diff --git a/src/Mod/Assembly/App/AppAssembly.cpp b/src/Mod/Assembly/App/AppAssembly.cpp
+index 118e18f..120d325 100644
+--- a/src/Mod/Assembly/App/AppAssembly.cpp
++++ b/src/Mod/Assembly/App/AppAssembly.cpp
+@@ -54,6 +54,8 @@ PyMOD_INIT_FUNC(AssemblyApp)
+     }
+ 
+     PyObject* mod = Assembly::initModule();
++    // WenQuest CAD: the solver knows the advanced mates (细则-对标SW-3b)
++    PyModule_AddIntConstant(mod, "WQ_MATES", 1);
+     Base::Console().log("Loading Assembly module... done\n");
+ 
+ 
+diff --git a/src/Mod/Assembly/App/AssemblyObject.cpp b/src/Mod/Assembly/App/AssemblyObject.cpp
+index 4c432c0..5ab199e 100644
+--- a/src/Mod/Assembly/App/AssemblyObject.cpp
++++ b/src/Mod/Assembly/App/AssemblyObject.cpp
+@@ -67,6 +67,7 @@
+ #include <OndselSolver/ASMTRackPinionJoint.h>
+ #include <OndselSolver/ASMTRotationLimit.h>
+ #include <OndselSolver/ASMTTranslationLimit.h>
++#include <OndselSolver/ASMTWQMate.h>
+ #include <OndselSolver/ASMTRotationalMotion.h>
+ #include <OndselSolver/ASMTTranslationalMotion.h>
+ #include <OndselSolver/ASMTGeneralMotion.h>
+@@ -1010,6 +1011,23 @@ std::vector<ObjRef> AssemblyObject::getConnectedParts(
+             connectedParts.push_back({obj1, ref});
+         }
+     }
++    // WenQuest CAD advanced mates tie all their parts together
++    for (auto* mate : getWQMates()) {
++        auto parts = wqMateParts(mate);
++        if (std::ranges::find(parts, part) == parts.end()) {
++            continue;
++        }
++        for (size_t i = 0; i < parts.size(); i++) {
++            if (!parts[i] || parts[i] == part) {
++                continue;
++            }
++            std::string refName = "Reference" + std::to_string(i + 1);
++            auto* ref = dynamic_cast<App::PropertyXLinkSub*>(mate->getPropertyByName(refName.c_str()));
++            if (ref) {
++                connectedParts.push_back({parts[i], ref});
++            }
++        }
++    }
+     return connectedParts;
+ }
+ 
+@@ -1072,6 +1090,161 @@ void AssemblyObject::jointParts(std::vector<App::DocumentObject*> joints)
+             mbdAssembly->addJoint(mbdJoint);
+         }
+     }
++    addWQMates();
++}
++
++// ---------------------------------------------------------------- WenQuest CAD advanced mates
++std::vector<App::DocumentObject*> AssemblyObject::getWQMates() const
++{
++    std::vector<App::DocumentObject*> mates;
++    JointGroup* jointGroup = getJointGroup();
++    if (!jointGroup) {
++        return mates;
++    }
++    for (auto* obj : jointGroup->getObjects()) {
++        if (!obj || obj->isError() || !obj->getPropertyByName("WQMateType")) {
++            continue;
++        }
++        auto* sup = dynamic_cast<App::PropertyBool*>(obj->getPropertyByName("Suppressed"));
++        if (sup && sup->getValue()) {
++            continue;
++        }
++        mates.push_back(obj);
++    }
++    return mates;
++}
++
++std::vector<App::DocumentObject*> AssemblyObject::wqMateParts(App::DocumentObject* mate)
++{
++    std::vector<App::DocumentObject*> parts;
++    for (int i = 1; i <= 4; i++) {
++        std::string ref = "Reference" + std::to_string(i);
++        if (!mate->getPropertyByName(ref.c_str())) {
++            break;
++        }
++        parts.push_back(getMovingPartFromRef(mate, ref.c_str()));
++    }
++    return parts;
++}
++
++namespace
++{
++double wqDouble(App::DocumentObject* obj, const char* name, double dflt = 0.0)
++{
++    auto* prop = obj->getPropertyByName(name);
++    if (auto* f = dynamic_cast<App::PropertyFloat*>(prop)) {
++        return f->getValue();
++    }
++    return dflt;
++}
++bool wqBool(App::DocumentObject* obj, const char* name)
++{
++    auto* b = dynamic_cast<App::PropertyBool*>(obj->getPropertyByName(name));
++    return b && b->getValue();
++}
++std::vector<double> wqFloats(App::DocumentObject* obj, const char* name)
++{
++    auto* l = dynamic_cast<App::PropertyFloatList*>(obj->getPropertyByName(name));
++    return l ? l->getValues() : std::vector<double> {};
++}
++}  // namespace
++
++void AssemblyObject::addWQMates()
++{
++    for (auto* mate : getWQMates()) {
++        auto* typeProp = dynamic_cast<App::PropertyString*>(mate->getPropertyByName("WQMateType"));
++        if (!typeProp) {
++            continue;
++        }
++        const std::string kind = typeProp->getValue();
++        auto parts = wqMateParts(mate);
++        if (parts.size() < 2 || std::ranges::find(parts, nullptr) != parts.end()) {
++            Base::Console().warning("WenQuest mate %s has a bad reference.\n", mate->getFullName());
++            continue;
++        }
++        std::vector<std::string> markers;
++        for (size_t i = 1; i <= parts.size(); i++) {
++            std::string ref = "Reference" + std::to_string(i);
++            std::string plc = "Placement" + std::to_string(i);
++            markers.push_back(handleOneSideOfJoint(mate, ref.c_str(), plc.c_str(), "-WQ" + std::to_string(i)));
++            if (markers.back().empty()) {
++                break;
++            }
++        }
++        if (markers.size() != parts.size() || std::ranges::find(markers, std::string()) != markers.end()) {
++            continue;
++        }
++        const std::string name = mate->getFullName();
++
++        if (kind == "LimitDistance" || kind == "LimitAngle") {
++            if (!motions.empty()) {
++                continue;  // like FreeCAD's joint limits: not during a simulation
++            }
++            const bool dist = kind == "LimitDistance";
++            const double lo = dist ? wqDouble(mate, "LengthMin") : Base::toRadians(wqDouble(mate, "AngleMin"));
++            const double hi = dist ? wqDouble(mate, "LengthMax") : Base::toRadians(wqDouble(mate, "AngleMax"));
++            for (int k = 0; k < 2; k++) {
++                std::shared_ptr<ASMTLimit> limit;
++                if (dist) {
++                    limit = ASMTTranslationLimit::With();
++                }
++                else {
++                    limit = ASMTWQAngleLimit::With();
++                }
++                limit->setName(name + (k == 0 ? "-WQMin" : "-WQMax"));
++                limit->setMarkerI(markers[0]);
++                limit->setMarkerJ(markers[1]);
++                limit->settype(k == 0 ? "=>" : "=<");
++                limit->setlimit(std::to_string(k == 0 ? lo : hi));
++                limit->settol("1.0e-9");
++                mbdAssembly->addLimit(limit);
++            }
++            continue;
++        }
++
++        auto jt = ASMTWQMate::With();
++        jt->setName(name);
++        jt->kind = kind;
++        if (kind == "Symmetric") {
++            // Reference1 = symmetry plane, Reference2 / Reference3 = the two faces
++            if (markers.size() != 3) {
++                continue;
++            }
++            jt->setMarkerI(markers[1]);
++            jt->setMarkerJ(markers[2]);
++            jt->extraMarkers = {markers[0]};
++        }
++        else if (kind == "Width" || kind == "LinearCoupler") {
++            if (markers.size() != 4) {
++                continue;
++            }
++            jt->setMarkerI(markers[0]);
++            jt->setMarkerJ(markers[1]);
++            jt->extraMarkers = {markers[2], markers[3]};
++            jt->ratio = wqDouble(mate, "Ratio", 1.0);
++        }
++        else if (kind == "Path") {
++            jt->setMarkerI(markers[0]);
++            jt->setMarkerJ(markers[1]);
++            jt->pathS = wqFloats(mate, "PathS");
++            jt->pathP = wqFloats(mate, "PathP");
++            jt->pathT = wqFloats(mate, "PathT");
++            jt->pathClosed = wqBool(mate, "PathClosed");
++            jt->pathDrive = wqBool(mate, "PathDrive");
++            jt->pathDistance = wqDouble(mate, "PathDistance");
++            jt->followPath = wqBool(mate, "FollowPath");
++            if (jt->pathS.size() < 2 || jt->pathP.size() != 3 * jt->pathS.size()
++                || jt->pathT.size() != 3 * jt->pathS.size()) {
++                Base::Console().warning("WenQuest path mate %s has no curve.\n", mate->getFullName());
++                continue;
++            }
++        }
++        else {
++            Base::Console().warning("Unknown WenQuest mate type %s.\n", kind.c_str());
++            continue;
++        }
++        mbdAssembly->addJoint(jt);
++    }
+ }
+ 
+ void Assembly::AssemblyObject::create_mbdSimulationParameters(App::DocumentObject* sim)
+@@ -1559,7 +1732,8 @@ std::vector<std::shared_ptr<MbD::ASMTJoint>> AssemblyObject::makeMbdJoint(App::D
+ std::string AssemblyObject::handleOneSideOfJoint(
+     App::DocumentObject* joint,
+     const char* propRefName,
+-    const char* propPlcName
++    const char* propPlcName,
++    const std::string& markerSuffix
+ )
+ {
+     App::DocumentObject* part = getMovingPartFromRef(joint, propRefName);
+@@ -1595,7 +1769,7 @@ std::string AssemblyObject::handleOneSideOfJoint(
+         plc = data.offsetPlc * plc;
+     }
+ 
+-    std::string markerName = joint->getFullName();
++    std::string markerName = joint->getFullName() + markerSuffix;
+     auto mbdMarker = makeMbdMarker(markerName, plc);
+     mbdPart->addMarker(mbdMarker);
+ 
+diff --git a/src/Mod/Assembly/App/AssemblyObject.h b/src/Mod/Assembly/App/AssemblyObject.h
+index c8c5341..5ea7f68 100644
+--- a/src/Mod/Assembly/App/AssemblyObject.h
++++ b/src/Mod/Assembly/App/AssemblyObject.h
+@@ -140,8 +140,14 @@ public:
+     std::string handleOneSideOfJoint(
+         App::DocumentObject* joint,
+         const char* propRefName,
+-        const char* propPlcName
++        const char* propPlcName,
++        const std::string& markerSuffix = ""
+     );
++    // WenQuest CAD advanced mates (细则-对标SW-3b): objects in the joint group with a
++    // "WQMateType" property; they are not FreeCAD joints (official FreeCAD ignores them).
++    std::vector<App::DocumentObject*> getWQMates() const;
++    void addWQMates();
++    std::vector<App::DocumentObject*> wqMateParts(App::DocumentObject* mate);
+     void getRackPinionMarkers(
+         App::DocumentObject* joint,
+         std::string& markerNameI,
+diff --git a/src/Mod/Assembly/Gui/ViewProviderAssembly.cpp b/src/Mod/Assembly/Gui/ViewProviderAssembly.cpp
+index ec99811..058ea0b 100644
+--- a/src/Mod/Assembly/Gui/ViewProviderAssembly.cpp
++++ b/src/Mod/Assembly/Gui/ViewProviderAssembly.cpp
+@@ -919,6 +919,12 @@ ViewProviderAssembly::DragMode ViewProviderAssembly::findDragMode()
+         std::string pName;
+         movingJoint = assemblyPart->getJointOfPartConnectingToGround(docsToMove[0].obj, pName);
+ 
++        if (!movingJoint && assemblyPart->isPartConnected(docsToMove[0].obj)) {
++            // WenQuest CAD: tied to the ground only by a WenQuest advanced mate (no FreeCAD joint):
++            // move it with the solver so the mate holds (细则-对标SW-3b)
++            return DragMode::Translation;
++        }
++
+         if (!movingJoint) {
+             // In this case the user is moving an object that is not grounded
+             // Then we want to also move other parts that may be connected to it.

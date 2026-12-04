@@ -42,9 +42,12 @@ Set-Location $Src
 git config core.autocrlf false
 
 # ---------- 3 打补丁 ----------
-Step "3/7 回到 1.1.4 原样，按序打 27 个补丁"
+Step "3/7 回到 1.1.4 原样，按 patches\series.txt 打补丁"
 $seriesHash = (Get-FileHash (Join-Path $Kit "patches\series.txt")).Hash
 foreach ($p in Get-ChildItem (Join-Path $Kit "patches") -Filter *.patch) { $seriesHash += (Get-FileHash $p.FullName).Hash }
+$OndselDir = Join-Path $Kit "patches\ondsel"
+$seriesHash += (Get-FileHash (Join-Path $OndselDir "series.txt")).Hash
+foreach ($p in Get-ChildItem $OndselDir -Filter *.patch) { $seriesHash += (Get-FileHash $p.FullName).Hash }
 $stampFile = Join-Path $Src ".pixi\wqcad-patched.txt"
 $skipPatch = (Test-Path $stampFile) -and ((Get-Content $stampFile -Raw).Trim() -eq $seriesHash)
 if ($skipPatch) { Step "  补丁与上次相同，已打好，跳过（重打会让大量文件重新编译）" }
@@ -60,6 +63,20 @@ foreach ($line in Get-Content (Join-Path $Kit "patches\series.txt") -Encoding UT
     Step "  已打 $file"
 }
 Step "共打上 $n 个补丁"
+# 求解器（OndselSolver）是子模块：先回原样，再按 patches\ondsel\series.txt 在子模块里打（细则-对标SW-3b）
+$Ondsel = Join-Path $Src "src\3rdParty\OndselSolver"
+git -C $Ondsel reset --hard HEAD | Out-Null; Run "求解器 git reset"
+git -C $Ondsel clean -fd | Out-Null; Run "求解器 git clean"
+$m = 0
+foreach ($line in Get-Content (Join-Path $OndselDir "series.txt") -Encoding UTF8) {
+    $file = $line.Split("`t")[0]
+    if (-not $file) { continue }
+    git -C $Ondsel apply --whitespace=nowarn (Join-Path $OndselDir $file)
+    Run "求解器补丁打不上：$file"
+    $m++
+    Step "  已打求解器补丁 $file"
+}
+Step "求解器共打上 $m 个补丁"
 New-Item -ItemType Directory -Force (Join-Path $Src ".pixi") | Out-Null
 Set-Content -Path $stampFile -Value $seriesHash -Encoding ASCII
 }

@@ -73,6 +73,7 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_CollisionDetection": "Part_CheckGeometry", "WQ_StopAtCollision": "Std_DlgParameter",
              "WQ_LimitDistance": "Assembly_CreateJointSlider", "WQ_LimitAngle": "Assembly_CreateJointRevolute",
              "WQ_WidthMate": "Assembly_CreateJointDistance", "WQ_SymmetricMate": "Assembly_CreateJointParallel",
+             "WQ_PathMate": "Assembly_CreateJointCylindrical", "WQ_LinearCoupler": "Assembly_CreateJointRackPinion",
              "WQ_SmartMate": "Assembly_CreateJointFixed"}
 
 

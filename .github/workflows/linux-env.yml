@@ -54,6 +54,13 @@ jobs:
             n=$((n+1))
           done < "$GITHUB_WORKSPACE/kit/patches/series.txt"
           echo "打上 $n 个补丁"
+          m=0
+          while IFS=$'\t' read -r f d; do
+            [ -z "$f" ] && continue
+            git -C src/3rdParty/OndselSolver apply --whitespace=nowarn "$GITHUB_WORKSPACE/kit/patches/ondsel/$f" || { echo "::error::求解器补丁打不上：$f"; exit 1; }
+            m=$((m+1))
+          done < "$GITHUB_WORKSPACE/kit/patches/ondsel/series.txt"
+          echo "求解器打上 $m 个补丁"
           find . -path ./.git -prune -o -type f -exec touch -h -d 2020-01-01 {} +
       - name: 取上一段的编译结果
         if: steps.done.outputs.cache-hit != 'true'

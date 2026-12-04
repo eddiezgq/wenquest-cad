@@ -204,12 +204,15 @@ def register():
 
     Gui.addCommand("WQ_CollisionDetection", CollisionCommand())
     Gui.addCommand("WQ_StopAtCollision", StopAtCollisionCommand())
-    from .mates import LimitAngleCommand, LimitDistanceCommand, SymmetricCommand, WidthCommand
+    from .mates import (LimitAngleCommand, LimitDistanceCommand, LinearCouplerCommand, PathCommand,
+                        SymmetricCommand, WidthCommand)
 
     Gui.addCommand("WQ_LimitDistance", LimitDistanceCommand())
     Gui.addCommand("WQ_LimitAngle", LimitAngleCommand())
     Gui.addCommand("WQ_WidthMate", WidthCommand())
     Gui.addCommand("WQ_SymmetricMate", SymmetricCommand())
+    Gui.addCommand("WQ_PathMate", PathCommand())
+    Gui.addCommand("WQ_LinearCoupler", LinearCouplerCommand())
     from .smartmate import SmartMateCommand
 
     Gui.addCommand("WQ_SmartMate", SmartMateCommand())
