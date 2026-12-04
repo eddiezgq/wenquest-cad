@@ -19,6 +19,7 @@ FEATURES = [
     "PartDesign_SubtractivePipe",
     "PartDesign_SubtractiveLoft",
     "PartDesign_SubtractiveHelix",
+    "WQ_Thread",
     "|",
     ("下拉", "圆角", "Fillet", "PartDesign_Fillet",
      ["PartDesign_Fillet", "WQ_VariableFillet", "WQ_FaceFillet", "WQ_FullRoundFillet", "WQ_FilletExpert"]),

@@ -157,3 +157,4 @@ WQ_Rib,,筋,Rib,,,筋;加强筋,待核
 WQ_CurvePattern,,曲线驱动的阵列,Curve Driven Pattern,,,曲线阵列,待核
 WQ_SketchPattern,,草图驱动的阵列,Sketch Driven Pattern,,,草图阵列,待核
 WQ_FillPattern,,填充阵列,Fill Pattern,,,填充,待核
+WQ_Thread,,螺纹线,Thread,,,螺纹,待核

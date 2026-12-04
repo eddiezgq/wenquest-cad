@@ -68,18 +68,20 @@ def new_feature(body, typ, name, proxy, label=None, props=None):
     return obj
 
 
-def set_result(obj, shape):
-    """特征结果：只留实体；空了或不合法报错，不写进模型（FreeCAD 会把特征标红）。"""
+def set_result(obj, shape, refine=True):
+    """特征结果：只留实体；空了或不合法报错，不写进模型（FreeCAD 会把特征标红）。
+    refine：合并共面的面（removeSplitter）；螺旋面上会把形体弄坏（体积变、切不出截面），螺纹不用。"""
     import Part
 
     sols = shape.Solids
     if not sols:
         raise ValueError(tr("结果里没有实体", "the result has no solid"))
     res = sols[0] if len(sols) == 1 else Part.makeCompound(sols)
-    try:
-        res = res.removeSplitter()
-    except Exception:
-        pass
+    if refine:
+        try:
+            res = res.removeSplitter()
+        except Exception:
+            pass
     if not res.isValid():
         res.fix(1e-7, 1e-7, 1e-7)
     obj.Shape = res
@@ -89,6 +91,7 @@ class Feature:
     """问渠特征的基类：子类定义 TYPE（存盘用）和 compute(obj) → 形体。"""
 
     TYPE = "WQFeature"
+    REFINE = True
 
     def __init__(self, obj):
         obj.Proxy = self
@@ -98,7 +101,7 @@ class Feature:
         obj.WQType = self.TYPE
 
     def execute(self, obj):
-        set_result(obj, self.compute(obj))
+        set_result(obj, self.compute(obj), self.REFINE)
 
     def compute(self, obj):
         return base_shape(obj)

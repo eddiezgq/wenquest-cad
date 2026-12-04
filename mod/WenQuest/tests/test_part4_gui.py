@@ -519,3 +519,116 @@ def test_pattern_commands_from_selection(monkeypatch):
     Gui.runCommand("WQ_FillPattern")
     pump()
     assert body.Tip.WQType == "WQFillPattern" and body.Tip.InstanceCount == 45
+
+
+# ---------------------------------------------------------------- 3.13 螺纹
+def _rod(doc, r=5.0, h=20.0):
+    body = doc.addObject("PartDesign::Body", "Body")
+    c = body.newObject("PartDesign::AdditiveCylinder", "Rod")
+    c.Radius, c.Height = r, h
+    doc.recompute()
+    return body
+
+
+def _circle_edge(shape, z, r):
+    for i, e in enumerate(shape.Edges, 1):
+        if e.Curve.__class__.__name__ == "Circle" and abs(e.Curve.Radius - r) < 1e-9 and \
+                abs(e.BoundBox.ZMin - z) < 1e-9 and abs(e.BoundBox.ZMax - z) < 1e-9:
+            return "Edge{}".format(i)
+    raise LookupError((z, r))
+
+
+def _radii_at(shape, z):
+    import FreeCAD
+
+    rs = []
+    for w in shape.slice(FreeCAD.Vector(0, 0, 1), z):
+        for p in w.discretize(4000):
+            rs.append(math.hypot(p.x, p.y))
+    return min(rs), max(rs)
+
+
+def _crest_z(shape, axis_dir, r):
+    """轴向截面里 半径 = r 的牙顶平台的中点 z（axis_dir：(1,0) 看 +x 一侧，(0,1) 看 +y 一侧）。"""
+    import FreeCAD
+
+    n = FreeCAD.Vector(-axis_dir[1], axis_dir[0], 0)  # 截面法向
+    out = []
+    for w in shape.slice(n, 0.0):
+        for e in w.Edges:
+            a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
+            ra = a.x * axis_dir[0] + a.y * axis_dir[1]
+            rb = b.x * axis_dir[0] + b.y * axis_dir[1]
+            if abs(ra - r) < 1e-6 and abs(rb - r) < 1e-6 and abs(a.z - b.z) > 1e-6:
+                out.append(0.5 * (a.z + b.z))
+    return sorted(out)
+
+
+def test_external_thread_m10():
+    """3.13 Φ10 圆柱上 M10x1.5 外螺纹（ISO 粗牙），长 20：牙顶直径 10.000，牙底直径 10 − 5H/4·2 = 8.376；
+    沿轴相邻牙顶距离 1.500；体积少 = 牙槽截面积 × 2π × 形心半径 / P × 20（手算 267.966），误差 < 0.1 %。"""
+    from wenquest import thread
+
+    assert "M10x1.5" in thread.sizes() and "M10x1.25" in thread.sizes(fine=True)
+    doc = new_doc("Thread")
+    body = _rod(doc)
+    e = _circle_edge(body.Tip.Shape, 0.0, 5.0)
+    t = thread.thread(body, e, length=20.0)
+    assert t.Size == "M10x1.5" and not t.Internal
+    assert t.Shape.isValid()
+    rmin, rmax = _radii_at(t.Shape, 10.0)
+    assert abs(2 * rmax - 10.0) < 1e-3 and abs(2 * rmin - (10 - 1.25 * math.sqrt(3) / 2 * 1.5)) < 1e-3
+    assert abs(2 * rmin - 8.376) < 1e-3
+    zs = _crest_z(t.Shape, (1, 0), 5.0)
+    gaps = [zs[i + 1] - zs[i] for i in range(len(zs) - 1)]
+    assert len(gaps) >= 10 and max(abs(g - 1.5) for g in gaps) < 1e-4
+    removed = math.pi * 25 * 20 - t.Shape.Volume
+    hand = thread.removed_area_per_length(10.0, 1.5, False) * 20
+    assert abs(hand - 267.966) < 1e-3
+    assert abs(removed - hand) / hand < 1e-3
+
+
+def test_left_hand_thread_turns_the_other_way():
+    """左旋：+y 一侧的牙顶比 +x 一侧低 P/4（右旋高 P/4）。"""
+    from wenquest import thread
+
+    def phase(left):
+        doc = new_doc("Hand{}".format(int(left)))
+        body = _rod(doc)
+        t = thread.thread(body, _circle_edge(body.Tip.Shape, 0.0, 5.0), length=20.0, left=left)
+        zx = _crest_z(t.Shape, (1, 0), 5.0)
+        zy = _crest_z(t.Shape, (0, 1), 5.0)
+        x0 = zx[len(zx) // 2]
+        y0 = min(zy, key=lambda z: abs(z - x0 - 0.75))
+        return (y0 - x0) % 1.5
+
+    assert abs(phase(False) - 0.375) < 1e-3
+    assert abs(phase(True) - 1.125) < 1e-3
+
+
+def test_internal_thread_in_hole():
+    """内螺纹：块上钻 Φ8.376（M10 的小径 D1）的通孔，选孔口圆边：自动认成内螺纹 M10x1.5；
+    孔壁最大半径 5.000（牙底在大径 D），体积少 = 手算（内螺纹牙槽截面）× 20，误差 < 0.1 %。"""
+    import FreeCAD
+
+    from wenquest import thread
+
+    doc = new_doc("Nut")
+    body = doc.addObject("PartDesign::Body", "Body")
+    blk = body.newObject("PartDesign::AdditiveBox", "Block")
+    blk.Length, blk.Width, blk.Height = 30.0, 30.0, 20.0
+    blk.Placement.Base = FreeCAD.Vector(-15, -15, 0)
+    d1 = 10 - 1.25 * math.sqrt(3) / 2 * 1.5
+    h = body.newObject("PartDesign::SubtractiveCylinder", "Bore")
+    h.Radius, h.Height = d1 / 2, 20.0
+    doc.recompute()
+    v0 = h.Shape.Volume
+    t = thread.thread(body, _circle_edge(h.Shape, 20.0, d1 / 2), length=20.0)
+    assert t.Internal and t.Size == "M10x1.5" and t.Shape.isValid()
+    import FreeCAD as App
+
+    rs = [math.hypot(p.x, p.y) for w in t.Shape.slice(App.Vector(0, 0, 1), 10.0) for p in w.discretize(4000)]
+    hole = [r for r in rs if r < 7]  # 孔壁（外面是 30×30 的块边）
+    assert abs(max(hole) - 5.0) < 1e-3 and abs(min(hole) - d1 / 2) < 1e-3
+    hand = thread.removed_area_per_length(10.0, 1.5, True) * 20
+    assert abs((v0 - t.Shape.Volume) - hand) / hand < 1e-3

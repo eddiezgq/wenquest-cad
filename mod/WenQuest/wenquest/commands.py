@@ -233,6 +233,9 @@ def register():
     Gui.addCommand("WQ_CurvePattern", CurvePatternCommand())
     Gui.addCommand("WQ_SketchPattern", SketchPatternCommand())
     Gui.addCommand("WQ_FillPattern", FillPatternCommand())
+    from .thread import ThreadCommand
+
+    Gui.addCommand("WQ_Thread", ThreadCommand())
 
 
 def first_run():
