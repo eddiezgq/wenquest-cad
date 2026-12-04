@@ -1091,6 +1091,212 @@ def asm_rows_wq():
         log("5.3 3b", "ERROR", traceback.format_exc())
 
 
+
+WQ4 = "服务器实测通过（细则-对标SW-4）："
+WQ4_END = "；等 Eddie 本机验过改“有”"
+
+
+def part_rows_wq4():
+    """第四轮（细则-对标SW-4）：3.5、3.8、3.10、3.11、3.13、4.1、4.5，数值与手算对照。"""
+    import math
+
+    import Part
+
+    from wenquest import configs, cosmetic, fillets, holes, massprops, patterns, rib, thread
+
+    V = App.Vector
+
+    def body_box(d, size, name="Body", at=(0, 0, 0)):
+        b = d.addObject("PartDesign::Body", name)
+        x = b.newObject("PartDesign::AdditiveBox", "Box")
+        x.Length, x.Width, x.Height = size
+        x.Placement.Base = V(*at)
+        d.recompute()
+        return b, x
+
+    def edge_xyz(shape, p0, p1):
+        a, b = V(*p0), V(*p1)
+        for i, e in enumerate(shape.Edges, 1):
+            v = [x.Point for x in e.Vertexes]
+            if len(v) == 2 and min((v[0] - a).Length + (v[1] - b).Length, (v[0] - b).Length + (v[1] - a).Length) < 1e-6:
+                return "Edge{}".format(i)
+
+    def face_at(shape, axis, val):
+        for i, f in enumerate(shape.Faces, 1):
+            bb = f.BoundBox
+            lo, hi = [(bb.XMin, bb.XMax), (bb.YMin, bb.YMax), (bb.ZMin, bb.ZMax)][axis]
+            if abs(lo - val) < 1e-6 and abs(hi - val) < 1e-6:
+                return "Face{}".format(i)
+
+    def circ(shape, z, r):
+        for i, e in enumerate(shape.Edges, 1):
+            if e.Curve.__class__.__name__ == "Circle" and abs(e.Curve.Radius - r) < 1e-9 and abs(e.BoundBox.ZMax - z) < 1e-9 \
+                    and abs(e.BoundBox.ZMin - z) < 1e-9:
+                return "Edge{}".format(i)
+
+    def mat(name):
+        import Materials
+
+        mm = Materials.MaterialManager()
+        for uuid, m in mm.Materials.items():
+            if m.Name == name:
+                return mm.getMaterial(uuid)
+
+    # 4.5 质量属性
+    _close_all()
+    d = new_doc("Mass4")
+    b, _x = body_box(d, (100, 50, 20))
+    b.ShapeMaterial = mat("Steel-C15")
+    d.recompute()
+    r = massprops.compute(massprops.bodies_of_document(d))
+    I = r["I_com"]
+    ok = abs(r["mass"] - 780) < 1e-6 and abs(I[0][0] - 188500) < 1e-3 and abs(I[1][1] - 676000) < 1e-3 \
+        and abs(I[2][2] - 812500) < 1e-3
+    row("4.5", "半" if ok else "错", (WQ4 if ok else "【没过】") + "质量属性：100×50×20 的 C15 钢块（7.8 g/cm³）质量 {:.3f} g，质心 ({:.3f}, {:.3f}, "
+        "{:.3f})，质心处 Ixx/Iyy/Izz = {:.3f} / {:.3f} / {:.3f} g·mm²（手算 780、(50, 25, 10)、188500 / 676000 / 812500）；"
+        "装配按平行轴定理合；没材料显示“未知”".format(r["mass"], r["com"].x, r["com"].y, r["com"].z, I[0][0], I[1][1], I[2][2])
+        + WQ4_END, [], ["WQ_MassProperties"])
+
+    # 3.5 圆角
+    _close_all()
+    d = new_doc("Fillet4")
+    b, x = body_box(d, (20, 10, 10))
+    f = fillets.variable_fillet(b, [edge_xyz(x.Shape, (0, 10, 10), (20, 10, 10))], 1.0, 3.0)
+    ends = []
+    for xx in (0.0, 20.0):
+        for fc in f.Shape.Faces:
+            if abs(fc.BoundBox.XMin - xx) < 1e-6 and abs(fc.BoundBox.XMax - xx) < 1e-6:
+                for e in fc.Edges:
+                    if e.Curve.__class__.__name__ != "Line":
+                        ends.append(1 / e.curvatureAt(0.5 * (e.FirstParameter + e.LastParameter)))
+    ends.sort()
+    d2 = new_doc("Round4")
+    b2, x2 = body_box(d2, (100, 40, 10))
+    fr = fillets.full_round(b2, face_at(x2.Shape, 2, 10), face_at(x2.Shape, 0, 100), face_at(x2.Shape, 2, 0))
+    dv = 40000 - fr.Shape.Volume
+    hand = 2 * (1 - math.pi / 4) * 25 * 40
+    ok = len(ends) == 2 and abs(ends[0] - 1) < 1e-3 and abs(ends[1] - 3) < 1e-3 and abs(dv - hand) < 1e-6
+    row("3.5", "半" if ok else "错", (WQ4 if ok else "【没过】") + "圆角：变半径两端截面半径 {}（填 1、3）；完整圆角体积少 {:.3f}（手算 {:.3f}）；"
+        "面圆角、圆角专家（按半径分组改）由界面测试验".format(", ".join("{:.3f}".format(e) for e in ends), dv, hand) + WQ4_END,
+        [], ["PartDesign_Fillet", "WQ_VariableFillet", "WQ_FaceFillet", "WQ_FullRoundFillet", "WQ_FilletExpert"])
+
+    # 3.8 筋
+    _close_all()
+    d = new_doc("Rib4")
+    b = d.addObject("PartDesign::Body", "Body")
+    l1 = b.newObject("PartDesign::AdditiveBox", "Leg1")
+    l1.Length, l1.Width, l1.Height = 60, 40, 10
+    l2 = b.newObject("PartDesign::AdditiveBox", "Leg2")
+    l2.Length, l2.Width, l2.Height = 10, 40, 60
+    d.recompute()
+    v0 = b.Tip.Shape.Volume
+    sk = b.newObject("Sketcher::SketchObject", "RibSketch")
+    sk.Placement = App.Placement(V(0, 20, 0), App.Rotation(V(1, 0, 0), 90))
+    sk.addGeometry(Part.LineSegment(V(15, 45, 0), V(45, 15, 0)))
+    d.recompute()
+    rb = rib.rib(b, sk, 4.0)
+    dv = rb.Shape.Volume - v0
+    ok = abs(dv - 3200) < 1e-6
+    shot("3_8_rib", d)
+    row("3.8", "半" if ok else "错", (WQ4 if ok else "【没过】") + "筋：L 形支架中间平面一条线（画短了，自动延伸），厚 4：加上 {:.3f} mm³（手算三角形 800 × 4 = 3200）"
+        .format(dv) + WQ4_END, ["3_8_rib.png"], ["WQ_Rib"])
+
+    # 3.11 阵列
+    _close_all()
+    d = new_doc("Pat4")
+    b, x = body_box(d, (100, 60, 10))
+    h = b.newObject("PartDesign::SubtractiveCylinder", "Hole")
+    h.Radius, h.Height = 2.0, 10.0
+    h.Placement.Base = V(10, 10, 0)
+    d.recompute()
+    fp = patterns.fill_pattern(b, [h], x, face_at(x.Shape, 2, 10), "Square", 10, 10, 5)
+    n_fill = fp.InstanceCount
+    d2 = new_doc("Curve4")
+    b2, x2 = body_box(d2, (140, 140, 10), at=(-70, -70, 0))
+    h2 = b2.newObject("PartDesign::SubtractiveCylinder", "Hole")
+    h2.Radius, h2.Height = 3.0, 10.0
+    h2.Placement.Base = V(50, 0, 0)
+    sk = b2.newObject("Sketcher::SketchObject", "Path")
+    sk.addGeometry(Part.Circle(V(0, 0, 0), V(0, 0, 1), 50.0))
+    d2.recompute()
+    cp = patterns.curve_pattern(b2, [h2], sk, 8, True, 10.0, True)
+    dvc = 140 * 140 * 10 - cp.Shape.Volume
+    ok = n_fill == 45 and cp.InstanceCount == 8 and abs(dvc - 8 * math.pi * 9 * 10) < 1e-6
+    row("3.11", "半" if ok else "错", (WQ4 if ok else "【没过】") + "阵列：填充（100×60，方格 10、边距 5）放 {} 个（手算 45）；曲线驱动 R50 圆上 {} 个 Φ6 孔，"
+        "体积少 {:.3f}（手算 {:.3f}）；草图驱动由界面测试验".format(n_fill, cp.InstanceCount, dvc, 8 * math.pi * 90) + WQ4_END, [],
+        ["WQ_CurvePattern", "WQ_SketchPattern", "WQ_FillPattern"])
+
+    # 3.13 螺纹
+    _close_all()
+    d = new_doc("Thread4")
+    b = d.addObject("PartDesign::Body", "Body")
+    c = b.newObject("PartDesign::AdditiveCylinder", "Rod")
+    c.Radius, c.Height = 5.0, 20.0
+    d.recompute()
+    t = thread.thread(b, circ(c.Shape, 0.0, 5.0), length=20.0)
+    rs = [math.hypot(p.x, p.y) for w in t.Shape.slice(V(0, 0, 1), 10.0) for p in w.discretize(4000)]
+    rem = math.pi * 25 * 20 - t.Shape.Volume
+    hand = thread.removed_area_per_length(10, 1.5, False) * 20
+    ok = abs(2 * max(rs) - 10) < 1e-3 and abs(2 * min(rs) - 8.376) < 1e-3 and abs(rem - hand) / hand < 1e-3
+    shot("3_13_thread", d)
+    row("3.13", "半" if ok else "错", (WQ4 if ok else "【没过】") + "螺纹线：Φ10 上 {}（ISO 粗牙）长 20：牙顶直径 {:.3f}、牙底直径 {:.3f}（手算 10、8.376），"
+        "体积少 {:.3f}（手算 {:.3f}）；内螺纹、左旋由界面测试验".format(t.Size, 2 * max(rs), 2 * min(rs), rem, hand) + WQ4_END,
+        ["3_13_thread.png"], ["WQ_Thread"])
+
+    # 3.10 GB 柱头孔、装饰螺纹线
+    _close_all()
+    holes.install()
+    d = new_doc("Hole4")
+    b = d.addObject("PartDesign::Body", "Body")
+    ho = b.newObject("PartDesign::Hole", "Hole")
+    ho.ThreadType = "ISOMetricProfile"
+    ho.ThreadSize = holes.coarse_name("M8")
+    ho.HoleCutType = holes.TABLES[0][1]
+    gb = (ho.HoleCutDiameter.Value, ho.HoleCutDepth.Value, ho.Diameter.Value)
+    d2 = new_doc("Cosm4")
+    b2 = d2.addObject("PartDesign::Body", "Body")
+    c2 = b2.newObject("PartDesign::AdditiveCylinder", "Rod")
+    c2.Radius, c2.Height = 5.0, 30.0
+    d2.recompute()
+    ct = cosmetic.make(c2, circ(c2.Shape, 0.0, 5.0), length=20.0)
+    rr = [e.Curve.Radius for e in ct.Shape.Edges if e.Curve.__class__.__name__ == "Circle"]
+    ok = gb == (15.0, 9.0, 9.0) and rr and abs(2 * rr[0] - 8.376) < 1e-3
+    row("3.10", "半", (WQ4 if ok else "【没过】") + "孔向导：GB/T 152.3 柱头孔两张表（Eddie 给的整理稿，未与原文核对，表名带 unchecked）进了孔特征，"
+        "M8 选 GB/T 70.1 柱头：沉孔 Φ{:.1f} 深 {:.1f}、通孔 Φ{:.1f}（表里 15、9、9）；沉头孔、管螺纹用 FreeCAD 自带 ISO 表（GB 原文拿不到）；"
+        "装饰螺纹线 M10：三维画小径 {:.3f}，出图自动画（画法未与 GB/T 4459.1 原文核对）——所以本行做完也是“半”".format(
+            gb[0], gb[1], gb[2], 2 * rr[0] if rr else 0), [], ["PartDesign_Hole", "WQ_CosmeticThread", "WQ_ThreadsToDrawing"])
+
+    # 4.1 配置
+    _close_all()
+    d = new_doc("Cfg4")
+    b = d.addObject("PartDesign::Body", "Body")
+    c = b.newObject("PartDesign::AdditiveCylinder", "Shank")
+    c.Radius, c.Height = 4.0, 20.0
+    d.recompute()
+    configs.setup(b, "M8×20")
+    configs.add_param(b, c, "Height")
+    configs.add_config(b, "M8×30")
+    configs.set_value(b, "M8×30", "Shank.Height", 30)
+    configs.activate(b, "M8×20")
+    asm = d.addObject("Assembly::AssemblyObject", "Assembly")
+    ls = []
+    for i, cfg in enumerate(("M8×20", "M8×30")):
+        k = asm.newObject("App::Link", "Bolt{}".format(i + 1))
+        k.LinkedObject = b
+        k.Placement.Base = V(20 * i, 0, 0)
+        ls.append(k)
+    b.Visibility = False
+    d.recompute()
+    for k, cfg in zip(ls, ("M8×20", "M8×30")):
+        configs.set_link_config(k, cfg)
+    vols = [k.Shape.Volume for k in ls]
+    ok = abs(vols[0] - math.pi * 16 * 20) < 1e-6 and abs(vols[1] - math.pi * 16 * 30) < 1e-6
+    row("4.1", "半" if ok else "错", (WQ4 if ok else "【没过】") + "配置：螺栓两个配置 M8×20、M8×30（FreeCAD 配置表机制）；装配里同一零件两个实例同时用两个配置，"
+        "体积 {:.3f} / {:.3f}（手算 π·4²·20、π·4²·30）；明细表按配置分行".format(vols[0], vols[1]) + WQ4_END, [],
+        ["WQ_ConfigurationManager", "WQ_ComponentConfiguration"])
+    _close_all()
+
+
 # ============================================================ 六、工程图
 
 def drawing_rows():
@@ -1501,7 +1707,19 @@ def main():
                 RESULTS[rid] = {"status": "错", "note": "第三轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
             log("5.x wq", "ERROR", traceback.format_exc())
 
-    for fn in (ui_rows, sketch_rows, part_rows, param_rows, asm_all, drawing_all, other_rows, ours_rows):
+    def part4_all():
+        try:
+            import wenquest.configs  # noqa: F401 — 问渠第四轮在才测
+        except ImportError:
+            return
+        try:
+            part_rows_wq4()
+        except Exception:                            # noqa: BLE001
+            for rid in ("3.5", "3.8", "3.10", "3.11", "3.13", "4.1", "4.5"):
+                RESULTS[rid] = {"status": "错", "note": "第四轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
+            log("4 wq", "ERROR", traceback.format_exc())
+
+    for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows):
         run(fn.__name__, lambda _rid, f=fn: f())
     info = {"version": App.Version()[:4], "results": RESULTS}
     json.dump(info, open(os.path.join(OUT, "results.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

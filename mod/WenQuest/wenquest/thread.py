@@ -93,7 +93,7 @@ def thread_tool(d, P, length, internal=False, left=False):
     z0 = -2 * P
     ht = length + 4 * P
     r_h = basic(d, P)["d1"] / 2
-    helix = Part.makeHelix(P, ht, r_h, 0, left)
+    helix = Part.makeLongHelix(P, ht, r_h, 0, left)  # 每圈一段（FreeCAD 孔特征的螺纹也这样）：一整条长螺旋面显示时三角化会失败
     helix.translate(V(0, 0, z0))
     prof = groove_profile(d, P, internal, extra)
     prof.translate(V(0, 0, z0))
