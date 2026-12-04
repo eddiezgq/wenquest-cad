@@ -153,3 +153,4 @@ WQ_VariableFillet,,变半径圆角,Variable Size Fillet,,,变半径,待核
 WQ_FaceFillet,,面圆角,Face Fillet,,,面圆角,待核
 WQ_FullRoundFillet,,完整圆角,Full Round Fillet,,,完整圆角,待核
 WQ_FilletExpert,,FilletXpert,FilletXpert,圆角专家,FilletXpert,圆角专家,待核
+WQ_Rib,,筋,Rib,,,筋;加强筋,待核

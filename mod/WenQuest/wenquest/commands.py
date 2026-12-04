@@ -225,6 +225,9 @@ def register():
     Gui.addCommand("WQ_FaceFillet", FaceFilletCommand())
     Gui.addCommand("WQ_FullRoundFillet", FullRoundCommand())
     Gui.addCommand("WQ_FilletExpert", FilletExpertCommand())
+    from .rib import RibCommand
+
+    Gui.addCommand("WQ_Rib", RibCommand())
 
 
 def first_run():

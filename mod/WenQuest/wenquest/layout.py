@@ -12,6 +12,7 @@ FEATURES = [
     "PartDesign_AdditivePipe",
     "PartDesign_AdditiveLoft",
     "PartDesign_AdditiveHelix",
+    "WQ_Rib",
     "|",
     "PartDesign_Pocket",
     "PartDesign_Groove",

@@ -297,3 +297,89 @@ def test_variable_fillet_from_command_and_reopen(tmp_path, monkeypatch):
     f.RadiusEnd = 2.0
     doc.recompute()
     assert f.Shape.isValid() and abs(_end_radius(f.Shape, 20.0) - 2.0) < 1e-3 or abs(_end_radius(f.Shape, 0.0) - 2.0) < 1e-3
+
+
+# ---------------------------------------------------------------- 3.8 筋
+def _l_bracket(doc):
+    """L 形支架：水平边 x 0–60、z 0–10，竖边 x 0–10、z 0–60，宽 y 0–40。"""
+    body = doc.addObject("PartDesign::Body", "Body")
+    a = body.newObject("PartDesign::AdditiveBox", "Leg1")
+    a.Length, a.Width, a.Height = 60.0, 40.0, 10.0
+    b = body.newObject("PartDesign::AdditiveBox", "Leg2")
+    b.Length, b.Width, b.Height = 10.0, 40.0, 60.0
+    doc.recompute()
+    return body
+
+
+def _line_sketch(body, p0, p1, placement):
+    import FreeCAD
+    import Part
+
+    sk = body.newObject("Sketcher::SketchObject", "RibSketch")
+    sk.Placement = placement
+    sk.addGeometry(Part.LineSegment(FreeCAD.Vector(*p0, 0), FreeCAD.Vector(*p1, 0)))
+    body.Document.recompute()
+    return sk
+
+
+def _xz_mid():
+    import FreeCAD
+
+    # 草图 x → 全局 X，草图 y → 全局 Z，放在 y = 20 的中间平面
+    return FreeCAD.Placement(FreeCAD.Vector(0, 20, 0), FreeCAD.Rotation(FreeCAD.Vector(1, 0, 0), 90))
+
+
+@pytest.mark.parametrize("p0,p1", [((10, 50), (50, 10)), ((15, 45), (45, 15))])
+def test_rib_parallel_adds_triangle(p0, p1):
+    """3.8 筋：L 形支架中间平面画线 (10, 50)–(50, 10)，筋厚 4（两侧各 2）：加上三角形 (10,10)(10,50)(50,10)
+    面积 800 × 4 = 3200 mm³。线画短一点（两端不碰实体），自动延伸，结果一样。"""
+    from wenquest import rib
+
+    doc = new_doc("Rib")
+    body = _l_bracket(doc)
+    v0 = body.Tip.Shape.Volume
+    assert abs(v0 - (60 * 40 * 10 + 10 * 40 * 50)) < 1e-6
+    sk = _line_sketch(body, p0, p1, _xz_mid())
+    r = rib.rib(body, sk, 4.0)
+    assert body.Tip is r and r.Shape.isValid() and len(r.Shape.Solids) == 1
+    assert abs(r.Shape.Volume - v0 - 3200.0) < 1e-6
+    bb = r.Shape.BoundBox
+    assert abs(bb.YMax - 40) < 1e-9 and abs(bb.XMax - 60) < 1e-9 and abs(bb.ZMax - 60) < 1e-9
+
+
+def test_rib_one_side_and_normal_direction():
+    """单侧厚度：筋在 y 20–24（侧 1）或 16–20（侧 2），体积一样 3200。垂直于草图：100×60×10 的板上方 z = 30
+    的草图里画一条 y = 30 的线，筋向下长到板面：20（高）× 4（厚）× 100（长）= 8000 mm³。"""
+    import FreeCAD
+
+    from wenquest import rib
+
+    doc = new_doc("Rib2")
+    body = _l_bracket(doc)
+    v0 = body.Tip.Shape.Volume
+    sk = _line_sketch(body, (10, 50), (50, 10), _xz_mid())
+    r = rib.rib(body, sk, 4.0, side="Side1")
+    assert abs(r.Shape.Volume - v0 - 3200.0) < 1e-6
+    added = r.Shape.cut(r.BaseFeature.Shape).BoundBox
+    assert (round(added.YMin, 6), round(added.YMax, 6)) in ((20.0, 24.0), (16.0, 20.0))
+
+    doc2 = new_doc("Rib3")
+    body2 = _box_body(doc2, (100.0, 60.0, 10.0))
+    sk2 = _line_sketch(body2, (20, 30), (80, 30), FreeCAD.Placement(FreeCAD.Vector(0, 0, 30), FreeCAD.Rotation()))
+    r2 = rib.rib(body2, sk2, 4.0, direction="NormalToSketch")
+    assert r2.Shape.isValid() and len(r2.Shape.Solids) == 1
+    assert abs(r2.Shape.Volume - 60000.0 - 8000.0) < 1e-6
+    assert abs(r2.Shape.BoundBox.ZMax - 30) < 1e-9
+
+
+def test_rib_that_reaches_nothing_is_an_error():
+    """草图线在实体外很远、两边都没被实体围住：报错，不硬做。"""
+    import FreeCAD
+
+    from wenquest import rib
+
+    doc = new_doc("RibBad")
+    body = _box_body(doc, (20.0, 20.0, 20.0))
+    sk = _line_sketch(body, (100, 100), (120, 100), FreeCAD.Placement(FreeCAD.Vector(0, 0, 50), FreeCAD.Rotation()))
+    r = rib.rib(body, sk, 2.0)
+    assert "Invalid" in r.State or r.Shape.isNull()

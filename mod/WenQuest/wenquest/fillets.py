@@ -38,9 +38,8 @@ class VariableFillet(pdfeature.Feature):
 
 def variable_fillet(body, edges, r1, r2):
     obj = pdfeature.new_feature(body, "PartDesign::FeaturePython", "VariableFillet", VariableFillet,
-                                tr("变半径圆角", "Variable Fillet"))
-    obj.Edges = list(edges)
-    obj.RadiusStart, obj.RadiusEnd = r1, r2
+                                tr("变半径圆角", "Variable Fillet"),
+                                {"Edges": list(edges), "RadiusStart": r1, "RadiusEnd": r2})
     body.Document.recompute()
     return obj
 
@@ -77,8 +76,8 @@ class FaceFillet(pdfeature.Feature):
 
 def face_fillet(body, faces1, faces2, r):
     obj = pdfeature.new_feature(body, "PartDesign::FeaturePython", "FaceFillet", FaceFillet,
-                                tr("面圆角", "Face Fillet"))
-    obj.Faces1, obj.Faces2, obj.Radius = list(faces1), list(faces2), r
+                                tr("面圆角", "Face Fillet"),
+                                {"Faces1": list(faces1), "Faces2": list(faces2), "Radius": r})
     body.Document.recompute()
     return obj
 
@@ -147,8 +146,8 @@ class FullRoundFillet(pdfeature.Feature):
 
 def full_round(body, side1, center, side2):
     obj = pdfeature.new_feature(body, "PartDesign::FeaturePython", "FullRoundFillet", FullRoundFillet,
-                                tr("完整圆角", "Full Round Fillet"))
-    obj.Side1, obj.Center, obj.Side2 = side1, center, side2
+                                tr("完整圆角", "Full Round Fillet"),
+                                {"Side1": side1, "Center": center, "Side2": side2})
     body.Document.recompute()
     return obj
 

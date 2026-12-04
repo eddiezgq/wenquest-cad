@@ -49,7 +49,7 @@ def base_shape(obj):
     return s
 
 
-def new_feature(body, typ, name, proxy, label=None):
+def new_feature(body, typ, name, proxy, label=None, props=None):
     """在实体结尾加一个问渠 Python 特征。typ：PartDesign::FeaturePython / FeatureAdditivePython /
     FeatureSubtractivePython。proxy 是特征类（构造时加属性）。"""
     doc = body.Document
@@ -58,6 +58,8 @@ def new_feature(body, typ, name, proxy, label=None):
     proxy(obj)
     if label:
         obj.Label = label
+    for k, v in (props or {}).items():  # 先填好属性再重算（不然第一次重算会报缺东西）
+        setattr(obj, k, v)
     if FreeCAD.GuiUp:
         ViewProvider(obj.ViewObject)
     doc.recompute()
