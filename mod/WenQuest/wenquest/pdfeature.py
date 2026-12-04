@@ -44,9 +44,7 @@ def base_shape(obj):
     b = getattr(obj, "BaseFeature", None)
     if b is None or b.Shape.isNull():
         return Part.Shape()
-    s = b.Shape.copy()
-    s.Placement = FreeCAD.Placement()
-    return s
+    return b.Shape.copy()  # 形体自带的 Placement 就是它在实体里的位置（零件设计的基本体特征靠它定位），不能清掉
 
 
 def new_feature(body, typ, name, proxy, label=None, props=None):

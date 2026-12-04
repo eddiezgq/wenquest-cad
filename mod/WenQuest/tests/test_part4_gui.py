@@ -383,3 +383,139 @@ def test_rib_that_reaches_nothing_is_an_error():
     sk = _line_sketch(body, (100, 100), (120, 100), FreeCAD.Placement(FreeCAD.Vector(0, 0, 50), FreeCAD.Rotation()))
     r = rib.rib(body, sk, 2.0)
     assert "Invalid" in r.State or r.Shape.isNull()
+
+
+# ---------------------------------------------------------------- 3.11 阵列
+def _plate_with_hole(doc, size, at, r, origin=(0.0, 0.0, 0.0)):
+    """板（加法长方体，从 origin 开始）+ 一个贯穿的圆孔（减法圆柱，孔心 at）。返回 (body, 板, 孔)。"""
+    import FreeCAD
+
+    body = doc.addObject("PartDesign::Body", "Body")
+    box = body.newObject("PartDesign::AdditiveBox", "Plate")
+    box.Length, box.Width, box.Height = size
+    box.Placement.Base = FreeCAD.Vector(*origin)
+    hole = body.newObject("PartDesign::SubtractiveCylinder", "Hole")
+    hole.Radius, hole.Height = r, size[2]
+    hole.Placement.Base = FreeCAD.Vector(at[0], at[1], origin[2])
+    doc.recompute()
+    return body, box, hole
+
+
+def _hole_centers(shape, r):
+    """形体上半径 r 的整圆边的圆心 (x, y)（孔的上下口；三点定圆心，不依赖曲线对象的局部坐标）。"""
+    out = []
+    for e in shape.Edges:
+        if e.Curve.__class__.__name__ != "Circle" or not e.isClosed():
+            continue
+        p = e.discretize(4)[:3]
+        a, b, c = p
+        ab, ac = b - a, c - a
+        n = ab.cross(ac)
+        if n.Length < 1e-12:
+            continue
+        o = a + (n.cross(ab) * ac.dot(ac) + ac.cross(n) * ab.dot(ab)) * (1.0 / (2 * n.dot(n)))
+        if abs((a - o).Length - r) < 1e-6:
+            out.append((round(o.x, 6) + 0.0, round(o.y, 6) + 0.0))
+    return sorted(set(out))
+
+
+def test_curve_driven_pattern_on_circle():
+    """3.11 曲线驱动：R50 整圆上 8 个 Φ6 孔，在整条圆上均分：孔心都在半径 50.000 上，相邻夹角 45.000°。"""
+    import FreeCAD
+    import Part
+
+    from wenquest import patterns
+
+    doc = new_doc("CurvePat")
+    body, _box, hole = _plate_with_hole(doc, (140.0, 140.0, 10.0), (50.0, 0.0), 3.0, (-70.0, -70.0, 0.0))
+    sk = body.newObject("Sketcher::SketchObject", "Path")
+    sk.addGeometry(Part.Circle(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(0, 0, 1), 50.0))
+    doc.recompute()
+    p = patterns.curve_pattern(body, [hole], sk, 8, equal=True, align=True)
+    assert p.Shape.isValid() and p.InstanceCount == 8
+    cs = _hole_centers(p.Shape, 3.0)
+    assert len(cs) == 8
+    angs = sorted(math.degrees(math.atan2(y, x)) % 360 for x, y in cs)
+    for x, y in cs:
+        assert abs(math.hypot(x, y) - 50.0) < 1e-6
+    gaps = [angs[i + 1] - angs[i] for i in range(7)]
+    assert max(abs(g - 45.0) for g in gaps) < 1e-6
+    assert abs(p.Shape.Volume - (140 * 140 * 10 - 8 * math.pi * 9 * 10)) < 1e-6
+
+
+def test_sketch_driven_pattern_puts_a_copy_on_each_point():
+    """3.11 草图驱动：草图里 5 个点（其中一个就是种子位置），5 个孔的孔心和点一致。"""
+    import FreeCAD
+    import Part
+
+    from wenquest import patterns
+
+    doc = new_doc("SketchPat")
+    body, _box, hole = _plate_with_hole(doc, (100.0, 60.0, 10.0), (10.0, 10.0), 2.0)
+    sk = body.newObject("Sketcher::SketchObject", "Points")
+    sk.Placement = FreeCAD.Placement(FreeCAD.Vector(0, 0, 10), FreeCAD.Rotation())
+    pts = [(10, 10), (30, 20), (55, 35), (80, 15), (90, 50)]
+    for x, y in pts:
+        sk.addGeometry(Part.Point(FreeCAD.Vector(x, y, 0)))
+    doc.recompute()
+    p = patterns.sketch_pattern(body, [hole], sk)
+    assert p.InstanceCount == 5
+    assert _hole_centers(p.Shape, 2.0) == sorted((float(x), float(y)) for x, y in pts)
+
+
+def test_fill_pattern_square_and_circular():
+    """3.11 填充：100×60 的面，Φ4 种子孔在 (10, 10)，方格 10 × 10，边距 5：x 10…90 × y 10…50 共 9 × 5 = 45 个，
+    压边的（x = 0、100 或 y = 0、60）一个都没有；体积少 45 × π × 2² × 10。
+    同心圆：100×100 的面，种子在中心，圈距 10、圈上间距 10、边距 5：半径 r 的圈放 ⌊2πr/10⌋ 个，
+    孔心要在 7…93 的方框里（|x − 50|、|y − 50| ≤ 43）：r = 10…40 四圈整圈都在（6 + 12 + 18 + 25），
+    r = 50 那圈 31 个里只有对角线附近 10 个在（|50 cos a|、|50 sin a| 都 ≤ 43），r ≥ 60 的圈没有：
+    共 1 + 6 + 12 + 18 + 25 + 10 = 72 个。"""
+    from wenquest import patterns
+
+    doc = new_doc("FillPat")
+    body, box, hole = _plate_with_hole(doc, (100.0, 60.0, 10.0), (10.0, 10.0), 2.0)
+    top = _face_name(box.Shape, 2, 10.0)
+    p = patterns.fill_pattern(body, [hole], box, top, "Square", 10.0, 10.0, 5.0)
+    assert p.InstanceCount == 45
+    cs = _hole_centers(p.Shape, 2.0)
+    assert cs == sorted((float(x), float(y)) for x in range(10, 91, 10) for y in range(10, 51, 10))
+    assert abs(p.Shape.Volume - (60000 - 45 * math.pi * 4 * 10)) < 1e-5
+
+    doc2 = new_doc("FillPat2")
+    body2, box2, hole2 = _plate_with_hole(doc2, (100.0, 100.0, 10.0), (50.0, 50.0), 2.0)
+    p2 = patterns.fill_pattern(body2, [hole2], box2, _face_name(box2.Shape, 2, 10.0), "Circular", 10.0, 10.0, 5.0)
+    ring50 = sum(1 for i in range(31) if abs(50 * math.cos(2 * math.pi * i / 31)) <= 43
+                 and abs(50 * math.sin(2 * math.pi * i / 31)) <= 43)
+    assert ring50 == 10
+    assert p2.InstanceCount == 1 + 6 + 12 + 18 + 25 + ring50
+
+
+def test_pattern_commands_from_selection(monkeypatch):
+    """界面：选孔特征和点草图 → “草图驱动的阵列”；选孔特征和板的上表面 → “填充阵列”（填 10、10、5）。"""
+    import FreeCAD
+    import FreeCADGui as Gui
+    import Part
+
+    from wenquest import pdfeature
+
+    doc = new_doc("PatCmd")
+    body, box, hole = _plate_with_hole(doc, (100.0, 60.0, 10.0), (10.0, 10.0), 2.0)
+    sk = body.newObject("Sketcher::SketchObject", "Points")
+    sk.Placement = FreeCAD.Placement(FreeCAD.Vector(0, 0, 10), FreeCAD.Rotation())
+    sk.addGeometry(Part.Point(FreeCAD.Vector(50, 30, 0)))
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(hole)
+    Gui.Selection.addSelection(sk)
+    assert Gui.Command.get("WQ_SketchPattern").isActive()
+    Gui.runCommand("WQ_SketchPattern")
+    pump()
+    assert body.Tip.WQType == "WQSketchPattern" and body.Tip.InstanceCount == 2
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(hole)
+    Gui.Selection.addSelection(doc.Name, box.Name, _face_name(box.Shape, 2, 10.0))
+    monkeypatch.setitem(pdfeature.ASK, "numbers", lambda title, fields: [10.0, 10.0, 5.0])
+    assert Gui.Command.get("WQ_FillPattern").isActive()
+    Gui.runCommand("WQ_FillPattern")
+    pump()
+    assert body.Tip.WQType == "WQFillPattern" and body.Tip.InstanceCount == 45

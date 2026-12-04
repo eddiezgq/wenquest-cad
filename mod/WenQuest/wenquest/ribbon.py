@@ -77,7 +77,9 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_SmartMate": "Assembly_CreateJointFixed", "WQ_MassProperties": "Std_Measure",
              "WQ_VariableFillet": "PartDesign_Fillet", "WQ_FaceFillet": "PartDesign_Fillet",
              "WQ_FullRoundFillet": "PartDesign_Fillet", "WQ_FilletExpert": "PartDesign_Fillet",
-             "WQ_Rib": "PartDesign_AdditiveWedge"}
+             "WQ_Rib": "PartDesign_AdditiveWedge",
+             "WQ_CurvePattern": "PartDesign_PolarPattern", "WQ_SketchPattern": "PartDesign_LinearPattern",
+             "WQ_FillPattern": "PartDesign_MultiTransform"}
 
 
 def command_action(cmd, parent):

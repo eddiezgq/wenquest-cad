@@ -228,6 +228,11 @@ def register():
     from .rib import RibCommand
 
     Gui.addCommand("WQ_Rib", RibCommand())
+    from .patterns import CurvePatternCommand, FillPatternCommand, SketchPatternCommand
+
+    Gui.addCommand("WQ_CurvePattern", CurvePatternCommand())
+    Gui.addCommand("WQ_SketchPattern", SketchPatternCommand())
+    Gui.addCommand("WQ_FillPattern", FillPatternCommand())
 
 
 def first_run():
