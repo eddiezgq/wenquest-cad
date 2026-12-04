@@ -61,7 +61,7 @@
   },
   "1.9": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 147 行，SolidWorks 叫法 121 个，其中 78 个对到 SolidWorks 官方中文资料原文，43 个待核；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 149 行，SolidWorks 叫法 123 个，其中 78 个对到 SolidWorks 官方中文资料原文，45 个待核；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_part_zh.png"
@@ -446,15 +446,17 @@
   },
   "5.3": {
    "status": "半",
-   "note": "服务器实测通过（细则-对标SW-3）：高级配合：限制距离 10–30 mm（滑块从 40 挪进 30.000）、宽度（16 宽槽里 10 宽凸台居中 x=13.000，槽改 20 宽后 x=15.000，手算 13、15）、限制角度、对称；路径、线性耦合要改求解器，在 3b；等 Eddie 本机验过改“有”",
+   "note": "服务器实测通过（细则-对标SW-3b）：线性耦合 r = 2：A 走 2.000、B 走 4.000（手算 2 倍）；对称（双向）：挪 C 后 B 左面 35.000、C 右面 -35.000（手算互为相反数）；宽度（原生）：x = 13.000 → 槽改 20 宽后 15.000（手算 13、15）；只限距离 10–30：滑块从 40 挪进 30.000，没建滑动配合；路径：圆 R = 50 按 78.540 驱动，点在 (-0.0000, 50.0000, -0.0000)（手算 (0, 50, 0)）；只限夹角、拖动由界面测试验；等 Eddie 本机验过改“有”",
    "shots": [
-    "5_3_width.png"
+    "5_3_path.png"
    ],
    "commands": {
     "WQ_LimitDistance": true,
     "WQ_LimitAngle": true,
     "WQ_WidthMate": true,
-    "WQ_SymmetricMate": true
+    "WQ_SymmetricMate": true,
+    "WQ_PathMate": true,
+    "WQ_LinearCoupler": true
    }
   },
   "5.4": {
