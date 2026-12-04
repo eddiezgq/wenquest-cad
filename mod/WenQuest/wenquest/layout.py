@@ -81,6 +81,7 @@ SKETCH = [
 
 EVALUATE = [
     "Std_Measure",
+    "WQ_MassProperties",
     "Part_CheckGeometry",
     "|",
     "Std_ToggleClipPlane",

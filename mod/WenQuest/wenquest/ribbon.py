@@ -74,7 +74,7 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_LimitDistance": "Assembly_CreateJointSlider", "WQ_LimitAngle": "Assembly_CreateJointRevolute",
              "WQ_WidthMate": "Assembly_CreateJointDistance", "WQ_SymmetricMate": "Assembly_CreateJointParallel",
              "WQ_PathMate": "Assembly_CreateJointCylindrical", "WQ_LinearCoupler": "Assembly_CreateJointRackPinion",
-             "WQ_SmartMate": "Assembly_CreateJointFixed"}
+             "WQ_SmartMate": "Assembly_CreateJointFixed", "WQ_MassProperties": "Std_Measure"}
 
 
 def command_action(cmd, parent):

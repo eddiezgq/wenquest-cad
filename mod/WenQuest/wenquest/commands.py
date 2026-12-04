@@ -216,6 +216,9 @@ def register():
     from .smartmate import SmartMateCommand
 
     Gui.addCommand("WQ_SmartMate", SmartMateCommand())
+    from .massprops import MassPropertiesCommand
+
+    Gui.addCommand("WQ_MassProperties", MassPropertiesCommand())
 
 
 def first_run():
