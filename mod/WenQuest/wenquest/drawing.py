@@ -109,6 +109,12 @@ def standard_3_view(page=None, objs=None):
     doc.recompute()
     autofill_title_block(page)
     doc.recompute()
+    try:
+        from . import cosmetic
+
+        cosmetic.annotate_page(page)  # 零件里的装饰螺纹线自动画上（细则-对标SW-4 第 6 步）
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: cosmetic threads not drawn: {}\n".format(e))
     _refresh_page(page)
     return grp
 

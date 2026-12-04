@@ -236,6 +236,10 @@ def register():
     from .thread import ThreadCommand
 
     Gui.addCommand("WQ_Thread", ThreadCommand())
+    from .cosmetic import CosmeticThreadCommand, ThreadsToDrawingCommand
+
+    Gui.addCommand("WQ_CosmeticThread", CosmeticThreadCommand())
+    Gui.addCommand("WQ_ThreadsToDrawing", ThreadsToDrawingCommand())
 
 
 def first_run():

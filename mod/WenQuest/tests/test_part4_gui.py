@@ -632,3 +632,65 @@ def test_internal_thread_in_hole():
     assert abs(max(hole) - 5.0) < 1e-3 and abs(min(hole) - d1 / 2) < 1e-3
     hand = thread.removed_area_per_length(10.0, 1.5, True) * 20
     assert abs((v0 - t.Shape.Volume) - hand) / hand < 1e-3
+
+
+# ---------------------------------------------------------------- 3.10 GB 柱头孔、装饰螺纹线
+def test_gb_counterbore_tables_in_hole_feature():
+    """3.10：问渠把 GB/T 152.3 两张柱头孔表（Eddie 给的整理稿，未与原文核对）装进孔特征。逐行核：
+    选 GB 表后孔特征的沉孔直径 d2、深度 t 和表一致；孔特征自己的通孔直径（ISO 273 中等）和表里的 d1 一致。"""
+    from wenquest import holes
+
+    holes.install()
+    doc = new_doc("GBHole")
+    body = doc.addObject("PartDesign::Body", "Body")
+    h = body.newObject("PartDesign::Hole", "Hole")
+    h.ThreadType = "ISOMetricProfile"
+    checked = 0
+    for _f, name, rows in holes.TABLES:
+        for nominal, (d1, d2, t, _d3) in rows.items():
+            size = holes.coarse_name(nominal)
+            assert size is not None, nominal
+            h.ThreadSize = size
+            h.ThreadFit = "Medium" if "Medium" in h.getEnumerationsOfProperty("ThreadFit") else \
+                h.getEnumerationsOfProperty("ThreadFit")[0]
+            assert name in h.getEnumerationsOfProperty("HoleCutType")
+            h.HoleCutType = name
+            assert abs(h.HoleCutDiameter.Value - d2) < 1e-9, (name, nominal)
+            assert abs(h.HoleCutDepth.Value - t) < 1e-9, (name, nominal)
+            assert abs(h.Diameter.Value - d1) < 1e-9, (name, nominal, h.Diameter.Value, d1)
+            checked += 1
+    assert checked == 25
+
+
+def test_cosmetic_thread_3d_and_drawing():
+    """3.10 装饰螺纹线：Φ10 × 30 的轴，下端圆边标 M10 长 20：三维里画小径 8.376 的范围；放标准三视图后自动加线：
+    主视图（侧视）两条细线相距 8.376、长 20，终止线（粗）长 10；俯视图（端视）3/4 圈细线圆，半径 4.188。"""
+    from wenquest import cosmetic, drawing, newdoc
+
+    doc = new_doc("Cosm")
+    body = _rod(doc, 5.0, 30.0)
+    ct = cosmetic.make(body.Tip, _circle_edge(body.Tip.Shape, 0.0, 5.0), length=20.0)
+    assert ct.Size == "M10x1.5" and not ct.Internal
+    d1 = 10 - 1.25 * math.sqrt(3) / 2 * 1.5
+    circles = [e for e in ct.Shape.Edges if e.Curve.__class__.__name__ == "Circle"]
+    assert len(circles) == 2 and all(abs(e.Curve.Radius - d1 / 2) < 1e-9 for e in circles)
+    assert abs(ct.Shape.BoundBox.ZMax - 20.0) < 1e-9
+    _d, page = newdoc.new_drawing(doc=doc)
+    drawing.standard_3_view(page, [body])
+    pump()
+    views = {v.Label: v for v in cosmetic._part_views(page)}
+    front = [v for v in views.values() if abs(v.Direction.y + 1) < 1e-9][0]
+    top = [v for v in views.values() if abs(v.Direction.z - 1) < 1e-9][0]
+    ft = getattr(front, cosmetic.TAGS)
+    assert len(ft) == 3
+    edges = [front.getCosmeticEdge(t) for t in ft]
+    lengths = sorted(round((e.End - e.Start).Length, 6) for e in edges)
+    assert lengths == [10.0, 20.0, 20.0]
+    thin = [e for e in edges if abs((e.End - e.Start).Length - 20.0) < 1e-6]
+    sep = abs(thin[0].Start.x - thin[1].Start.x)
+    assert abs(sep - d1) < 1e-6
+    # 两条小径线细（0.25）、终止线粗（0.5），都是实线
+    by_len = sorted(((e.End - e.Start).Length, e.Format["weight"], e.Format["style"]) for e in edges)
+    assert [(round(a, 6), w, st) for a, w, st in by_len] == [(10.0, 0.5, 1), (20.0, 0.25, 1), (20.0, 0.25, 1)]
+    tt = getattr(top, cosmetic.TAGS)
+    assert len(tt) == 1 and abs(top.getCosmeticEdge(tt[0]).Radius - d1 / 2) < 1e-6

@@ -36,6 +36,7 @@ FEATURES = [
     "WQ_FillPattern",
     "|",
     "PartDesign_Hole",
+    "WQ_CosmeticThread",
     ("下拉", "参考几何体", "Reference Geometry", "PartDesign_Plane",
      ["PartDesign_Plane", "PartDesign_Line", "PartDesign_Point", "PartDesign_CoordinateSystem"]),
     "PartDesign_Boolean",
@@ -181,6 +182,7 @@ DRAWING_ANNOTATE = [
     "TechDraw_ExtensionCircleCenterLines",
     "TechDraw_ExtensionThreadHoleSide",
     "TechDraw_ExtensionThreadBoltSide",
+    "WQ_ThreadsToDrawing",
     "|",
     "TechDraw_FillTemplateFields",
 ]

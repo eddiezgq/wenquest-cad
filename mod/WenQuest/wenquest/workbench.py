@@ -141,6 +141,16 @@ def setup():
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: collision detection not restored: {}\n".format(e))
     try:
+        from PySide import QtCore
+
+        from . import holes
+
+        # GB 柱头孔表写进用户数据目录，孔特征“沉孔类型”里能选（细则-对标SW-4 第 6 步）。
+        # 要读 FreeCAD 的螺纹规格表（建一个临时文档），等主窗口起来以后再做。
+        QtCore.QTimer.singleShot(1500, holes.install_quietly)
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: GB hole tables not installed: {}\n".format(e))
+    try:
         done = commands.first_run()
         if done:
             FreeCAD.Console.PrintLog("WenQuest: first-run defaults " + ", ".join(done) + "\n")

@@ -80,7 +80,9 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_Rib": "PartDesign_AdditiveWedge",
              "WQ_CurvePattern": "PartDesign_PolarPattern", "WQ_SketchPattern": "PartDesign_LinearPattern",
              "WQ_FillPattern": "PartDesign_MultiTransform",
-             "WQ_Thread": "PartDesign_SubtractiveHelix"}
+             "WQ_Thread": "PartDesign_SubtractiveHelix",
+             "WQ_CosmeticThread": "TechDraw_ExtensionThreadBoltSide",
+             "WQ_ThreadsToDrawing": "TechDraw_ExtensionThreadHoleSide"}
 
 
 def command_action(cmd, parent):

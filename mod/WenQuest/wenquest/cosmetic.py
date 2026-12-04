@@ -1,0 +1,249 @@
+"""装饰螺纹线（细则-对标SW-4 第 6 步，对标表 3.10；SolidWorks 的“装饰螺纹线”）。
+
+零件里选圆柱（外螺纹）或孔（内螺纹）的一条圆边，标螺纹规格和长度，存成一个问渠对象（不改实体）：
+- 三维里画出螺纹范围：外螺纹画小径、内螺纹画大径（两端各一个圆 + 四条母线），细线。
+- 出工程图时（问渠“标准三视图”放好后，或点“装饰螺纹线进工程图”）按机械制图通行画法自动加线：
+  侧视图：外螺纹小径、内螺纹大径画细实线，螺纹终止线画粗实线（到大径）；
+  端视图：外螺纹小径、内螺纹大径画约 3/4 圈的细实线圆。
+  画法**未与 GB/T 4459.1 原文核对**（12-04 Eddie：原文拿不到），线型粗细取 0.25 / 0.5 mm。
+规格用 ISO 普通螺纹表（thread.sizes），尺寸由基本牙型公式算（thread.basic）。
+"""
+
+import math
+
+import FreeCAD
+
+from . import thread as _thread
+from .i18n import tr
+
+THIN, THICK = 0.25, 0.5
+TAGS = "WQCosmeticThreadTags"
+
+
+def _frame(obj):
+    """(全局圆心, 全局轴向（指向实体里）, 内螺纹?, 大径, 小径)"""
+    src, subs = obj.Support
+    shape = src.Shape
+    c, ax, r, internal = _thread.edge_frame(shape, subs[0])
+    pl = src.getGlobalPlacement() if hasattr(src, "getGlobalPlacement") else FreeCAD.Placement()
+    # 零件设计特征的形体在实体局部坐标里（不含实体的位置）
+    body = None
+    for o in src.InList:
+        if o.TypeId == "PartDesign::Body":
+            body = o
+    if body is not None:
+        pl = body.getGlobalPlacement()
+    d, P = _thread.parse(obj.Size)
+    b = _thread.basic(d, P)
+    return pl.multVec(c), pl.Rotation.multVec(ax), internal, d, b["d1"]
+
+
+class CosmeticThread:
+    def __init__(self, obj):
+        obj.Proxy = self
+        obj.addProperty("App::PropertyLinkSub", "Support", "Thread", tr("圆边", "Circular edge"))
+        obj.addProperty("App::PropertyString", "Size", "Thread", tr("规格（ISO，如 M10x1.5）", "Size"))
+        obj.addProperty("App::PropertyLength", "Length", "Thread", tr("螺纹长度", "Thread length"))
+        obj.addProperty("App::PropertyBool", "Internal", "Thread", tr("内螺纹", "Internal"))
+        obj.addProperty("App::PropertyString", "WQType", "WenQuest", "")
+        obj.WQType = "WQCosmeticThread"
+        obj.setEditorMode("Internal", 1)
+        obj.setEditorMode("WQType", 1)
+
+    def execute(self, obj):
+        import Part
+
+        c, ax, internal, d, d1 = _frame(obj)
+        obj.Internal = internal
+        r = (d if internal else d1) / 2
+        L = float(obj.Length)
+        u = ax.cross(FreeCAD.Vector(0, 0, 1) if abs(ax.z) < 0.9 else FreeCAD.Vector(1, 0, 0)).normalize()
+        v = ax.cross(u)
+        edges = [Part.makeCircle(r, c, ax), Part.makeCircle(r, c + ax * L, ax)]
+        for k in range(4):
+            a = k * math.pi / 2
+            p = c + u * (r * math.cos(a)) + v * (r * math.sin(a))
+            edges.append(Part.makeLine(p, p + ax * L))
+        obj.Shape = Part.makeCompound(edges)
+
+    def onDocumentRestored(self, obj):
+        obj.Proxy = self
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+
+class ViewProviderCosmeticThread:
+    def __init__(self, vobj):
+        vobj.Proxy = self
+        vobj.LineWidth = 1.0
+        vobj.LineColor = (0.15, 0.35, 0.75)
+
+    def attach(self, vobj):
+        self.Object = vobj.Object
+
+    def getIcon(self):
+        try:
+            import FreeCADGui as Gui
+
+            return Gui.Command.get("TechDraw_ExtensionThreadBoltSide").getInfo().get("pixmap", "") or ""
+        except Exception:
+            return ""
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+
+def make(feature, edge, size=None, length=10.0):
+    """在零件设计特征 feature 的圆边 edge 上加装饰螺纹线。size 不给就按直径挑 ISO 粗牙。"""
+    doc = feature.Document
+    _c, _ax, r, internal = _thread.edge_frame(feature.Shape, edge)
+    obj = doc.addObject("Part::FeaturePython", "CosmeticThread")
+    CosmeticThread(obj)
+    obj.Support = (feature, [edge])
+    obj.Size = size or _thread.default_size(r, internal)
+    obj.Length = length
+    obj.Label = tr("装饰螺纹线 ", "Cosmetic thread ") + obj.Size
+    if FreeCAD.GuiUp:
+        ViewProviderCosmeticThread(obj.ViewObject)
+    doc.recompute()
+    return obj
+
+
+def threads_of(doc):
+    return [o for o in doc.Objects if getattr(o, "WQType", "") == "WQCosmeticThread"]
+
+
+def _bodies_in(view):
+    out = set()
+    for s in getattr(view, "Source", []) or []:
+        t = s.getLinkedObject(True) if hasattr(s, "getLinkedObject") else s
+        out.add(t.Name)
+        for o in getattr(t, "OutListRecursive", []):
+            out.add(o.Name)
+    return out
+
+
+def _part_views(page):
+    out = []
+    for v in page.Views:
+        if v.TypeId == "TechDraw::DrawProjGroup":
+            out += [x for x in v.Views if x.isDerivedFrom("TechDraw::DrawViewPart")]
+        elif v.isDerivedFrom("TechDraw::DrawViewPart"):
+            out.append(v)
+    return out
+
+
+def _geometry_ready(view, sec=6.0):
+    """消隐线在后台线程里算：等视图有了可见边（最多 sec 秒）。"""
+    from .modelitems import _wait
+
+    for _ in range(int(sec / 0.1)):
+        try:
+            if view.getVisibleEdges():
+                return True
+        except Exception:
+            pass
+        _wait(0.1)
+    return False
+
+
+def annotate_view(view, threads):
+    """在一个视图上画装饰螺纹线，返回新加的线的标签。先删掉上次问渠画的。"""
+    if not _geometry_ready(view):
+        return []
+    if TAGS not in view.PropertiesList:
+        view.addProperty("App::PropertyStringList", TAGS, "WenQuest", tr("问渠画的螺纹线", "WenQuest thread lines"))
+        view.setEditorMode(TAGS, 2)
+    for t in getattr(view, TAGS):
+        try:
+            view.removeCosmeticEdge(t)
+        except Exception:
+            pass
+    tags = []
+    dview = FreeCAD.Vector(view.Direction).normalize()
+    inside = _bodies_in(view)
+    for th in threads:
+        src = th.Support[0]
+        if src.Name not in inside:
+            continue
+        c, ax, internal, d, d1 = _frame(th)
+        L = float(th.Length)
+        r_thin = (d if internal else d1) / 2
+        k = ax.dot(dview)
+        if abs(k) < 1e-6:  # 侧视：两条细实线 + 粗实线的终止线
+            perp = dview.cross(ax).normalize()
+            for s in (1, -1):
+                p = c + perp * (s * r_thin)
+                tags.append(view.makeCosmeticLine3D(p, p + ax * L, 1, THIN))
+            e = c + ax * L
+            tags.append(view.makeCosmeticLine3D(e - perp * (d / 2), e + perp * (d / 2), 1, THICK))
+        elif abs(abs(k) - 1) < 1e-6:  # 端视：约 3/4 圈细实线圆
+            tags.append(view.makeCosmeticCircleArc3d(c, r_thin, 0.0, 270.0, 1, THIN))
+    setattr(view, TAGS, [t for t in tags if t])
+    return tags
+
+
+def annotate_page(page):
+    """图纸上所有零件视图都画上装饰螺纹线。返回画了几条线。"""
+    doc = page.Document
+    threads = threads_of(doc)
+    n = 0
+    if not threads:
+        return 0
+    doc.recompute()
+    for v in _part_views(page):
+        n += len(annotate_view(v, threads))
+    doc.recompute()
+    return n
+
+
+class CosmeticThreadCommand:
+    def GetResources(self):
+        return {"MenuText": tr("装饰螺纹线", "Cosmetic Thread"),
+                "ToolTip": tr("选圆柱或孔的圆边：标螺纹规格和长度（不改实体），出工程图时自动画螺纹线",
+                              "Mark a thread on a circular edge; drawings get thread lines automatically")}
+
+    def _pick(self):
+        import FreeCADGui as Gui
+
+        for s in Gui.Selection.getSelectionEx():
+            for n in s.SubElementNames:
+                if n.startswith("Edge"):
+                    return s.Object, n
+        return None
+
+    def IsActive(self):
+        return self._pick() is not None
+
+    def Activated(self):
+        from . import pdfeature
+
+        obj, edge = self._pick()
+        vals = pdfeature.ASK["numbers"](tr("装饰螺纹线", "Cosmetic Thread"),
+                                        [(tr("长度", "Length"), 10.0, "mm", 0.001, 1e4)])
+        if vals:
+            make(obj, edge, None, vals[0])
+
+
+class ThreadsToDrawingCommand:
+    def GetResources(self):
+        return {"MenuText": tr("装饰螺纹线进工程图", "Cosmetic Threads to Drawing"),
+                "ToolTip": tr("在当前图纸的各视图上画出零件里的装饰螺纹线（侧视两条细线 + 终止线，端视 3/4 圈）",
+                              "Draw the part's cosmetic threads on the views of this sheet")}
+
+    def IsActive(self):
+        from .drawing import active_page
+
+        return active_page() is not None
+
+    def Activated(self):
+        from .drawing import active_page
+
+        annotate_page(active_page())
