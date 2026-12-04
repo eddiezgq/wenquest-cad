@@ -196,6 +196,41 @@ def test_drag_only_highlights_when_stop_is_off():
         collision.enable(False)
 
 
+def test_ribbon_switch_buttons_toggle_and_show_state():
+    """命令区上的“碰撞检测”按钮：鼠标点一下开、再点一下关，按钮显示按下状态（12-03 本机实测发现点了没反应）。"""
+    import FreeCADGui as Gui
+    from PySide import QtCore, QtGui
+
+    try:
+        from PySide import QtWidgets
+    except ImportError:
+        QtWidgets = QtGui
+    try:
+        from PySide6 import QtTest
+    except ImportError:
+        from PySide2 import QtTest
+
+    from wenquest import collision
+
+    doc = new_doc("Switch")
+    _slider_assembly(doc)
+    collision.enable(False)
+    pump(1.0)  # 命令区按文档切到装配页
+    btn = [b for b in Gui.getMainWindow().findChildren(QtWidgets.QToolButton)
+           if b.objectName() == "wqbtn:WQ_CollisionDetection" and b.isVisible()]
+    assert btn, "命令区上没找到“碰撞检测”按钮"
+    b = btn[0]
+    try:
+        QtTest.QTest.mouseClick(b, QtCore.Qt.LeftButton)
+        pump(0.2)
+        assert collision.enabled() and b.isChecked()
+        QtTest.QTest.mouseClick(b, QtCore.Qt.LeftButton)
+        pump(0.2)
+        assert not collision.enabled() and not b.isChecked()
+    finally:
+        collision.enable(False)
+
+
 def test_solver_moves_are_not_checked():
     """不是拖动（鼠标没按着）时零件挪动不管：例如建配合、求解时。"""
     from wenquest import collision

@@ -106,8 +106,28 @@ def command_action(cmd, parent):
 
         src.changed.connect(sync)
     a.setProperty("wq_command", cmd)
+    state = _switch_state(cmd)
+    if state is not None:
+        # 开关命令（碰撞检测、碰上就停）：按钮显示开 / 关，点一下切换，命令的 Activated 收到切换后的状态。
+        # Gui.runCommand(cmd) 对开关命令传 0（等于“关”），所以点了总是关——12-03 本机实测发现。
+        a.setCheckable(True)
+        a.setChecked(state)
+        a.triggered.connect(lambda checked=False, c=cmd: _toggle(c, checked))
+        return a
     a.triggered.connect(lambda checked=False, c=cmd: _run(c))
     return a
+
+
+def _switch_state(cmd):
+    """开关命令现在开着没有；不是开关命令返回 None。"""
+    from . import collision
+
+    states = {"WQ_CollisionDetection": collision.enabled, "WQ_StopAtCollision": collision.stop_at_collision}
+    return bool(states[cmd]()) if cmd in states else None
+
+
+def _toggle(cmd, checked):
+    Gui.runCommand(cmd, 1 if checked else 0)
 
 
 def _button(action, big):

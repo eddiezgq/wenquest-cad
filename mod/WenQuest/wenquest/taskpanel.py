@@ -80,6 +80,12 @@ def run(cmd):
     """命令区、搜索框、快捷栏、笔势都走这里：记下是哪个命令，面板标题用它的 SolidWorks 叫法
     （例如“草图”先弹选基准面的面板，这时还没有正在编辑的对象）。"""
     _LAST["cmd"], _LAST["t"] = cmd, time.monotonic()
+    from .ribbon import _switch_state
+
+    state = _switch_state(cmd)
+    if state is not None:  # 开关命令（搜索框里点“碰撞检测”）：切换，不是总传 0（= 关）
+        Gui.runCommand(cmd, 0 if state else 1)
+        return
     Gui.runCommand(cmd)
 
 
