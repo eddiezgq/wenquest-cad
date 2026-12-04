@@ -754,6 +754,140 @@ WQ3 = "服务器实测通过（细则-对标SW-3）："
 WQ3_END = "；等 Eddie 本机验过改“有”"
 
 
+
+def asm_rows_3b(links, ground, face, ref):
+    """3b（细则-对标SW-3b）：求解器原生高级配合，覆盖 5.3。数值与手算对照（拖动在界面测试和 Eddie 本机验）。"""
+    import math
+
+    from wenquest import mates, nativemates
+
+    V = App.Vector
+    notes, ok = [], True
+
+    def check(cond, text):
+        nonlocal ok
+        ok = ok and bool(cond)
+        notes.append(("" if cond else "【没过】") + text)
+
+    def box(d, name, l, w, h, at=(0, 0, 0)):
+        b = d.addObject("Part::Box", name)
+        b.Length, b.Width, b.Height = l, w, h
+        b.Placement.Base = V(*at)
+        return b
+
+    def xedge(shape, y, z):
+        for i, e in enumerate(shape.Edges):
+            p, q = e.Vertexes[0].Point, e.Vertexes[-1].Point
+            if abs(p.y - y) < 1e-6 and abs(q.y - y) < 1e-6 and abs(p.z - z) < 1e-6 and abs(q.z - z) < 1e-6 \
+                    and abs(p.x - q.x) > 1:
+                return "Edge{}".format(i + 1)
+
+    mates.install()
+    # 线性耦合：两条沿 x 的滑轨，r = 2
+    _close_all()
+    d = App.newDocument("Coupler")
+    rail, a, b = box(d, "RailPart", 200, 2, 2), box(d, "APart", 10, 10, 10), box(d, "BPart", 10, 10, 10)
+    d.recompute()
+    asm, (G, G2, A, B) = links(d, [("G", rail, (-100, -2, 0)), ("G2", rail, (-100, 38, 0)), ("A", a, (20, 0, 0)),
+                                   ("B", b, (-30, 40, 0))])
+    ground(asm, G)
+    ground(asm, G2)
+    for r, k in ((G, A), (G2, B)):
+        mates.new_joint(asm, "Slider", ref(asm, r.Name + "." + xedge(rail.Shape, 2, 0)),
+                        ref(asm, k.Name + "." + xedge(a.Shape, 0, 0)))
+    A.Placement.Base.x, B.Placement.Base.x = 20, -30
+    d.recompute()
+    asm.solve()
+    nativemates.linear_coupler(asm, ref(asm, "A." + face(a.Shape, (1, 0, 0), 10)), ref(asm, "G.Face1"),
+                               ref(asm, "B." + face(b.Shape, (1, 0, 0), 10)), ref(asm, "G2.Face1"), 2.0)
+    x0, y0 = A.Placement.Base.x, B.Placement.Base.x
+    A.Placement.Base.x = x0 + 10
+    asm.solve()
+    da, db = A.Placement.Base.x - x0, B.Placement.Base.x - y0
+    check(abs(db - 2 * da) < 1e-6 and abs(da) > 1, "线性耦合 r = 2：A 走 {:.3f}、B 走 {:.3f}（手算 2 倍）".format(da, db))
+    _close_all()
+
+    # 对称（双向）：对称面 x = 0；挪 C、求解，B 跟着
+    d = App.newDocument("Sym")
+    g, blk, rail = box(d, "GroundPart", 2, 40, 30), box(d, "BlockPart", 10, 10, 10), box(d, "RailPart", 200, 2, 2)
+    d.recompute()
+    asm, (M, R, Bk, Ck) = links(d, [("Mid", g, (-2, -15, 0)), ("Rail", rail, (-100, -2, 0)), ("B", blk, (10, 0, 0)),
+                                    ("C", blk, (-40, 0, 0))])
+    ground(asm, M)
+    ground(asm, R)
+    for k in (Bk, Ck):
+        mates.new_joint(asm, "Slider", ref(asm, "Rail." + xedge(rail.Shape, 2, 0)), ref(asm, k.Name + "." + xedge(blk.Shape, 0, 0)))
+    Bk.Placement.Base.x, Ck.Placement.Base.x = 10, -40
+    d.recompute()
+    asm.solve()
+    nativemates.symmetric(asm, ref(asm, "Mid." + face(g.Shape, (1, 0, 0), 2)), ref(asm, "B." + face(blk.Shape, (-1, 0, 0), 0)),
+                          ref(asm, "C." + face(blk.Shape, (1, 0, 0), 10)))
+    s1 = Bk.Placement.Base.x + Ck.Placement.Base.x + 10
+    Ck.Placement.Base.x = -60
+    asm.solve()
+    s2 = Bk.Placement.Base.x + Ck.Placement.Base.x + 10
+    check(abs(s1) < 1e-6 and abs(s2) < 1e-6 and Bk.Placement.Base.x > 15,
+          "对称（双向）：挪 C 后 B 左面 {:.3f}、C 右面 {:.3f}（手算互为相反数）".format(Bk.Placement.Base.x, Ck.Placement.Base.x + 10))
+    _close_all()
+
+    # 宽度（原生）：16 宽槽 → 13；槽改 20 宽 → 15
+    d = App.newDocument("Width3b")
+    wl, wr = box(d, "WallL", 10, 20, 10), box(d, "WallR", 10, 20, 10, (26, 0, 0))
+    u = d.addObject("Part::MultiFuse", "Channel")
+    u.Shapes = [wl, wr]
+    tab = box(d, "TabPart", 10, 20, 10)
+    d.recompute()
+    asm, (Gr, Tb) = links(d, [("Groove", u, (0, 0, 0)), ("Tab", tab, (11, 0, 0))])
+    wl.Visibility = wr.Visibility = False
+    ground(asm, Gr)
+    nativemates.width(asm, [ref(asm, "Groove." + face(u.Shape, (1, 0, 0), 10)), ref(asm, "Groove." + face(u.Shape, (-1, 0, 0), 26))],
+                      [ref(asm, "Tab." + face(tab.Shape, (-1, 0, 0), 0)), ref(asm, "Tab." + face(tab.Shape, (1, 0, 0), 10))])
+    w1 = Tb.Placement.Base.x
+    wr.Placement.Base = V(30, 0, 0)
+    d.recompute()
+    _pump(0.3)
+    w2 = Tb.Placement.Base.x
+    check(abs(w1 - 13) < 1e-6 and abs(w2 - 15) < 1e-6, "宽度（原生）：x = {:.3f} → 槽改 20 宽后 {:.3f}（手算 13、15）".format(w1, w2))
+    _close_all()
+
+    # 只限距离：不建滑动配合，滑块从 40 挪进 30
+    d = App.newDocument("LimD3b")
+    plate, bl = box(d, "PlatePart", 100, 60, 5), box(d, "BlockPart", 10, 10, 10)
+    d.recompute()
+    asm, (P, Bl) = links(d, [("Plate", plate, (0, 0, 0)), ("Block", bl, (40, 20, 5))])
+    ground(asm, P)
+    m = nativemates.limit_distance(asm, ref(asm, "Plate." + face(plate.Shape, (-1, 0, 0), 0)),
+                                   ref(asm, "Block." + face(bl.Shape, (-1, 0, 0), 0)), 10, 30)
+    sliders = [j for j in mates._joints(asm) if j.JointType == "Slider"]
+    check(abs(nativemates.signed_distance(m) - 30) < 1e-6 and not sliders,
+          "只限距离 10–30：滑块从 40 挪进 {:.3f}，没建滑动配合".format(nativemates.signed_distance(m)))
+    _close_all()
+
+    # 路径：R = 50 的圆，按 78.540 驱动到 (0, 50)
+    d = App.newDocument("Path3b")
+    circ = d.addObject("Part::Circle", "TrackPart")
+    circ.Radius = 50
+    car = box(d, "CarPart", 4, 4, 4)
+    d.recompute()
+    asm, (Tr, Car) = links(d, [("Track", circ, (0, 0, 0)), ("Car", car, (60, 10, 0))])
+    ground(asm, Tr)
+    nativemates.path(asm, ref(asm, "Car.Vertex1"), [ref(asm, "Track.Edge1")], drive=50 * math.pi / 2)
+    p = Car.Placement.multVec(car.Shape.Vertexes[0].Point)
+    check((p - V(0, 50, 0)).Length < 1e-4, "路径：圆 R = 50 按 78.540 驱动，点在 ({:.4f}, {:.4f}, {:.4f})（手算 (0, 50, 0)）".format(p.x, p.y, p.z))
+    try:
+        Gui.ActiveDocument.ActiveView.viewIsometric()
+        Gui.SendMsgToActiveView("ViewFit")
+    except Exception:                                # noqa: BLE001
+        pass
+    shot = _grab_with("5_3_path")
+    _close_all()
+
+    note = ("服务器实测通过（细则-对标SW-3b）：" if ok else "服务器实测没过（细则-对标SW-3b）：") + "；".join(notes) \
+        + "；只限夹角、拖动由界面测试验；等 Eddie 本机验过改“有”"
+    RESULTS["5.3"] = {"status": "半", "note": note, "shots": [shot],
+                      "commands": {c: True for c in ("WQ_LimitDistance", "WQ_LimitAngle", "WQ_WidthMate", "WQ_SymmetricMate",
+                                                     "WQ_PathMate", "WQ_LinearCoupler")}}
+
 def asm_rows_wq():
     """问渠界面层在：5.3、5.5、5.6、5.7 按第三轮实测（覆盖 asm_rows 里的这几行）。数值与手算对照。"""
     import JointObject
@@ -947,6 +1081,14 @@ def asm_rows_wq():
         + WQ3_END, [s56], ["WQ_Interference", "WQ_Clearance"])
     row("5.7", st(ok57), pre(ok57) + "拖动时碰撞检测：每步 7 mm 拖向挡块，碰上停在 x={:.3f}（手算 40），碰到的面标红".format(x57)
         + WQ3_END, [s57], ["WQ_CollisionDetection", "WQ_StopAtCollision"])
+    try:
+        from wenquest import nativemates
+
+        if nativemates.supported():
+            asm_rows_3b(links, ground, face, ref)
+    except Exception:                                # noqa: BLE001
+        RESULTS["5.3"] = {"status": "错", "note": "3b 实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
+        log("5.3 3b", "ERROR", traceback.format_exc())
 
 
 # ============================================================ 六、工程图
