@@ -42,6 +42,7 @@ FEATURES = [
     "PartDesign_Boolean",
     "|",
     "PartDesign_Body",
+    "WQ_ConfigurationManager",
     "Std_SetMaterial",  # 编辑材料：工程图标题栏的材料、重量从这里来（第二轮 6.10）
 ]
 
@@ -127,6 +128,7 @@ ASSEMBLY = [
     ("下拉", "高级配合", "Advanced Mates", "WQ_LimitDistance",
      ["WQ_LimitDistance", "WQ_LimitAngle", "WQ_WidthMate", "WQ_SymmetricMate", "WQ_PathMate",
       "WQ_LinearCoupler"]),
+    "WQ_ComponentConfiguration",
     "Assembly_ToggleGrounded",
     "Assembly_SolveAssembly",
     "|",

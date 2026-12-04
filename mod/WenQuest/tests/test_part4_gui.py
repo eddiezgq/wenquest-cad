@@ -694,3 +694,120 @@ def test_cosmetic_thread_3d_and_drawing():
     assert [(round(a, 6), w, st) for a, w, st in by_len] == [(10.0, 0.5, 1), (20.0, 0.25, 1), (20.0, 0.25, 1)]
     tt = getattr(top, cosmetic.TAGS)
     assert len(tt) == 1 and abs(top.getCosmeticEdge(tt[0]).Radius - d1 / 2) < 1e-6
+
+
+# ---------------------------------------------------------------- 4.1 配置
+def _bolt(doc):
+    """螺栓杆：Φ8 圆柱，高 20，上端 1 mm 倒角。"""
+    body = doc.addObject("PartDesign::Body", "Body")
+    body.Label = "Bolt"
+    cyl = body.newObject("PartDesign::AdditiveCylinder", "Shank")
+    cyl.Radius, cyl.Height = 4.0, 20.0
+    doc.recompute()
+    ch = body.newObject("PartDesign::Chamfer", "Chamfer")
+    ch.Base = (cyl, [_circle_edge(cyl.Shape, 20.0, 4.0)])
+    ch.Size = 1.0
+    doc.recompute()
+    return body, cyl, ch
+
+
+CHAMFER = 0.5 * 2 * math.pi * (4 - 1.0 / 3)  # 1×1 倒角去掉的环：截面 0.5，形心半径 4 − 1/3
+
+
+def _two_configs(body, cyl, ch):
+    from wenquest import configs
+
+    configs.setup(body, "M8×20")
+    configs.add_param(body, cyl, "Height")
+    configs.add_suppression(body, ch)
+    configs.add_config(body, "M8×30")
+    configs.set_value(body, "M8×20", "Chamfer.Suppressed", 1)
+    configs.set_value(body, "M8×30", "Shank.Height", 30)
+    configs.activate(body, "M8×20")
+
+
+def test_part_configurations_switch_dimensions_and_suppression():
+    """4.1 螺栓两个配置“M8×20”“M8×30”：切换后长度 20.000 / 30.000，体积和手算一致；
+    “M8×20”里压缩倒角，切过去倒角没了，切回来又有。改名、删除配置。"""
+    from wenquest import configs
+
+    doc = new_doc("Cfg")
+    body, cyl, ch = _bolt(doc)
+    _two_configs(body, cyl, ch)
+    assert configs.configs(body) == ["M8×20", "M8×30"]
+    assert configs.params(body) == ["Shank.Height", "Chamfer.Suppressed"]
+    assert body.Configuration == "M8×20" and cyl.Height.Value == 20.0 and ch.Suppressed
+    assert abs(body.Shape.Volume - math.pi * 16 * 20) < 1e-6
+    configs.activate(body, "M8×30")
+    assert cyl.Height.Value == 30.0 and not ch.Suppressed
+    assert abs(body.Shape.Volume - (math.pi * 16 * 30 - CHAMFER)) < 1e-6
+    configs.activate(body, "M8×20")
+    assert abs(body.Shape.Volume - math.pi * 16 * 20) < 1e-6
+    configs.add_config(body, "M8×40", copy_from="M8×30")
+    configs.set_value(body, "M8×40", "Shank.Height", 40)
+    configs.rename_config(body, "M8×40", "M8×45")
+    configs.set_value(body, "M8×45", "Shank.Height", 45)
+    configs.activate(body, "M8×45")
+    assert cyl.Height.Value == 45.0 and not ch.Suppressed
+    configs.delete_config(body, "M8×45")
+    assert configs.configs(body) == ["M8×20", "M8×30"] and body.Configuration == "M8×20"
+
+
+def test_assembly_instances_use_different_configurations(tmp_path):
+    """4.1 装配里同一个螺栓插两次，一个 M8×20、一个 M8×30，同时显示；BOM 分两行，配置名在名称后面；存盘重开不变。"""
+    import FreeCAD
+
+    from wenquest import bom, configs
+
+    doc = new_doc("CfgAsm")
+    body, cyl, ch = _bolt(doc)
+    _two_configs(body, cyl, ch)
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    links = []
+    for i in range(2):
+        link = asm.newObject("App::Link", "Bolt{}".format(i + 1))
+        link.LinkedObject = body
+        link.Placement.Base = FreeCAD.Vector(20 * i, 0, 0)
+        links.append(link)
+    body.Visibility = False
+    doc.recompute()
+    configs.set_link_config(links[0], "M8×20")
+    configs.set_link_config(links[1], "M8×30")
+    v20, v30 = math.pi * 16 * 20, math.pi * 16 * 30 - CHAMFER
+    assert abs(links[0].Shape.Volume - v20) < 1e-6 and abs(links[1].Shape.Volume - v30) < 1e-6
+    assert body.Configuration == "M8×20"  # 原件不变
+    rows = bom.rows_of(asm)
+    assert [(r["name"], r["qty"]) for r in rows] == [("Bolt M8×20", 1), ("Bolt M8×30", 1)]
+    path = str(tmp_path / "cfgasm.FCStd")
+    doc.saveAs(path)
+    FreeCAD.closeDocument(doc.Name)
+    doc = FreeCAD.openDocument(path)
+    doc.recompute()
+    l1, l2 = doc.getObject("Bolt1"), doc.getObject("Bolt2")
+    assert l1.Configuration == "M8×20" and l2.Configuration == "M8×30"
+    assert abs(l1.Shape.Volume - v20) < 1e-6 and abs(l2.Shape.Volume - v30) < 1e-6
+
+
+def test_configuration_manager_panel():
+    """配置管理器：列出配置、双击切换、在表里改值。"""
+    import FreeCADGui as Gui
+
+    from wenquest import configs
+
+    doc = new_doc("CfgUi")
+    body, cyl, ch = _bolt(doc)
+    _two_configs(body, cyl, ch)
+    Gui.ActiveDocument.ActiveView.setActiveObject("pdbody", body)
+    Gui.runCommand("WQ_ConfigurationManager")
+    pump()
+    m = configs._LAST_MANAGER
+    assert m is not None and m.dock.isVisible()
+    assert [m.list.item(i).text() for i in range(m.list.count())] == ["M8×20", "M8×30"]
+    assert m.table.rowCount() == 2 and m.table.columnCount() == 2
+    m.list.itemDoubleClicked.emit(m.list.item(1))
+    pump()
+    assert body.Configuration == "M8×30" and cyl.Height.Value == 30.0
+    m.table.item(0, 1).setText("35")
+    pump()
+    assert cyl.Height.Value == 35.0
+    m.dock.close()

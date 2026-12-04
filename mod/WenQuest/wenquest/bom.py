@@ -59,13 +59,20 @@ def part_name(obj):
 
 def rows_of(asm):
     """明细表的行（按零件第一次出现的顺序）：dict(no, key, code, name, qty, material, unit, total, note)。"""
-    order, count, inst = [], {}, {}
-    for o, part in _instances(asm):
-        key = "{}#{}".format(part.Document.Name, part.Name)
+    from . import configs
+
+    order, count, inst, shapes, conf = [], {}, {}, {}, {}
+    for o, target in _instances(asm):
+        # 实例用了配置（各自带参数）：链接指向副本，原件在 LinkCopyOnChangeSource；按“原件 + 配置”分行
+        part = configs.source_of(o) if o.TypeId == "App::Link" else target
+        cfg = configs.config_of_link(o) if o.TypeId == "App::Link" else None
+        key = "{}#{}".format(part.Document.Name, part.Name) + ("#" + cfg if cfg else "")
         if key not in count:
             order.append((key, part))
             count[key] = 0
             inst[key] = o
+            shapes[key] = target
+            conf[key] = cfg
         count[key] += 1
     rows = []
     for i, (key, part) in enumerate(order):
@@ -79,12 +86,13 @@ def rows_of(asm):
         unit = total = ""
         if mat and rho:
             try:
-                kg = part.Shape.Volume * rho
+                kg = shapes[key].Shape.Volume * rho  # 用实例自己的形体（不同配置重量不同）
                 unit = "{:.4g}".format(kg)
                 total = "{:.4g}".format(kg * count[key])
             except Exception:
                 pass
-        rows.append({"no": i + 1, "key": key, "code": code, "name": part_name(part), "qty": count[key],
+        name = part_name(part) + (" " + conf[key] if conf[key] else "")  # 国标明细栏没有“规格”栏，配置名写在名称后
+        rows.append({"no": i + 1, "key": key, "code": code, "name": name, "qty": count[key],
                      "material": mat or "", "unit": unit, "total": total, "note": "", "instance": inst[key].Name})
     return rows
 

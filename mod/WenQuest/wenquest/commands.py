@@ -240,6 +240,10 @@ def register():
 
     Gui.addCommand("WQ_CosmeticThread", CosmeticThreadCommand())
     Gui.addCommand("WQ_ThreadsToDrawing", ThreadsToDrawingCommand())
+    from .configs import ComponentConfigurationCommand, ConfigurationManagerCommand
+
+    Gui.addCommand("WQ_ConfigurationManager", ConfigurationManagerCommand())
+    Gui.addCommand("WQ_ComponentConfiguration", ComponentConfigurationCommand())
 
 
 def first_run():

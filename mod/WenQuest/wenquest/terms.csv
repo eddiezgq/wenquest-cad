@@ -160,3 +160,5 @@ WQ_FillPattern,,填充阵列,Fill Pattern,,,填充,待核
 WQ_Thread,,螺纹线,Thread,,,螺纹,待核
 WQ_CosmeticThread,,装饰螺纹线,Cosmetic Thread,,,装饰螺纹,待核
 WQ_ThreadsToDrawing,,,,装饰螺纹线进工程图,Cosmetic Threads to Drawing,螺纹线,待核
+WQ_ConfigurationManager,,ConfigurationManager,ConfigurationManager,配置管理器,ConfigurationManager,配置,待核
+WQ_ComponentConfiguration,,零部件属性（配置）,Component Properties (Configuration),零部件配置,Component Configuration,配置,待核
