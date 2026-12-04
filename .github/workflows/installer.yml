@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       ai_commit:
-        description: "freecad-ai-parts 固定提交（同 ai-wqcad.ps1）"
+        description: "freecad-ai-parts 固定提交（同 ai-wqcad.ps1；要完整 40 位，短号书题关口取不到代码）"
         default: "a9dc263043f59179cc6baa155bbde265fa706db9"
       version:
         description: "测试版版本号"
@@ -113,6 +113,9 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 355
     steps:
+      - name: 提交号要完整 40 位（12-03 用短号 7d11dc9，书题关口取不到代码，白编 30 分钟）
+        shell: pwsh
+        run: if ("${{ inputs.ai_commit }}" -notmatch '^[0-9a-f]{40}$') { throw "ai_commit 要完整 40 位提交号：${{ inputs.ai_commit }}" }
       - uses: actions/checkout@v4
         with: { path: kit }
       - name: 已经编完、打好包了？（前面某一段做完就跳过）
