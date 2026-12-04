@@ -91,7 +91,11 @@ def shot(name, doc=None, fit=True):
             Gui.ActiveDocument = gd
             v = gd.activeView()
             v.viewIsometric()
+            Gui.updateGui()
             if fit:
+                # 先让新形体进场景再适配，适配两次：不然近裁剪面会把零件前半截切掉（12-04 查出的“空心螺纹”“空白截图”）
+                v.fitAll()
+                Gui.updateGui()
                 v.fitAll()
             Gui.updateGui()
             v.saveImage(path, 800, 600, "White")
