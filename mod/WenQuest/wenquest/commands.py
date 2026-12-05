@@ -219,6 +219,11 @@ def register():
     from .massprops import MassPropertiesCommand
 
     Gui.addCommand("WQ_MassProperties", MassPropertiesCommand())
+    from .smartfast import SmartFastenersCommand
+    from .stdparts import StandardPartsCommand
+
+    Gui.addCommand("WQ_StandardParts", StandardPartsCommand())
+    Gui.addCommand("WQ_SmartFasteners", SmartFastenersCommand())
     from .fillets import FaceFilletCommand, FilletExpertCommand, FullRoundCommand, VariableFilletCommand
 
     Gui.addCommand("WQ_VariableFillet", VariableFilletCommand())

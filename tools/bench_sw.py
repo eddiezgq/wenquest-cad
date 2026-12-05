@@ -1713,6 +1713,222 @@ def ours_rows():
     row("T9", "半", "企业建库：规格书导入命令" + ("有" if any("Import" in c for c in cmds) else "没找到"))
 
 
+WQ5 = "服务器实测通过（细则-对标SW-5）："
+
+
+def part_rows_wq5():
+    """第五轮（细则-对标SW-5）：7.1–7.5 钣金、5.13 标准件库、5.14 智能扣件，数值与手算对照。"""
+    import math
+
+    import Part
+    import SheetMetalBaseCmd
+    import SheetMetalCmd
+    import SheetMetalFromSolid
+    import SheetMetalUnfoldCmd
+    from wqsheetmetal import flat, forming, jog
+
+    V = App.Vector
+    T, R = 2.0, 2.0
+
+    def plane_face(shape, z):
+        for i, f in enumerate(shape.Faces, 1):
+            if f.Surface.__class__.__name__ == "Plane" and abs(f.BoundBox.ZMin - z) < 1e-6 and f.BoundBox.ZLength < 1e-9:
+                return "Face%d" % i
+
+    def sketch(d, pts, closed=False, z=0.0, name="Sketch"):
+        sk = d.addObject("Sketcher::SketchObject", name)
+        sk.Placement.Base = V(0, 0, z)
+        n = len(pts) if closed else len(pts) - 1
+        for i in range(n):
+            sk.addGeometry(Part.LineSegment(V(*pts[i], 0), V(*pts[(i + 1) % len(pts)], 0)))
+        d.recompute()
+        return sk
+
+    # 7.1 基体法兰、边线法兰、转折
+    _close_all()
+    d = new_doc("SM71")
+    sk = sketch(d, [(0, 0), (50, 0), (50, 30), (0, 30)], closed=True)
+    b = d.addObject("Part::FeaturePython", "Plate")
+    SheetMetalBaseCmd.SMBaseBend(b, sk)
+    b.Thickness, b.Radius = T, R
+    d.recompute()
+    edge = [("Edge%d" % i) for i, e in enumerate(b.Shape.Edges, 1) if abs(e.BoundBox.XMin - 50) < 1e-6
+            and e.BoundBox.XLength < 1e-9 and abs(e.BoundBox.ZMin - T) < 1e-6 and e.BoundBox.ZLength < 1e-9][0]
+    w = d.addObject("Part::FeaturePython", "EdgeFlange")
+    SheetMetalCmd.SMBendWall(w, b, [edge])
+    w.radius, w.length = R, 30.0
+    d.recompute()
+    bb = w.Shape.BoundBox
+    vol = 50 * 30 * T + math.pi / 4 * ((R + T) ** 2 - R ** 2) * 30 + 30 * T * 30
+    ok1 = abs(bb.XLength - 54) < 1e-6 and abs(bb.ZLength - 34) < 1e-6 and abs(w.Shape.Volume - vol) < 1e-6
+    s1 = shot("7_1_flange", d)
+    d2 = new_doc("SM71j")
+    pl = d2.addObject("Part::Feature", "Plate")
+    pl.Shape = Part.makeBox(100, 40, T)
+    ln = sketch(d2, [(40, -5), (40, 45)], z=T, name="JogLine")
+    j = jog.jog(pl, plane_face(pl.Shape, T), ln, 10.0, R, 0.5, False)
+    zs = sorted({round(f.BoundBox.ZMin, 7) for f in j.Shape.Faces if f.Surface.__class__.__name__ == "Plane"
+                 and f.BoundBox.ZLength < 1e-9})
+    ok2 = zs == [0.0, 2.0, 10.0, 12.0] and abs(j.Shape.Volume - 8000) < 1e-6
+    s2 = shot("7_1_jog", d2)
+    row("7.1", "半" if ok1 and ok2 else "错", (WQ5 if ok1 and ok2 else "【没过】") +
+        "钣金页（钣金插件 V0.8.22 + 问渠转折）：50 × 30 × 2 板、边线法兰 90° R2 腿长 30 → 外形 {:.3f} × {:.3f} × {:.3f}"
+        "（手算 54 × 30 × 34），体积 {:.3f}（手算 {:.3f}）；转折 10：板面高度 {}（错开 10.000），体积 {:.3f}"
+        .format(bb.XLength, bb.YLength, bb.ZLength, w.Shape.Volume, vol, zs, j.Shape.Volume) + WQ4_END,
+        [s1, s2], ["SheetMetal_AddBase", "SheetMetal_AddWall", "WQ_SheetMetalJog"])
+
+    # 7.2 / 7.3 平板型式、折弯计算、折弯表、工程图、DXF
+    _close_all()
+    d = new_doc("SM72")
+    sk = sketch(d, [(0, 30), (0, 0), (50, 0)])
+    b = d.addObject("Part::FeaturePython", "Bracket")
+    SheetMetalBaseCmd.SMBaseBend(b, sk)
+    b.BendSide, b.Radius, b.Thickness, b.Length = "Inside", R, T, 20.0
+    d.recompute()
+    face = [("Face%d" % i) for i, f in enumerate(b.Shape.Faces, 1) if f.Surface.__class__.__name__ == "Plane"
+            and abs(f.BoundBox.YMin - T) < 1e-6 and f.BoundBox.YLength < 1e-9][0]
+    fk = flat.flat_pattern(b, face, "K", 0.5)
+    fd = flat.flat_pattern(b, face, "BD", 4.0)
+    L = lambda o: max(o.Shape.BoundBox.XLength, o.Shape.BoundBox.YLength)  # noqa: E731
+    page = d.addObject("TechDraw::DrawPage", "Page")
+    tm = d.addObject("TechDraw::DrawSVGTemplate", "Template")
+    tm.Template = os.path.join(App.getResourceDir(), "Mod", "TechDraw", "Templates", "ISO", "A4_Landscape_blank.svg")
+    page.Template = tm
+    v, notes = flat.flat_view(page, fk, 148, 105, 2.0)
+    dxf = os.path.join(OUT, "flat_7_2.dxf")
+    n = flat.export_dxf(fk, dxf)
+    ok = abs(L(fk) - 76.712) < 5e-4 and len(v.CosmeticEdges) == 1 and len(notes) == 1 and n == 5
+    s = shot("7_2_flat", d)
+    row("7.2", "半" if ok else "错", (WQ5 if ok else "【没过】") +
+        "平板型式：L 形件 T2 R2 K0.5 外边 50、30 展开长 {:.4f}（手算 76.712）；平板型式工程图折弯线 {} 条（细点画线）、"
+        "注释“{}”；DXF {} 个实体（外轮廓 4 + 折弯线 1）".format(L(fk), len(v.CosmeticEdges), notes[0].Text[0] if notes else "",
+                                                     n) + WQ4_END, [s], ["WQ_SheetMetalFlatPattern",
+                                                                         "WQ_SheetMetalFlatDrawing", "WQ_SheetMetalExportDXF"])
+    tb = flat.new_table(d, [("冷轧钢", 2, 2, 0.5, None, None), ("测试材料B", 1.5, 1.5, None, None, 3.2)])
+    fp = flat.flat_pattern(b, face, "K", 0.3)
+    flat.bind_table(tb, [b, fp])
+    tb.Material = "测试材料B 1.5 mm"
+    d.recompute()
+    l2 = L(fp)
+    ok = abs(fd.UsedKFactor - 0.273) < 0.001 and abs(L(fd) - 76.0) < 1e-6 and abs(l2 - 77.2) < 1e-6
+    row("7.3", "半" if ok else "错", (WQ5 if ok else "【没过】") +
+        "折弯计算：折弯扣除 BD 4.0 → K = {:.5f}（手算 0.273），展开长 {:.4f}（手算 76.000）；折弯表换到“测试材料B 1.5 mm”"
+        "（R1.5、BA 3.2）展开长 {:.4f}（手算 77.200）".format(fd.UsedKFactor, L(fd), l2) + WQ4_END, [],
+        ["WQ_SheetMetalBendTable"])
+
+    # 7.4 成形工具
+    _close_all()
+    d = new_doc("SM74")
+    pl = d.addObject("Part::Feature", "Sheet")
+    pl.Shape = Part.makeBox(160, 60, T)
+    vals = []
+    base, top = pl, plane_face(pl.Shape, T)
+    for kind, kw in (("Dimple", {"Diameter": 10.0, "Height": 3.0, "OffsetX": -55.0}),
+                     ("Louver", {"Length": 30.0, "Width": 8.0, "Height": 4.0, "OffsetX": -15.0}),
+                     ("Rib", {"Length": 25.0, "RibRadius": 3.0, "OffsetX": 25.0}),
+                     ("FlangedHole", {"Diameter": 10.0, "Height": 4.0, "OffsetX": 60.0})):
+        o = forming.forming(base, top, kind, **kw)
+        vals.append((kind, o.Shape.isValid(), o.Shape.Volume - base.Shape.Volume))
+        base, top = o, [("Face%d" % i) for i, f in enumerate(o.Shape.Faces, 1) if abs(f.BoundBox.ZMin - T) < 1e-6
+                        and f.BoundBox.ZLength < 1e-9 and f.Area > 1000][0]
+    hand_dimple = math.pi * 3.0 * (7 ** 2 - 5 ** 2)
+    ok = all(v[1] for v in vals) and abs(vals[0][2] - hand_dimple) < 1e-6
+    vals = [(k, ok_, round(dv, 4)) for k, ok_, dv in vals]
+    s = shot("7_4_forming", d)
+    row("7.4", "半" if ok else "错", (WQ5 if ok else "【没过】") +
+        "成形工具 4 种（圆凸台、百叶窗、长条加强筋、翻边孔）冲在一块 2 mm 板上，各自多出的体积 {}；圆凸台 D10 H3 手算 {:.4f}"
+        .format(vals, hand_dimple) + WQ4_END, [s], ["WQ_SheetMetalFormingTool"])
+
+    # 7.5 转换到钣金
+    _close_all()
+    d = new_doc("SM75")
+    bx = d.addObject("Part::Box", "Box")
+    bx.Length, bx.Width, bx.Height = 60, 40, 30
+    d.recompute()
+    vert = ["Edge%d" % i for i, e in enumerate(bx.Shape.Edges, 1) if e.BoundBox.ZLength > 29]
+    f = d.addObject("Part::FeaturePython", "FromSolid")
+    SheetMetalFromSolid.SMFromSolid(f, bx, [plane_face(bx.Shape, 30)] + vert)
+    f.Thickness, f.Radius = T, 1.0
+    d.recompute()
+    sh = f.Shape
+    bottom = max((i for i, fc in enumerate(sh.Faces, 1) if fc.Surface.__class__.__name__ == "Plane"
+                  and abs(fc.normalAt(0, 0).z) > 0.99), key=lambda i: sh.Faces[i - 1].Area)
+    u = d.addObject("Part::FeaturePython", "Unfold")
+    SheetMetalUnfoldCmd.SMUnfold(u, f, ["Face%d" % bottom])
+    u.KFactor = 0.5
+    d.recompute()
+    ok = not u.Shape.isNull() and abs(u.Shape.BoundBox.ZLength - T) < 1e-6 and abs(u.Shape.Volume - sh.Volume) < 1e-6
+    s = shot("7_5_fromsolid", d)
+    row("7.5", "半" if ok else "错", (WQ5 if ok else "【没过】") +
+        "转换到钣金：60 × 40 × 30 方盒去顶面、四条竖边裂开、厚 2 → 展开后厚 {:.4f}，体积 {:.3f} = 折好时 {:.3f}"
+        .format(u.Shape.BoundBox.ZLength if not u.Shape.isNull() else -1, u.Shape.Volume if not u.Shape.isNull() else -1,
+                sh.Volume) + WQ4_END, [s], ["SheetMetal_FromSolid"])
+
+
+def asm_rows_wq5():
+    """第五轮：5.13 标准件库、5.14 智能扣件。"""
+    import JointObject
+    import Part
+
+    from wenquest import mates, smartfast, stdparts
+
+    V = App.Vector
+    _close_all()
+    d = new_doc("Std513")
+    asm = d.addObject("Assembly::AssemblyObject", "Assembly")
+    bolt = stdparts.insert(d, "ISO4017", "M8", "30", container=asm)
+    nut = stdparts.insert(d, "ISO4032", "M8", placement=FreeCADPlacement(V(30, 0, 0)), container=asm)
+    wsh = stdparts.insert(d, "ISO7089", "M8", placement=FreeCADPlacement(V(60, 0, 0)), container=asm)
+    tb, tn, tw = (stdparts.table_row(t, "M8") for t in ("ISO4017", "ISO4032", "ISO7089"))
+    bb = bolt.Shape.BoundBox
+    ok = abs(bb.ZMin + 30) < 1e-6 and abs(bb.ZMax - tb["k"]) < 1e-6 and abs(bb.YLength - tb["s"]) < 1e-6 \
+        and abs(nut.Shape.BoundBox.ZLength - tn["m"]) < 1e-6 and abs(wsh.Shape.BoundBox.ZLength - tw["h"]) < 1e-6
+    s = shot("5_13_std", d)
+    row("5.13", "半", (WQ5 if ok else "【没过】") +
+        "标准件库（紧固件插件 V0.6.02 的 ISO、DIN 表）：ISO 4017 M8×30 杆长 {:.3f}、头高 {:.3f}、对边 {:.3f}；ISO 4032 M8 高 {:.3f}；"
+        "ISO 7089 M8 厚 {:.3f}，和插件表一致；轴承还没接（AI 零件库核过的数据接进来前不放），所以保持“半”"
+        .format(-bb.ZMin, bb.ZMax, bb.YLength, nut.Shape.BoundBox.ZLength, wsh.Shape.BoundBox.ZLength),
+        [s], ["WQ_StandardParts"])
+    _close_all()
+    d = new_doc("Smart514")
+    asm = d.addObject("Assembly::AssemblyObject", "Assembly")
+    holes = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]
+    for i, z in enumerate((0.0, 10.0)):
+        sh = Part.makeBox(60, 60, 10, V(-30, -30, z))
+        for x, y in holes:
+            sh = sh.cut(Part.makeCylinder(4.5, 10, V(x, y, z)))
+        p = d.addObject("Part::Feature", "Plate%d" % (i + 1))
+        p.Shape = sh
+        asm.addObject(p)
+        d.recompute()
+        g = mates.joint_group(asm).newObject("App::FeaturePython", "Ground")
+        JointObject.GroundedJoint(g, p)
+    d.recompute()
+    items = smartfast.plan(asm)
+    made = smartfast.apply(asm, items)
+    err = max(math_hypot(o.Placement.Base.x - x, o.Placement.Base.y - y) for (b_, w_, n_), (x, y) in
+              zip(sorted(made, key=lambda m: (round(m[0].Placement.Base.y, 3), round(m[0].Placement.Base.x, 3))),
+                  sorted(holes, key=lambda h: (h[1], h[0]))) for o in (b_, w_, n_))
+    ok = len(items) == 4 and all(it["ok"] and it["size"] == "M8" and abs(it["clamp"] - 20) < 1e-9 for it in items) \
+        and len(made) == 4 and err < 1e-6
+    s = shot("5_14_smart", d)
+    row("5.14", "半" if ok else "错", (WQ5 if ok else "【没过】") +
+        "智能扣件：两块 10 mm 板、4 个 Φ9 光孔 → 认出 {} 处 {}（ISO 273 中等），夹紧 {:.3f}，最短 {:.3f} → 取 {}；装上 {} 套，"
+        "轴线和孔偏差 {:.2e} mm".format(len(items), items[0].get("size"), items[0].get("clamp", -1),
+                                   items[0].get("min_length", -1), items[0].get("length"), len(made), err) + WQ4_END,
+        [s], ["WQ_SmartFasteners"])
+
+
+def FreeCADPlacement(base):
+    return App.Placement(base, App.Rotation())
+
+
+def math_hypot(a, b):
+    import math
+
+    return math.hypot(a, b)
+
+
 def main():
     global UI, WHERE
     UI, WHERE = ui_commands()
@@ -1756,7 +1972,21 @@ def main():
                 RESULTS[rid] = {"status": "错", "note": "第四轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
             log("4 wq", "ERROR", traceback.format_exc())
 
-    for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows):
+    def wq5_all():
+        try:
+            import wqsheetmetal  # noqa: F401 — 问渠钣金扩展、钣金插件在才测第五轮
+        except ImportError:
+            return
+        for fn, rids in ((part_rows_wq5, ("7.1", "7.2", "7.3", "7.4", "7.5")), (asm_rows_wq5, ("5.13", "5.14"))):
+            try:
+                fn()
+            except Exception:                        # noqa: BLE001
+                for rid in rids:
+                    RESULTS[rid] = {"status": "错", "note": "第五轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
+                log("5 wq", "ERROR", traceback.format_exc())
+
+    for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, wq5_all, asm_all, drawing_all, other_rows,
+               ours_rows):
         run(fn.__name__, lambda _rid, f=fn: f())
     info = {"version": App.Version()[:4], "results": RESULTS}
     json.dump(info, open(os.path.join(OUT, "results.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

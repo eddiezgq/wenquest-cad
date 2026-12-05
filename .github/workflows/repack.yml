@@ -44,6 +44,26 @@ jobs:
           Copy-Item -Recurse kit\mod\WenQuest $WQ
           Remove-Item -Recurse -Force "$WQ\tests" -ErrorAction SilentlyContinue
           if (-not (Test-Path "$WQ\InitGui.py")) { throw "问渠界面层没装上" }
+          # 对标 SolidWorks 第五轮（docs/细则-对标SW-5.md）：照原样带的插件（addons.txt，提交号写死，纯 Python）、
+          # networkx（钣金插件新展开器要，BSD）、问渠钣金扩展（GPL）；和 installer.yml 同一段做法
+          foreach ($line in Get-Content "kit\addons.txt" -Encoding UTF8) {
+            if ($line -match '^\s*(#|$)') { continue }
+            $f = -split $line
+            $dst = "C:\wq-src\env\Library\Mod\$($f[0])"
+            if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }
+            git clone --quiet $f[1] $dst
+            git -C $dst -c advice.detachedHead=false checkout --quiet $f[2]
+            if ($LASTEXITCODE -ne 0) { throw "插件 $($f[0]) 取不到 $($f[2])" }
+            Remove-Item -Recurse -Force "$dst\.git"
+            if (-not (Test-Path "$dst\LICENSE")) { throw "插件 $($f[0]) 没有许可证文件" }
+          }
+          & "C:\wq-src\env\python.exe" -m pip install --disable-pip-version-check --no-warn-script-location networkx==3.4.2
+          if ($LASTEXITCODE -ne 0) { throw "networkx" }
+          $SM = "C:\wq-src\env\Library\Mod\WenQuestSheetMetal"
+          if (Test-Path $SM) { Remove-Item -Recurse -Force $SM }
+          Copy-Item -Recurse kit\mod\WenQuestSheetMetal $SM
+          Remove-Item -Recurse -Force "$SM\tests" -ErrorAction SilentlyContinue
+          if (-not (Test-Path "$SM\LICENSE")) { throw "问渠钣金扩展没装上" }
           "界面层：$(git -C kit rev-parse --short HEAD)"
       - name: 改路径、重新打包
         shell: pwsh
@@ -74,4 +94,4 @@ jobs:
         run: |
           $tag = "v${{ inputs.version }}"
           gh release delete $tag --repo ${{ github.repository }} --yes --cleanup-tag 2>$null
-          gh release create $tag --repo ${{ github.repository }} --prerelease --title "问渠 CAD ${{ inputs.version }}（测试版）" --notes "${{ inputs.wenquest_mod && format('在 {0} 上换成 main 上最新的问渠界面层（Python），C++ 部分与 {0} 相同。', inputs.tag) || format('修 {0}：装好后启动报 no Qt platform plugin could be initialized（Qt 配置写死了打包机路径）。程序内容与 {0} 相同。', inputs.tag) }}安装教程见问渠官网下载页。" (Get-ChildItem out\*.exe, out\*.sha256 | ForEach-Object FullName)
+          gh release create $tag --repo ${{ github.repository }} --prerelease --title "问渠 CAD ${{ inputs.version }}（测试版）" --notes "${{ inputs.wenquest_mod && format('在 {0} 上换成 main 上最新的问渠界面层（Python），并带上钣金插件、紧固件插件（addons.txt）和问渠钣金扩展；C++ 部分与 {0} 相同。', inputs.tag) || format('修 {0}：装好后启动报 no Qt platform plugin could be initialized（Qt 配置写死了打包机路径）。程序内容与 {0} 相同。', inputs.tag) }}安装教程见问渠官网下载页。" (Get-ChildItem out\*.exe, out\*.sha256 | ForEach-Object FullName)

@@ -125,8 +125,14 @@ SHEETMETAL = [
     "SheetMetal_AddBend",
     "SheetMetal_AddJunction",
     "|",
+    "WQ_SheetMetalFlatPattern",
     "SheetMetal_Unfold",
+    "WQ_SheetMetalBendTable",
+    "WQ_SheetMetalFlatDrawing",
+    "WQ_SheetMetalExportDXF",
+    "|",
     "SheetMetal_AddCornerRelief",
+    "WQ_SheetMetalFormingTool",
     "SheetMetal_Forming",
 ]
 
@@ -135,6 +141,8 @@ ASSEMBLY = [
     "Assembly_CreateAssembly",
     "Assembly_Insert",
     "Assembly_InsertNewPart",
+    "WQ_StandardParts",
+    "WQ_SmartFasteners",
     "|",
     "WQ_SmartMate",
     ("下拉", "配合", "Mate", "Assembly_CreateJointFixed",

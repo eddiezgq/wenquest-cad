@@ -175,4 +175,11 @@ SheetMetal_AddBend,,插入折弯,Insert Bends,,,折弯,待核
 SheetMetal_AddJunction,,裂口,Rip,,,裂口,待核
 SheetMetal_Unfold,,展开,Unfold,,,展开;平板型式,待核
 SheetMetal_AddCornerRelief,,边角释放槽,Corner Relief,,,释放槽,待核
-SheetMetal_Forming,,成形工具,Forming Tool,,,成形,待核
+SheetMetal_Forming,,,,用实体冲形,Form with Solid Tool,成形,待核
+WQ_SheetMetalFlatPattern,,平板型式,Flat Pattern,,,展开;平板,待核
+WQ_SheetMetalBendTable,,折弯表,Bend Table,,,K 因子;折弯扣除;折弯余量,待核
+WQ_SheetMetalFlatDrawing,,,,平板型式工程图,Flat Pattern Drawing,工程图;展开图,待核
+WQ_SheetMetalExportDXF,,,,导出 DXF,Export DXF,DXF,待核
+WQ_SheetMetalFormingTool,,成形工具,Forming Tool,,,成形;百叶窗;凸台;加强筋;翻边孔,待核
+WQ_StandardParts,,,,标准件库,Standard Parts,Toolbox;螺栓;螺母;垫圈;销,待核
+WQ_SmartFasteners,,智能扣件,Smart Fasteners,,,扣件;螺栓,待核
