@@ -136,6 +136,17 @@ SHEETMETAL = [
     "SheetMetal_Forming",
 ]
 
+# 焊件（第六轮）
+WELDMENT = [
+    "WQ_StructuralMember",
+    "WQ_TrimExtend",
+    "|",
+    "WQ_WeldBead",
+    "|",
+    "WQ_CutList",
+    "WQ_CutListDrawing",
+]
+
 # 装配文档 --------------------------------------------------------------------------------
 ASSEMBLY = [
     "Assembly_CreateAssembly",
@@ -247,6 +258,7 @@ PAGES = {
         ("features", "特征", "Features", FEATURES),
         ("sketch", "草图", "Sketch", SKETCH),
         ("sheetmetal", "钣金", "Sheet Metal", SHEETMETAL),
+        ("weldment", "焊件", "Weldments", WELDMENT),
         ("evaluate", "评估", "Evaluate", EVALUATE),
         ("simulation", "仿真", "Simulation", SIMULATION),
         ("ai", "问渠 AI", "WenQuest AI", AI),

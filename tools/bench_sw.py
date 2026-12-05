@@ -1919,6 +1919,86 @@ def asm_rows_wq5():
         [s], ["WQ_SmartFasteners"])
 
 
+WQ6 = "服务器实测通过（细则-对标SW-6）："
+
+
+def part_rows_wq6():
+    """第六轮（细则-对标SW-6）：8.1 结构构件 / 拐角 / 剪裁延伸、8.2 切割清单 / 焊缝、8.3 型材库。"""
+    import math
+
+    import Part
+
+    from wenquest import profiles, weldment
+
+    V = App.Vector
+
+    def lines(d, name, pts, closed=False, rot=None):
+        sk = d.addObject("Sketcher::SketchObject", name)
+        sk.Placement = App.Placement(V(*pts[0]), rot or App.Rotation())
+        inv = sk.Placement.inverse()
+        n = len(pts) if closed else len(pts) - 1
+        for i in range(n):
+            sk.addGeometry(Part.LineSegment(inv.multVec(V(*pts[i])), inv.multVec(V(*pts[(i + 1) % len(pts)]))))
+        d.recompute()
+        return sk
+
+    _close_all()
+    d = new_doc("Weld81")
+    fr = lines(d, "Frame", [(0, 0, 0), (1000, 0, 0), (1000, 600, 0), (0, 600, 0)], closed=True)
+    prof = profiles.find("RHS60x40x4")
+    m = weldment.structural_member(d, [(fr, [])], prof, "Miter")
+    lm = [round(x, 3) for x in m.MemberLengths]
+    vm = m.Shape.Volume
+    m.Corner = "Butt1"
+    d.recompute()
+    lb = [round(x, 3) for x in m.MemberLengths]
+    m.Corner = "Miter"
+    d.recompute()
+    xz = App.Rotation(V(1, 0, 0), 90)
+    beam = lines(d, "Beam", [(-200, 0, 1600), (200, 0, 1700)], rot=xz)
+    post = lines(d, "Post", [(0, 0, 1000), (0, 0, 1500)], rot=xz)
+    mb = weldment.structural_member(d, [(beam, [])], prof)
+    mp = weldment.structural_member(d, [(post, [])], prof)
+    bottom = min(((i, f) for i, f in enumerate(mb.Shape.Faces, 1) if f.Surface.__class__.__name__ == "Plane"
+                  and f.normalAt(0, 0).z < -0.5), key=lambda x: x[1].CenterOfMass.z)[0]
+    t = weldment.trim_extend_member(mp, 0, mb, "Face%d" % bottom, "Face")
+    hand_t = 650 + 7.5 - 30 * math.sqrt(17) / 4
+    ok = abs(vm - 2355200) < 1e-5 and lm == [1060, 660, 1060, 660] and lb == [1060, 540, 1060, 540] \
+        and abs(t.MemberLengths[0] - hand_t) < 1e-6
+    s = shot("8_1_members", d)
+    row("8.1", "半" if ok else "错", (WQ6 if ok else "【没过】") +
+        "结构构件：1000 × 600 框、RHS60x40x4 斜接 → 长 {}（手算 1060、660）、总体积 {:.3f}（手算 2355200）；对接 1 → {}（手算 1060、540）；"
+        "竖杆延伸到坡度 1/4 的梁下表面（贴面）→ 长 {:.3f}（手算 {:.3f}）".format(lm, vm, lb, t.MemberLengths[0], hand_t)
+        + WQ4_END, [s], ["WQ_StructuralMember", "WQ_TrimExtend"])
+    import Materials
+
+    mm = Materials.MaterialManager()
+    m.ShapeMaterial = [mm.getMaterial(u) for u, x in mm.Materials.items() if x.Name == "Steel-S235JR"][0]
+    b2 = lines(d, "Beam2", [(0, 0, -1000), (1000, 0, -1000)])
+    p2 = lines(d, "Post2", [(500, 0, -980), (500, 0, -480)], rot=xz)
+    weldment.structural_member(d, [(b2, [])], prof)
+    mp2 = weldment.structural_member(d, [(p2, [])], prof)
+    e = [("Edge%d" % i) for i, x in enumerate(mp2.Shape.Edges, 1) if x.BoundBox.ZLength < 1e-9
+         and abs(x.BoundBox.ZMin + 980) < 1e-9 and abs(x.BoundBox.XMin - 530) < 1e-9]
+    w = weldment.weld_bead(d, [(mp2, e)], 4.0)
+    cl = weldment.make_cut_list(d)
+    rows = weldment.cut_list_rows(cl.Table)
+    frame_rows = [r for r in rows[1:] if r[2] in ("1060.00", "660.00")]
+    unit = 736 * 1000 * 7.8e-6
+    ok = abs(w.Shape.Volume - 320) < 1e-6 and len(frame_rows) == 2 and all(r[5] == "2" for r in frame_rows) \
+        and abs(float(frame_rows[0][6]) - round(unit, 3)) < 1e-9 and rows[-1][0] in ("焊缝", "Welds")
+    row("8.2", "半" if ok else "错", (WQ6 if ok else "【没过】") +
+        "切割清单：斜接框两组 {}；S235JR 单重 {} kg（手算 736 × 1000 × 7.8e-6 = {:.3f}）；焊缝：T 形相接焊脚 4、长 40 → 体积 {:.3f}"
+        "（手算 320），清单下单列 {}".format([r[1:6] for r in frame_rows], frame_rows[0][6] if frame_rows else "?", unit,
+                                     w.Shape.Volume, rows[-1][1]) + WQ4_END, [], ["WQ_CutList", "WQ_WeldBead"])
+    hand = {"IPE200": 2724.8, "RHS60x40x4": 736.0, "ISA50x50x5": 475.0, "UPE80": 964.0}
+    got = {n: round(profiles.area(profiles.find(n)), 4) for n in hand}
+    ok = all(abs(got[n] - hand[n]) < 1e-6 for n in hand)
+    row("8.3", "半", (WQ6 if ok else "【没过】") +
+        "型材库（FreeCAD BIM 型材表，{} 个规格：工字钢、槽钢、角钢、T 型钢、矩形管、圆管）：截面积 {}（手算 {}）；"
+        "没有 GB 表、截面无圆角，所以保持“半”".format(len(profiles.load()), got, hand), [], ["WQ_StructuralMember"])
+
+
 def FreeCADPlacement(base):
     return App.Placement(base, App.Rotation())
 
@@ -1977,7 +2057,8 @@ def main():
             import wqsheetmetal  # noqa: F401 — 问渠钣金扩展、钣金插件在才测第五轮
         except ImportError:
             return
-        for fn, rids in ((part_rows_wq5, ("7.1", "7.2", "7.3", "7.4", "7.5")), (asm_rows_wq5, ("5.13", "5.14"))):
+        for fn, rids in ((part_rows_wq5, ("7.1", "7.2", "7.3", "7.4", "7.5")), (asm_rows_wq5, ("5.13", "5.14")),
+                         (part_rows_wq6, ("8.1", "8.2", "8.3"))):
             try:
                 fn()
             except Exception:                        # noqa: BLE001

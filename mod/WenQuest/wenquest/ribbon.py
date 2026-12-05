@@ -106,6 +106,8 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_SheetMetalFlatPattern": "SheetMetal_Unfold", "WQ_SheetMetalBendTable": "Spreadsheet_CreateSheet",
              "WQ_SheetMetalFlatDrawing": "TechDraw_PageDefault", "WQ_SheetMetalExportDXF": "Std_Export",
              "WQ_SheetMetalFormingTool": "SheetMetal_Forming",
+             "WQ_StructuralMember": "Part_Extrude", "WQ_TrimExtend": "Part_Cut", "WQ_WeldBead": "Part_Chamfer",
+             "WQ_CutList": "Spreadsheet_CreateSheet", "WQ_CutListDrawing": "TechDraw_SpreadsheetView",
              "WQ_StandardParts": "Part_Cylinder", "WQ_SmartFasteners": "Assembly_CreateJointRevolute",
              "WQ_CurvePattern": "PartDesign_PolarPattern", "WQ_SketchPattern": "PartDesign_LinearPattern",
              "WQ_FillPattern": "PartDesign_MultiTransform",

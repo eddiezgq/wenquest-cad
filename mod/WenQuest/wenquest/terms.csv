@@ -183,3 +183,8 @@ WQ_SheetMetalExportDXF,,,,导出 DXF,Export DXF,DXF,待核
 WQ_SheetMetalFormingTool,,成形工具,Forming Tool,,,成形;百叶窗;凸台;加强筋;翻边孔,待核
 WQ_StandardParts,,,,标准件库,Standard Parts,Toolbox;螺栓;螺母;垫圈;销,待核
 WQ_SmartFasteners,,智能扣件,Smart Fasteners,,,扣件;螺栓,待核
+WQ_StructuralMember,,结构构件,Structural Member,,,焊件;型材;方管;工字钢,待核
+WQ_TrimExtend,,剪裁/延伸,Trim/Extend,,,剪裁;延伸,待核
+WQ_WeldBead,,焊缝,Weld Bead,,,焊缝;角焊缝,待核
+WQ_CutList,,切割清单,Cut List,,,下料;清单,待核
+WQ_CutListDrawing,,,,切割清单表,Cut List Table,工程图;切割清单,待核

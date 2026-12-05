@@ -224,6 +224,9 @@ def register():
 
     Gui.addCommand("WQ_StandardParts", StandardPartsCommand())
     Gui.addCommand("WQ_SmartFasteners", SmartFastenersCommand())
+    from . import weldment
+
+    weldment.register()
     from .fillets import FaceFilletCommand, FilletExpertCommand, FullRoundCommand, VariableFilletCommand
 
     Gui.addCommand("WQ_VariableFillet", VariableFilletCommand())
