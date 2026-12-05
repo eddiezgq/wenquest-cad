@@ -113,6 +113,23 @@ SIMULATION = [
     "FAP_MbdAssembly",
 ]
 
+# 钣金（钣金插件 SheetMetal 的命令 + 问渠钣金扩展的“转折”；第五轮）
+SHEETMETAL = [
+    "SheetMetal_AddBase",
+    "SheetMetal_AddWall",
+    "SheetMetal_AddHem",
+    "SheetMetal_AddFoldWall",
+    "WQ_SheetMetalJog",
+    "|",
+    "SheetMetal_FromSolid",
+    "SheetMetal_AddBend",
+    "SheetMetal_AddJunction",
+    "|",
+    "SheetMetal_Unfold",
+    "SheetMetal_AddCornerRelief",
+    "SheetMetal_Forming",
+]
+
 # 装配文档 --------------------------------------------------------------------------------
 ASSEMBLY = [
     "Assembly_CreateAssembly",
@@ -221,6 +238,7 @@ PAGES = {
     "part": [
         ("features", "特征", "Features", FEATURES),
         ("sketch", "草图", "Sketch", SKETCH),
+        ("sheetmetal", "钣金", "Sheet Metal", SHEETMETAL),
         ("evaluate", "评估", "Evaluate", EVALUATE),
         ("simulation", "仿真", "Simulation", SIMULATION),
         ("ai", "问渠 AI", "WenQuest AI", AI),
@@ -241,7 +259,8 @@ PAGES = {
 }
 
 AI_WORKBENCH = "AiPartsWorkbench"
-OPTIONAL_PREFIX = "FAP_"  # AI 工作台的命令：没装、没授权时没有，命令区跳过
+# 可选命令：AI 工作台（没装、没授权时没有）、钣金插件和问渠钣金扩展（单独的模块，没带时没有）；命令区跳过
+OPTIONAL_PREFIX = ("FAP_", "SheetMetal_", "WQ_SheetMetal")
 
 
 def commands(items):

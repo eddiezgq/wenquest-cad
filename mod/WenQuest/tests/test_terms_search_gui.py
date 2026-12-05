@@ -17,10 +17,13 @@ def _clean():
 def test_every_command_in_the_terms_table_exists():
     import FreeCADGui as Gui
 
-    from wenquest import terms
+    from wenquest import layout, terms
 
     pump(0.5)
-    assert [c for c in terms.table() if Gui.Command.get(c) is None] == []
+    # 可选模块的命令（钣金插件、问渠钣金扩展）只在带了插件时有；带了插件时一样逐个查（WQ_ADDONS 跑一遍）
+    sm = Gui.Command.get("SheetMetal_AddBase") is not None
+    assert [c for c in terms.table() if Gui.Command.get(c) is None
+            and (sm or not c.startswith(layout.OPTIONAL_PREFIX[1:]))] == []
 
 
 def test_command_manager_buttons_use_solidworks_names():

@@ -23,6 +23,7 @@ def main(argv):
     os.environ.pop("FREECAD_USER_HOME", None)
     import FreeCAD
 
+    paths = [HERE]
     if os.environ.get("WQ_INSTALLED") != "1":
         # 界面初始化（showMainWindow）按 FreeCAD.__ModDirs__ 逐个执行 InitGui.py
         FreeCAD.__ModDirs__.append(MOD)
@@ -33,6 +34,7 @@ def main(argv):
         sm_ext = os.path.join(os.path.dirname(MOD), "WenQuestSheetMetal")
         if extra and os.path.isdir(sm_ext):
             extra.append(sm_ext)
+            paths.append(os.path.join(sm_ext, "tests"))  # 钣金扩展自己的测试（GPL 模块）
         for d in extra:
             FreeCAD.__ModDirs__.append(d)
             sys.path.append(d)
@@ -51,7 +53,7 @@ def main(argv):
     __main__.Gui = __main__.FreeCADGui = FreeCADGui
     import pytest
 
-    rc = pytest.main(["-p", "no:cacheprovider", "-q", "-m", "gui", os.path.join(HERE)] + argv)
+    rc = pytest.main(["-p", "no:cacheprovider", "-q", "-m", "gui"] + paths + argv)
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(int(rc))

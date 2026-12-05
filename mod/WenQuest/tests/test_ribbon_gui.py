@@ -56,7 +56,12 @@ def test_part_document_pages_and_buttons():
     r = ribbon.ribbon()
     r.poll()
     assert r.kind == "part"
-    assert [r.tabs.tabData(i) for i in range(r.tabs.count())] == ["features", "sketch", "evaluate", "simulation", "ai"]
+    import FreeCADGui as Gui
+
+    tabs = ["features", "sketch", "evaluate", "simulation", "ai"]
+    if Gui.Command.get("SheetMetal_AddBase") is not None:  # 带了钣金插件（细则-对标SW-5）：多一页“钣金”
+        tabs.insert(2, "sheetmetal")
+    assert [r.tabs.tabData(i) for i in range(r.tabs.count())] == tabs
     feats = r.page("features").commands()
     for c in ["PartDesign_Pad", "PartDesign_Pocket", "PartDesign_Revolution", "PartDesign_Fillet", "PartDesign_Chamfer",
               "PartDesign_Thickness", "PartDesign_LinearPattern", "PartDesign_Hole", "PartDesign_Plane"]:
@@ -156,7 +161,6 @@ def test_pad_and_fillet_from_the_command_manager_give_the_hand_calculated_volume
 
 def test_view_orientation_menu_offers_the_solidworks_views():
     import FreeCADGui as Gui
-
     from PySide import QtGui
 
     try:
@@ -339,3 +343,25 @@ def QtWidgets_():
     except ImportError:
         QtWidgets = QtGui
     return QtWidgets.QLabel
+
+
+def test_sheet_metal_page_when_plugins_are_bundled():
+    """细则-对标SW-5 第 2 步：带了钣金插件和问渠钣金扩展时，零件文档有“钣金”页，命令名照 SolidWorks。"""
+    import FreeCADGui as Gui
+
+    from wenquest import layout, ribbon, terms
+
+    if Gui.Command.get("SheetMetal_AddBase") is None:
+        pytest.skip("没带钣金插件（WQ_ADDONS）")
+    new_doc()
+    r = ribbon.ribbon()
+    r.poll()
+    cmds = r.page("sheetmetal").commands()
+    assert cmds == layout.commands(layout.SHEETMETAL)  # 一个不少：插件命令开机就注册了，转折是问渠扩展的
+    assert terms.label("SheetMetal_AddWall", "zh") == "边线法兰"
+    assert terms.label("WQ_SheetMetalJog", "zh") == "转折"
+    assert terms.label("SheetMetal_FromSolid", "zh") == "转换到钣金"
+    # 没切到钣金工作台
+    from wenquest import WORKBENCH
+
+    assert Gui.activeWorkbench().name() == WORKBENCH

@@ -165,3 +165,14 @@ WQ_ComponentConfiguration,,零部件属性（配置）,Component Properties (Con
 WQ_NewFolder,,添加到新文件夹,Add to New Folder,加到新文件夹,Add to New Folder,文件夹,待核
 WQ_DissolveFolder,,解散文件夹,Dissolve Folder,,,文件夹,待核
 WQ_SuppressFolder,,压缩,Suppress,压缩 / 解除压缩文件夹,Suppress / Unsuppress Folder,文件夹,待核
+SheetMetal_AddBase,,基体法兰/薄片,Base Flange/Tab,,,基体法兰;钣金,待核
+SheetMetal_AddWall,,边线法兰,Edge Flange,,,法兰;斜接法兰,待核
+SheetMetal_AddHem,,褶边,Hem,,,褶边,待核
+SheetMetal_AddFoldWall,,绘制的折弯,Sketched Bend,,,折弯,待核
+WQ_SheetMetalJog,,转折,Jog,,,转折,待核
+SheetMetal_FromSolid,,转换到钣金,Convert to Sheet Metal,,,转换,待核
+SheetMetal_AddBend,,插入折弯,Insert Bends,,,折弯,待核
+SheetMetal_AddJunction,,裂口,Rip,,,裂口,待核
+SheetMetal_Unfold,,展开,Unfold,,,展开;平板型式,待核
+SheetMetal_AddCornerRelief,,边角释放槽,Corner Relief,,,释放槽,待核
+SheetMetal_Forming,,成形工具,Forming Tool,,,成形,待核

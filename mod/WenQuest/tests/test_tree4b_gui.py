@@ -189,6 +189,8 @@ def test_folders(tmp_path, monkeypatch):
     tree4b.set_tip(body, box)
     _drag_bar(bar, body, g[5]["Sphere"])
     assert body.Tip.Name == "Sphere"
+    # 改结尾后 FreeCAD 可能重建树里的条目，重新取文件夹那一行
+    fit = [it for it in tree4b._items(bar.tree) if it.text(0) == f.Label][0]
     fit.setExpanded(True)
     pump()
     # 压缩 / 解除压缩

@@ -78,6 +78,7 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_VariableFillet": "PartDesign_Fillet", "WQ_FaceFillet": "PartDesign_Fillet",
              "WQ_FullRoundFillet": "PartDesign_Fillet", "WQ_FilletExpert": "PartDesign_Fillet",
              "WQ_Rib": "PartDesign_AdditiveWedge",
+             "WQ_SheetMetalJog": "SheetMetal_AddFoldWall",
              "WQ_CurvePattern": "PartDesign_PolarPattern", "WQ_SketchPattern": "PartDesign_LinearPattern",
              "WQ_FillPattern": "PartDesign_MultiTransform",
              "WQ_Thread": "PartDesign_SubtractiveHelix",
@@ -333,6 +334,8 @@ class Ribbon(QtWidgets.QWidget):
         while self.tabs.count():
             self.tabs.removeTab(0)
         for key, zh, en, items in layout.PAGES[kind]:
+            if key == "sheetmetal" and not any(available(c) for c in layout.commands(items)):
+                continue  # 没带钣金插件：不显示这一页（先查再建页：建了不放进去的页会被回收，连累别的界面）
             page = Page(key, items)
             if key == "ai" and not page.commands():
                 page = self._ai_placeholder()
