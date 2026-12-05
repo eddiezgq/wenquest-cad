@@ -1,0 +1,228 @@
+{
+ "version": [
+  "1",
+  "1",
+  "4",
+  "20260928 (Git shallow)"
+ ],
+ "results": {
+  "4.5": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：质量属性：100×50×20 的 C15 钢块（7.8 g/cm³）质量 780.000 g，质心 (50.000, 25.000, 10.000)，质心处 Ixx/Iyy/Izz = 188500.000 / 676000.000 / 812500.000 g·mm²（手算 780、(50, 25, 10)、188500 / 676000 / 812500）；装配按平行轴定理合；没材料显示“未知”；等 Eddie 本机验过改“有”",
+   "shots": [],
+   "commands": {
+    "WQ_MassProperties": true
+   }
+  },
+  "3.5": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：圆角：变半径两端截面半径 1.000, 3.000（填 1、3）；完整圆角体积少 429.204（手算 429.204）；面圆角、圆角专家（按半径分组改）由界面测试验；等 Eddie 本机验过改“有”",
+   "shots": [],
+   "commands": {
+    "PartDesign_Fillet": true,
+    "WQ_VariableFillet": true,
+    "WQ_FaceFillet": true,
+    "WQ_FullRoundFillet": true,
+    "WQ_FilletExpert": true
+   }
+  },
+  "3.8": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：筋：L 形支架中间平面一条线（画短了，自动延伸），厚 4：加上 3200.000 mm³（手算三角形 800 × 4 = 3200）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "3_8_rib.png"
+   ],
+   "commands": {
+    "WQ_Rib": true
+   }
+  },
+  "3.11": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：阵列：填充（100×60，方格 10、边距 5）放 45 个（手算 45）；曲线驱动 R50 圆上 8 个 Φ6 孔，体积少 2261.947（手算 2261.947）；草图驱动由界面测试验；等 Eddie 本机验过改“有”",
+   "shots": [],
+   "commands": {
+    "WQ_CurvePattern": true,
+    "WQ_SketchPattern": true,
+    "WQ_FillPattern": true
+   }
+  },
+  "3.13": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：螺纹线：Φ10 上 M10x1.5（ISO 粗牙）长 20：牙顶直径 10.000、牙底直径 8.376（手算 10、8.376），体积少 267.965（手算 267.966）；内螺纹、左旋由界面测试验；等 Eddie 本机验过改“有”",
+   "shots": [
+    "3_13_thread.png"
+   ],
+   "commands": {
+    "WQ_Thread": true
+   }
+  },
+  "3.10": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：孔向导：GB/T 152.3 柱头孔两张表（Eddie 给的整理稿，未与原文核对，表名带 unchecked）进了孔特征，M8 选 GB/T 70.1 柱头：沉孔 Φ15.0 深 9.0、通孔 Φ9.0（表里 15、9、9）；沉头孔、管螺纹用 FreeCAD 自带 ISO 表（GB 原文拿不到）；装饰螺纹线 M10：三维画小径 8.376，出图自动画（画法未与 GB/T 4459.1 原文核对）——所以本行做完也是“半”",
+   "shots": [],
+   "commands": {
+    "PartDesign_Hole": true,
+    "WQ_CosmeticThread": true,
+    "WQ_ThreadsToDrawing": true
+   }
+  },
+  "4.1": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：配置：螺栓两个配置 M8×20、M8×30（FreeCAD 配置表机制）；装配里同一零件两个实例同时用两个配置，体积 1005.310 / 1507.964（手算 π·4²·20、π·4²·30）；明细表按配置分行；等 Eddie 本机验过改“有”",
+   "shots": [],
+   "commands": {
+    "WQ_ConfigurationManager": true,
+    "WQ_ComponentConfiguration": true
+   }
+  },
+  "1.2": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4b）：设计树：回退到长方体 → 体积 8000.000（手算 8000），退回到结尾 9047.198（手算 9047.198）；圆柱、球收进文件夹，压缩文件夹 → 8000.000；可拖动的蓝色回退棒、右键菜单由界面测试用真鼠标验；等 Eddie 本机验过改“有”",
+   "shots": [
+    "1_2_tree4b.png"
+   ],
+   "commands": {
+    "WQ_NewFolder": true
+   }
+  },
+  "5.1": {
+   "status": "半",
+   "note": "有新建装配、插入零件、接地；位置：AssemblyWorkbench 工具栏 Assembly；AssemblyWorkbench 工具栏 Assembly Joints",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateAssembly": true,
+    "Assembly_Insert": true,
+    "Assembly_ToggleGrounded": true
+   }
+  },
+  "5.2": {
+   "status": "半",
+   "note": "用“关节”表达配合：固定、转动、圆柱、移动、球、距离、平行、垂直、角度；缺：相切配合；位置：AssemblyWorkbench 工具栏 Assembly Joints",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateJointFixed": true,
+    "Assembly_CreateJointRevolute": true,
+    "Assembly_CreateJointCylindrical": true,
+    "Assembly_CreateJointSlider": true,
+    "Assembly_CreateJointBall": true,
+    "Assembly_CreateJointDistance": true,
+    "Assembly_CreateJointParallel": true,
+    "Assembly_CreateJointPerpendicular": true,
+    "Assembly_CreateJointAngle": true
+   }
+  },
+  "5.3": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-3b）：线性耦合 r = 2：A 走 2.000、B 走 4.000（手算 2 倍）；对称（双向）：挪 C 后 B 左面 35.000、C 右面 -35.000（手算互为相反数）；宽度（原生）：x = 13.000 → 槽改 20 宽后 15.000（手算 13、15）；只限距离 10–30：滑块从 40 挪进 30.000，没建滑动配合；路径：圆 R = 50 按 78.540 驱动，点在 (-0.0000, 50.0000, -0.0000)（手算 (0, 50, 0)）；只限夹角、拖动由界面测试验；等 Eddie 本机验过改“有”",
+   "shots": [
+    "5_3_path.png"
+   ],
+   "commands": {
+    "WQ_LimitDistance": true,
+    "WQ_LimitAngle": true,
+    "WQ_WidthMate": true,
+    "WQ_SymmetricMate": true,
+    "WQ_PathMate": true,
+    "WQ_LinearCoupler": true
+   }
+  },
+  "5.4": {
+   "status": "半",
+   "note": "有齿轮 / 皮带、齿条小齿轮、螺旋；缺：凸轮、铰链、槽口配合；位置：AssemblyWorkbench 工具栏 Assembly Joints",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateJointGearBelt": true,
+    "Assembly_CreateJointRackPinion": true,
+    "Assembly_CreateJointScrew": true
+   }
+  },
+  "5.5": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-3）：智能配合：Φ8 销底圆边到孔上口 → Revolute，轴线偏差 0.0000 mm，销底 z=10.000；也可按住 Alt 拖；等 Eddie 本机验过改“有”",
+   "shots": [
+    "5_5_smartmate.png"
+   ],
+   "commands": {
+    "WQ_SmartMate": true
+   }
+  },
+  "5.6": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-3）：干涉检查：重叠 10×20×5 → [1000.0] mm³（手算 1000）；间隙验证（< 5 mm）→ [0.0, 3.0] mm（手算 0 干涉、3）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "5_6_interference.png"
+   ],
+   "commands": {
+    "WQ_Interference": true,
+    "WQ_Clearance": true
+   }
+  },
+  "5.7": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-3）：拖动时碰撞检测：每步 7 mm 拖向挡块，碰上停在 x=39.999（手算 40），碰到的面标红；等 Eddie 本机验过改“有”",
+   "shots": [
+    "5_7_collision.png"
+   ],
+   "commands": {
+    "WQ_CollisionDetection": true,
+    "WQ_StopAtCollision": true
+   }
+  },
+  "5.8": {
+   "status": "半",
+   "note": "有爆炸视图（步骤）；位置：AssemblyWorkbench 工具栏 Assembly",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateView": true
+   }
+  },
+  "5.9": {
+   "status": "半",
+   "note": "能插入子装配；柔性子装配未核",
+   "shots": [],
+   "commands": {}
+  },
+  "5.10": {
+   "status": "无",
+   "note": "界面上没有：Assembly_CreatePattern、Assembly_Mirror、Assembly_ReplaceComponent",
+   "shots": [],
+   "commands": {
+    "Assembly_CreatePattern": false,
+    "Assembly_Mirror": false,
+    "Assembly_ReplaceComponent": false
+   }
+  },
+  "5.11": {
+   "status": "半",
+   "note": "有装配 BOM；位置：AssemblyWorkbench 工具栏 Assembly",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateBom": true
+   }
+  },
+  "5.12": {
+   "status": "无",
+   "note": "没有轻化打开、选择性打开",
+   "shots": [],
+   "commands": {}
+  },
+  "5.13": {
+   "status": "无",
+   "note": "标准件库：问渠 CAD 没带 Fasteners 插件，也没有国标件库",
+   "shots": [],
+   "commands": {}
+  },
+  "5.14": {
+   "status": "无",
+   "note": "没有自动认紧固件",
+   "shots": [],
+   "commands": {}
+  },
+  "5.15": {
+   "status": "无",
+   "note": "没有装配特征（装配后打孔、切除）",
+   "shots": [],
+   "commands": {}
+  }
+ }
+}
