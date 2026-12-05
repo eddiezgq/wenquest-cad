@@ -65,6 +65,30 @@ def available(cmd):
         return False
 
 
+def borrowed_icon(name):
+    """借命令 name 的图标：它的按钮已建好就用按钮的；否则按它登记的图标文件或资源名找（工作台没激活过时按钮还没有，
+    12-05 在 Eddie 电脑上看到“筋”“转折”等按钮没图标）。都找不到返回空图标。"""
+    import os
+
+    try:
+        __import__(name.split("_")[0] + "Gui")  # 图标资源跟着模块的界面部分载入（如 SpreadsheetGui）
+    except Exception:
+        pass
+    try:
+        c = Gui.Command.get(name)
+        acts = c.getAction() if c is not None else []
+        if acts and not acts[0].icon().isNull():
+            return acts[0].icon()
+        pm = c.getInfo().get("pixmap", "") if c is not None else ""
+    except Exception:
+        pm = ""
+    for cand in (pm if pm and os.path.isfile(pm) else None, ":/icons/{}.svg".format(pm) if pm else None,
+                 ":/icons/{}.svg".format(name)):
+        if cand and QtCore.QFile.exists(cand):  # 资源路径（:/icons/…）也认
+            return QtGui.QIcon(cand)
+    return QtGui.QIcon()
+
+
 # ---------------------------------------------------------------- 按钮
 ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "TechDraw_LengthDimension",
              "WQ_GeomTolerance": "TechDraw_Annotation", "WQ_Datum": "TechDraw_Annotation",
@@ -105,14 +129,11 @@ def command_action(cmd, parent):
     info = fc.getInfo()
     tip = "<b>{}</b><br>{}<br><i>{}</i>".format(terms.label(cmd), src.statusTip() if src else info.get("toolTip", ""), cmd)
     a.setToolTip(tip)
+    icon = src.icon() if src is not None else QtGui.QIcon()
+    if icon.isNull() and cmd in ICON_FROM:  # 问渠命令借 FreeCAD 命令的图标（注册时那个工作台的图标还没加载）
+        icon = borrowed_icon(ICON_FROM[cmd])
+    a.setIcon(icon)
     if src is not None:
-        icon = src.icon()
-        if icon.isNull() and cmd in ICON_FROM:  # 问渠命令借 FreeCAD 命令的图标（注册时那个工作台的图标还没加载）
-            try:
-                icon = Gui.Command.get(ICON_FROM[cmd]).getAction()[0].icon()
-            except Exception:
-                pass
-        a.setIcon(icon)
         a.setEnabled(src.isEnabled())
 
         def sync(src=src, a=a):

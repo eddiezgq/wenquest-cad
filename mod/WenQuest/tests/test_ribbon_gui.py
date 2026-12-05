@@ -365,3 +365,25 @@ def test_sheet_metal_page_when_plugins_are_bundled():
     from wenquest import WORKBENCH
 
     assert Gui.activeWorkbench().name() == WORKBENCH
+
+
+def test_wenquest_buttons_borrow_icons():
+    """问渠自己的命令没图标的，借 ICON_FROM 里那个命令的图标（12-05 Eddie 电脑上“筋”“转折”等按钮只有字）。"""
+    import FreeCADGui as Gui
+
+    from wenquest import layout, ribbon
+
+    doc = new_doc()
+    r = ribbon.ribbon()
+    r.poll()
+    missing = []
+    for kind in ("part",):
+        for key, _z, _e, items in layout.PAGES[kind]:
+            page = r.page(key) if key in r.pages else None
+            if page is None:
+                continue
+            for cmd, act in getattr(page, "actions_by_cmd", {}).items():
+                if cmd in ribbon.ICON_FROM and act.icon().isNull():
+                    missing.append(cmd)
+    assert missing == []
+    assert doc is not None and Gui is not None

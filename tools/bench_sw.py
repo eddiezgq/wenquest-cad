@@ -1985,8 +1985,9 @@ def main():
                     RESULTS[rid] = {"status": "错", "note": "第五轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
                 log("5 wq", "ERROR", traceback.format_exc())
 
-    for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, wq5_all, asm_all, drawing_all, other_rows,
-               ours_rows):
+    # 第五轮放在最后：asm_all、other_rows 里有 5.13、5.14、7.x 的老判定（只看插件在不在），不能盖掉实测结果
+    for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows,
+               wq5_all):
         run(fn.__name__, lambda _rid, f=fn: f())
     info = {"version": App.Version()[:4], "results": RESULTS}
     json.dump(info, open(os.path.join(OUT, "results.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
