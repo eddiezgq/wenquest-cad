@@ -8,7 +8,7 @@
  "results": {
   "1.1": {
    "status": "错",
-   "note": "服务器实测没通过：问渠命令区：零件 7 页 113 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台",
+   "note": "服务器实测没通过：问渠命令区：零件 8 页 129 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_assembly_en.png",
@@ -61,7 +61,7 @@
   },
   "1.9": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 189 行，SolidWorks 叫法 157 个，其中 78 个对到 SolidWorks 官方中文资料原文，79 个待核；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 203 行，SolidWorks 叫法 171 个，其中 78 个对到 SolidWorks 官方中文资料原文，93 个待核；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_part_zh.png"
@@ -778,31 +778,44 @@
   },
   "9.1": {
    "status": "半",
-   "note": "Part 工作台有拉伸、旋转、扫描、放样（可出曲面）；位置：AssemblyWorkbench 菜单/工具栏",
-   "shots": [],
+   "note": "服务器实测通过（细则-对标SW-7）：“曲面”页：拉伸 3200.000（手算 3200.000）；旋转 6283.185（手算 6283.185）；旋转圆环 11843.525（手算 11843.525）；放样 2980.376（手算 2980.376）；扫描 3141.593（手算 3141.593）；平面区域 1500.000（手算 1500.000）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "9_1_surfaces.png"
+   ],
    "commands": {
-    "Part_Extrude": true,
-    "Part_Revolve": true,
-    "Part_Sweep": true,
-    "Part_Loft": true
+    "WQ_ExtrudedSurface": true,
+    "WQ_RevolvedSurface": true,
+    "WQ_SweptSurface": true,
+    "WQ_LoftedSurface": true,
+    "WQ_BoundarySurface": true,
+    "WQ_PlanarSurface": true
    }
   },
   "9.2": {
    "status": "半",
-   "note": "有填充、延伸、截面曲面、加厚；缺：曲面剪裁、等距曲面统一入口；位置：AssemblyWorkbench 菜单/工具栏；SurfaceWorkbench 工具栏 Surface",
-   "shots": [],
+   "note": "服务器实测通过（细则-对标SW-7）：等距球面 +5 11309.734（手算 11309.734）；等距圆柱 -3 5340.708（手算 5340.708）；剪裁（圆剪平面留外面） 8743.363（手算 8743.363）；缝合 6 面成实体 30000.000（手算 30000.000）；加厚平面 2 12000.000（手算 12000.000）；加厚圆柱 3 20263.273（手算 20263.273）；填充曲面、延伸曲面用 Surface 工作台原样；等 Eddie 本机验过改“有”",
+   "shots": [
+    "9_2_edit.png"
+   ],
    "commands": {
+    "WQ_OffsetSurface": true,
+    "WQ_TrimSurface": true,
+    "WQ_KnitSurface": true,
+    "WQ_Thicken": true,
     "Surface_Filling": true,
-    "Surface_ExtendFace": true,
-    "Surface_Sections": true,
-    "Part_Thickness": true
+    "Surface_ExtendFace": true
    }
   },
   "9.3": {
-   "status": "无",
-   "note": "曲率 / 斑马纹：问渠 CAD 没带 Curves 插件",
-   "shots": [],
-   "commands": {}
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-7）：曲率：R25 球面高斯曲率 0.0016 … 0.0016（手算 1/625 = 0.0016）；R30 × r10 圆环 -0.005 … 0.0025（手算外圈 1/400、内圈 −1/200）；斑马纹：倒圆盒子 1024 个顶点按视线算条纹、转视图重算；两板成 30° 接缝两边条纹值差 55.37°（断开）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "9_3_curvature_zebra.png"
+   ],
+   "commands": {
+    "WQ_Curvature": true,
+    "WQ_Zebra": true
+   }
   },
   "10.1": {
    "status": "半",
