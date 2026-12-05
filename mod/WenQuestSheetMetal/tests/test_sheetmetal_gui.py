@@ -614,3 +614,110 @@ def test_unfold_with_forming_records_plugin_rule(_doc):
         fp = flat.flat_pattern(o, inner(o.Shape), "K", 0.5)
         assert abs(_flat_length(fp) - length) < 1e-6
         assert abs(fp.Shape.Volume - (length * 40 - hole) * T) < 1e-6, kind
+
+
+# ---------------------------------------------------------------- 补丁版 FreeCAD 兼容（12-05）
+def test_bend_direction_by_geometry_matches_plugin_on_unpatched_build(_doc):
+    """折弯方向改成按几何判断（compat.py）：在没打补丁 03 的 FreeCAD 上和插件原来的判断逐个面一致（正反两个方向的面都比）。
+    补丁版上插件原来的判断会把反向面判反（Eddie 电脑 12-05：方盒转钣金展开失败）。"""
+    import Part
+    import SheetMetalBaseCmd
+    import SheetMetalFromSolid
+    import SheetMetalNewUnfolder as NU
+
+    from wqsheetmetal import compat
+
+    _commands_registered()
+    BD = NU.BendDirection
+
+    def original(face):  # 插件 V0.8.22 原来的写法（照抄判断逻辑，用于对照）
+        a, b = face.curvatureAt(0, 0)
+        if a < 0 and abs(b) < 1e-7:
+            return BD.DOWN if face.Orientation == "Forward" else BD.UP
+        if b > 0 and abs(a) < 1e-7:
+            return BD.UP if face.Orientation == "Forward" else BD.DOWN
+        return None
+
+    reversed_curv = _doc.addObject("Part::Feature", "Probe")
+    reversed_curv.Shape = Part.makeCylinder(5, 10)
+    f0 = reversed_curv.Shape.Faces[0]
+    a0, b0 = f0.curvatureAt(0, 0)
+    a1, b1 = f0.reversed().curvatureAt(0, 0)
+    if (a0, b0) != (a1, b1):
+        pytest.skip("这个 FreeCAD 打了补丁 03（反向面的曲率取反），没法和插件原来的判断对照")
+    shapes = []
+    sk = _sketch(_doc, [(0, 30), (0, 0), (50, 0), (50, 20)])
+    for side in ("Inside", "Outside"):
+        b = _doc.addObject("Part::FeaturePython", "U" + side)
+        SheetMetalBaseCmd.SMBaseBend(b, sk)
+        b.BendSide, b.Radius, b.Thickness, b.Length = side, R, T, 20.0
+        _doc.recompute()
+        shapes.append(b.Shape)
+    bx = _doc.addObject("Part::Box", "Box")
+    bx.Length, bx.Width, bx.Height = 60, 40, 30
+    _doc.recompute()
+    vert = ["Edge%d" % i for i, e in enumerate(bx.Shape.Edges, 1) if e.BoundBox.ZLength > 29]
+    fs = _doc.addObject("Part::FeaturePython", "FromSolid")
+    SheetMetalFromSolid.SMFromSolid(fs, bx, [_plane_face(bx.Shape, 30)] + vert)
+    fs.Thickness, fs.Radius = T, 1.0
+    _doc.recompute()
+    shapes.append(fs.Shape)
+    n = 0
+    for sh in shapes:
+        for f in sh.Faces:
+            if f.Surface.__class__.__name__ != "Cylinder":
+                continue
+            for g in (f, f.reversed()):
+                want = original(g)
+                assert want is not None
+                assert (BD.DOWN if compat.bend_direction_from_geometry(g) == "DOWN" else BD.UP) == want
+                n += 1
+    assert n >= 2 * (2 * 2 + 4 * 2)  # 两个 U 形件各 2 道折弯、方盒 4 道，每道内外两个面，正反各比一次
+    cyl = [f for f in shapes[0].Faces if f.Surface.__class__.__name__ == "Cylinder"][0]
+    assert compat.install() and NU.BendDirection.from_face(cyl) == original(cyl)
+
+
+def test_edge_flange_two_adjacent_edges_auto_miter(_doc):
+    """边线法兰一次选两条相邻边（插件自动斜接，最小间隙 0.2）：两条腿在角上各伸到对方内表面前 0.2 停住，
+    在高 20 处截面两条腿相距 0.2·√2；体积 = 两个单边法兰 − 底板 + 两段伸出的腿 2 × (30 × 2 × 1.8)。"""
+    import SheetMetalBaseCmd
+    import SheetMetalCmd
+
+    _commands_registered()
+    sk = _sketch(_doc, [(0, 0), (50, 0), (50, 30), (0, 30)], closed=True)
+    b = _doc.addObject("Part::FeaturePython", "Plate")
+    SheetMetalBaseCmd.SMBaseBend(b, sk)
+    b.Thickness, b.Radius = T, R
+    _doc.recompute()
+
+    def top_edge(x=None, y=None):
+        for i, e in enumerate(b.Shape.Edges, 1):
+            bb = e.BoundBox
+            if abs(bb.ZMin - T) > 1e-6 or bb.ZLength > 1e-9:
+                continue
+            if x is not None and abs(bb.XMin - x) < 1e-6 and bb.XLength < 1e-9:
+                return "Edge%d" % i
+            if y is not None and abs(bb.YMin - y) < 1e-6 and bb.YLength < 1e-9:
+                return "Edge%d" % i
+
+    walls = {}
+    for name, edges in (("x", [top_edge(x=50)]), ("y", [top_edge(y=30)]), ("xy", [top_edge(x=50), top_edge(y=30)])):
+        w = _doc.addObject("Part::FeaturePython", "Wall" + name)
+        SheetMetalCmd.SMBendWall(w, b, edges)
+        w.radius, w.length = R, 30.0
+        _doc.recompute()
+        walls[name] = w
+    xy = walls["xy"]
+    assert xy.AutoMiter and abs(xy.minGap.Value - 0.2) < 1e-12
+    s = xy.Shape
+    assert s.isValid() and len(s.Solids) == 1
+    sec = s.slice(V(0, 0, 1), 20.0)
+    boxes = sorted((round(w.BoundBox.XMin, 6), round(w.BoundBox.XMax, 6), round(w.BoundBox.YMin, 6),
+                    round(w.BoundBox.YMax, 6)) for w in sec)
+    g = 0.2
+    assert boxes == sorted([(52.0, 54.0, 0.0, 32.0 - g),
+                            (0.0, 52.0 - g, 32.0, 34.0)])
+    assert abs(sec[0].distToShape(sec[1])[0] - g * math.sqrt(2)) < 1e-9
+    ext = 32.0 - g - 30.0  # 腿在角上多伸出 1.8
+    want = walls["x"].Shape.Volume + walls["y"].Shape.Volume - b.Shape.Volume + 2 * (30 * T * ext)
+    assert abs(s.Volume - want) < 1e-6

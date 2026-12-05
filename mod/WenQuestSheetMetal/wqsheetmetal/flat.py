@@ -31,6 +31,9 @@ def unfold(base, face_name, k):
     import Part
     import SheetMetalNewUnfolder as NU
 
+    from . import compat
+
+    compat.install()
     bac = NU.BendAllowanceCalculator.from_single_value(k, "ansi")
     shp = base.Shape.transformed(base.Placement.toMatrix().inverse())
     root = shp.findSubShape(shp.getElement(face_name))[1] - 1
