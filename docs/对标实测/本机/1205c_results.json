@@ -1,0 +1,103 @@
+{
+ "7.1": {
+  "status": "半",
+  "note": "服务器实测通过（细则-对标SW-5）：钣金页（钣金插件 V0.8.22 + 问渠转折）：50 × 30 × 2 板、边线法兰 90° R2 腿长 30 → 外形 54.000 × 30.000 × 34.000（手算 54 × 30 × 34），体积 5082.743（手算 5082.743）；转折 10：板面高度 [0.0, 2.0, 10.0, 12.0]（错开 10.000），体积 8000.000；等 Eddie 本机验过改“有”",
+  "shots": [
+   "7_1_flange.png",
+   "7_1_jog.png"
+  ],
+  "commands": {
+   "SheetMetal_AddBase": true,
+   "SheetMetal_AddWall": true,
+   "WQ_SheetMetalJog": true
+  }
+ },
+ "7.2": {
+  "status": "半",
+  "note": "服务器实测通过（细则-对标SW-5）：平板型式：L 形件 T2 R2 K0.5 外边 50、30 展开长 76.7124（手算 76.712）；平板型式工程图折弯线 1 条（细点画线）、注释“UP 90° R2”；DXF 5 个实体（外轮廓 4 + 折弯线 1）；等 Eddie 本机验过改“有”",
+  "shots": [
+   "7_2_flat.png"
+  ],
+  "commands": {
+   "WQ_SheetMetalFlatPattern": true,
+   "WQ_SheetMetalFlatDrawing": true,
+   "WQ_SheetMetalExportDXF": true
+  }
+ },
+ "7.3": {
+  "status": "半",
+  "note": "服务器实测通过（细则-对标SW-5）：折弯计算：折弯扣除 BD 4.0 → K = 0.27324（手算 0.273），展开长 76.0000（手算 76.000）；折弯表换到“测试材料B 1.5 mm”（R1.5、BA 3.2）展开长 77.2000（手算 77.200）；等 Eddie 本机验过改“有”",
+  "shots": [],
+  "commands": {
+   "WQ_SheetMetalBendTable": true
+  }
+ },
+ "7.4": {
+  "status": "半",
+  "note": "服务器实测通过（细则-对标SW-5）：成形工具 4 种（圆凸台、百叶窗、长条加强筋、翻边孔）冲在一块 2 mm 板上，各自多出的体积 [('Dimple', True, 226.1947), ('Louver', True, 96.1052), ('Rib', True, 198.5404), ('FlangedHole', True, 144.5133)]；圆凸台 D10 H3 手算 226.1947；等 Eddie 本机验过改“有”",
+  "shots": [
+   "7_4_forming.png"
+  ],
+  "commands": {
+   "WQ_SheetMetalFormingTool": true
+  }
+ },
+ "7.5": {
+  "status": "半",
+  "note": "服务器实测通过（细则-对标SW-5）：转换到钣金：60 × 40 × 30 方盒去顶面、四条竖边裂开、厚 2 → 展开后厚 2.0000，体积 17128.132 = 折好时 17128.132；等 Eddie 本机验过改“有”",
+  "shots": [
+   "7_5_fromsolid.png"
+  ],
+  "commands": {
+   "SheetMetal_FromSolid": true
+  }
+ },
+ "5.13": {
+  "status": "半",
+  "note": "服务器实测通过（细则-对标SW-5）：标准件库（紧固件插件 V0.6.02 的 ISO、DIN 表）：ISO 4017 M8×30 杆长 30.000、头高 5.300、对边 13.000；ISO 4032 M8 高 6.800；ISO 7089 M8 厚 1.600，和插件表一致；轴承还没接（AI 零件库核过的数据接进来前不放），所以保持“半”",
+  "shots": [
+   "5_13_std.png"
+  ],
+  "commands": {
+   "WQ_StandardParts": true
+  }
+ },
+ "5.14": {
+  "status": "半",
+  "note": "服务器实测通过（细则-对标SW-5）：智能扣件：两块 10 mm 板、4 个 Φ9 光孔 → 认出 4 处 M8（ISO 273 中等），夹紧 20.000，最短 30.900 → 取 35；装上 4 套，轴线和孔偏差 0.00e+00 mm；等 Eddie 本机验过改“有”",
+  "shots": [
+   "5_14_smart.png"
+  ],
+  "commands": {
+   "WQ_SmartFasteners": true
+  }
+ },
+ "8.1": {
+  "status": "半",
+  "note": "服务器实测通过（细则-对标SW-6）：结构构件：1000 × 600 框、RHS60x40x4 斜接 → 长 [1060.0, 660.0, 1060.0, 660.0]（手算 1060、660）、总体积 2355200.000（手算 2355200）；对接 1 → [1060.0, 540.0, 1060.0, 540.0]（手算 1060、540）；竖杆延伸到坡度 1/4 的梁下表面（贴面）→ 长 626.577（手算 626.577）；等 Eddie 本机验过改“有”",
+  "shots": [
+   "8_1_members.png"
+  ],
+  "commands": {
+   "WQ_StructuralMember": true,
+   "WQ_TrimExtend": true
+  }
+ },
+ "8.2": {
+  "status": "半",
+  "note": "服务器实测通过（细则-对标SW-6）：切割清单：斜接框两组 [['RHS60x40x4', '1060.00', '45°', '45°', '2'], ['RHS60x40x4', '660.00', '45°', '45°', '2']]；S235JR 单重 5.741 kg（手算 736 × 1000 × 7.8e-6 = 5.741）；焊缝：T 形相接焊脚 4、长 40 → 体积 320.000（手算 320），清单下单列 1 beads, total 40.00 mm；等 Eddie 本机验过改“有”",
+  "shots": [],
+  "commands": {
+   "WQ_CutList": true,
+   "WQ_WeldBead": true
+  }
+ },
+ "8.3": {
+  "status": "半",
+  "note": "服务器实测通过（细则-对标SW-6）：型材库（FreeCAD BIM 型材表，1211 个规格：工字钢、槽钢、角钢、T 型钢、矩形管、圆管）：截面积 {'IPE200': 2724.8, 'RHS60x40x4': 736.0, 'ISA50x50x5': 475.0, 'UPE80': 964.0}（手算 {'IPE200': 2724.8, 'RHS60x40x4': 736.0, 'ISA50x50x5': 475.0, 'UPE80': 964.0}）；没有 GB 表、截面无圆角，所以保持“半”",
+  "shots": [],
+  "commands": {
+   "WQ_StructuralMember": true
+  }
+ }
+}
