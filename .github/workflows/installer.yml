@@ -219,6 +219,25 @@ jobs:
           Copy-Item -Recurse "$env:GITHUB_WORKSPACE\kit\mod\WenQuest" $WQ
           Remove-Item -Recurse -Force "$WQ\tests" -ErrorAction SilentlyContinue
           if (-not (Test-Path "$WQ\InitGui.py")) { throw "问渠界面层没装上" }
+          # 对标 SolidWorks 第五轮（docs/细则-对标SW-5.md）：照原样带的插件（addons.txt，提交号写死）和问渠钣金扩展（GPL）
+          foreach ($line in Get-Content "$env:GITHUB_WORKSPACE\kit\addons.txt" -Encoding UTF8) {
+            if ($line -match '^\s*(#|$)') { continue }
+            $f = -split $line
+            $dst = "$Env\Library\Mod\$($f[0])"
+            if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }
+            git clone --quiet $f[1] $dst
+            git -C $dst -c advice.detachedHead=false checkout --quiet $f[2]
+            if ($LASTEXITCODE -ne 0) { throw "插件 $($f[0]) 取不到 $($f[2])" }
+            Remove-Item -Recurse -Force "$dst\.git"
+            if (-not (Test-Path "$dst\LICENSE")) { throw "插件 $($f[0]) 没有许可证文件" }
+          }
+          # 钣金插件的新展开器要 networkx（BSD 许可证），版本写死
+          pixi run python -m pip install --disable-pip-version-check --no-warn-script-location networkx==3.4.2
+          if ($LASTEXITCODE -ne 0) { throw "networkx" }
+          $SM = "$Env\Library\Mod\WenQuestSheetMetal"
+          if (Test-Path $SM) { Remove-Item -Recurse -Force $SM }
+          Copy-Item -Recurse "$env:GITHUB_WORKSPACE\kit\mod\WenQuestSheetMetal" $SM
+          Remove-Item -Recurse -Force "$SM\tests" -ErrorAction SilentlyContinue
           $Repo = "$env:ROOT\freecad-ai-parts"
           git clone --quiet https://github.com/eddiezgq/freecad-ai-parts.git $Repo
           git -C $Repo -c advice.detachedHead=false checkout --quiet "${{ inputs.ai_commit }}"

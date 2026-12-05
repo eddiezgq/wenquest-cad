@@ -1,6 +1,6 @@
 # 问渠 CAD 对标 SolidWorks 第五轮细则：钣金、标准件
 
-状态：**待 Eddie 确认**（2026-12-04 起草）。你说“好”再开工。
+状态：**施工中**（2026-12-04 起草；Eddie 21:06 “好”开工）。
 
 ## 一、做哪几行（`docs/对标-SolidWorks.md`）
 
@@ -51,3 +51,23 @@
 - 插件和 FreeCAD 1.1 的兼容：固定版本先在服务器上跑一遍插件自己的命令，有报错照实记录，问渠这层能绕就绕，绕不过的那一项保持“半”。
 - 钣金插件的“折弯表”不是 SolidWorks 那种 Excel 折弯表：问渠用电子表格存（材料、厚度、内半径、K 因子），按公式换算，SolidWorks 的折弯表文件不能直接读。
 - 智能扣件只认“贯穿几层板的直孔”，盲孔、沉孔先不认（列清单时标出来不处理）。
+
+## 六、许可证核实（第 1 步，12-04）
+
+| 插件 | 固定版本 | LICENSE 文件 | package.xml | 源文件头 | README 许可证段 |
+| --- | --- | --- | --- | --- | --- |
+| SheetMetal | V0.8.22，提交 a1359a7 | LGPL-2.1 全文 | LGPL-2.1-or-later | 36 个 .py：25 个 LGPL；**8 个写 GPL-2.0-or-later**（SheetMetalCmd、SheetMetalSketch、SheetMetalJunction、SheetMetalCornerReliefCmd、SheetMetalHem、SheetMetalFromSolid、SheetMetalText、ExtrudedCutout）；其余没写 | 写 GPLv3（旧的，V0.4.00 已改 LGPL） |
+| Fasteners | V0.6.02，提交 f4eb7bb | LGPL-2.1 全文 | LGPL-2.1-or-later | 95 个 .py：86 个 LGPL，没有写 GPL 的 | 写 GPLv2（旧的，V0.6.00 已改 LGPL） |
+
+决定（12-04 21:1x Eddie 选“钣金扩展单独开源”）：两个插件照原样带（含各自许可证文件）；问渠给钣金加的东西放进单独的 `mod/WenQuestSheetMetal`，按 **GPL-2.0-or-later** 开源（LICENSE 全文、每个文件 SPDX 标注）；问渠私有部分只按命令名用它注册的命令，不 import 它、也不 import 钣金插件。
+
+## 七、施工记录与偏差
+
+| 步 | 内容 |
+| --- | --- |
+| 1 | 许可证核实见第六节。`addons.txt` 写死两个插件的提交号；`installer.yml` 照它装进 Library\Mod（去掉 .git，没有 LICENSE 就报错），再装 networkx 3.4.2（钣金插件新展开器要，BSD）和问渠钣金扩展；测试启动器 `run_gui.py` 认 `WQ_ADDONS`。服务器开发环境：两个插件在 FreeCAD 1.1 里载入、激活正常，钣金 19 个命令、紧固件 225 个命令 |
+
+偏差：
+
+1. 钣金插件有 8 个文件按 GPL-2.0-or-later 发布（细则原以为全是 LGPL）：按 Eddie 的决定，问渠钣金扩展单独成模块、按 GPL 开源，见第六节。
+2. 钣金插件要 networkx（细则没写），安装包里加装 networkx 3.4.2。

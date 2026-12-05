@@ -27,6 +27,15 @@ def main(argv):
         # 界面初始化（showMainWindow）按 FreeCAD.__ModDirs__ 逐个执行 InitGui.py
         FreeCAD.__ModDirs__.append(MOD)
         sys.path.append(MOD)
+        # 问渠带的插件（addons.txt，细则-对标SW-5）：WQ_ADDONS 指向放着它们的文件夹；问渠钣金扩展在 mod/ 下
+        extra = [os.path.join(os.environ["WQ_ADDONS"], d) for d in sorted(os.listdir(os.environ["WQ_ADDONS"]))] \
+            if os.environ.get("WQ_ADDONS") else []
+        sm_ext = os.path.join(os.path.dirname(MOD), "WenQuestSheetMetal")
+        if extra and os.path.isdir(sm_ext):
+            extra.append(sm_ext)
+        for d in extra:
+            FreeCAD.__ModDirs__.append(d)
+            sys.path.append(d)
     # FreeCAD 1.1 在通知区显示 Qt 警告时会自锁（xvfb 下 raise() 会报警告），测试里关掉通知区
     FreeCAD.ParamGet("User parameter:BaseApp/Preferences/NotificationArea").SetBool("NotificationAreaEnabled", False)
     lang = os.environ.get("WQ_LANG")

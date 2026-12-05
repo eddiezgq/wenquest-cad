@@ -1,0 +1,5 @@
+# 问渠 CAD 带的 FreeCAD 插件（细则-对标SW-5 第 1 步）。照原样带、不改代码；版本写死提交号，换版本先改这里并写进细则。
+# 名字（装到 Library\Mod 下的文件夹名）  仓库  提交号  许可证（12-04 核：LICENSE 文件与 package.xml）
+SheetMetal  https://github.com/shaise/FreeCAD_SheetMetal.git   a1359a7738eb790b5bfc3fa6cee1b1ddc1c60584  LGPL-2.1-or-later（V0.8.22；其中 8 个文件头写 GPL-2.0-or-later，见细则-对标SW-5 第六节）
+fasteners   https://github.com/shaise/FreeCAD_FastenersWB.git  f4eb7bb028b96a7235751fe91771f71f9024e94e  LGPL-2.1-or-later（V0.6.02）
+# 依赖：SheetMetal 的新展开器要 networkx（BSD-3-Clause），installer.yml 里装 networkx==3.4.2
