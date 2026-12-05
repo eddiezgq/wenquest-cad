@@ -111,6 +111,19 @@ def test_rollback_bar_drag_and_menu():
     assert len(g[4]) == 2  # 圆柱、球变灰
     _drag_bar(bar, body, g[5]["Cylinder"] - 1)
     assert body.Tip.Name == "Cylinder" and abs(body.Shape.Volume - V_CYL) < 1e-6
+    # 真右键：视口收到右键事件，弹出回退棒菜单（不是 FreeCAD 的树菜单）
+    from PySide import QtCore, QtGui
+
+    QtWidgets = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+    g = [x for x in bar.geometry() if x[0].Name == body.Name][0]
+    vp = bar.tree.viewport()
+    p = QtCore.QPoint(g[2] + 40, g[1])
+    ev = QtGui.QContextMenuEvent(QtGui.QContextMenuEvent.Mouse, p, vp.mapToGlobal(p))
+    bar.last_menu = None
+    QtWidgets.QApplication.sendEvent(vp, ev)
+    pump()
+    assert bar.last_menu is not None and bar.last_menu.isVisible()
+    bar.last_menu.close()
     m = bar.menu(body, None, run=False)
     acts = [a.text() for a in m.actions()]
     assert len(acts) == 2

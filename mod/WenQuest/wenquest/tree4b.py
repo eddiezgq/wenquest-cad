@@ -381,7 +381,7 @@ class RollbackBar:
         elif t == QtCore.QEvent.ContextMenu:
             g = self.bar_at(ev.pos().y())
             if g is not None:
-                self.menu(g[0], ev.globalPosition().toPoint())
+                self.menu(g[0], ev.globalPos())  # 右键事件（QContextMenuEvent）没有 globalPosition（12-04 Eddie 电脑上实测发现）
                 return True
         return False
 
@@ -392,7 +392,8 @@ class RollbackBar:
         m.addAction(tr("回退到上一步", "Roll Back One Step"), lambda: roll_previous(body))
         m.addAction(tr("退回到结尾", "Roll to End"), lambda: roll_to_end(body))
         if run:
-            m.exec_(pos) if hasattr(m, "exec_") else m.exec(pos)
+            m.popup(pos)  # 不阻塞，测试能拿到菜单
+            self.last_menu = m
         return m
 
 

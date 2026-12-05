@@ -41,7 +41,7 @@ def _frame(obj):
 class CosmeticThread:
     def __init__(self, obj):
         obj.Proxy = self
-        obj.addProperty("App::PropertyLinkSub", "Support", "Thread", tr("圆边", "Circular edge"))
+        obj.addProperty("App::PropertyLinkSubGlobal", "Support", "Thread", tr("圆边", "Circular edge"))  # 在实体外指到实体里的特征，普通链接会报“超出范围”
         obj.addProperty("App::PropertyString", "Size", "Thread", tr("规格（ISO，如 M10x1.5）", "Size"))
         obj.addProperty("App::PropertyLength", "Length", "Thread", tr("螺纹长度", "Thread length"))
         obj.addProperty("App::PropertyBool", "Internal", "Thread", tr("内螺纹", "Internal"))
