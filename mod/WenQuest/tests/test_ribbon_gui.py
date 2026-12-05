@@ -58,7 +58,7 @@ def test_part_document_pages_and_buttons():
     assert r.kind == "part"
     import FreeCADGui as Gui
 
-    tabs = ["features", "sketch", "weldment", "evaluate", "simulation", "ai"]  # 焊件页：第六轮
+    tabs = ["features", "sketch", "weldment", "surface", "evaluate", "simulation", "ai"]  # 焊件页：第六轮；曲面页：第七轮
     if Gui.Command.get("SheetMetal_AddBase") is not None:  # 带了钣金插件（细则-对标SW-5）：多一页“钣金”
         tabs.insert(2, "sheetmetal")
     assert [r.tabs.tabData(i) for i in range(r.tabs.count())] == tabs

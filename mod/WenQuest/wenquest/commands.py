@@ -227,6 +227,11 @@ def register():
     from . import weldment
 
     weldment.register()
+
+    from . import surfaces, surfeval
+
+    surfaces.register()
+    surfeval.register()
     from .fillets import FaceFilletCommand, FilletExpertCommand, FullRoundCommand, VariableFilletCommand
 
     Gui.addCommand("WQ_VariableFillet", VariableFilletCommand())

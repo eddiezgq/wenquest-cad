@@ -95,6 +95,9 @@ EVALUATE = [
     "|",
     "Std_ToggleClipPlane",
     "Part_SectionCut",
+    "|",
+    "WQ_Curvature",
+    "WQ_Zebra",
 ]
 
 SIMULATION = [
@@ -145,6 +148,26 @@ WELDMENT = [
     "|",
     "WQ_CutList",
     "WQ_CutListDrawing",
+]
+
+# 曲面（第七轮）
+SURFACE = [
+    "WQ_ExtrudedSurface",
+    "WQ_RevolvedSurface",
+    "WQ_SweptSurface",
+    "WQ_LoftedSurface",
+    "WQ_BoundarySurface",
+    "WQ_PlanarSurface",
+    "|",
+    "Surface_Filling",
+    "WQ_OffsetSurface",
+    "Surface_ExtendFace",
+    "WQ_TrimSurface",
+    "WQ_KnitSurface",
+    "WQ_Thicken",
+    "|",
+    "WQ_Curvature",
+    "WQ_Zebra",
 ]
 
 # 装配文档 --------------------------------------------------------------------------------
@@ -259,6 +282,7 @@ PAGES = {
         ("sketch", "草图", "Sketch", SKETCH),
         ("sheetmetal", "钣金", "Sheet Metal", SHEETMETAL),
         ("weldment", "焊件", "Weldments", WELDMENT),
+        ("surface", "曲面", "Surfaces", SURFACE),
         ("evaluate", "评估", "Evaluate", EVALUATE),
         ("simulation", "仿真", "Simulation", SIMULATION),
         ("ai", "问渠 AI", "WenQuest AI", AI),

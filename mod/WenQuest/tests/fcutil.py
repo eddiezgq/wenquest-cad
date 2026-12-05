@@ -22,6 +22,15 @@ def new_doc(name="T"):
     doc = FreeCAD.newDocument(name)
     FreeCADGui.activeDocument().activeView()
     pump(0.2)
+    # 进程里第一个测试时，FreeCAD 的“开始”页可能这时才打开，抢走当前窗口（ActiveDocument 变成 None）：切回新文档的视图
+    for _ in range(10):
+        if FreeCAD.ActiveDocument is doc:
+            break
+        view = FreeCADGui.getDocument(doc.Name).mdiViewsOfType("Gui::View3DInventor")
+        if view:
+            FreeCADGui.getMainWindow().setActiveWindow(view[0])
+        FreeCAD.setActiveDocument(doc.Name)
+        pump(0.2)
     return doc
 
 

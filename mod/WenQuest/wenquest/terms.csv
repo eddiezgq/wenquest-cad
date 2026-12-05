@@ -188,3 +188,17 @@ WQ_TrimExtend,,剪裁/延伸,Trim/Extend,,,剪裁;延伸,待核
 WQ_WeldBead,,焊缝,Weld Bead,,,焊缝;角焊缝,待核
 WQ_CutList,,切割清单,Cut List,,,下料;清单,待核
 WQ_CutListDrawing,,,,切割清单表,Cut List Table,工程图;切割清单,待核
+WQ_ExtrudedSurface,,拉伸曲面,Extruded Surface,,,曲面;拉伸,待核
+WQ_RevolvedSurface,,旋转曲面,Revolved Surface,,,曲面;旋转,待核
+WQ_SweptSurface,,扫描曲面,Swept Surface,,,曲面;扫描,待核
+WQ_LoftedSurface,,放样曲面,Lofted Surface,,,曲面;放样,待核
+WQ_BoundarySurface,,边界曲面,Boundary Surface,,,曲面;边界,待核
+WQ_PlanarSurface,,平面区域,Planar Surface,,,曲面;平面,待核
+Surface_Filling,填充,填充曲面,Filled Surface,,,曲面;填充,待核
+WQ_OffsetSurface,,等距曲面,Offset Surface,,,曲面;偏移;等距,待核
+Surface_ExtendFace,延伸面,延伸曲面,Extend Surface,,,曲面;延伸,待核
+WQ_TrimSurface,,剪裁曲面,Trim Surface,,,曲面;剪裁;修剪,待核
+WQ_KnitSurface,,缝合曲面,Knit Surface,,,曲面;缝合,待核
+WQ_Thicken,,加厚,Thicken,,,曲面;加厚,待核
+WQ_Curvature,,曲率,Curvature,,,曲率;评估,待核
+WQ_Zebra,,斑马纹,Zebra Stripes,,,斑马纹;连续性;评估,待核

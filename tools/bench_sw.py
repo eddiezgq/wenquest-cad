@@ -1999,6 +1999,122 @@ def part_rows_wq6():
         "没有 GB 表、截面无圆角，所以保持“半”".format(len(profiles.load()), got, hand), [], ["WQ_StructuralMember"])
 
 
+WQ7 = "服务器实测通过（细则-对标SW-7）："
+
+
+def part_rows_wq7():
+    """第七轮（细则-对标SW-7）：9.1 造型曲面、9.2 曲面编辑、9.3 曲率与斑马纹。"""
+    import math
+
+    import Part
+
+    from wenquest import surfaces, surfeval
+
+    V = App.Vector
+    PI = math.pi
+
+    def sketch(d, name, geos, base=(0, 0, 0), rot=None):
+        sk = d.addObject("Sketcher::SketchObject", name)
+        sk.Placement = App.Placement(V(*base), rot or App.Rotation())
+        inv = sk.Placement.inverse()
+        for g in geos:
+            g = g.copy()
+            g.transform(inv.toMatrix())
+            sk.addGeometry(g)
+        d.recompute()
+        return sk
+
+    def rect(d, name):
+        pts = [V(0, 0, 0), V(50, 0, 0), V(50, 30, 0), V(0, 30, 0)]
+        return sketch(d, name, [Part.LineSegment(pts[i], pts[(i + 1) % 4]) for i in range(4)])
+
+    def circle(d, name, r, c=(0, 0, 0), n=(0, 0, 1)):
+        return sketch(d, name, [Part.Circle(V(*c), V(*n), r)], c, App.Rotation(V(0, 0, 1), V(*n)))
+
+    def feat(d, name, shape):
+        o = d.addObject("Part::Feature", name)
+        o.Shape = shape
+        d.recompute()
+        return o
+
+    def near(a, b, tol=1e-6):
+        return abs(a - b) <= tol * max(1.0, abs(b))
+
+    xz = App.Rotation(V(1, 0, 0), 90)
+    _close_all()
+    d = new_doc("Surf91")
+    got = {}
+    got["拉伸"] = (surfaces.extruded_surface(d, rect(d, "R1"), 20).Shape.Area, 3200.0)
+    g = sketch(d, "Gen", [Part.LineSegment(V(20, 0, 0), V(20, 0, 50))], rot=xz)
+    got["旋转"] = (surfaces.revolved_surface(d, g).Shape.Area, 2 * PI * 20 * 50)
+    ring = sketch(d, "Ring", [Part.Circle(V(30, 0, 0), V(0, -1, 0), 10)], rot=xz)
+    got["旋转圆环"] = (surfaces.revolved_surface(d, ring).Shape.Area, 2 * PI * 30 * 2 * PI * 10)
+    got["放样"] = (surfaces.lofted_surface(d, [circle(d, "C1", 20), circle(d, "C2", 10, (0, 0, 30))], True).Shape.Area,
+                 PI * 30 * math.sqrt(1000))
+    path = sketch(d, "Path", [Part.LineSegment(V(0, 0, 0), V(100, 0, 0))])
+    got["扫描"] = (surfaces.swept_surface(d, circle(d, "P", 5, (0, 0, 0), (1, 0, 0)), path).Shape.Area, 2 * PI * 500)
+    got["平面区域"] = (surfaces.planar_surface(d, [rect(d, "R2")]).Shape.Area, 1500.0)
+    ok = all(near(a, b, 1e-5) for a, b in got.values())
+    s = shot("9_1_surfaces", d)
+    row("9.1", "半" if ok else "错", (WQ7 if ok else "【没过】") + "“曲面”页：" +
+        "；".join("{} {:.3f}（手算 {:.3f}）".format(k, a, b) for k, (a, b) in got.items()) + WQ4_END, [s],
+        list(surfaces.COMMANDS)[:6])
+
+    d = new_doc("Surf92")
+    got = {}
+    sph = feat(d, "Sph", Part.makeSphere(25).Faces[0])
+    got["等距球面 +5"] = (surfaces.offset_surface(d, [(sph, [])], 5).Shape.Area, 4 * PI * 900)
+    cyl = feat(d, "Cyl", Part.makeCylinder(20, 50))
+    got["等距圆柱 -3"] = (surfaces.offset_surface(d, [(cyl, ["Face1"])], 3, True).Shape.Area, 2 * PI * 17 * 50)
+    pl = feat(d, "Pl", Part.makePlane(100, 100))
+    hole = circle(d, "Hole", 20, (50, 50, 0))
+    got["剪裁（圆剪平面留外面）"] = (surfaces.trim_surface(d, [(pl, [])], hole, V(5, 5, 0)).Shape.Area, 10000 - PI * 400)
+    box = Part.makeBox(50, 30, 20)
+    fs = [feat(d, "F%d" % i, f.copy()) for i, f in enumerate(box.Faces)]
+    k = surfaces.knit_surface(d, [(o, []) for o in fs], make_solid=True)
+    got["缝合 6 面成实体"] = (k.Shape.Volume if k.Shape.ShapeType == "Solid" else -1, 30000.0)
+    pl2 = feat(d, "Pl2", Part.makePlane(100, 60))
+    got["加厚平面 2"] = (surfaces.thicken(d, [(pl2, [])], 2).Shape.Volume, 12000.0)
+    cyl2 = feat(d, "Cyl2", Part.makeCylinder(20, 50))
+    got["加厚圆柱 3"] = (surfaces.thicken(d, [(cyl2, ["Face1"])], 3).Shape.Volume, PI * (529 - 400) * 50)
+    ok = all(near(a, b, 1e-6) for a, b in got.values())
+    s = shot("9_2_edit", d)
+    row("9.2", "半" if ok else "错", (WQ7 if ok else "【没过】") +
+        "；".join("{} {:.3f}（手算 {:.3f}）".format(k_, a, b) for k_, (a, b) in got.items()) +
+        "；填充曲面、延伸曲面用 Surface 工作台原样" + WQ4_END, [s],
+        ["WQ_OffsetSurface", "WQ_TrimSurface", "WQ_KnitSurface", "WQ_Thicken", "Surface_Filling", "Surface_ExtendFace"])
+
+    d = new_doc("Surf93")
+    o = feat(d, "Sph", Part.makeSphere(25))
+    ov = surfeval.show(o, None, "curvature", kind="Gauss")
+    t = feat(d, "Torus", Part.makeTorus(30, 10))
+    t.Placement.Base = V(90, 0, 0)
+    d.recompute()
+    ov2 = surfeval.show(t, None, "curvature", kind="Gauss")
+    b = Part.makeBox(60, 40, 30)
+    z = feat(d, "Box", b.makeFillet(10, b.Edges))
+    z.Placement.Base = V(0, 80, 0)
+    d.recompute()
+    zov = surfeval.show(z, None, "zebra", width=8)
+    a = Part.makePlane(50, 50).Faces[0]
+    c = Part.makePlane(50, 50, V(50, 0, 0))
+    c.rotate(V(50, 0, 0), V(0, 1, 0), -30)
+    dv = V(0.3, -0.4, -1).normalize()
+    up = V(1, 0, 0)
+    up = (up - dv * up.dot(dv)).normalize()
+    q = V(50, 25, 0)
+    jump = abs(surfeval.zebra_angle(surfeval.normal(a, q), dv, up) - surfeval.zebra_angle(surfeval.normal(c.Faces[0], q), dv, up))
+    ok = near(ov.data["lo"], 1 / 625) and near(ov.data["hi"], 1 / 625) and near(ov2.data["hi"], 1 / 400) \
+        and near(ov2.data["lo"], -1 / 200, 1e-3) and jump > 5 and len(zov.coords) > 100
+    s = shot("9_3_curvature_zebra", d)
+    row("9.3", "半" if ok else "错", (WQ7 if ok else "【没过】") +
+        "曲率：R25 球面高斯曲率 {:.6g} … {:.6g}（手算 1/625 = 0.0016）；R30 × r10 圆环 {:.6g} … {:.6g}（手算外圈 1/400、内圈 −1/200）；"
+        "斑马纹：倒圆盒子 {} 个顶点按视线算条纹、转视图重算；两板成 30° 接缝两边条纹值差 {:.2f}°（断开）".format(
+            ov.data["lo"], ov.data["hi"], ov2.data["lo"], ov2.data["hi"], len(zov.coords), jump) + WQ4_END, [s],
+        ["WQ_Curvature", "WQ_Zebra"])
+    surfeval.hide_all()
+
+
 def FreeCADPlacement(base):
     return App.Placement(base, App.Rotation())
 
@@ -2066,9 +2182,21 @@ def main():
                     RESULTS[rid] = {"status": "错", "note": "第五轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
                 log("5 wq", "ERROR", traceback.format_exc())
 
+    def wq7_all():
+        try:
+            import wenquest.surfaces  # noqa: F401 — 问渠第七轮在才测
+        except ImportError:
+            return
+        try:
+            part_rows_wq7()
+        except Exception:                            # noqa: BLE001
+            for rid in ("9.1", "9.2", "9.3"):
+                RESULTS[rid] = {"status": "错", "note": "第七轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
+            log("7 wq", "ERROR", traceback.format_exc())
+
     # 第五轮放在最后：asm_all、other_rows 里有 5.13、5.14、7.x 的老判定（只看插件在不在），不能盖掉实测结果
     for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows,
-               wq5_all):
+               wq5_all, wq7_all):
         run(fn.__name__, lambda _rid, f=fn: f())
     info = {"version": App.Version()[:4], "results": RESULTS}
     json.dump(info, open(os.path.join(OUT, "results.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

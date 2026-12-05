@@ -116,6 +116,12 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_ThreadsToDrawing": "TechDraw_ExtensionThreadHoleSide",
              "WQ_ConfigurationManager": "Spreadsheet_CreateSheet",
              "WQ_ComponentConfiguration": "Spreadsheet_CreateSheet",
+             "WQ_ExtrudedSurface": "Part_Extrude", "WQ_RevolvedSurface": "Part_Revolve",
+             "WQ_SweptSurface": "Part_Sweep", "WQ_LoftedSurface": "Part_Loft",
+             "WQ_BoundarySurface": "Surface_GeomFillSurface", "WQ_PlanarSurface": "Part_MakeFace",
+             "WQ_OffsetSurface": "Part_Offset", "WQ_TrimSurface": "Part_Slice", "WQ_KnitSurface": "Part_Compound",
+             "WQ_Thicken": "Part_Thickness", "WQ_Curvature": "WQ_Curvature",
+             "WQ_Zebra": "WQ_Zebra", "Surface_Filling": "Surface_Filling", "Surface_ExtendFace": "Surface_ExtendFace",
              "WQ_NewFolder": "Std_Group", "WQ_DissolveFolder": "Std_Group", "WQ_SuppressFolder": "Std_Group"}
 
 
