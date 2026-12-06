@@ -2118,6 +2118,93 @@ def part_rows_wq7():
     surfeval.hide_all()
 
 
+WQ8 = "服务器实测通过（细则-对标SW-8）："
+
+
+def part_rows_wq8():
+    """第八轮（细则-对标SW-8）：10.1 检查；10.2 拔模、厚度、底切、对称。"""
+    import math
+
+    import Part
+
+    from wenquest import analysis
+
+    V = App.Vector
+    _close_all()
+    d = new_doc("Chk101")
+    got = []
+    box = Part.makeBox(50, 30, 20)
+    ok = analysis.problems(analysis.check(box)) == []
+    got.append("好方块无问题：{}".format(ok))
+    top = [f for f in box.Faces if abs(f.CenterOfMass.z - 20) < 1e-9][0]
+    c = Part.makeCompound([f.copy() for f in box.Faces if not f.isSame(top)])
+    c.sewShape()
+    op = [r for r in analysis.check(c.Shells[0]) if r[0] == "open"]
+    ok_open = len(op) == 4 and abs(sum(r[2] for r in op) - 160) < 1e-6
+    got.append("少一面的盒子：开放边 {} 条、总长 {:.3f}（手算 4、160）".format(len(op), sum(r[2] for r in op)))
+    step = Part.makeBox(20, 10, 10).fuse(Part.makeBox(20, 10, 10.05, V(0, 10, 0))).removeSplitter()
+    sh = [r for r in analysis.check(step) if r[0] == "short"][0]
+    ok_short = abs(sh[2] - 0.05) < 1e-9
+    got.append("最短边 {}（{:.4f}，手算 0.05）".format(sh[1], sh[2]))
+    b = Part.makeBox(30, 20, 10)
+    rr = [r for r in analysis.check(b.makeFillet(3, b.Edges)) if r[0] == "radius"][0]
+    ok_r = abs(rr[2] - 3) < 1e-6
+    got.append("倒圆 R3 最小曲率半径 {:.6f}".format(rr[2]))
+    bow = Part.Face(Part.makePolygon([V(0, 0, 0), V(10, 10, 0), V(10, 0, 0), V(0, 10, 0), V(0, 0, 0)]))
+    ok_x = any(r[0] == "selfint" and "intersect" in r[3].lower() for r in analysis.check(bow))
+    got.append("8 字形面报自相交：{}".format(ok_x))
+    o = d.addObject("Part::Feature", "Step")
+    o.Shape = step
+    d.recompute()
+    panel = analysis.check_panel(o, analysis.check(step), 0.1)
+    s1 = shot("10_1_check", d)
+    panel.close()
+    good = ok and ok_open and ok_short and ok_r and ok_x
+    row("10.1", "半" if good else "错", (WQ8 if good else "【没过】") + "“评估”页的“检查”：" + "；".join(got) + WQ4_END, [s1],
+        ["WQ_Check"])
+
+    d = new_doc("Ana102")
+    got = []
+    a = math.radians(5)
+    cone = Part.makeCone(20, 20 - 30 * math.tan(a), 30)
+    side = [i for i, f in enumerate(cone.Faces) if f.Surface.TypeId == "Part::GeomCone"][0]
+    dd = analysis.draft_analysis(cone, V(0, 0, 1), 3.0)["faces"][side]
+    ok_d = abs(dd["min"] - 5) < 1e-6 and abs(dd["max"] - 5) < 1e-6 and dd["class"] == "positive"
+    got.append("拔模：圆台侧面 {:.6f}°（手算 5°），要求 3° → 正拔模".format(dd["min"]))
+    tube = Part.makeCylinder(10, 50).cut(Part.makeCylinder(7, 50))
+    td = analysis.thickness_analysis(tube, 2.5)
+    wall = [v for v, fi in zip(td["values"], td["face_of"]) if v is not None
+            and tube.Faces[fi].Surface.TypeId == "Part::GeomCylinder"]
+    ok_t = wall and max(abs(v - 3) for v in wall) < 1e-6
+    got.append("厚度：管壁 {:.6f} … {:.6f}（手算 3）".format(min(wall), max(wall)))
+    b = Part.makeBox(60, 40, 30)
+    t = b.cut(Part.makeBox(10, 40, 10, V(25, 0, 20))).cut(Part.makeBox(30, 40, 8, V(15, 0, 12)))
+    ud = analysis.undercut_analysis(t, V(0, 0, 1), grid=30)
+    fl = [f["undercut"] for f, ff in zip(ud["faces"], t.Faces) if abs(ff.CenterOfMass.z - 12) < 1e-6]
+    n_full = sum(1 for f in ud["faces"] if f["undercut"] == 1.0)
+    ok_u = n_full == 4 and fl and abs(fl[0] - 2 / 3) < 1e-9
+    got.append("底切：T 形槽全底切的面 {} 个（手算 4：两肩下表面 + 两侧壁），槽底底切 {:.4f}（手算 2/3）".format(n_full, fl[0] if fl else -1))
+    one = Part.makeBox(40, 20, 20, V(-20, -10, -10)).cut(Part.makeCylinder(3, 40, V(15, 0, -20)))
+    sd = analysis.symmetry_check(one, V(0, 0, 0), V(1, 0, 0))["faces"]
+    cnt = {}
+    for f in sd:
+        cnt[f["class"]] = cnt.get(f["class"], 0) + 1
+    ok_s = cnt == {"symmetric": 4, "asymmetric": 2, "unique": 1}
+    got.append("对称：一侧打孔的方块 对称 {} / 不对称 {} / 只有一边有 {}（手算 4 / 2 / 1）".format(
+        cnt.get("symmetric", 0), cnt.get("asymmetric", 0), cnt.get("unique", 0)))
+    o = d.addObject("Part::Feature", "T")
+    o.Shape = t
+    d.recompute()
+    analysis.show_undercut(o, V(0, 0, 1))
+    s2 = shot("10_2_undercut", d)
+    from wenquest import surfeval
+
+    surfeval.hide_all()
+    good = ok_d and ok_t and ok_u and ok_s
+    row("10.2", "半" if good else "错", (WQ8 if good else "【没过】") + "；".join(got) + WQ4_END, [s2],
+        ["WQ_DraftAnalysis", "WQ_ThicknessAnalysis", "WQ_UndercutAnalysis", "WQ_SymmetryCheck"])
+
+
 def FreeCADPlacement(base):
     return App.Placement(base, App.Rotation())
 
@@ -2196,6 +2283,16 @@ def main():
             for rid in ("9.1", "9.2", "9.3"):
                 RESULTS[rid] = {"status": "错", "note": "第七轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
             log("7 wq", "ERROR", traceback.format_exc())
+        try:
+            import wenquest.analysis  # noqa: F401 — 第八轮在才测
+        except ImportError:
+            return
+        try:
+            part_rows_wq8()
+        except Exception:                            # noqa: BLE001
+            for rid in ("10.1", "10.2"):
+                RESULTS[rid] = {"status": "错", "note": "第八轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
+            log("8 wq", "ERROR", traceback.format_exc())
 
     # 第五轮放在最后：asm_all、other_rows 里有 5.13、5.14、7.x 的老判定（只看插件在不在），不能盖掉实测结果
     for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows,

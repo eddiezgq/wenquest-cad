@@ -200,8 +200,10 @@ class Overlay:
         self.legend = None
         if mode == "curvature":
             self._curvature()
-        else:
+        elif mode == "zebra":
             self._zebra()
+        else:
+            self._colors()
         self.view.getSceneGraph().addChild(self.sep)
 
     def _curvature(self):
@@ -223,6 +225,27 @@ class Overlay:
         self.sep.addChild(co)
         self.sep.addChild(_faceset(d))
         self.legend = _legend(self.view, d["kind"], d["lo"], d["hi"])
+
+    def _colors(self):
+        """别的分析（拔模、厚度、底切、对称）：kw 里给好 data = {points, tris, colors}、图例 legend = (标题, [(颜色, 文字)])。"""
+        from pivy import coin
+
+        self.data = d = self.kw["data"]
+        co = _mesh_nodes(self.sep, d)
+        lm = coin.SoLightModel()
+        lm.model = coin.SoLightModel.BASE_COLOR
+        self.sep.addChild(lm)
+        self.colors = d["colors"]
+        mat = coin.SoMaterial()
+        mat.diffuseColor.setValues(0, len(self.colors), self.colors)
+        mb = coin.SoMaterialBinding()
+        mb.value = coin.SoMaterialBinding.PER_VERTEX_INDEXED
+        self.sep.addChild(mat)
+        self.sep.addChild(mb)
+        self.sep.addChild(co)
+        self.sep.addChild(_faceset(d))
+        title, items = self.kw.get("legend", ("", []))
+        self.legend = legend_items(self.view, title, items, self.kw.get("export"))
 
     def _zebra(self):
         from pivy import coin
@@ -314,6 +337,50 @@ def _legend(view, kind, lo, hi):
     lay.addWidget(bar, 1, 0, 3, 1)
     lay.addWidget(hi_l, 1, 1, QtCore.Qt.AlignTop)
     lay.addWidget(lo_l, 3, 1, QtCore.Qt.AlignBottom)
+    w.adjustSize()
+    w.move(max(0, host.width() - w.width() - 12), 12)
+    w.show()
+    return w
+
+
+def _host():
+    from PySide import QtGui
+
+    W = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+    import FreeCADGui as Gui
+
+    mdi = Gui.getMainWindow().findChild(W.QMdiArea)
+    return mdi.activeSubWindow().widget() if mdi and mdi.activeSubWindow() else Gui.getMainWindow()
+
+
+def legend_items(view, title, items, export=None):
+    """图例：视图右上角，每行一个色块 + 文字；export 给了就多一个“导出表格”按钮（调 export()）。"""
+    from PySide import QtGui
+
+    W = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+    try:
+        host = _host()
+    except Exception:
+        return None
+    w = W.QFrame(host)
+    w.setObjectName("WQ_AnalysisLegend")
+    w.setStyleSheet("QFrame#WQ_AnalysisLegend{background:rgba(255,255,255,225);border:1px solid #888;}")
+    lay = W.QGridLayout(w)
+    lay.addWidget(W.QLabel(title), 0, 0, 1, 2)
+    for i, (rgb, text) in enumerate(items):
+        sw = W.QLabel()
+        pm = QtGui.QPixmap(16, 16)
+        pm.fill(QtGui.QColor(int(rgb[0] * 255), int(rgb[1] * 255), int(rgb[2] * 255)))
+        sw.setPixmap(pm)
+        lab = W.QLabel(text)
+        lab.setObjectName("item%d" % i)
+        lay.addWidget(sw, i + 1, 0)
+        lay.addWidget(lab, i + 1, 1)
+    if export is not None:
+        b = W.QPushButton(tr("导出表格…", "Export table…"))
+        b.setObjectName("export")
+        b.clicked.connect(export)
+        lay.addWidget(b, len(items) + 1, 0, 1, 2)
     w.adjustSize()
     w.move(max(0, host.width() - w.width() - 12), 12)
     w.show()

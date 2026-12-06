@@ -121,7 +121,9 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_BoundarySurface": "Surface_GeomFillSurface", "WQ_PlanarSurface": "Part_MakeFace",
              "WQ_OffsetSurface": "Part_Offset", "WQ_TrimSurface": "Part_Slice", "WQ_KnitSurface": "Part_Compound",
              "WQ_Thicken": "Part_Thickness", "WQ_Curvature": "WQ_Curvature",
-             "WQ_Zebra": "WQ_Zebra", "Surface_Filling": "Surface_Filling", "Surface_ExtendFace": "Surface_ExtendFace",
+             "WQ_Zebra": "WQ_Zebra", "WQ_Check": "WQ_Check", "WQ_DraftAnalysis": "WQ_DraftAnalysis",
+             "WQ_ThicknessAnalysis": "WQ_ThicknessAnalysis", "WQ_UndercutAnalysis": "WQ_UndercutAnalysis",
+             "WQ_SymmetryCheck": "WQ_SymmetryCheck", "Surface_Filling": "Surface_Filling", "Surface_ExtendFace": "Surface_ExtendFace",
              "WQ_NewFolder": "Std_Group", "WQ_DissolveFolder": "Std_Group", "WQ_SuppressFolder": "Std_Group"}
 
 

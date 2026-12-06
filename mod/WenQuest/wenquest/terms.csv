@@ -64,7 +64,7 @@ Sketcher_Translate,移动 / 阵列变换,移动实体,Move Entities,,,平移,SW2
 Sketcher_Scale,缩放,缩放实体比例,Scale Entities,,,缩放,待核
 Sketcher_ValidateSketch,验证草图,检查草图合法性,Check Sketch for Feature,,,验证草图,待核
 Std_Measure,测量,测量,Measure,,,,SW2022新增功能(中文)
-Part_CheckGeometry,检查几何,检查,Check,,,检查几何,SW2018新增功能(中文)（工具 > 评估 > 检查）
+Part_CheckGeometry,检查几何,,,,,检查几何,FreeCAD 的检查几何（问渠“检查”见 WQ_Check）
 Std_ToggleClipPlane,修剪视图,剖面视图,Section View,,,剖切,SW2022新增功能(中文)
 Part_SectionCut,持久剖面切割,,,持久剖面,Persistent Section Cut,,
 Assembly_CreateAssembly,New Assembly,,,新建装配体,New Assembly,装配体,
@@ -202,3 +202,8 @@ WQ_KnitSurface,,缝合曲面,Knit Surface,,,曲面;缝合,待核
 WQ_Thicken,,加厚,Thicken,,,曲面;加厚,待核
 WQ_Curvature,,曲率,Curvature,,,曲率;评估,待核
 WQ_Zebra,,斑马纹,Zebra Stripes,,,斑马纹;连续性;评估,待核
+WQ_Check,,检查,Check,,,检查;检查几何;评估,SW2018新增功能(中文)（工具 > 评估 > 检查）
+WQ_DraftAnalysis,,拔模分析,Draft Analysis,,,拔模;评估,待核
+WQ_ThicknessAnalysis,,厚度分析,Thickness Analysis,,,厚度;壁厚;评估,待核
+WQ_UndercutAnalysis,,底切分析,Undercut Analysis,,,底切;评估,待核
+WQ_SymmetryCheck,,对称检查,Symmetry Check,,,对称;评估,待核

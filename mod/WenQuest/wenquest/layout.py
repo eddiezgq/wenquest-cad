@@ -91,13 +91,18 @@ SKETCH = [
 EVALUATE = [
     "Std_Measure",
     "WQ_MassProperties",
-    "Part_CheckGeometry",
+    "WQ_Check",
     "|",
     "Std_ToggleClipPlane",
     "Part_SectionCut",
     "|",
     "WQ_Curvature",
     "WQ_Zebra",
+    "|",
+    "WQ_DraftAnalysis",
+    "WQ_ThicknessAnalysis",
+    "WQ_UndercutAnalysis",
+    "WQ_SymmetryCheck",
 ]
 
 SIMULATION = [

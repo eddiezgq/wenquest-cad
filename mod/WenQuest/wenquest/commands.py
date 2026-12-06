@@ -232,6 +232,10 @@ def register():
 
     surfaces.register()
     surfeval.register()
+
+    from . import analysis
+
+    analysis.register()
     from .fillets import FaceFilletCommand, FilletExpertCommand, FullRoundCommand, VariableFilletCommand
 
     Gui.addCommand("WQ_VariableFillet", VariableFilletCommand())
