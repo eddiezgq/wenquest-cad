@@ -136,9 +136,10 @@ def race(vault_root, rel, n=20, rounds=10, delay=1.5):
         except FileNotFoundError:
             pass
         go = time.time() + delay
-        ps = [subprocess.Popen([py, "-c", RACE_SCRIPT, mod, v.root, "u{}".format(i), str(go), rel],
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for i in range(n)]
-        outs = [p.communicate(timeout=120)[0].strip() for p in ps]
+        env = dict(os.environ, PYTHONIOENCODING="utf-8")
+        ps = [subprocess.Popen([py, "-c", RACE_SCRIPT, mod, v.root, "u{}".format(i), str(go), rel], env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) for i in range(n)]
+        outs = [p.communicate(timeout=120)[0].decode("utf-8", "replace").strip() for p in ps]
         if outs.count("WIN") + outs.count("LOST") != n:
             raise PdmError("抢锁测试有进程出错：{}".format(outs), "Race helper failed")
         wins.append(outs.count("WIN"))
