@@ -1,0 +1,39 @@
+{
+ "version": [
+  "1",
+  "1",
+  "4",
+  "20260928 (Git shallow)",
+  "Unknown",
+  "2026/09/28 13:46:34",
+  "HEAD",
+  "4fd3bf320d9566a27e60069fc8387448aaa3a094"
+ ],
+ "home": "C:\\Users\\eddie\\AppData\\Local\\Programs\\WenQuestCAD\\env\\Library\\\\",
+ "wenquest": "C:\\Users\\eddie\\AppData\\Local\\Programs\\WenQuestCAD\\env\\Library\\Mod\\WenQuest\\wenquest\\__init__.py",
+ "results": {
+  "10.1": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-8）：“评估”页的“检查”：好方块无问题：True；少一面的盒子：开放边 4 条、总长 160.000（手算 4、160）；最短边 Edge8（0.0500，手算 0.05）；倒圆 R3 最小曲率半径 3.000000；8 字形面报自相交：True；等 Eddie 本机验过改“有”",
+   "shots": [
+    "10_1_check.png"
+   ],
+   "commands": {
+    "WQ_Check": false
+   }
+  },
+  "10.2": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-8）：拔模：圆台侧面 5.000000°（手算 5°），要求 3° → 正拔模；厚度：管壁 3.000000 … 3.000000（手算 3）；底切：T 形槽全底切的面 4 个（手算 4：两肩下表面 + 两侧壁），槽底底切 0.6667（手算 2/3）；对称：一侧打孔的方块 对称 4 / 不对称 2 / 只有一边有 1（手算 4 / 2 / 1）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "10_2_undercut.png"
+   ],
+   "commands": {
+    "WQ_DraftAnalysis": false,
+    "WQ_ThicknessAnalysis": false,
+    "WQ_UndercutAnalysis": false,
+    "WQ_SymmetryCheck": false
+   }
+  }
+ }
+}

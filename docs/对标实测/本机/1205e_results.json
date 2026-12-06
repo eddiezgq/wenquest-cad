@@ -1,0 +1,933 @@
+{
+ "version": [
+  "1",
+  "1",
+  "4",
+  "20260928 (Git shallow)"
+ ],
+ "results": {
+  "10.1": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-8）：“评估”页的“检查”：好方块无问题：True；少一面的盒子：开放边 4 条、总长 160.000（手算 4、160）；最短边 Edge8（0.0500，手算 0.05）；倒圆 R3 最小曲率半径 3.000000；8 字形面报自相交：True；等 Eddie 本机验过改“有”",
+   "shots": [
+    "10_1_check.png"
+   ],
+   "commands": {
+    "WQ_Check": true
+   }
+  },
+  "10.2": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-8）：拔模：圆台侧面 5.000000°（手算 5°），要求 3° → 正拔模；厚度：管壁 3.000000 … 3.000000（手算 3）；底切：T 形槽全底切的面 4 个（手算 4：两肩下表面 + 两侧壁），槽底底切 0.6667（手算 2/3）；对称：一侧打孔的方块 对称 4 / 不对称 2 / 只有一边有 1（手算 4 / 2 / 1）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "10_2_undercut.png"
+   ],
+   "commands": {
+    "WQ_DraftAnalysis": true,
+    "WQ_ThicknessAnalysis": true,
+    "WQ_UndercutAnalysis": true,
+    "WQ_SymmetryCheck": true
+   }
+  },
+  "1.1": {
+   "status": "半",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 8 页 133 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "1_1_ribbon_part_en.png",
+    "1_1_ribbon_assembly_en.png",
+    "1_1_ribbon_part_zh.png",
+    "1_1_ribbon_assembly_zh.png"
+   ],
+   "commands": {}
+  },
+  "1.3": {
+   "status": "半",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：任务面板在左边、和模型树叠在一起；顶上“拉伸凸台/基体” + ✓ 确定 / ✗ 取消（Enter / Esc）；编辑时命令区不消失：是；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "1_3_task_en.png",
+    "1_3_task_zh.png"
+   ],
+   "commands": {}
+  },
+  "1.4": {
+   "status": "半",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：选中边 / 平面 / 特征 / 草图后鼠标旁弹出：边 → 圆角、倒角、测量；面 → 6 个命令；特征 → 编辑、退回、压缩、隐藏；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "1_4_context_en.png",
+    "1_4_context_zh.png"
+   ],
+   "commands": {}
+  },
+  "1.5": {
+   "status": "半",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：3D 视图里按 S 弹出快捷栏（零件 / 草图 / 装配 / 工程图各一套，可自定义）：是；按住右键往上拖 → 上视：是；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "1_5_sbar_gesture_en.png",
+    "1_5_sbar_gesture_zh.png"
+   ],
+   "commands": {}
+  },
+  "1.7": {
+   "status": "半",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：新装默认 SolidWorks 导航（Gui::SolidWorksNavigationStyle）；Ctrl+1…8 视向、空格视图方向、Ctrl+N 新建：全对；等 Eddie 本机录屏验过改“有”",
+   "shots": [],
+   "commands": {}
+  },
+  "1.8": {
+   "status": "半",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区右上角搜索框（Ctrl+F）：“拉伸凸台”“凸台”“Pad”“Extruded Boss”都找到拉伸凸台/基体；旧叫法“等距实体”找到偏移实体；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "1_8_search_en.png",
+    "1_8_search_zh.png"
+   ],
+   "commands": {}
+  },
+  "1.9": {
+   "status": "半",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 208 行，SolidWorks 叫法 175 个，其中 78 个对到 SolidWorks 官方中文资料原文，97 个待核；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "1_1_ribbon_part_en.png",
+    "1_1_ribbon_part_zh.png"
+   ],
+   "commands": {}
+  },
+  "1.10": {
+   "status": "半",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：“新建”对话框（Ctrl+N）：零件 / 装配体 / 工程图；国标图纸 20 张（A0–A4 横竖 × 留不留装订边，GB/T 14689 幅面与图框，标题栏外框 180×56）；“新建图纸”缺省国标 A3；单位 mm、kg、s；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "1_10_gb_a3_en.png",
+    "1_10_new_en.png",
+    "1_10_gb_a3_zh.png",
+    "1_10_new_zh.png"
+   ],
+   "commands": {}
+  },
+  "1.2": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4b）：设计树：回退到长方体 → 体积 8000.000（手算 8000），退回到结尾 9047.198（手算 9047.198）；圆柱、球收进文件夹，压缩文件夹 → 8000.000；可拖动的蓝色回退棒、右键菜单由界面测试用真鼠标验；等 Eddie 本机验过改“有”",
+   "shots": [
+    "1_2_tree4b.png"
+   ],
+   "commands": {
+    "WQ_NewFolder": true
+   }
+  },
+  "1.6": {
+   "status": "半",
+   "note": "1.1 圆角、倒角有拖动手柄与透明预览（未逐个截图核）；拉伸深度、草图尺寸不能在 3D 里拖",
+   "shots": [],
+   "commands": {}
+  },
+  "1.11": {
+   "status": "半",
+   "note": "有选择视图 / 选择相关命令；没有 SolidWorks 那种选择过滤器工具栏；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Std_SelBoundingBox": true
+   }
+  },
+  "1.12": {
+   "status": "半",
+   "note": "有颜色、外观材质；1.1 三点光照；没有贴图、场景库",
+   "shots": [],
+   "commands": {}
+  },
+  "2.1": {
+   "status": "半",
+   "note": "直线、圆、圆弧、矩形、多边形、槽口、样条、椭圆都有（没逐个画来核）；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Sketcher_CreateLine": true,
+    "Sketcher_CreateCircle": true,
+    "Sketcher_CreateArc": true,
+    "Sketcher_CreateRectangle": true,
+    "Sketcher_CreateRegularPolygon": true,
+    "Sketcher_CreateSlot": true,
+    "Sketcher_CreateBSpline": true,
+    "Sketcher_CreateEllipseByCenter": true
+   }
+  },
+  "2.2": {
+   "status": "半",
+   "note": "矩形 + 两个尺寸 + 原点重合 → 完全定义：True；再加一个重复尺寸 → 求解返回 -2，冗余约束 [12]；完全定义的颜色约定与 SolidWorks（黑色）不同",
+   "shots": [
+    "2_2_sketch.png"
+   ],
+   "commands": {
+    "Sketcher_ConstrainDistance": true,
+    "Sketcher_Dimension": true
+   }
+  },
+  "2.3": {
+   "status": "半",
+   "note": "外部几何（转换实体引用）、偏移（等距实体）、交线都有；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Sketcher_Projection": true,
+    "Sketcher_Offset": true,
+    "Sketcher_Intersection": true
+   }
+  },
+  "2.4": {
+   "status": "半",
+   "note": "剪裁、延伸、对称（镜像）、平移阵列、旋转、缩放都有；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Sketcher_Trimming": true,
+    "Sketcher_Extend": true,
+    "Sketcher_Symmetry": true,
+    "Sketcher_Translate": true,
+    "Sketcher_Rotate": true,
+    "Sketcher_Scale": true
+   }
+  },
+  "2.5": {
+   "status": "无",
+   "note": "界面上没有：Sketcher_CreateText",
+   "shots": [],
+   "commands": {
+    "Sketcher_CreateText": false
+   }
+  },
+  "2.6": {
+   "status": "半",
+   "note": "有验证草图、选出冲突 / 冗余约束；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Sketcher_ValidateSketch": true,
+    "Sketcher_SelectConflictingConstraints": true,
+    "Sketcher_SelectRedundantConstraints": true
+   }
+  },
+  "2.7": {
+   "status": "无",
+   "note": "没有 3D 草图（草图只能在平面上）",
+   "shots": [],
+   "commands": {}
+  },
+  "2.8": {
+   "status": "无",
+   "note": "没有草图块（Sketcher 的“块”是固定约束，不是 SolidWorks 的块）",
+   "shots": [],
+   "commands": {}
+  },
+  "2.9": {
+   "status": "半",
+   "note": "BIM 工作台有图片平面（在 3D 里描图），草图里没有；位置：BIMWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "BIM_ImagePlane": true
+   }
+  },
+  "3.1": {
+   "status": "半",
+   "note": "凸台 20×10×5：体积 1000.000（手算 1000）；切除 4×4 深 3：952.000（手算 952），对；终止条件 6 种：Length, UpToLast, UpToFirst, UpToFace, ?TwoLengths, UpToShape；SolidWorks 还有成形到顶点、到离指定面指定距离、两侧对称、薄壁特征",
+   "shots": [
+    "3_1_pad_pocket.png"
+   ],
+   "commands": {
+    "PartDesign_Pad": true,
+    "PartDesign_Pocket": true
+   }
+  },
+  "3.2": {
+   "status": "有",
+   "note": "5×10 矩形绕边旋转一周：体积 785.398，手算 πr²h = 785.398，对；有旋转凸台、旋转切除（凹槽）",
+   "shots": [
+    "3_2_revolve.png"
+   ],
+   "commands": {
+    "PartDesign_Revolution": true,
+    "PartDesign_Groove": true
+   }
+  },
+  "3.3": {
+   "status": "半",
+   "note": "20×20 到 10×10、高 15 放样：体积 3500.000，棱台公式 3500.000，对；有扫描（带引导线、中心线未测）",
+   "shots": [
+    "3_3_loft.png"
+   ],
+   "commands": {
+    "PartDesign_AdditiveLoft": true,
+    "PartDesign_AdditivePipe": true,
+    "PartDesign_SubtractiveLoft": true,
+    "PartDesign_SubtractivePipe": true
+   }
+  },
+  "3.4": {
+   "status": "无",
+   "note": "界面上没有边界凸台（零件设计里没有；曲面工作台有填充、截面曲面）",
+   "shots": [],
+   "commands": {}
+  },
+  "3.5": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：圆角：变半径两端截面半径 1.000, 3.000（填 1、3）；完整圆角体积少 429.204（手算 429.204）；面圆角、圆角专家（按半径分组改）由界面测试验；等 Eddie 本机验过改“有”",
+   "shots": [],
+   "commands": {
+    "PartDesign_Fillet": true,
+    "WQ_VariableFillet": true,
+    "WQ_FaceFillet": true,
+    "WQ_FullRoundFillet": true,
+    "WQ_FilletExpert": true
+   }
+  },
+  "3.6": {
+   "status": "有",
+   "note": "长 20 的边倒角 2：体积 960.000，手算 1000 − d²/2·L = 960.000，对；有距离、两距离、距离角度三种",
+   "shots": [
+    "3_6_chamfer.png"
+   ],
+   "commands": {
+    "PartDesign_Chamfer": true
+   }
+  },
+  "3.7": {
+   "status": "半",
+   "note": "开顶面、壁厚 1 抽壳：体积 424.000；手算向内 424、向外 584，与向内一致；没有多厚度抽壳",
+   "shots": [
+    "3_7_shell.png"
+   ],
+   "commands": {
+    "PartDesign_Thickness": true
+   }
+  },
+  "3.8": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：筋：L 形支架中间平面一条线（画短了，自动延伸），厚 4：加上 3200.000 mm³（手算三角形 800 × 4 = 3200）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "3_8_rib.png"
+   ],
+   "commands": {
+    "WQ_Rib": true
+   }
+  },
+  "3.9": {
+   "status": "半",
+   "note": "有拔模（数值未核）；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "PartDesign_Draft": true
+   }
+  },
+  "3.10": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：孔向导：GB/T 152.3 柱头孔两张表（Eddie 给的整理稿，未与原文核对，表名带 unchecked）进了孔特征，M8 选 GB/T 70.1 柱头：沉孔 Φ15.0 深 9.0、通孔 Φ9.0（表里 15、9、9）；沉头孔、管螺纹用 FreeCAD 自带 ISO 表（GB 原文拿不到）；装饰螺纹线 M10：三维画小径 8.376，出图自动画（画法未与 GB/T 4459.1 原文核对）——所以本行做完也是“半”",
+   "shots": [],
+   "commands": {
+    "PartDesign_Hole": true,
+    "WQ_CosmeticThread": true,
+    "WQ_ThreadsToDrawing": true
+   }
+  },
+  "3.11": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：阵列：填充（100×60，方格 10、边距 5）放 45 个（手算 45）；曲线驱动 R50 圆上 8 个 Φ6 孔，体积少 2261.947（手算 2261.947）；草图驱动由界面测试验；等 Eddie 本机验过改“有”",
+   "shots": [],
+   "commands": {
+    "WQ_CurvePattern": true,
+    "WQ_SketchPattern": true,
+    "WQ_FillPattern": true
+   }
+  },
+  "3.12": {
+   "status": "有",
+   "note": "凸台 4×4×3 对 YZ 面镜像：体积 1096.000，手算 1000 + 2×48 = 1096，对",
+   "shots": [
+    "3_12_mirror.png"
+   ],
+   "commands": {
+    "PartDesign_Mirrored": true
+   }
+  },
+  "3.13": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：螺纹线：Φ10 上 M10x1.5（ISO 粗牙）长 20：牙顶直径 10.000、牙底直径 8.376（手算 10、8.376），体积少 267.965（手算 267.966）；内螺纹、左旋由界面测试验；等 Eddie 本机验过改“有”",
+   "shots": [
+    "3_13_thread.png"
+   ],
+   "commands": {
+    "WQ_Thread": true
+   }
+  },
+  "3.14": {
+   "status": "无",
+   "note": "界面上没有：PartDesign_Wrap、PartDesign_Dome、PartDesign_Flex、PartDesign_Deform",
+   "shots": [],
+   "commands": {
+    "PartDesign_Wrap": false,
+    "PartDesign_Dome": false,
+    "PartDesign_Flex": false,
+    "PartDesign_Deform": false
+   }
+  },
+  "3.15": {
+   "status": "半",
+   "note": "有布尔（零件设计、Part 工作台）；缺：分割、移动 / 复制实体在零件设计里没有统一入口；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "PartDesign_Boolean": true,
+    "Part_Fuse": true,
+    "Part_Common": true,
+    "Part_Cut": true
+   }
+  },
+  "3.16": {
+   "status": "半",
+   "note": "有去特征（删除面）；缺：移动面、替换面；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "Part_Defeaturing": true
+   }
+  },
+  "3.17": {
+   "status": "半",
+   "note": "有基准面、基准轴、基准点、坐标系；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "PartDesign_Plane": true,
+    "PartDesign_Line": true,
+    "PartDesign_Point": true,
+    "PartDesign_CoordinateSystem": true
+   }
+  },
+  "3.18": {
+   "status": "半",
+   "note": "有渐开线齿轮、链轮、轴向导；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "PartDesign_InvoluteGear": true,
+    "PartDesign_Sprocket": true,
+    "PartDesign_WizardShaft": true
+   }
+  },
+  "4.1": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：配置：螺栓两个配置 M8×20、M8×30（FreeCAD 配置表机制）；装配里同一零件两个实例同时用两个配置，体积 1005.310 / 1507.964（手算 π·4²·20、π·4²·30）；明细表按配置分行；等 Eddie 本机验过改“有”",
+   "shots": [],
+   "commands": {
+    "WQ_ConfigurationManager": true,
+    "WQ_ComponentConfiguration": true
+   }
+  },
+  "4.2": {
+   "status": "半",
+   "note": "表格驱动：表里 L = 30，凸台长度 = L / 2 → 体积 3000.000（手算 3000），对；是参数驱动，不是“一张表出多个配置”",
+   "shots": [],
+   "commands": {
+    "Spreadsheet_CreateSheet": true
+   }
+  },
+  "4.3": {
+   "status": "半",
+   "note": "有表达式、变量集（全局变量）；方程式 3.2 已用表达式核过；位置：AssemblyWorkbench 工具栏 Structure",
+   "shots": [],
+   "commands": {
+    "Std_VarSet": true
+   }
+  },
+  "4.4": {
+   "status": "半",
+   "note": "零件能加属性；工程图有“填模板字段”，不与零件属性自动联动；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "TechDraw_FillTemplateFields": true
+   }
+  },
+  "4.5": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-4）：质量属性：100×50×20 的 C15 钢块（7.8 g/cm³）质量 780.000 g，质心 (50.000, 25.000, 10.000)，质心处 Ixx/Iyy/Izz = 188500.000 / 676000.000 / 812500.000 g·mm²（手算 780、(50, 25, 10)、188500 / 676000 / 812500）；装配按平行轴定理合；没材料显示“未知”；等 Eddie 本机验过改“有”",
+   "shots": [],
+   "commands": {
+    "WQ_MassProperties": true
+   }
+  },
+  "4.6": {
+   "status": "半",
+   "note": "有统一测量（距离、角度、长度、面积、半径、位置）；数值未逐项核",
+   "shots": [],
+   "commands": {
+    "Std_Measure": true
+   }
+  },
+  "5.1": {
+   "status": "半",
+   "note": "有新建装配、插入零件、接地；位置：AssemblyWorkbench 工具栏 Assembly；AssemblyWorkbench 工具栏 Assembly Joints",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateAssembly": true,
+    "Assembly_Insert": true,
+    "Assembly_ToggleGrounded": true
+   }
+  },
+  "5.2": {
+   "status": "半",
+   "note": "用“关节”表达配合：固定、转动、圆柱、移动、球、距离、平行、垂直、角度；缺：相切配合；位置：AssemblyWorkbench 工具栏 Assembly Joints",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateJointFixed": true,
+    "Assembly_CreateJointRevolute": true,
+    "Assembly_CreateJointCylindrical": true,
+    "Assembly_CreateJointSlider": true,
+    "Assembly_CreateJointBall": true,
+    "Assembly_CreateJointDistance": true,
+    "Assembly_CreateJointParallel": true,
+    "Assembly_CreateJointPerpendicular": true,
+    "Assembly_CreateJointAngle": true
+   }
+  },
+  "5.3": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-3b）：线性耦合 r = 2：A 走 2.000、B 走 4.000（手算 2 倍）；对称（双向）：挪 C 后 B 左面 35.000、C 右面 -35.000（手算互为相反数）；宽度（原生）：x = 13.000 → 槽改 20 宽后 15.000（手算 13、15）；只限距离 10–30：滑块从 40 挪进 30.000，没建滑动配合；路径：圆 R = 50 按 78.540 驱动，点在 (-0.0000, 50.0000, -0.0000)（手算 (0, 50, 0)）；只限夹角、拖动由界面测试验；等 Eddie 本机验过改“有”",
+   "shots": [
+    "5_3_path.png"
+   ],
+   "commands": {
+    "WQ_LimitDistance": true,
+    "WQ_LimitAngle": true,
+    "WQ_WidthMate": true,
+    "WQ_SymmetricMate": true,
+    "WQ_PathMate": true,
+    "WQ_LinearCoupler": true
+   }
+  },
+  "5.4": {
+   "status": "半",
+   "note": "有齿轮 / 皮带、齿条小齿轮、螺旋；缺：凸轮、铰链、槽口配合；位置：AssemblyWorkbench 工具栏 Assembly Joints",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateJointGearBelt": true,
+    "Assembly_CreateJointRackPinion": true,
+    "Assembly_CreateJointScrew": true
+   }
+  },
+  "5.5": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-3）：智能配合：Φ8 销底圆边到孔上口 → Revolute，轴线偏差 0.0000 mm，销底 z=10.000；也可按住 Alt 拖；等 Eddie 本机验过改“有”",
+   "shots": [
+    "5_5_smartmate.png"
+   ],
+   "commands": {
+    "WQ_SmartMate": true
+   }
+  },
+  "5.6": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-3）：干涉检查：重叠 10×20×5 → [1000.0] mm³（手算 1000）；间隙验证（< 5 mm）→ [0.0, 3.0] mm（手算 0 干涉、3）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "5_6_interference.png"
+   ],
+   "commands": {
+    "WQ_Interference": true,
+    "WQ_Clearance": true
+   }
+  },
+  "5.7": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-3）：拖动时碰撞检测：每步 7 mm 拖向挡块，碰上停在 x=39.999（手算 40），碰到的面标红；等 Eddie 本机验过改“有”",
+   "shots": [
+    "5_7_collision.png"
+   ],
+   "commands": {
+    "WQ_CollisionDetection": true,
+    "WQ_StopAtCollision": true
+   }
+  },
+  "5.8": {
+   "status": "半",
+   "note": "有爆炸视图（步骤）；位置：AssemblyWorkbench 工具栏 Assembly",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateView": true
+   }
+  },
+  "5.9": {
+   "status": "半",
+   "note": "能插入子装配；柔性子装配未核",
+   "shots": [],
+   "commands": {}
+  },
+  "5.10": {
+   "status": "无",
+   "note": "界面上没有：Assembly_CreatePattern、Assembly_Mirror、Assembly_ReplaceComponent",
+   "shots": [],
+   "commands": {
+    "Assembly_CreatePattern": false,
+    "Assembly_Mirror": false,
+    "Assembly_ReplaceComponent": false
+   }
+  },
+  "5.11": {
+   "status": "半",
+   "note": "有装配 BOM；位置：AssemblyWorkbench 工具栏 Assembly",
+   "shots": [],
+   "commands": {
+    "Assembly_CreateBom": true
+   }
+  },
+  "5.12": {
+   "status": "无",
+   "note": "没有轻化打开、选择性打开",
+   "shots": [],
+   "commands": {}
+  },
+  "5.13": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-5）：标准件库（紧固件插件 V0.6.02 的 ISO、DIN 表）：ISO 4017 M8×30 杆长 30.000、头高 5.300、对边 13.000；ISO 4032 M8 高 6.800；ISO 7089 M8 厚 1.600，和插件表一致；轴承还没接（AI 零件库核过的数据接进来前不放），所以保持“半”",
+   "shots": [
+    "5_13_std.png"
+   ],
+   "commands": {
+    "WQ_StandardParts": true
+   }
+  },
+  "5.14": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-5）：智能扣件：两块 10 mm 板、4 个 Φ9 光孔 → 认出 4 处 M8（ISO 273 中等），夹紧 20.000，最短 30.900 → 取 35；装上 4 套，轴线和孔偏差 0.00e+00 mm；等 Eddie 本机验过改“有”",
+   "shots": [
+    "5_14_smart.png"
+   ],
+   "commands": {
+    "WQ_SmartFasteners": true
+   }
+  },
+  "5.15": {
+   "status": "无",
+   "note": "没有装配特征（装配后打孔、切除）",
+   "shots": [],
+   "commands": {}
+  },
+  "6.1": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-2）：标准三视图：主、俯、左一次放好，国标第一角（俯视在下、左视在右），比例按 GB/T 14690 优先比例自动选：是；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "6_2nd_plate.png"
+   ],
+   "commands": {
+    "WQ_Standard3View": true
+   }
+  },
+  "6.2": {
+   "status": "半",
+   "note": "有剖视、复杂剖视（阶梯剖）、局部视图、断开视图；缺：断裂剖视、半剖未核；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "TechDraw_SectionView": true,
+    "TechDraw_ComplexSection": true,
+    "TechDraw_DetailView": true,
+    "TechDraw_BrokenView": true
+   }
+  },
+  "6.3": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-2）：模型项目：40×20×10 板 + Φ8 孔，俯视图 40、20、Φ8，主视图 10，每个一次：全对；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "6_2nd_plate.png"
+   ],
+   "commands": {
+    "WQ_ModelItems": true
+   }
+  },
+  "6.4": {
+   "status": "半",
+   "note": "长 20 的边标尺寸：读数 20.0（对）；有链式、坐标、倒角尺寸",
+   "shots": [
+    "6_drawing.png"
+   ],
+   "commands": {
+    "TechDraw_LengthDimension": true,
+    "TechDraw_ExtensionCreateHorizChainDimension": true
+   }
+  },
+  "6.5": {
+   "status": "半",
+   "note": "有尺寸公差、孔轴配合；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "TechDraw_HoleShaftFit": true
+   }
+  },
+  "6.6": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-2）：形位公差框格（GB/T 1182 的 14 项）+ 引线、基准符号：放了 2 个，挂在视图上跟着走；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "6_2nd_plate.png"
+   ],
+   "commands": {
+    "WQ_GeomTolerance": true,
+    "WQ_Datum": true
+   }
+  },
+  "6.7": {
+   "status": "半",
+   "note": "有表面粗糙度、焊接符号；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "TechDraw_SurfaceFinishSymbols": true,
+    "TechDraw_WeldSymbol": true
+   }
+  },
+  "6.8": {
+   "status": "半",
+   "note": "有中心线、中心符号、螺纹线；位置：AssemblyWorkbench 菜单/工具栏",
+   "shots": [],
+   "commands": {
+    "TechDraw_FaceCenterLine": true,
+    "TechDraw_ExtensionCircleCenterLines": true,
+    "TechDraw_ExtensionThreadHoleSide": true
+   }
+  },
+  "6.9": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-2）：材料明细表（GB/T 10609.2，标题栏上方）+ 自动零件序号：数量 [('Base', 1), ('Bracket', 2), ('Screw', 4)]，序号 ['1', '2', '3']；加删零件自动更新；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "6_2nd_assembly.png"
+   ],
+   "commands": {
+    "WQ_BOM": true,
+    "WQ_AutoBalloon": true
+   }
+  },
+  "6.10": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-2）：国标图框（GB/T 14689、10609.1）+ 标题栏自动填：图名、材料 Steel-C15、重量 0.05848 kg（手算 0.05848）、共 1 张 第 1 张；等 Eddie 本机录屏验过改“有”",
+   "shots": [
+    "6_2nd_plate.png"
+   ],
+   "commands": {
+    "WQ_New": true
+   }
+  },
+  "6.11": {
+   "status": "无",
+   "note": "没有修订表、孔表、切割清单",
+   "shots": [],
+   "commands": {}
+  },
+  "6.12": {
+   "status": "无",
+   "note": "FreeCAD 本身没有自动出图（问渠 AI 设计零件能出图，见特色 T6）",
+   "shots": [],
+   "commands": {}
+  },
+  "6.13": {
+   "status": "半",
+   "note": "导出 PDF：成功；导出 DXF：成功；DWG 要外部转换器",
+   "shots": [],
+   "commands": {
+    "TechDraw_ExportPageDXF": true
+   }
+  },
+  "7.1": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-5）：钣金页（钣金插件 V0.8.22 + 问渠转折）：50 × 30 × 2 板、边线法兰 90° R2 腿长 30 → 外形 54.000 × 30.000 × 34.000（手算 54 × 30 × 34），体积 5082.743（手算 5082.743）；转折 10：板面高度 [0.0, 2.0, 10.0, 12.0]（错开 10.000），体积 8000.000；等 Eddie 本机验过改“有”",
+   "shots": [
+    "7_1_flange.png",
+    "7_1_jog.png"
+   ],
+   "commands": {
+    "SheetMetal_AddBase": true,
+    "SheetMetal_AddWall": true,
+    "WQ_SheetMetalJog": true
+   }
+  },
+  "7.2": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-5）：平板型式：L 形件 T2 R2 K0.5 外边 50、30 展开长 76.7124（手算 76.712）；平板型式工程图折弯线 1 条（细点画线）、注释“UP 90° R2”；DXF 5 个实体（外轮廓 4 + 折弯线 1）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "7_2_flat.png"
+   ],
+   "commands": {
+    "WQ_SheetMetalFlatPattern": true,
+    "WQ_SheetMetalFlatDrawing": true,
+    "WQ_SheetMetalExportDXF": true
+   }
+  },
+  "7.3": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-5）：折弯计算：折弯扣除 BD 4.0 → K = 0.27324（手算 0.273），展开长 76.0000（手算 76.000）；折弯表换到“测试材料B 1.5 mm”（R1.5、BA 3.2）展开长 77.2000（手算 77.200）；等 Eddie 本机验过改“有”",
+   "shots": [],
+   "commands": {
+    "WQ_SheetMetalBendTable": true
+   }
+  },
+  "7.5": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-5）：转换到钣金：60 × 40 × 30 方盒去顶面、四条竖边裂开、厚 2 → 展开后厚 2.0000，体积 17128.132 = 折好时 17128.132；等 Eddie 本机验过改“有”",
+   "shots": [
+    "7_5_fromsolid.png"
+   ],
+   "commands": {
+    "SheetMetal_FromSolid": true
+   }
+  },
+  "7.4": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-5）：成形工具 4 种（圆凸台、百叶窗、长条加强筋、翻边孔）冲在一块 2 mm 板上，各自多出的体积 [('Dimple', True, 226.1947), ('Louver', True, 96.1052), ('Rib', True, 198.5404), ('FlangedHole', True, 144.5133)]；圆凸台 D10 H3 手算 226.1947；等 Eddie 本机验过改“有”",
+   "shots": [
+    "7_4_forming.png"
+   ],
+   "commands": {
+    "WQ_SheetMetalFormingTool": true
+   }
+  },
+  "8.1": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-6）：结构构件：1000 × 600 框、RHS60x40x4 斜接 → 长 [1060.0, 660.0, 1060.0, 660.0]（手算 1060、660）、总体积 2355200.000（手算 2355200）；对接 1 → [1060.0, 540.0, 1060.0, 540.0]（手算 1060、540）；竖杆延伸到坡度 1/4 的梁下表面（贴面）→ 长 626.577（手算 626.577）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "8_1_members.png"
+   ],
+   "commands": {
+    "WQ_StructuralMember": true,
+    "WQ_TrimExtend": true
+   }
+  },
+  "8.2": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-6）：切割清单：斜接框两组 [['RHS60x40x4', '1060.00', '45°', '45°', '2'], ['RHS60x40x4', '660.00', '45°', '45°', '2']]；S235JR 单重 5.741 kg（手算 736 × 1000 × 7.8e-6 = 5.741）；焊缝：T 形相接焊脚 4、长 40 → 体积 320.000（手算 320），清单下单列 1 beads, total 40.00 mm；等 Eddie 本机验过改“有”",
+   "shots": [],
+   "commands": {
+    "WQ_CutList": true,
+    "WQ_WeldBead": true
+   }
+  },
+  "8.3": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-6）：型材库（FreeCAD BIM 型材表，1211 个规格：工字钢、槽钢、角钢、T 型钢、矩形管、圆管）：截面积 {'IPE200': 2724.8, 'RHS60x40x4': 736.0, 'ISA50x50x5': 475.0, 'UPE80': 964.0}（手算 {'IPE200': 2724.8, 'RHS60x40x4': 736.0, 'ISA50x50x5': 475.0, 'UPE80': 964.0}）；没有 GB 表、截面无圆角，所以保持“半”",
+   "shots": [],
+   "commands": {
+    "WQ_StructuralMember": true
+   }
+  },
+  "9.1": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-7）：“曲面”页：拉伸 3200.000（手算 3200.000）；旋转 6283.185（手算 6283.185）；旋转圆环 11843.525（手算 11843.525）；放样 2980.376（手算 2980.376）；扫描 3141.593（手算 3141.593）；平面区域 1500.000（手算 1500.000）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "9_1_surfaces.png"
+   ],
+   "commands": {
+    "WQ_ExtrudedSurface": true,
+    "WQ_RevolvedSurface": true,
+    "WQ_SweptSurface": true,
+    "WQ_LoftedSurface": true,
+    "WQ_BoundarySurface": true,
+    "WQ_PlanarSurface": true
+   }
+  },
+  "9.2": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-7）：等距球面 +5 11309.734（手算 11309.734）；等距圆柱 -3 5340.708（手算 5340.708）；剪裁（圆剪平面留外面） 8743.363（手算 8743.363）；缝合 6 面成实体 30000.000（手算 30000.000）；加厚平面 2 12000.000（手算 12000.000）；加厚圆柱 3 20263.273（手算 20263.273）；填充曲面、延伸曲面用 Surface 工作台原样；等 Eddie 本机验过改“有”",
+   "shots": [
+    "9_2_edit.png"
+   ],
+   "commands": {
+    "WQ_OffsetSurface": true,
+    "WQ_TrimSurface": true,
+    "WQ_KnitSurface": true,
+    "WQ_Thicken": true,
+    "Surface_Filling": true,
+    "Surface_ExtendFace": true
+   }
+  },
+  "9.3": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-7）：曲率：R25 球面高斯曲率 0.0016 … 0.0016（手算 1/625 = 0.0016）；R30 × r10 圆环 -0.005 … 0.0025（手算外圈 1/400、内圈 −1/200）；斑马纹：倒圆盒子 1024 个顶点按视线算条纹、转视图重算；两板成 30° 接缝两边条纹值差 55.37°（断开）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "9_3_curvature_zebra.png"
+   ],
+   "commands": {
+    "WQ_Curvature": true,
+    "WQ_Zebra": true
+   }
+  },
+  "10.3": {
+   "status": "有",
+   "note": "STEP 写出再读回：体积 1000.0000（原 1000），对；IGES、STL、3MF 也能导",
+   "shots": [],
+   "commands": {
+    "Std_Import": true,
+    "Std_Export": true
+   }
+  },
+  "10.4": {
+   "status": "无",
+   "note": "不能读 SolidWorks、Parasolid、Creo、NX 原生文件",
+   "shots": [],
+   "commands": {}
+  },
+  "10.5": {
+   "status": "半",
+   "note": "DWG 要另装 ODA 转换器；DXF 能直接读写",
+   "shots": [],
+   "commands": {}
+  },
+  "10.6": {
+   "status": "半",
+   "note": "有限元：有（CalculiX）；数值见《有限元》书的测试",
+   "shots": [],
+   "commands": {}
+  },
+  "10.8": {
+   "status": "无",
+   "note": "没有 PDM",
+   "shots": [],
+   "commands": {}
+  },
+  "10.9": {
+   "status": "无",
+   "note": "没有渲染模块",
+   "shots": [],
+   "commands": {}
+  },
+  "10.10": {
+   "status": "无",
+   "note": "没有电气、管路、模具模块",
+   "shots": [],
+   "commands": {}
+  },
+  "10.11": {
+   "status": "无",
+   "note": "几何内核是 OCCT，不是 Parasolid",
+   "shots": [],
+   "commands": {}
+  },
+  "T1": {
+   "status": "半",
+   "note": "零件库 97 个零件；连续 30 N·m、峰值 80 N·m、25 rpm 的关节选型：2 组，unknown、unknown（每组 11 项校验，缺数据判待确认）；AI 工作台命令 45 个",
+   "shots": [
+    "t_ai_workbench.png"
+   ],
+   "commands": {}
+  },
+  "T3": {
+   "status": "半",
+   "note": "模板库没读成：[Errno 2] No such file or directory: 'C:\\\\Users\\\\eddie\\\\AppData\\\\Local\\\\Programs\\\\WenQuestCAD\\\\env\\\\Library\\\\Mod\\\\FreeCADAIParts\\\\lib\\\\data\\\\templates\\\\robots.json'",
+   "shots": [],
+   "commands": {}
+  },
+  "T2": {
+   "status": "半",
+   "note": "零件按端口对接、边拼边校验：关节窗口在 AI 工作台里（第 3 步）",
+   "shots": [],
+   "commands": {}
+  },
+  "T5": {
+   "status": "半",
+   "note": "AI 设计零件 / 整机面板：有",
+   "shots": [],
+   "commands": {}
+  },
+  "T6": {
+   "status": "半",
+   "note": "AI 出工程图：AI 设计零件的出图（带国标图框）未在本轮截图",
+   "shots": [],
+   "commands": {}
+  },
+  "T9": {
+   "status": "半",
+   "note": "企业建库：规格书导入命令没找到",
+   "shots": [],
+   "commands": {}
+  }
+ }
+}
