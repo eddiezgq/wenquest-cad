@@ -356,6 +356,8 @@ def film_props(w, h, quality="preview", denoise=True, spp=None, seconds=None, sc
              "film.outputs.1.type = ALPHA", "film.outputs.1.filename = alpha.exr",
              "film.outputs.2.type = RGB_IMAGEPIPELINE", "film.outputs.2.filename = image.png",
              "path.pathdepth.total = 12", "path.pathdepth.specular = 12",
+             # 夹住个别特别亮的采样（金属反射灯光造成的“萤火虫”白点），只影响极少数像素
+             "path.clamping.variance.maxvalue = 8",
              "batch.haltspp = {}".format(spp or n), "batch.halttime = {}".format(seconds or t)]
     i = 0
     if denoise:
@@ -373,13 +375,20 @@ def film_props(w, h, quality="preview", denoise=True, spp=None, seconds=None, sc
 
 # ---------------------------------------------------------------- 引擎
 _INIT = {"done": False}
+LOG = []  # 引擎最近的日志（查问题用；只留最后 400 行）
+
+
+def _log(msg):
+    LOG.append(msg)
+    if len(LOG) > 400:
+        del LOG[:100]
 
 
 def lux():
     import pyluxcore
 
     if not _INIT["done"]:
-        pyluxcore.Init(lambda _msg: None)
+        pyluxcore.Init(_log)
         _INIT["done"] = True
     return pyluxcore
 

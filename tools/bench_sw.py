@@ -2300,12 +2300,21 @@ def part_rows_wq9():
     view.viewIsometric()
     view.fitAll()
     _pump(0.3)
-    cfg, _ = render.build(render.scene_items(d), render.camera_from_view(view), 480, 360, "studio", "preview", True,
-                          True, spp=64, seconds=60)
-    r = render.Render(cfg, 480, 360).start().wait()
-    shotp = os.path.join(SHOTS, "10_9_render.png")
-    r.save(shotp)
-    r.stop()
+    noise = {}
+    for dn in (False, True):
+        cfg, _ = render.build(render.scene_items(d), render.camera_from_view(view), 480, 360, "studio", "preview",
+                              dn, True, spp=64, seconds=60)
+        r = render.Render(cfg, 480, 360).start().wait()
+        img = r.image().astype(float)
+        # 噪点：相邻像素差的平均（地面那一角，本来是平滑的）
+        patch = img[300:350, 20:120].mean(axis=2)
+        noise[dn] = float(np.abs(np.diff(patch, axis=1)).mean())
+        if dn:
+            shotp = os.path.join(SHOTS, "10_9_render.png")
+            r.save(shotp)
+        r.stop()
+    oidn = [m for m in render.LOG if "OIDN" in m or "enois" in m][-3:]
+    got.append("降噪：地面噪点 {:.2f} → {:.2f}（{}）".format(noise[False], noise[True], "；".join(oidn)[:200]))
     view.setCameraType("Orthographic")
     good = ok_f and ok_c and ok_g and ok_s
     row("10.9", "半" if good else "错",
