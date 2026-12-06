@@ -1,0 +1,28 @@
+{
+ "version": [
+  "1",
+  "1",
+  "4",
+  "20260928 (Git shallow)",
+  "Unknown",
+  "2026/09/28 13:46:34",
+  "HEAD",
+  "4fd3bf320d9566a27e60069fc8387448aaa3a094"
+ ],
+ "home": "C:\\Users\\eddie\\AppData\\Local\\Programs\\WenQuestCAD\\env\\Library\\\\",
+ "wenquest": "C:\\Users\\eddie\\AppData\\Local\\Programs\\WenQuestCAD\\env\\Library\\Mod\\WenQuest\\wenquest\\__init__.py",
+ "results": {
+  "10.9": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-9）：“渲染”页（LuxCoreRender）：白炉：漫反射率 0.5 的球 0.4999（手算 0.5）；颜色：(0.600, 0.300, 0.150)（设定 0.6, 0.3, 0.15）；玻璃板正面反射 0.0768（手算 2R/(1+R) = 0.0769，R = 4%）；轮廓和 3D 视图重合：正交 IoU 0.9957、透视 0.9952；降噪：地面噪点 13.84 → 1.46（[LuxCore][17.609] IntelOIDNPlugin Image Pipeline filter took: 0.2secs\r\n；[LuxCore][17.625] IntelOIDNPlugin copying output buffer\r\n；[LuxCore][17.625] IntelOIDNPlugin single execution took a total of 0.2）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "10_9_render.png"
+   ],
+   "commands": {
+    "WQ_Appearance": false,
+    "WQ_Render": false,
+    "WQ_Turntable": false
+   }
+  }
+ }
+}
