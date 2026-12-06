@@ -2205,6 +2205,114 @@ def part_rows_wq8():
         ["WQ_DraftAnalysis", "WQ_ThicknessAnalysis", "WQ_UndercutAnalysis", "WQ_SymmetryCheck"])
 
 
+WQ9 = "服务器实测通过（细则-对标SW-9）："
+
+
+def part_rows_wq9():
+    """第九轮（细则-对标SW-9）：10.9 渲染。白炉、颜色、玻璃、轮廓、阴影，再渲一张产品图。"""
+    import numpy as np
+    import Part
+
+    from wenquest import render
+
+    V = App.Vector
+    if not render.available():
+        row("10.9", "错", "【没过】渲染引擎 pyluxcore 载入不了" + WQ4_END, [], ["WQ_Render"])
+        return
+
+    def ortho(pos, d, up, height):
+        return {"type": "orthographic", "pos": V(*pos), "dir": V(*d).normalize(), "up": V(*up), "height": height}
+
+    def go(items, cam, w, h, scene, spp=128, extra=()):
+        cfg, _ = render.build(items, cam, w, h, scene, "preview", False, False, spp=spp, seconds=120,
+                              extra_meshes=extra)
+        return render.Render(cfg, w, h).start().wait()
+
+    _close_all()
+    got = []
+    d = new_doc("R109")
+    o = d.addObject("Part::Feature", "Ball")
+    o.Shape = Part.makeSphere(10)
+    render.set_appearance(o, "matte", (0.5, 0.5, 0.5))
+    r = go(render.scene_items(d), ortho((0, -100, 0), (0, 1, 0), (0, 0, 1), 30), 64, 64, "furnace", 256)
+    fur = float(r.rgb()[r.alpha() > 0.999].mean())
+    r.stop()
+    ok_f = abs(fur - 0.5) < 0.01
+    got.append("白炉：漫反射率 0.5 的球 {:.4f}（手算 0.5）".format(fur))
+    o.Visibility = False
+    p = d.addObject("Part::Feature", "Plate")
+    p.Shape = Part.makeBox(40, 40, 1, V(200, 0, 0))
+    render.set_appearance(p, "matte", (0.6, 0.3, 0.15))
+    r = go([it for it in render.scene_items(d) if it.obj is p], ortho((220, 20, 100), (0, 0, -1), (0, 1, 0), 30),
+           48, 48, "furnace")
+    col = r.rgb()[16:32, 16:32].reshape(-1, 3).mean(axis=0)
+    r.stop()
+    ok_c = all(abs(a - b) < 0.02 * b + 1e-3 for a, b in zip(col, (0.6, 0.3, 0.15)))
+    got.append("颜色：({:.3f}, {:.3f}, {:.3f})（设定 0.6, 0.3, 0.15）".format(*col))
+    g = d.addObject("Part::Feature", "Slab")
+    g.Shape = Part.makeBox(6000, 6000, 500, V(-3000, -3000, -500))
+    render.set_appearance(g, "glass_clear")
+    em = [(-10, -10, 6), (10, -10, 6), (10, 10, 6), (-10, 10, 6)]
+    extra = [("emit", em, [(0, 2, 1), (0, 3, 2)], ["scene.materials.emit_mat.type = matte",
+                                                   "scene.materials.emit_mat.kd = 0 0 0",
+                                                   "scene.materials.emit_mat.emission = 1 1 1"])]
+    r = go([it for it in render.scene_items(d) if it.obj is g], ortho((0, 0, 5000), (0, 0, -1), (0, 1, 0), 2000),
+           32, 32, "dark", 256, extra)
+    gl = float(r.rgb()[8:24, 8:24].mean())
+    r.stop()
+    R = 0.04
+    ok_g = abs(gl - 2 * R / (1 + R)) < 0.01
+    got.append("玻璃板正面反射 {:.4f}（手算 2R/(1+R) = 0.0769，R = 4%）".format(gl))
+    _close_all()
+    d = new_doc("R109b")
+    a = d.addObject("Part::Feature", "Box")
+    a.Shape = Part.makeBox(40, 30, 20)
+    c = d.addObject("Part::Feature", "Cyl")
+    c.Shape = Part.makeCylinder(8, 30, V(50, 15, 0))
+    d.recompute()
+    view = Gui.ActiveDocument.ActiveView
+    ious = []
+    for kind in ("Orthographic", "Perspective"):
+        view.setCameraType(kind)
+        view.viewIsometric()
+        view.fitAll()
+        for ob in (a, c):
+            ob.ViewObject.DisplayMode = "Shaded"
+        _pump(0.3)
+        path = os.path.join(OUT, "sil.png")
+        view.saveImage(path, 160, 120, "Transparent")
+        from PySide import QtGui
+
+        img = QtGui.QImage(path).convertToFormat(QtGui.QImage.Format_RGBA8888)
+        mv = np.frombuffer(bytes(img.constBits())[: 160 * 120 * 4], dtype=np.uint8).reshape(120, 160, 4)[:, :, 3] > 127
+        r = go(render.scene_items(d), render.camera_from_view(view), 160, 120, "furnace", 16)
+        mr = r.alpha() > 0.5
+        r.stop()
+        ious.append((mv & mr).sum() / float((mv | mr).sum()))
+    view.setCameraType("Orthographic")
+    ok_s = min(ious) > 0.98
+    got.append("轮廓和 3D 视图重合：正交 IoU {:.4f}、透视 {:.4f}".format(*ious))
+    for ob in (a, c):
+        ob.ViewObject.DisplayMode = "Flat Lines"
+    render.set_appearance(a, "aluminium")
+    render.set_appearance(c, "copper")
+    view.setCameraType("Perspective")
+    view.viewIsometric()
+    view.fitAll()
+    _pump(0.3)
+    cfg, _ = render.build(render.scene_items(d), render.camera_from_view(view), 480, 360, "studio", "preview", True,
+                          True, spp=64, seconds=60)
+    r = render.Render(cfg, 480, 360).start().wait()
+    shotp = os.path.join(SHOTS, "10_9_render.png")
+    r.save(shotp)
+    r.stop()
+    view.setCameraType("Orthographic")
+    good = ok_f and ok_c and ok_g and ok_s
+    row("10.9", "半" if good else "错",
+        (WQ9 if good else "【没过】") + "“渲染”页（LuxCoreRender）：" + "；".join(got) + WQ4_END,
+        [os.path.basename(shotp)], ["WQ_Appearance", "WQ_Render", "WQ_Turntable"])
+
+
 def FreeCADPlacement(base):
     return App.Placement(base, App.Rotation())
 
@@ -2293,6 +2401,15 @@ def main():
             for rid in ("10.1", "10.2"):
                 RESULTS[rid] = {"status": "错", "note": "第八轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
             log("8 wq", "ERROR", traceback.format_exc())
+        try:
+            import wenquest.render  # noqa: F401 — 第九轮在才测
+        except ImportError:
+            return
+        try:
+            part_rows_wq9()
+        except Exception:                            # noqa: BLE001
+            RESULTS["10.9"] = {"status": "错", "note": "第九轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
+            log("9 wq", "ERROR", traceback.format_exc())
 
     # 第五轮放在最后：asm_all、other_rows 里有 5.13、5.14、7.x 的老判定（只看插件在不在），不能盖掉实测结果
     for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows,

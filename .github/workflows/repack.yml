@@ -59,6 +59,12 @@ jobs:
           }
           & "C:\wq-src\env\python.exe" -m pip install --disable-pip-version-check --no-warn-script-location networkx==3.4.2
           if ($LASTEXITCODE -ne 0) { throw "networkx" }
+          # 对标 SolidWorks 第九轮（docs/细则-对标SW-9.md）：渲染引擎 LuxCoreRender（pyluxcore，Apache 2.0），版本写死，原样带；
+          # 不带它依赖里的 NVIDIA CUDA 编译器（nvidia-cuda-nvrtc，NVIDIA 许可证、很大）：没有它只是不能用 CUDA，CPU 渲染照常
+          & "C:\wq-src\env\python.exe" -m pip install --disable-pip-version-check --no-warn-script-location --no-deps pyluxcore==2.11.2
+          if ($LASTEXITCODE -ne 0) { throw "pyluxcore" }
+          & "C:\wq-src\env\python.exe" -c "import pyluxcore; pyluxcore.Init(); print('pyluxcore', pyluxcore.Version())"
+          if ($LASTEXITCODE -ne 0) { throw "pyluxcore 载入不了" }
           $SM = "C:\wq-src\env\Library\Mod\WenQuestSheetMetal"
           if (Test-Path $SM) { Remove-Item -Recurse -Force $SM }
           Copy-Item -Recurse kit\mod\WenQuestSheetMetal $SM

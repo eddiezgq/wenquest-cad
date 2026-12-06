@@ -234,6 +234,9 @@ jobs:
           # 钣金插件的新展开器要 networkx（BSD 许可证），版本写死
           pixi run python -m pip install --disable-pip-version-check --no-warn-script-location networkx==3.4.2
           if ($LASTEXITCODE -ne 0) { throw "networkx" }
+          # 渲染引擎 LuxCoreRender（pyluxcore，Apache 2.0；细则-对标SW-9），版本写死
+          pixi run python -m pip install --disable-pip-version-check --no-warn-script-location --no-deps pyluxcore==2.11.2
+          if ($LASTEXITCODE -ne 0) { throw "pyluxcore" }
           $SM = "$Env\Library\Mod\WenQuestSheetMetal"
           if (Test-Path $SM) { Remove-Item -Recurse -Force $SM }
           Copy-Item -Recurse "$env:GITHUB_WORKSPACE\kit\mod\WenQuestSheetMetal" $SM

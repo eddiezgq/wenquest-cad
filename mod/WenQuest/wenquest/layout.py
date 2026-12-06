@@ -280,6 +280,14 @@ AI = [
     "FAP_Help",
 ]
 
+# 渲染（第九轮）
+RENDER = [
+    "WQ_Appearance",
+    "|",
+    "WQ_Render",
+    "WQ_Turntable",
+]
+
 # 每种文档的页：(键, 中文, 英文, 内容)
 PAGES = {
     "part": [
@@ -290,6 +298,7 @@ PAGES = {
         ("surface", "曲面", "Surfaces", SURFACE),
         ("evaluate", "评估", "Evaluate", EVALUATE),
         ("simulation", "仿真", "Simulation", SIMULATION),
+        ("render", "渲染", "Render", RENDER),
         ("ai", "问渠 AI", "WenQuest AI", AI),
     ],
     "assembly": [
@@ -297,6 +306,7 @@ PAGES = {
         ("sketch", "草图", "Sketch", SKETCH),
         ("evaluate", "评估", "Evaluate", EVALUATE),
         ("simulation", "仿真", "Simulation", SIMULATION),
+        ("render", "渲染", "Render", RENDER),
         ("ai", "问渠 AI", "WenQuest AI", AI),
     ],
     "drawing": [

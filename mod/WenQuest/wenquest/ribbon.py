@@ -123,7 +123,8 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_Thicken": "Part_Thickness", "WQ_Curvature": "WQ_Curvature",
              "WQ_Zebra": "WQ_Zebra", "WQ_Check": "WQ_Check", "WQ_DraftAnalysis": "WQ_DraftAnalysis",
              "WQ_ThicknessAnalysis": "WQ_ThicknessAnalysis", "WQ_UndercutAnalysis": "WQ_UndercutAnalysis",
-             "WQ_SymmetryCheck": "WQ_SymmetryCheck", "Surface_Filling": "Surface_Filling", "Surface_ExtendFace": "Surface_ExtendFace",
+             "WQ_SymmetryCheck": "WQ_SymmetryCheck", "WQ_Appearance": "WQ_Appearance", "WQ_Render": "WQ_Render",
+             "WQ_Turntable": "WQ_Turntable", "Surface_Filling": "Surface_Filling", "Surface_ExtendFace": "Surface_ExtendFace",
              "WQ_NewFolder": "Std_Group", "WQ_DissolveFolder": "Std_Group", "WQ_SuppressFolder": "Std_Group"}
 
 
@@ -153,6 +154,16 @@ def command_action(cmd, parent):
                 pass
 
         src.changed.connect(sync)
+
+        def unhook(*_a, src=src, sync=sync):
+            # 这一页被删掉（命令区重建）时把挂在 FreeCAD 命令上的同步断开：不然每重建一次就在原命令上多挂一个
+            # 指向已删按钮的回调，越积越多，原命令每变一次都要去碰已经删掉的对象
+            try:
+                src.changed.disconnect(sync)
+            except (RuntimeError, TypeError):
+                pass
+
+        a.destroyed.connect(unhook)
     a.setProperty("wq_command", cmd)
     state = _switch_state(cmd)
     if state is not None:
