@@ -1,0 +1,57 @@
+{
+ "version": [
+  "1",
+  "1",
+  "4",
+  "20260928 (Git shallow)",
+  "Unknown",
+  "2026/09/28 13:46:34",
+  "HEAD",
+  "4fd3bf320d9566a27e60069fc8387448aaa3a094"
+ ],
+ "home": "C:\\Users\\eddie\\AppData\\Local\\Programs\\WenQuestCAD\\env\\Library\\\\",
+ "wenquest": "C:\\Users\\eddie\\AppData\\Local\\Programs\\WenQuestCAD\\env\\Library\\Mod\\WenQuest\\wenquest\\__init__.py",
+ "results": {
+  "9.1": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-7）：“曲面”页：拉伸 3200.000（手算 3200.000）；旋转 6283.185（手算 6283.185）；旋转圆环 11843.525（手算 11843.525）；放样 2980.376（手算 2980.376）；扫描 3141.593（手算 3141.593）；平面区域 1500.000（手算 1500.000）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "9_1_surfaces.png"
+   ],
+   "commands": {
+    "WQ_ExtrudedSurface": false,
+    "WQ_RevolvedSurface": false,
+    "WQ_SweptSurface": false,
+    "WQ_LoftedSurface": false,
+    "WQ_BoundarySurface": false,
+    "WQ_PlanarSurface": false
+   }
+  },
+  "9.2": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-7）：等距球面 +5 11309.734（手算 11309.734）；等距圆柱 -3 5340.708（手算 5340.708）；剪裁（圆剪平面留外面） 8743.363（手算 8743.363）；缝合 6 面成实体 30000.000（手算 30000.000）；加厚平面 2 12000.000（手算 12000.000）；加厚圆柱 3 20263.273（手算 20263.273）；填充曲面、延伸曲面用 Surface 工作台原样；等 Eddie 本机验过改“有”",
+   "shots": [
+    "9_2_edit.png"
+   ],
+   "commands": {
+    "WQ_OffsetSurface": false,
+    "WQ_TrimSurface": false,
+    "WQ_KnitSurface": false,
+    "WQ_Thicken": false,
+    "Surface_Filling": false,
+    "Surface_ExtendFace": false
+   }
+  },
+  "9.3": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-7）：曲率：R25 球面高斯曲率 0.0016 … 0.0016（手算 1/625 = 0.0016）；R30 × r10 圆环 -0.005 … 0.0025（手算外圈 1/400、内圈 −1/200）；斑马纹：倒圆盒子 1024 个顶点按视线算条纹、转视图重算；两板成 30° 接缝两边条纹值差 55.37°（断开）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "9_3_curvature_zebra.png"
+   ],
+   "commands": {
+    "WQ_Curvature": false,
+    "WQ_Zebra": false
+   }
+  }
+ }
+}

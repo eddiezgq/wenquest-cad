@@ -284,7 +284,10 @@ def wq_rows(lang_tag):
     s3 = _grab_with("1_10_gb_a3_" + lang_tag)
     core = [c for c in layout.all_commands() if not c.startswith(layout.OPTIONAL_PREFIX)]
     lack = [c for c in core if Gui.Command.get(c) is None]
-    ok11 = part_tabs[:4] == ["features", "sketch", "evaluate", "simulation"] and asm_ok and drw_ok and not lack
+    # 零件页的顺序：特征、草图在最前，评估、仿真在后（中间可以有钣金、焊件、曲面这些后加的页）
+    core_tabs = [t for t in part_tabs if t in ("features", "sketch", "evaluate", "simulation")]
+    ok11 = part_tabs[:2] == ["features", "sketch"] and core_tabs == ["features", "sketch", "evaluate", "simulation"] \
+        and asm_ok and drw_ok and not lack
     out["1.1"] = (ok11, "问渠命令区：零件 {} 页 {} 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；"
                   "不用切工作台{}".format(len(part_tabs), n_part, "" if not lack else "；缺命令：" + "、".join(lack)), [s1, s2])
     _close_all()
