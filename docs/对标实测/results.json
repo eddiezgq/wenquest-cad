@@ -8,7 +8,7 @@
  "results": {
   "1.1": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 8 页 133 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 9 页 136 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_assembly_en.png",
@@ -61,7 +61,7 @@
   },
   "1.9": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 208 行，SolidWorks 叫法 175 个，其中 78 个对到 SolidWorks 官方中文资料原文，97 个待核；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 211 行，SolidWorks 叫法 178 个，其中 78 个对到 SolidWorks 官方中文资料原文，100 个待核；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_part_zh.png"
@@ -874,10 +874,16 @@
    "commands": {}
   },
   "10.9": {
-   "status": "无",
-   "note": "没有渲染模块",
-   "shots": [],
-   "commands": {}
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-9）：“渲染”页（LuxCoreRender）：白炉：漫反射率 0.5 的球 0.4999（手算 0.5）；颜色：(0.600, 0.300, 0.150)（设定 0.6, 0.3, 0.15）；玻璃板正面反射 0.0764（手算 2R/(1+R) = 0.0769，R = 4%）；轮廓和 3D 视图重合：正交 IoU 0.9953、透视 0.9946；降噪：地面噪点 13.93 → 1.48（[LuxCore][35.562] IntelOIDNPlugin Image Pipeline filter took: 0.6secs\r\n；[LuxCore][35.578] IntelOIDNPlugin copying output buffer\r\n；[LuxCore][35.578] IntelOIDNPlugin single execution took a total of 0.6）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "10_9_render.png"
+   ],
+   "commands": {
+    "WQ_Appearance": true,
+    "WQ_Render": true,
+    "WQ_Turntable": true
+   }
   },
   "10.10": {
    "status": "无",
