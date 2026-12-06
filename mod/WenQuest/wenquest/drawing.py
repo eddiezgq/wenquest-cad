@@ -208,7 +208,25 @@ def title_values(page):
     views = [v for v in page.Views if getattr(v, "Source", None)]
     if views:
         out["scale"] = scale_text(float(views[0].Scale))
+    out.update({k: v for k, v in pdm_values(doc).items() if k not in out})
     return out
+
+
+def pdm_values(doc):
+    """文档在 PDM 库里：数据卡、修订版给标题栏（细则-对标SW-10）。不在库里返回空。"""
+    fn = getattr(doc, "FileName", "")
+    if not fn:
+        return {}
+    try:
+        from . import pdm
+
+        root = pdm.find_vault(fn)
+        if not root:
+            return {}
+        v = pdm.Vault(root)
+        return v.title_values(fn) if v.has(fn) else {}
+    except Exception:
+        return {}
 
 
 def autofill_title_block(page):

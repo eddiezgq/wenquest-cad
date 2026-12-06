@@ -288,6 +288,28 @@ RENDER = [
     "WQ_Turntable",
 ]
 
+# PDM（第十轮）
+PDM = [
+    "WQ_PdmPanel",
+    "WQ_PdmNewVault",
+    "WQ_PdmOpenVault",
+    "|",
+    "WQ_PdmAdd",
+    "WQ_PdmCheckOut",
+    "WQ_PdmCheckIn",
+    "WQ_PdmUndoCheckOut",
+    "|",
+    "WQ_PdmSubmit",
+    "WQ_PdmApprove",
+    "WQ_PdmReject",
+    "WQ_PdmChange",
+    "|",
+    "WQ_PdmCard",
+    "WQ_PdmHistory",
+    "WQ_PdmWhereUsed",
+    "WQ_PdmVerify",
+]
+
 # 每种文档的页：(键, 中文, 英文, 内容)
 PAGES = {
     "part": [
@@ -299,6 +321,7 @@ PAGES = {
         ("evaluate", "评估", "Evaluate", EVALUATE),
         ("simulation", "仿真", "Simulation", SIMULATION),
         ("render", "渲染", "Render", RENDER),
+        ("pdm", "PDM", "PDM", PDM),
         ("ai", "问渠 AI", "WenQuest AI", AI),
     ],
     "assembly": [
@@ -307,6 +330,7 @@ PAGES = {
         ("evaluate", "评估", "Evaluate", EVALUATE),
         ("simulation", "仿真", "Simulation", SIMULATION),
         ("render", "渲染", "Render", RENDER),
+        ("pdm", "PDM", "PDM", PDM),
         ("ai", "问渠 AI", "WenQuest AI", AI),
     ],
     "drawing": [
@@ -314,6 +338,7 @@ PAGES = {
         ("annotate", "注解", "Annotation", DRAWING_ANNOTATE),
         ("sketch", "草图", "Sketch", SKETCH),
         ("evaluate", "评估", "Evaluate", EVALUATE),
+        ("pdm", "PDM", "PDM", PDM),
     ],
 }
 

@@ -125,7 +125,8 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_ThicknessAnalysis": "WQ_ThicknessAnalysis", "WQ_UndercutAnalysis": "WQ_UndercutAnalysis",
              "WQ_SymmetryCheck": "WQ_SymmetryCheck", "WQ_Appearance": "WQ_Appearance", "WQ_Render": "WQ_Render",
              "WQ_Turntable": "WQ_Turntable", "Surface_Filling": "Surface_Filling", "Surface_ExtendFace": "Surface_ExtendFace",
-             "WQ_NewFolder": "Std_Group", "WQ_DissolveFolder": "Std_Group", "WQ_SuppressFolder": "Std_Group"}
+             "WQ_NewFolder": "Std_Group", "WQ_DissolveFolder": "Std_Group", "WQ_SuppressFolder": "Std_Group",
+             "WQ_PdmPanel": "WQ_PdmPanel", "WQ_PdmNewVault": "WQ_PdmNewVault", "WQ_PdmOpenVault": "WQ_PdmOpenVault", "WQ_PdmAdd": "WQ_PdmAdd", "WQ_PdmCheckOut": "WQ_PdmCheckOut", "WQ_PdmCheckIn": "WQ_PdmCheckIn", "WQ_PdmUndoCheckOut": "WQ_PdmUndoCheckOut", "WQ_PdmSubmit": "WQ_PdmSubmit", "WQ_PdmApprove": "WQ_PdmApprove", "WQ_PdmReject": "WQ_PdmReject", "WQ_PdmChange": "WQ_PdmChange", "WQ_PdmCard": "WQ_PdmCard", "WQ_PdmHistory": "WQ_PdmHistory", "WQ_PdmWhereUsed": "WQ_PdmWhereUsed", "WQ_PdmVerify": "WQ_PdmVerify"}
 
 
 def command_action(cmd, parent):

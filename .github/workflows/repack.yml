@@ -65,6 +65,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "pyluxcore" }
           & "C:\wq-src\env\python.exe" -c "import pyluxcore; pyluxcore.Init(); print('pyluxcore', pyluxcore.Version())"
           if ($LASTEXITCODE -ne 0) { throw "pyluxcore 载入不了" }
+          # 第十轮 PDM（细则-对标SW-10）读 pdm.yaml 要 PyYAML（FreeCAD 环境本来就带，这里查一下）
+          & "C:\wq-src\env\python.exe" -c "import yaml; print('yaml', yaml.__version__)"
+          if ($LASTEXITCODE -ne 0) { throw "PyYAML 不在" }
           $SM = "C:\wq-src\env\Library\Mod\WenQuestSheetMetal"
           if (Test-Path $SM) { Remove-Item -Recurse -Force $SM }
           Copy-Item -Recurse kit\mod\WenQuestSheetMetal $SM

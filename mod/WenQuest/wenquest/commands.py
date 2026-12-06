@@ -240,6 +240,10 @@ def register():
     from . import render
 
     render.register()
+
+    from . import pdmgui
+
+    pdmgui.register()
     from .fillets import FaceFilletCommand, FilletExpertCommand, FullRoundCommand, VariableFilletCommand
 
     Gui.addCommand("WQ_VariableFillet", VariableFilletCommand())

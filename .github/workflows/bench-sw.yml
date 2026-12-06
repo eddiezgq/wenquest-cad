@@ -27,12 +27,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: kit
+      - name: PDM 用的共享文件夹（细则-对标SW-10：库放在共享盘上测锁和两个用户）
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\wqpdm | Out-Null
+          New-SmbShare -Name wqpdm -Path C:\wqpdm -FullAccess Everyone | Out-Null
+          Test-Path \\localhost\wqpdm
       - name: 安装、在问渠 CAD 里逐行实测
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           WQ_BENCH_OUT: ${{ runner.temp }}\bench
           WQ_DELAY_MS: "15000"
+          WQ_PDM_SHARE: \\localhost\wqpdm
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $extra = @{}   # 数组展开会把 "-AddMod" 当成位置参数，要用哈希表

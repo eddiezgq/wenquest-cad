@@ -2322,6 +2322,170 @@ def part_rows_wq9():
         [os.path.basename(shotp)], ["WQ_Appearance", "WQ_Render", "WQ_Turntable"])
 
 
+WQ10 = "服务器实测通过（细则-对标SW-10）："
+
+
+def part_rows_wq10():
+    """第十轮（细则-对标SW-10）：10.8 PDM。库放在共享文件夹（WQ_PDM_SHARE，服务器上是 \\\\localhost\\wqpdm），
+    两个用户（本进程是“甲”，另一个进程是“乙”）：锁、抢锁、版本、回退、流程与修订版、历史防篡改、标题栏、引用、没检出不能保存。"""
+    import datetime
+    import subprocess
+    import tempfile
+
+    import Part
+
+    from wenquest import drawing, newdoc, pdm, pdmgui
+
+    base = os.environ.get("WQ_PDM_SHARE") or tempfile.mkdtemp(prefix="wqpdm-")
+    root = os.path.join(base, "vault-" + datetime.datetime.now().strftime("%H%M%S"))
+    os.environ[pdm.USER_ENV] = "甲"
+    got, bad = [], []
+
+    def check(ok, text):
+        (got if ok else bad).append(text)
+
+    v = pdm.Vault.create(root, pdm.DEFAULT_CONFIG.replace('reviewer: ["*"]', "reviewer: [乙]"))
+    pdmgui.set_vault(v)
+    seen = []
+    pdmgui.ASK.update(warn=seen.append, info=seen.append, confirm=lambda t: seen.append(t) or True,
+                      text=lambda *a, **k: "bench")
+    got.append("库在 " + ("共享文件夹 " if os.environ.get("WQ_PDM_SHARE") else "临时文件夹 ") + base)
+    # 零件 + 工程图（同一个文件）
+    d = App.newDocument("Bracket")
+    o = d.addObject("Part::Feature", "Box")
+    o.Shape = Part.makeBox(40, 20, 10)
+    d.recompute()
+    os.makedirs(v.abspath("零件"), exist_ok=True)
+    d.saveAs(v.abspath("零件/Bracket.FCStd"))
+    _pump(0.3)
+    _d, page = newdoc.new_drawing(doc=d)
+    _pump(0.3)
+    drawing.standard_3_view(page)
+    _pump(0.3)
+    d.save()
+    App.setActiveDocument(d.Name)
+    pdmgui.add()
+    rel = "零件/Bracket.FCStd"
+    # 另一个用户（另一个进程）
+    py = pdm.python_exe()
+    mod = os.path.dirname(os.path.dirname(os.path.abspath(pdm.__file__)))
+
+    def as_other(user, code):
+        env = dict(os.environ)
+        env[pdm.USER_ENV] = user
+        src = "import sys; sys.path.insert(0, sys.argv[1]); from wenquest import pdm; v = pdm.Vault(sys.argv[2])\n" + code
+        r = subprocess.run([py, "-c", src, mod, root], capture_output=True, text=True, env=env, timeout=120)
+        return (r.stdout + r.stderr).strip()
+
+    pdmgui.checkout()
+    out = as_other("乙", "try:\n v.checkout(%r); print('WIN')\nexcept pdm.Locked as e:\n print('LOCKED', e.user)" % rel)
+    check(out.endswith("LOCKED 甲"), "甲检出后，乙（另一个进程）检出被拒：{}".format(out[-40:]))
+    # 版本
+    shas = [v.record(rel)["versions"][0]["sha"]]
+    for L in (50, 60):
+        o.Shape = Part.makeBox(L, 20, 10)
+        d.recompute()
+        pdmgui.checkin(comment="L={}".format(L), keep=True)
+        shas.append(v.record(rel)["versions"][-1]["sha"])
+    pdmgui.checkin(comment="")
+    rec = v.record(rel)
+    tmp = os.path.join(tempfile.mkdtemp(), "v2.FCStd")
+    v.get_version(rel, 2, tmp)
+    check([x["n"] for x in rec["versions"]] == [1, 2, 3] and pdm.sha256_file(tmp) == shas[1],
+          "检入 3 次 → 版本 1、2、3，取第 2 版和当时逐字节一样（SHA-256 {}…）".format(shas[1][:12]))
+    pdmgui.checkout()
+    pdmgui.rollback(v.abspath(rel), 2, "回退")
+    rec = v.record(rel)
+    d = App.ActiveDocument
+    check(len(rec["versions"]) == 4 and rec["versions"][3]["sha"] == shas[1],
+          "回退到第 2 版 → 第 4 版 = 第 2 版，第 3 版还在")
+    # 抢锁
+    wins = pdm.race(root, rel, 20, 10)
+    check(set(wins) == {1}, "20 个进程同时检出、重复 10 次，每次赢的个数 {}".format(sorted(set(wins))))
+    # 没检出不能保存
+    before = pdm.sha256_file(v.abspath(rel))
+    d = App.ActiveDocument
+    d.getObject("Box").Shape = Part.makeBox(5, 5, 5)
+    d.recompute()
+    try:
+        d.save()
+    except Exception:                                # noqa: BLE001
+        pass
+    check(pdm.sha256_file(v.abspath(rel)) == before and any("没检出" in s or "Not checked out" in s for s in seen),
+          "没检出时保存：拒绝，库里文件不变")
+    App.closeDocument(d.Name)
+    d = App.openDocument(v.abspath(rel))
+    page = [x for x in d.Objects if x.isDerivedFrom("TechDraw::DrawPage")][0]
+    # 流程
+    pdmgui.checkout()
+    pdmgui.set_card(drawing_number="WQ-100-01", material="S235JR")
+    pdmgui.checkin(comment="数据卡")
+    pdmgui.transition("submit", comment="")
+    pdmgui.transition("approve", comment="")
+    check(v.record(rel)["state"] == "review", "甲不是审核者：批准被拒")
+    out = as_other("乙", "r = v.transition(%r, 'approve', 'ok'); print(r['state'], r['revision'])" % rel)
+    check(out.endswith("released A"), "乙批准 → 已批准、修订版 A：{}".format(out[-20:]))
+    out = as_other("乙", "try:\n v.checkout(%r)\nexcept pdm.PdmError as e:\n print('NO', e.zh[:12])" % rel)
+    check("NO" in out, "已批准的不能检出")
+    pdmgui.transition("change", comment="加孔")
+    pdmgui.checkout()
+    d.getObject("Box").Shape = Part.makeBox(41, 20, 10)
+    d.recompute()
+    pdmgui.checkin(comment="改")
+    pdmgui.transition("submit", comment="")
+    out = as_other("乙", "r = v.transition(%r, 'approve', 'ok'); print(r['revision'])" % rel)
+    check(out.endswith("B"), "变更后再批准 → 修订版 B")
+    check(pdm.next_revision("H") == "J", "修订版跳过 I、O（H 之后是 J）")
+    # 标题栏
+    pdmgui.write_meta(d, v)
+    drawing.autofill_title_block(page)
+    et = page.Template.EditableTexts
+    today = datetime.date.today().isoformat()
+    check(et.get("rev_mark") == "B" and et.get("rev_sign") == "乙" and et.get("approver") == "乙"
+          and et.get("approver_date") == today and et.get("drawing_number") == "WQ-100-01",
+          "标题栏：修订版 {}、批准 {} {}、图号 {}".format(et.get("rev_mark"), et.get("approver"),
+                                               et.get("approver_date"), et.get("drawing_number")))
+    # 引用关系
+    asm = App.newDocument("Asm")
+    os.makedirs(v.abspath("装配"), exist_ok=True)
+    asm.saveAs(v.abspath("装配/Asm.FCStd"))
+    lk = asm.addObject("App::Link", "Bracket")
+    lk.LinkedObject = d.getObject("Box")
+    asm.recompute()
+    asm.save()
+    App.setActiveDocument(asm.Name)
+    pdmgui.add()
+    check(v.where_used(rel) == ["装配/Asm.FCStd"] and v.contains("装配/Asm.FCStd") == [rel],
+          "装配引用零件：零件“用在哪里”= 装配")
+    as_other("乙", "v.transition(%r, 'change', ''); v.checkout(%r)" % (rel, rel))
+    pdmgui.checkout()
+    seen.clear()
+    pdmgui.checkin(comment="")
+    check(any("被 乙 检出" in s or "checked out by 乙" in s for s in seen), "检入装配时提示：零件被 乙 检出")
+    # 历史防篡改（另一个小库）
+    v2 = pdm.Vault.create(os.path.join(base, "tamper-" + datetime.datetime.now().strftime("%H%M%S")))
+    with open(v2.abspath("a.txt"), "w") as f:
+        f.write("1")
+    v2.add("a.txt")
+    v2.checkout("a.txt")
+    v2.checkin("a.txt")
+    hp = v2._history_path()
+    lines = open(hp, encoding="utf-8").read().splitlines()
+    lines[1] = lines[1].replace("甲", "冒名")
+    open(hp, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+    check(v2.verify_history() == [(2, "内容被改过 / entry modified")], "改了历史第 2 条 → 校验报出第 2 条")
+    check(v.verify_history() == [], "真库的历史链完整（{} 条）".format(len(v.history())))
+    # 面板截图
+    p = pdmgui.show_panel()
+    _pump(0.5)
+    shotp = os.path.join(SHOTS, "10_8_pdm.png")
+    p.dock.grab().save(shotp)
+    good = not bad
+    row("10.8", "半" if good else "错",
+        (WQ10 if good else "【没过】" + "；".join(bad) + "。过了的：") + "“PDM”页与库面板：" + "；".join(got) + WQ4_END,
+        [os.path.basename(shotp)], ["WQ_PdmCheckOut", "WQ_PdmCheckIn", "WQ_PdmApprove", "WQ_PdmPanel"])
+
+
 def FreeCADPlacement(base):
     return App.Placement(base, App.Rotation())
 
@@ -2419,6 +2583,15 @@ def main():
         except Exception:                            # noqa: BLE001
             RESULTS["10.9"] = {"status": "错", "note": "第九轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
             log("9 wq", "ERROR", traceback.format_exc())
+        try:
+            import wenquest.pdm  # noqa: F401 — 第十轮在才测
+        except ImportError:
+            return
+        try:
+            part_rows_wq10()
+        except Exception:                            # noqa: BLE001
+            RESULTS["10.8"] = {"status": "错", "note": "第十轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
+            log("10 wq", "ERROR", traceback.format_exc())
 
     # 第五轮放在最后：asm_all、other_rows 里有 5.13、5.14、7.x 的老判定（只看插件在不在），不能盖掉实测结果
     for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows,

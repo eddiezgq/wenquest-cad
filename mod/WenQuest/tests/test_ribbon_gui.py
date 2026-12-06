@@ -58,8 +58,8 @@ def test_part_document_pages_and_buttons():
     assert r.kind == "part"
     import FreeCADGui as Gui
 
-    # 焊件页：第六轮；曲面页：第七轮；渲染页：第九轮
-    tabs = ["features", "sketch", "weldment", "surface", "evaluate", "simulation", "render", "ai"]
+    # 焊件页：第六轮；曲面页：第七轮；渲染页：第九轮；PDM 页：第十轮
+    tabs = ["features", "sketch", "weldment", "surface", "evaluate", "simulation", "render", "pdm", "ai"]
     if Gui.Command.get("SheetMetal_AddBase") is not None:  # 带了钣金插件（细则-对标SW-5）：多一页“钣金”
         tabs.insert(2, "sheetmetal")
     assert [r.tabs.tabData(i) for i in range(r.tabs.count())] == tabs
@@ -98,7 +98,7 @@ def test_assembly_and_drawing_documents_switch_pages():
     pump(1.0)
     r.poll()
     assert r.kind == "drawing"
-    assert [r.tabs.tabData(i) for i in range(r.tabs.count())] == ["layout", "annotate", "sketch", "evaluate"]
+    assert [r.tabs.tabData(i) for i in range(r.tabs.count())] == ["layout", "annotate", "sketch", "evaluate", "pdm"]
 
 
 def test_editing_a_sketch_turns_to_the_sketch_page_and_back():

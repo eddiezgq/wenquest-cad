@@ -72,10 +72,12 @@ def _cells():
     """标题栏里每个格子：(标签, 字段名, autofill, x, y, w, h[, 画框])，相对标题栏左上角；画框缺省是。"""
     cells = []
     cx = _xs(CHANGE_COLS)
-    # 更改区：上 3 行空着填更改记录，第 4 行是表头
+    # 更改区：上 3 行空着填更改记录，第 4 行是表头；紧挨表头的一行（最近一次更改）可填：
+    # 标记 = 修订版、更改文件号、签名、年月日（PDM 批准时自动填，细则-对标SW-10）
+    rev = {0: "rev_mark", 3: "rev_doc", 4: "rev_sign", 5: "rev_date"}
     for r in range(3):
-        for x, w in zip(cx, CHANGE_COLS):
-            cells.append(("", None, None, x, r * ROW, w, ROW))
+        for j, (x, w) in enumerate(zip(cx, CHANGE_COLS)):
+            cells.append(("", rev.get(j) if r == 2 else None, None, x, r * ROW, w, ROW))
     for lab, x, w in zip(["标记", "处数", "分区", "更改文件号", "签名", "年、月、日"], cx, CHANGE_COLS):
         cells.append((lab, None, None, x, 3 * ROW, w, ROW))
     # 签字区：设计 / 标准化、（空）、审核、工艺 / 批准（图 A.1：审核在第 7 行）

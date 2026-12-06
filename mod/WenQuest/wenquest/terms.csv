@@ -64,7 +64,7 @@ Sketcher_Translate,移动 / 阵列变换,移动实体,Move Entities,,,平移,SW2
 Sketcher_Scale,缩放,缩放实体比例,Scale Entities,,,缩放,待核
 Sketcher_ValidateSketch,验证草图,检查草图合法性,Check Sketch for Feature,,,验证草图,待核
 Std_Measure,测量,测量,Measure,,,,SW2022新增功能(中文)
-Part_CheckGeometry,检查几何,,,,,检查几何,FreeCAD 的检查几何（问渠“检查”见 WQ_Check）
+Part_CheckGeometry,检查几何,,,检查几何（FreeCAD）,Check Geometry (FreeCAD),检查几何,FreeCAD 的检查几何（问渠“检查”见 WQ_Check）
 Std_ToggleClipPlane,修剪视图,剖面视图,Section View,,,剖切,SW2022新增功能(中文)
 Part_SectionCut,持久剖面切割,,,持久剖面,Persistent Section Cut,,
 Assembly_CreateAssembly,New Assembly,,,新建装配体,New Assembly,装配体,
@@ -210,3 +210,18 @@ WQ_SymmetryCheck,,对称检查,Symmetry Check,,,对称;评估,待核
 WQ_Appearance,,外观,Appearances,,,外观;材质;贴图;渲染,待核
 WQ_Render,,渲染,Render,,,渲染;Visualize;出图,待核
 WQ_Turntable,,转台动画,Turntable,,,转台;动画;渲染,待核
+WQ_PdmPanel,,,,库面板,Vault Panel,PDM;库;文件列表;vault,
+WQ_PdmNewVault,,,,新建库,New Vault,PDM;库;新建库,
+WQ_PdmOpenVault,,,,打开库,Open Vault,PDM;库;打开库,
+WQ_PdmAdd,,添加文件,Add File,,,PDM;加入库;添加,待核
+WQ_PdmCheckOut,,检出,Check Out,,,PDM;检出;锁,待核
+WQ_PdmCheckIn,,检入,Check In,,,PDM;检入;版本,待核
+WQ_PdmUndoCheckOut,,撤销检出,Undo Check Out,,,PDM;撤销检出,待核
+WQ_PdmSubmit,,,,提交审核,Submit for Review,PDM;审批;提交,
+WQ_PdmApprove,,,,批准,Approve,PDM;审批;批准;修订版,
+WQ_PdmReject,,,,退回,Reject,PDM;审批;退回,
+WQ_PdmChange,,,,变更,Change,PDM;审批;变更;ECO,
+WQ_PdmCard,,数据卡,Data Card,,,PDM;数据卡;属性;标题栏,待核
+WQ_PdmHistory,,历史记录,History,,,PDM;历史;版本,待核
+WQ_PdmWhereUsed,,在哪里使用,Where Used,,,PDM;用在哪里;反查,待核
+WQ_PdmVerify,,,,校验库,Verify Vault,PDM;校验;指纹,

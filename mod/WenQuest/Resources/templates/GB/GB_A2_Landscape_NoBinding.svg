@@ -25,11 +25,15 @@
     <rect x="52" y="7" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
     <rect x="64" y="7" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
     <rect x="0" y="14" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="rev_mark" x="5" y="18.375" freecad:editable="rev_mark" style="font-size:2.5px;text-anchor:middle"><tspan> </tspan></text>
     <rect x="10" y="14" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
     <rect x="20" y="14" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
     <rect x="36" y="14" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="rev_doc" x="44" y="18.375" freecad:editable="rev_doc" style="font-size:2.5px;text-anchor:middle"><tspan> </tspan></text>
     <rect x="52" y="14" width="12" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="rev_sign" x="58" y="18.375" freecad:editable="rev_sign" style="font-size:2.5px;text-anchor:middle"><tspan> </tspan></text>
     <rect x="64" y="14" width="16" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
+    <text id="rev_date" x="72" y="18.375" freecad:editable="rev_date" style="font-size:2.5px;text-anchor:middle"><tspan> </tspan></text>
     <rect x="0" y="21" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
     <text x="5" y="25.725" style="font-size:3.5px;text-anchor:middle">标记</text>
     <rect x="10" y="21" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
