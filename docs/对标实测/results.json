@@ -8,7 +8,7 @@
  "results": {
   "1.1": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 9 页 136 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 10 页 151 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_assembly_en.png",
@@ -61,7 +61,7 @@
   },
   "1.9": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 211 行，SolidWorks 叫法 178 个，其中 78 个对到 SolidWorks 官方中文资料原文，100 个待核；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 226 行，SolidWorks 叫法 185 个，其中 78 个对到 SolidWorks 官方中文资料原文，107 个待核；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_part_zh.png"
@@ -868,14 +868,21 @@
    "commands": {}
   },
   "10.8": {
-   "status": "无",
-   "note": "没有 PDM",
-   "shots": [],
-   "commands": {}
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-10）：“PDM”页与库面板：库在 共享文件夹 \\\\localhost\\wqpdm；甲检出后，乙（另一个进程）检出被拒：LOCKED 甲；检入 3 次 → 版本 1、2、3，取第 2 版和当时逐字节一样（SHA-256 d9083df92f17…）；回退到第 2 版 → 第 4 版 = 第 2 版，第 3 版还在；20 个进程同时检出、重复 10 次，每次赢的个数 [1]；没检出时保存：拒绝，库里文件不变；甲不是审核者：批准被拒；乙批准 → 已批准、修订版 A：released A；已批准的不能检出；变更后再批准 → 修订版 B；修订版跳过 I、O（H 之后是 J）；标题栏：修订版 B、批准 乙 2026-12-06、图号 WQ-100-01；装配引用零件：零件“用在哪里”= 装配；检入装配时提示：零件被 乙 检出；改了历史第 2 条 → 校验报出第 2 条；真库的历史链完整（33 条）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "10_8_pdm.png"
+   ],
+   "commands": {
+    "WQ_PdmCheckOut": true,
+    "WQ_PdmCheckIn": true,
+    "WQ_PdmApprove": true,
+    "WQ_PdmPanel": true
+   }
   },
   "10.9": {
    "status": "半",
-   "note": "服务器实测通过（细则-对标SW-9）：“渲染”页（LuxCoreRender）：白炉：漫反射率 0.5 的球 0.4999（手算 0.5）；颜色：(0.600, 0.300, 0.150)（设定 0.6, 0.3, 0.15）；玻璃板正面反射 0.0764（手算 2R/(1+R) = 0.0769，R = 4%）；轮廓和 3D 视图重合：正交 IoU 0.9953、透视 0.9946；降噪：地面噪点 13.93 → 1.48（[LuxCore][35.562] IntelOIDNPlugin Image Pipeline filter took: 0.6secs\r\n；[LuxCore][35.578] IntelOIDNPlugin copying output buffer\r\n；[LuxCore][35.578] IntelOIDNPlugin single execution took a total of 0.6）；等 Eddie 本机验过改“有”",
+   "note": "服务器实测通过（细则-对标SW-9）：“渲染”页（LuxCoreRender）：白炉：漫反射率 0.5 的球 0.4999（手算 0.5）；颜色：(0.600, 0.300, 0.150)（设定 0.6, 0.3, 0.15）；玻璃板正面反射 0.0765（手算 2R/(1+R) = 0.0769，R = 4%）；轮廓和 3D 视图重合：正交 IoU 0.9923、透视 0.9946；降噪：地面噪点 13.85 → 1.46（[LuxCore][28.250] IntelOIDNPlugin Image Pipeline filter took: 0.5secs\r\n；[LuxCore][28.250] IntelOIDNPlugin copying output buffer\r\n；[LuxCore][28.250] IntelOIDNPlugin single execution took a total of 0.5）；等 Eddie 本机验过改“有”",
    "shots": [
     "10_9_render.png"
    ],
