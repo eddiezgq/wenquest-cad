@@ -1,0 +1,76 @@
+diff --git a/src/Mod/CAM/CAMTests/TestPathSurfaceSupportCutters.py b/src/Mod/CAM/CAMTests/TestPathSurfaceSupportCutters.py
+new file mode 100644
+index 0000000..003e3b2
+--- /dev/null
++++ b/src/Mod/CAM/CAMTests/TestPathSurfaceSupportCutters.py
+@@ -0,0 +1,29 @@
++# SPDX-License-Identifier: LGPL-2.1-or-later
++"""OCL cutters built from tool bits ("CAM: principles, verification and AI", chapter 14)."""
++import types
++import unittest
++
++try:
++    import opencamlib as ocl
++except ImportError:
++    try:
++        import ocl
++    except ImportError:
++        ocl = None
++
++import Path.Op.SurfaceSupport as PathSurfaceSupport
++
++
++def _obj(shape, **dims):
++    tool = types.SimpleNamespace(ShapeType=shape, **dims)
++    return types.SimpleNamespace(ToolController=types.SimpleNamespace(Tool=tool))
++
++
++@unittest.skipIf(ocl is None, "OpenCamLib not available")
++class TestPathSurfaceSupportCutters(unittest.TestCase):
++    def test_vbit_half_angle_in_radians(self):
++        """A 90 degree V-bit is a cone of half angle pi/4 for OCL (it got 45, read as radians)."""
++        cutter = PathSurfaceSupport.OCL_Tool(
++            ocl, _obj("V-Bit", Diameter=10.0, CuttingEdgeAngle=90.0, CuttingEdgeHeight=10.0)
++        ).getOclTool()
++        self.assertIn("angle=0.785398", str(cutter))
+diff --git a/src/Mod/CAM/CMakeLists.txt b/src/Mod/CAM/CMakeLists.txt
+index 5cc4ee1..9df39bd 100644
+--- a/src/Mod/CAM/CMakeLists.txt
++++ b/src/Mod/CAM/CMakeLists.txt
+@@ -552,6 +552,7 @@ SET(Tests_SRCS
+     CAMTests/TestPathToolMachine.py
+     CAMTests/TestPathToolController.py
+     CAMTests/TestPathAreaOffset.py
++    CAMTests/TestPathSurfaceSupportCutters.py
+     CAMTests/TestPathDressupBoundaryWarning.py
+     CAMTests/TestPathAdaptiveRepeatable.py
+     CAMTests/TestPathLength.py
+diff --git a/src/Mod/CAM/Path/Op/SurfaceSupport.py b/src/Mod/CAM/Path/Op/SurfaceSupport.py
+index ef6c316..995ac9b 100644
+--- a/src/Mod/CAM/Path/Op/SurfaceSupport.py
++++ b/src/Mod/CAM/Path/Op/SurfaceSupport.py
+@@ -2644,7 +2644,11 @@ class OCL_Tool:
+         # OCL -> ConeCutter::ConeCutter(diameter, angle, length)
+         if self.diameter == -1.0 or self.cutEdgeAngle == -1.0 or self.cutEdgeHeight == -1.0:
+             return
+-        self.oclTool = self.ocl.ConeCutter(self.diameter, self.cutEdgeAngle / 2, self.lengthOffset)
++        # OCL takes the half angle in radians; CuttingEdgeAngle is the full angle in degrees
++        # ("CAM: principles, verification and AI", chapter 14)
++        self.oclTool = self.ocl.ConeCutter(
++            self.diameter, math.radians(self.cutEdgeAngle / 2), self.lengthOffset
++        )
+ 
+     def _setToolMethod(self):
+         toolMap = dict()
+diff --git a/src/Mod/CAM/TestCAMApp.py b/src/Mod/CAM/TestCAMApp.py
+index 637a651..61be9c8 100644
+--- a/src/Mod/CAM/TestCAMApp.py
++++ b/src/Mod/CAM/TestCAMApp.py
+@@ -94,6 +94,7 @@ from CAMTests.TestPathToolChangeGenerator import TestPathToolChangeGenerator
+ from CAMTests.TestPathToolController import TestPathToolController
+ from CAMTests.TestPathToolMachine import TestPathToolMachine
+ from CAMTests.TestPathAreaOffset import TestPathAreaOffset
++from CAMTests.TestPathSurfaceSupportCutters import TestPathSurfaceSupportCutters
+ from CAMTests.TestPathDressupBoundaryWarning import TestPathDressupBoundaryWarning
+ from CAMTests.TestPathAdaptiveRepeatable import TestPathAdaptiveRepeatable
+ from CAMTests.TestPathLength import TestPathLength

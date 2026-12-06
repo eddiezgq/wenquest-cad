@@ -1,0 +1,126 @@
+diff --git a/src/Mod/CAM/CAMTests/TestPathHelix.py b/src/Mod/CAM/CAMTests/TestPathHelix.py
+index 5c42ad4..5af85a8 100644
+--- a/src/Mod/CAM/CAMTests/TestPathHelix.py
++++ b/src/Mod/CAM/CAMTests/TestPathHelix.py
+@@ -162,10 +162,24 @@ class TestPathHelix(PathTestUtils.PathTestBase):
+                     msg=f"Path with wrong direction generated",
+                 )
+ 
++        # the hole wall is outside the tool's circle: with M3 climb is G3 (CCW) whatever the start
++        # side ("CAM: principles, verification and AI", chapter 13)
+         check("Inside", "Conventional", "CW")
+-        check("Outside", "Climb", "CW")
++        check("Outside", "Climb", "CCW")
+         check("Inside", "Climb", "CCW")
+-        check("Outside", "Conventional", "CCW")
++        check("Outside", "Conventional", "CW")
++        # a reverse spindle (M4) swaps them
++        helix.ToolController.SpindleDir = "Reverse"
++        check("Outside", "Climb", "CW")
++        check("Inside", "Conventional", "CCW")
++        helix.ToolController.SpindleDir = "Forward"
++
++    def testDefaultIsClimbOnTheHoleWall(self):
++        """A new helix with default settings climbs on the hole wall: G3 with M3."""
++        helix = PathHelix.Create("Helix")
++        self.assertSuccessfulRecompute(self.doc, helix)
++        self.assertEqual(helix.CutMode, "Climb")
++        self.assertPathDirection(helix.Path, "CCW", msg="default helix is not climb milling")
+ 
+     def testRecomputeHelixFromV021(self):
+         """Verify that we can still open and recompute a Helix created with older FreeCAD"""
+@@ -219,10 +233,12 @@ class TestPathHelix(PathTestUtils.PathTestBase):
+                 )
+ 
+         # object names and expected values defined in the fixture
++        # old documents keep their path; the cut mode is now named after what happens on the
++        # hole wall (CW with M3 is conventional, CCW is climb), independent of the start side
+         check(self.doc.Helix, "CW", "Inside", "Conventional")
+-        check(self.doc.Helix001, "CW", "Outside", "Climb")
++        check(self.doc.Helix001, "CW", "Outside", "Conventional")
+         check(self.doc.Helix002, "CCW", "Inside", "Climb")
+-        check(self.doc.Helix003, "CCW", "Outside", "Conventional")
++        check(self.doc.Helix003, "CCW", "Outside", "Climb")
+ 
+     def assertPathDirection(self, path, expected_direction, msg=None):
+         """Asserts that the given path goes into the expected direction.
+diff --git a/src/Mod/CAM/Path/Op/Helix.py b/src/Mod/CAM/Path/Op/Helix.py
+index 003f955..5e2da6d 100644
+--- a/src/Mod/CAM/Path/Op/Helix.py
++++ b/src/Mod/CAM/Path/Op/Helix.py
+@@ -51,34 +51,34 @@ else:
+ translate = FreeCAD.Qt.translate
+ 
+ 
+-def _caclulatePathDirection(mode, side):
+-    """Calculates the path direction from cut mode and cut side"""
+-    # NB: at the time of writing, we need py3.8 compat, thus not using py3.10 pattern machting
+-    if mode == "Conventional" and side == "Inside":
+-        return "CW"
+-    elif mode == "Conventional" and side == "Outside":
+-        return "CCW"
+-    elif mode == "Climb" and side == "Inside":
+-        return "CCW"
+-    elif mode == "Climb" and side == "Outside":
+-        return "CW"
+-    else:
++def _caclulatePathDirection(mode, side, spindle="Forward"):
++    """Calculates the path direction from cut mode and spindle direction.
++
++    The finished surface of a helix is always the hole wall, which lies outside the tool's circle,
++    so with a clockwise spindle (M3) climb milling runs counter-clockwise (G3) and conventional
++    milling clockwise (G2); a reverse spindle (M4) swaps them. The start side only decides which
++    radius is cut first ("CAM: principles, verification and AI", chapter 13)."""
++    if mode not in ("Climb", "Conventional") or side not in ("Inside", "Outside"):
+         raise ValueError(f"No mapping for '{mode}'/'{side}'")
++    ccw = mode == "Climb"
++    if spindle == "Reverse":
++        ccw = not ccw
++    return "CCW" if ccw else "CW"
+ 
+ 
+-def _caclulateCutMode(direction, side):
+-    """Calculates the cut mode from path direction and cut side"""
+-    # NB: at the time of writing, we need py3.8 compat, thus not using py3.10 pattern machting
+-    if direction == "CW" and side == "Inside":
+-        return "Conventional"
+-    elif direction == "CW" and side == "Outside":
+-        return "Climb"
+-    elif direction == "CCW" and side == "Inside":
+-        return "Climb"
+-    elif direction == "CCW" and side == "Outside":
+-        return "Conventional"
+-    else:
++def _caclulateCutMode(direction, side, spindle="Forward"):
++    """Calculates the cut mode from path direction and spindle direction (inverse of the above)."""
++    if direction not in ("CW", "CCW") or side not in ("Inside", "Outside"):
+         raise ValueError(f"No mapping for '{direction}'/'{side}'")
++    climb = direction == "CCW"
++    if spindle == "Reverse":
++        climb = not climb
++    return "Climb" if climb else "Conventional"
++
++
++def _spindle(obj):
++    tc = getattr(obj, "ToolController", None)
++    return getattr(tc, "SpindleDir", "Forward") if tc is not None else "Forward"
+ 
+ 
+ class ObjectHelix(PathCircularHoleBase.ObjectOp):
+@@ -229,14 +229,14 @@ class ObjectHelix(PathCircularHoleBase.ObjectOp):
+                 new_dir = "CW" if obj.Direction == "Climb" else "CCW"
+                 obj.Direction = ["CW", "CCW"]
+                 obj.Direction = new_dir
+-            obj.CutMode = _caclulateCutMode(obj.Direction, obj.StartSide)
++            obj.CutMode = _caclulateCutMode(obj.Direction, obj.StartSide, _spindle(obj))
+             obj.setEditorMode("Direction", ["ReadOnly", "Hidden"])
+             obj.setPropertyStatus("Direction", ["ReadOnly", "Output"])
+ 
+     def circularHoleExecute(self, obj, holes):
+         """circularHoleExecute(obj, holes) ... generate helix commands for each hole in holes"""
+         Path.Log.track()
+-        obj.Direction = _caclulatePathDirection(obj.CutMode, obj.StartSide)
++        obj.Direction = _caclulatePathDirection(obj.CutMode, obj.StartSide, _spindle(obj))
+ 
+         self.commandlist.append(Path.Command("(helix cut operation)"))
+ 

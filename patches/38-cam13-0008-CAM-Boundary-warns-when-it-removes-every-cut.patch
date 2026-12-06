@@ -1,0 +1,102 @@
+diff --git a/src/Mod/CAM/CAMTests/TestPathDressupBoundaryWarning.py b/src/Mod/CAM/CAMTests/TestPathDressupBoundaryWarning.py
+new file mode 100644
+index 0000000..c3567e8
+--- /dev/null
++++ b/src/Mod/CAM/CAMTests/TestPathDressupBoundaryWarning.py
+@@ -0,0 +1,49 @@
++# SPDX-License-Identifier: LGPL-2.1-or-later
++"""Boundary dressup warns when it removes every cutting move
++("CAM: principles, verification and AI", chapter 13: an outside profile whose tool centre runs
++just outside the default stock boundary lost all its cuts without a word)."""
++import unittest
++
++import FreeCAD
++import Part
++import Path
++import Path.Dressup.Boundary as PathBoundary
++
++
++class TestPathDressupBoundaryWarning(unittest.TestCase):
++    def setUp(self):
++        self.doc = FreeCAD.newDocument("BoundaryWarning")
++        tc = self.doc.addObject("App::FeaturePython", "TC")
++        for p in ("VertRapid", "VertFeed", "HorizFeed", "HorizRapid"):
++            tc.addProperty("App::PropertySpeed", p)
++            setattr(tc, p, 10.0)
++        op = self.doc.addObject("Path::Feature", "Profile")
++        op.addProperty("App::PropertyDistance", "SafeHeight")
++        op.addProperty("App::PropertyDistance", "ClearanceHeight")
++        op.addProperty("App::PropertyLink", "ToolController")
++        op.SafeHeight, op.ClearanceHeight, op.ToolController = 5.0, 10.0, tc
++        self.op = op
++        self.warnings = []
++        self._warning = Path.Log.warning
++        Path.Log.warning = lambda msg, *a, **k: self.warnings.append(msg)
++
++    def tearDown(self):
++        Path.Log.warning = self._warning
++        FreeCAD.closeDocument(self.doc.Name)
++
++    def _run(self, x):
++        """A square profile with the tool centre at +-x around a 40 x 40 stock (+-20)."""
++        self.op.Path = Path.Path([Path.Command(c) for c in (
++            f"G0 X{-x} Y{-x} Z10", f"G1 X{-x} Y{-x} Z-2", f"G1 X{x} Y{-x} Z-2", f"G1 X{x} Y{x} Z-2",
++            f"G1 X{-x} Y{x} Z-2", f"G1 X{-x} Y{-x} Z-2", f"G0 X{-x} Y{-x} Z10")])
++        box = Part.makeBox(40, 40, 20, FreeCAD.Vector(-20, -20, -10))
++        return PathBoundary.PathBoundary(self.op, box, True, False).execute()
++
++    def test_warns_when_every_cut_is_removed(self):
++        """Tool centre 3 mm outside the stock (a 10 mm cutter still reaches 2 mm into it): all cuts go, with a warning."""
++        self._run(23)
++        self.assertTrue(any("removed every cutting move" in w for w in self.warnings), self.warnings)
++
++    def test_no_warning_when_cuts_remain(self):
++        self._run(15)
++        self.assertFalse(any("removed every cutting move" in w for w in self.warnings), self.warnings)
+diff --git a/src/Mod/CAM/CMakeLists.txt b/src/Mod/CAM/CMakeLists.txt
+index d8d976f..5cc4ee1 100644
+--- a/src/Mod/CAM/CMakeLists.txt
++++ b/src/Mod/CAM/CMakeLists.txt
+@@ -552,6 +552,7 @@ SET(Tests_SRCS
+     CAMTests/TestPathToolMachine.py
+     CAMTests/TestPathToolController.py
+     CAMTests/TestPathAreaOffset.py
++    CAMTests/TestPathDressupBoundaryWarning.py
+     CAMTests/TestPathAdaptiveRepeatable.py
+     CAMTests/TestPathLength.py
+     CAMTests/TestPathJobCycleTime.py
+diff --git a/src/Mod/CAM/Path/Dressup/Boundary.py b/src/Mod/CAM/Path/Dressup/Boundary.py
+index 513da24..d0170d5 100644
+--- a/src/Mod/CAM/Path/Dressup/Boundary.py
++++ b/src/Mod/CAM/Path/Dressup/Boundary.py
+@@ -328,6 +328,18 @@ class PathBoundary:
+             lastExit = None
+ 
+         Path.Log.track(commands)
++        cutting = ("G1", "G01", "G2", "G02", "G3", "G03")
++        if any(c.Name in cutting for c in self.baseOp.Path.Commands) and not any(
++            c.Name in cutting and ("X" in c.Parameters or "Y" in c.Parameters) for c in commands
++        ):
++            # the boundary tests the tool centre: a profile whose centre runs just outside the
++            # stock loses every cut even though the cutter reaches into the material
++            # ("CAM: principles, verification and AI", chapter 13)
++            Path.Log.warning(
++                "Boundary removed every cutting move of %s: it keeps a move only if the tool "
++                "centre is %s the boundary; enlarge the boundary by the tool radius if the cutter "
++                "should still reach the material" % (self.baseOp.Label, "inside" if self.inside else "outside")
++            )
+         return Path.Path(commands)
+ 
+ 
+diff --git a/src/Mod/CAM/TestCAMApp.py b/src/Mod/CAM/TestCAMApp.py
+index 4778e72..637a651 100644
+--- a/src/Mod/CAM/TestCAMApp.py
++++ b/src/Mod/CAM/TestCAMApp.py
+@@ -94,6 +94,7 @@ from CAMTests.TestPathToolChangeGenerator import TestPathToolChangeGenerator
+ from CAMTests.TestPathToolController import TestPathToolController
+ from CAMTests.TestPathToolMachine import TestPathToolMachine
+ from CAMTests.TestPathAreaOffset import TestPathAreaOffset
++from CAMTests.TestPathDressupBoundaryWarning import TestPathDressupBoundaryWarning
+ from CAMTests.TestPathAdaptiveRepeatable import TestPathAdaptiveRepeatable
+ from CAMTests.TestPathLength import TestPathLength
+ from CAMTests.TestPathJobCycleTime import TestPathJobCycleTime

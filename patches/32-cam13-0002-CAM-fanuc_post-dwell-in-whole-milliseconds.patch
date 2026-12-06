@@ -1,0 +1,61 @@
+diff --git a/src/Mod/CAM/CAMTests/TestFanucPostArcs.py b/src/Mod/CAM/CAMTests/TestFanucPostArcs.py
+index 0a2cd37..3a8996c 100644
+--- a/src/Mod/CAM/CAMTests/TestFanucPostArcs.py
++++ b/src/Mod/CAM/CAMTests/TestFanucPostArcs.py
+@@ -1,5 +1,6 @@
+ # SPDX-License-Identifier: LGPL-2.1-or-later
+-"""fanuc_post must keep the I, J, K of every arc ("CAM: principles, verification and AI", chapter 13).
++"""fanuc_post must keep the I, J, K of every arc and write dwell as whole milliseconds
++("CAM: principles, verification and AI", chapter 13).
+ 
+ The generic parameter loop drops a parameter whose value equals the previous one. I, J, K are not
+ modal: they give the arc centre relative to the start of this block, so two arcs in a row with the
+@@ -41,3 +42,12 @@ class TestFanucPostArcs(PathTestUtils.PathTestBase):
+         for ln in lines:
+             self.assertIn("I5.000", ln, g)
+             self.assertIn("J0.000", ln, g)
++
++    def test_dwell_in_milliseconds(self):
++        """CAM gives dwell in seconds; FANUC P is whole milliseconds: G4 P0.5 -> G4 P500, a peck
++        drill G82 with P0.25 -> P250. The same dwell twice is written twice (not modal)."""
++        g = self._post(["G0 X0 Y0 Z5", "G4 P0.5", "G4 P0.5", "G82 X0 Y0 Z-5 R2 P0.25 F50"])
++        dw = [ln for ln in g.splitlines() if ln.startswith(("G4", "G04"))]
++        self.assertEqual(dw, ["G4 P500", "G4 P500"], g)
++        self.assertTrue(any("P250" in ln for ln in g.splitlines() if "G82" in ln), g)
++        self.assertNotIn("P0.", g)
+diff --git a/src/Mod/CAM/Path/Post/scripts/fanuc_post.py b/src/Mod/CAM/Path/Post/scripts/fanuc_post.py
+index 15bf883..8560ad4 100644
+--- a/src/Mod/CAM/Path/Post/scripts/fanuc_post.py
++++ b/src/Mod/CAM/Path/Post/scripts/fanuc_post.py
+@@ -604,6 +604,10 @@ def parse(pathobj):
+                 # P is the dwell time in seconds at the bottom of the thread
+                 # Q is the peck depth of the threading operation
+                 for param in ["P", "Q"]:
++                    if param == "P" and param in c.Parameters:
++                        # dwell: CAM gives seconds, FANUC P is whole milliseconds
++                        paramstring += " P" + str(int(round(float(c.Parameters["P"]) * 1000)))
++                        continue
+                     if param in c.Parameters:
+                         value = Units.Quantity(c.Parameters[param], FreeCAD.Units.Length)
+                         paramstring += (
+@@ -623,7 +627,8 @@ def parse(pathobj):
+ 
+             # if modal: suppress the command if it is the same as the last one
+             if MODAL is True:
+-                if command == lastcommand:
++                # G4 (dwell) is not modal: a second dwell without its G4 is just a stray P word
++                if command == lastcommand and command not in ("G4", "G04"):
+                     outstring.pop(0)
+ 
+             # suppress a G80 between two identical command
+@@ -662,6 +667,10 @@ def parse(pathobj):
+                         outstring.append(param + str(int(c.Parameters["D"])))
+                     elif param == "S":
+                         outstring.append(param + str(int(c.Parameters["S"])))
++                    elif param == "P" and (command in ("G4", "G04") or command in DRILL_OPERATION):
++                        # dwell: CAM gives seconds, FANUC P is whole milliseconds (P0.500 is not
++                        # accepted; P500 is half a second). Not modal, so never suppressed.
++                        outstring.append("P" + str(int(round(float(c.Parameters["P"]) * 1000))))
+                     else:
+                         if (
+                             (not OUTPUT_DOUBLES)

@@ -1,0 +1,288 @@
+diff --git a/src/Mod/CAM/App/Path.cpp b/src/Mod/CAM/App/Path.cpp
+index c2e7795..4a19a23 100644
+--- a/src/Mod/CAM/App/Path.cpp
++++ b/src/Mod/CAM/App/Path.cpp
+@@ -22,6 +22,9 @@
+  ***************************************************************************/
+ 
+ 
++#include <cmath>
++#include <initializer_list>
++
+ #include <App/Application.h>
+ #include <Base/Console.h>
+ #include <Base/Reader.h>
+@@ -118,31 +121,128 @@ void Toolpath::deleteCommand(int pos)
+     recalculate();
+ }
+ 
++namespace
++{
++// Motion of one command, split into rapid and feed, each into horizontal and vertical length
++// ("CAM: principles, verification and AI", chapter 13):
++// - arc centres are I, J, K relative to the start point (not absolute), the sweep follows
++//   G2 / G3 and may exceed 180 degrees, a helix adds its Z travel;
++// - canned drilling cycles (G73, G81-G89) move: rapid to X Y, rapid down to R, feed to Z
++//   (pecking G73 / G83 add their retracts), rapid back to R (G99) or the start height (G98);
++// - a move counts as vertical only when it has no horizontal travel, so numerical noise in Z
++//   does not turn a horizontal cut into a slow vertical one.
++struct Motion
++{
++    double rapidH = 0, rapidV = 0, feedH = 0, feedV = 0;
++};
++
++const double eps = 1e-6;
++
++bool isOneOf(const std::string& n, std::initializer_list<const char*> names)
++{
++    for (const char* x : names) {
++        if (n == x) {
++            return true;
++        }
++    }
++    return false;
++}
++
++void addStraight(Motion& m, const Vector3d& a, const Vector3d& b, bool rapid)
++{
++    double h = std::hypot(b.x - a.x, b.y - a.y);
++    double v = std::fabs(b.z - a.z);
++    double l = (b - a).Length();
++    bool vertical = h < eps && v >= eps;
++    (rapid ? (vertical ? m.rapidV : m.rapidH) : (vertical ? m.feedV : m.feedH)) += l;
++}
++
++double arcLength(const Vector3d& last, const Vector3d& next, const Command& cmd, bool cw)
++{
++    Vector3d c = last + cmd.getCenter();  // I, J, K are relative to the start point
++    double a0 = std::atan2(last.y - c.y, last.x - c.x);
++    double a1 = std::atan2(next.y - c.y, next.x - c.x);
++    double sweep = cw ? a0 - a1 : a1 - a0;
++    while (sweep <= eps) {
++        sweep += 2 * M_PI;  // same start and end point: a full circle
++    }
++    double r = std::hypot(last.x - c.x, last.y - c.y);
++    return std::hypot(r * sweep, next.z - last.z);
++}
++
++Motion motionOf(const Command& cmd, const Vector3d& last, const Vector3d& next, bool& retractToR)
++{
++    Motion m;
++    const std::string& name = cmd.Name;
++    if (isOneOf(name, {"G98"})) {
++        retractToR = false;
++    }
++    else if (isOneOf(name, {"G99"})) {
++        retractToR = true;
++    }
++    else if (isOneOf(name, {"G0", "G00"})) {
++        addStraight(m, last, next, true);
++    }
++    else if (isOneOf(name, {"G1", "G01"})) {
++        addStraight(m, last, next, false);
++    }
++    else if (isOneOf(name, {"G2", "G02", "G3", "G03"})) {
++        bool cw = name == "G2" || name == "G02";
++        m.feedH += arcLength(last, next, cmd, cw);
++    }
++    else if (isOneOf(name, {"G73", "G81", "G82", "G83", "G84", "G85", "G86", "G89"})) {
++        double z0 = last.z;
++        double r = cmd.has("R") ? cmd.getParam("R") : z0;
++        double zb = next.z;
++        Vector3d top(next.x, next.y, z0);
++        addStraight(m, last, top, true);              // to the hole at the current height
++        m.rapidV += std::fabs(z0 - r);                // down to R
++        double depth = std::max(0.0, r - zb);
++        m.feedV += depth;                             // drill
++        double q = cmd.has("Q") ? std::fabs(cmd.getParam("Q")) : 0;
++        if (q > eps && (name == "G83" || name == "G73")) {
++            // full retract to R after each peck (G83), or a short chip-breaking retract (G73)
++            for (double d = q; d < depth - eps; d += q) {
++                m.rapidV += name == "G83" ? 2 * d : 0;
++            }
++        }
++        if (name == "G84" || name == "G85" || name == "G89") {
++            m.feedV += depth;                         // tap / bore: feed back out to R
++        }
++        else {
++            m.rapidV += depth;                        // rapid back to R
++        }
++        if (!retractToR) {
++            m.rapidV += std::fabs(z0 - r);            // G98: on up to the start height
++        }
++    }
++    return m;
++}
++
++// Where the tool is after cmd (canned cycles end at R or at the start height, not at Z).
++Vector3d endOf(const Command& cmd, const Vector3d& last, const Vector3d& next, bool retractToR)
++{
++    if (isOneOf(cmd.Name, {"G73", "G81", "G82", "G83", "G84", "G85", "G86", "G89"})) {
++        double r = cmd.has("R") ? cmd.getParam("R") : last.z;
++        return Vector3d(next.x, next.y, retractToR ? r : last.z);
++    }
++    return next;
++}
++}  // namespace
++
+ double Toolpath::getLength()
+ {
+     if (vpcCommands.empty()) {
+         return 0;
+     }
+     double l = 0;
++    bool retractToR = false;
+     Vector3d last(0, 0, 0);
+-    Vector3d next;
+-    for (std::vector<Command*>::const_iterator it = vpcCommands.begin(); it != vpcCommands.end();
+-         ++it) {
+-        std::string name = (*it)->Name;
+-        next = (*it)->getPlacement(last).getPosition();
+-        if ((name == "G0") || (name == "G00") || (name == "G1") || (name == "G01")) {
+-            // straight line
+-            l += (next - last).Length();
+-            last = next;
+-        }
+-        else if ((name == "G2") || (name == "G02") || (name == "G3") || (name == "G03")) {
+-            // arc
+-            Vector3d center = (*it)->getCenter();
+-            double radius = (last - center).Length();
+-            double angle = (next - center).GetAngle(last - center);
+-            l += angle * radius;
+-            last = next;
+-        }
++    for (const Command* cmd : vpcCommands) {
++        Vector3d next = cmd->getPlacement(last).getPosition();
++        Motion m = motionOf(*cmd, last, next, retractToR);
++        l += m.rapidH + m.rapidV + m.feedH + m.feedV;
++        last = endOf(*cmd, last, next, retractToR);
+     }
+     return l;
+ }
+@@ -171,48 +271,14 @@ double Toolpath::getCycleTime(double hFeed, double vFeed, double hRapid, double
+     if (vpcCommands.empty()) {
+         return 0;
+     }
+-    double l = 0;
+     double time = 0;
+-    bool verticalMove = false;
++    bool retractToR = false;
+     Vector3d last(0, 0, 0);
+-    Vector3d next;
+-    for (std::vector<Command*>::const_iterator it = vpcCommands.begin(); it != vpcCommands.end();
+-         ++it) {
+-        std::string name = (*it)->Name;
+-        float feedrate = (*it)->getParam("F");
+-
+-        l = 0;
+-        verticalMove = false;
+-        feedrate = hFeed;
+-        next = (*it)->getPlacement(last).getPosition();
+-
+-        if (last.z != next.z) {
+-            verticalMove = true;
+-            feedrate = vFeed;
+-        }
+-
+-        if ((name == "G0") || (name == "G00")) {
+-            // Rapid Move
+-            l += (next - last).Length();
+-            feedrate = hRapid;
+-            if (verticalMove) {
+-                feedrate = vRapid;
+-            }
+-        }
+-        else if ((name == "G1") || (name == "G01")) {
+-            // Feed Move
+-            l += (next - last).Length();
+-        }
+-        else if ((name == "G2") || (name == "G02") || (name == "G3") || (name == "G03")) {
+-            // Arc Move
+-            Vector3d center = (*it)->getCenter();
+-            double radius = (last - center).Length();
+-            double angle = (next - center).GetAngle(last - center);
+-            l += angle * radius;
+-        }
+-
+-        time += l / feedrate;
+-        last = next;
++    for (const Command* cmd : vpcCommands) {
++        Vector3d next = cmd->getPlacement(last).getPosition();
++        Motion m = motionOf(*cmd, last, next, retractToR);
++        time += m.rapidH / hRapid + m.rapidV / vRapid + m.feedH / hFeed + m.feedV / vFeed;
++        last = endOf(*cmd, last, next, retractToR);
+     }
+     return time;
+ }
+diff --git a/src/Mod/CAM/CAMTests/TestPathLength.py b/src/Mod/CAM/CAMTests/TestPathLength.py
+new file mode 100644
+index 0000000..6a75baa
+--- /dev/null
++++ b/src/Mod/CAM/CAMTests/TestPathLength.py
+@@ -0,0 +1,42 @@
++# SPDX-License-Identifier: LGPL-2.1-or-later
++"""Path.Length / getCycleTime: arcs, canned drilling cycles and Z noise
++("CAM: principles, verification and AI", chapter 13)."""
++import math
++import unittest
++
++import Path
++
++
++def _path(*cmds):
++    return Path.Path([Path.Command(c) for c in cmds])
++
++
++class TestPathLength(unittest.TestCase):
++    def test_arc_centre_is_relative(self):
++        """Full circle of radius 5 starting at (10, 0): centre (15, 0) = start + (I, J); length 2*pi*5."""
++        p = _path("G0 X10 Y0 Z0", "G2 X10 Y0 I5 J0")
++        self.assertAlmostEqual(p.Length, 10 + 2 * math.pi * 5, places=6)
++
++    def test_arc_sweep_follows_g2_g3(self):
++        """From (5, 0) around (0, 0) to (0, -5): G3 sweeps 270 degrees, G2 sweeps 90 degrees."""
++        g3 = _path("G0 X5 Y0 Z0", "G3 X0 Y-5 I-5 J0")
++        g2 = _path("G0 X5 Y0 Z0", "G2 X0 Y-5 I-5 J0")
++        self.assertAlmostEqual(g3.Length - 5, 1.5 * math.pi * 5, places=6)
++        self.assertAlmostEqual(g2.Length - 5, 0.5 * math.pi * 5, places=6)
++
++    def test_helix_adds_z(self):
++        """A full helical turn of radius 5 dropping 2 mm: sqrt((2*pi*5)^2 + 2^2)."""
++        p = _path("G0 X10 Y0 Z0", "G2 X10 Y0 Z-2 I5 J0")
++        self.assertAlmostEqual(p.Length - 10, math.hypot(2 * math.pi * 5, 2), places=6)
++
++    def test_drilling_cycle_moves(self):
++        """G98 G81 at (0, 0) from Z5, R2, to Z-10: rapid 3 down, feed 12, rapid 12 up to R and 3 on to
++        the start height; at 1 mm/s vertical feed and 10 mm/s rapid: 12 s + 18 / 10 s."""
++        p = _path("G0 X0 Y0 Z5", "G98", "G81 X0 Y0 Z-10 R2 F1")
++        self.assertAlmostEqual(p.Length - 5, 3 + 12 + 12 + 3, places=6)
++        self.assertAlmostEqual(p.getCycleTime(1, 1, 10, 10) - 0.5, 12 + 18 / 10, places=6)
++
++    def test_z_noise_is_not_a_vertical_move(self):
++        """A 100 mm horizontal cut with 1e-9 of Z noise at 10 mm/s horizontal, 1 mm/s vertical: 10 s, not 100 s."""
++        p = _path("G1 X0 Y0 Z0", "G1 X100 Y0 Z0.000000001")
++        self.assertAlmostEqual(p.getCycleTime(10, 1, 10, 1), 10, places=3)
+diff --git a/src/Mod/CAM/CMakeLists.txt b/src/Mod/CAM/CMakeLists.txt
+index 96c42da..468bf20 100644
+--- a/src/Mod/CAM/CMakeLists.txt
++++ b/src/Mod/CAM/CMakeLists.txt
+@@ -552,6 +552,7 @@ SET(Tests_SRCS
+     CAMTests/TestPathToolMachine.py
+     CAMTests/TestPathToolController.py
+     CAMTests/TestPathAreaOffset.py
++    CAMTests/TestPathLength.py
+     CAMTests/TestPathJobCycleTime.py
+     CAMTests/TestFanucPostArcs.py
+     CAMTests/TestPathUtil.py
+diff --git a/src/Mod/CAM/TestCAMApp.py b/src/Mod/CAM/TestCAMApp.py
+index df6ec8c..151cd86 100644
+--- a/src/Mod/CAM/TestCAMApp.py
++++ b/src/Mod/CAM/TestCAMApp.py
+@@ -94,6 +94,7 @@ from CAMTests.TestPathToolChangeGenerator import TestPathToolChangeGenerator
+ from CAMTests.TestPathToolController import TestPathToolController
+ from CAMTests.TestPathToolMachine import TestPathToolMachine
+ from CAMTests.TestPathAreaOffset import TestPathAreaOffset
++from CAMTests.TestPathLength import TestPathLength
+ from CAMTests.TestPathJobCycleTime import TestPathJobCycleTime
+ from CAMTests.TestFanucPostArcs import TestFanucPostArcs
+ from CAMTests.TestPathUtil import TestPathUtil

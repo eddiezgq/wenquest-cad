@@ -1,0 +1,31 @@
+diff --git a/src/Mod/CAM/Path/Op/Surface.py b/src/Mod/CAM/Path/Op/Surface.py
+index 603309c..18fb4cf 100644
+--- a/src/Mod/CAM/Path/Op/Surface.py
++++ b/src/Mod/CAM/Path/Op/Surface.py
+@@ -345,7 +345,9 @@ class ObjectSurface(PathOp.ObjectOp):
+                 "Clearing Options",
+                 QT_TRANSLATE_NOOP(
+                     "App::Property",
+-                    "Set the sampling resolution. Smaller values quickly increase processing time.",
++                    "Set the sampling resolution. Points are dropped at this fixed spacing and joined by "
++                    "straight lines, so on a convex surface of radius r the line can cut in by about "
++                    "SampleInterval^2 / (8 r) between samples. Smaller values quickly increase processing time.",
+                 ),
+             ),
+             (
+diff --git a/src/Mod/CAM/Path/Op/Waterline.py b/src/Mod/CAM/Path/Op/Waterline.py
+index 36b9321..58449fe 100644
+--- a/src/Mod/CAM/Path/Op/Waterline.py
++++ b/src/Mod/CAM/Path/Op/Waterline.py
+@@ -289,7 +289,10 @@ class ObjectWaterline(PathOp.ObjectOp):
+                 "Clearing Options",
+                 QT_TRANSLATE_NOOP(
+                     "App::Property",
+-                    "Select the algorithm to use: OCL Dropcutter*, or Experimental (Not OCL based).",
++                    "Select the algorithm to use: OCL Dropcutter* (drop-cutter on a sampling grid, then a "
++                    "height threshold: contour points sit on grid points and may stay up to about "
++                    "SampleInterval * tan(wall angle) off the wall; this is not OpenCamLib's push-cutter "
++                    "waterline), or Experimental (Not OCL based).",
+                 ),
+             ),
+             (

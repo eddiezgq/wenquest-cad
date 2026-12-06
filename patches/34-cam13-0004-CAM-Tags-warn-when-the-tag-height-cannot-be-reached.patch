@@ -1,0 +1,55 @@
+diff --git a/src/Mod/CAM/CAMTests/TestPathDressupHoldingTags.py b/src/Mod/CAM/CAMTests/TestPathDressupHoldingTags.py
+index 979f211..5f34619 100644
+--- a/src/Mod/CAM/CAMTests/TestPathDressupHoldingTags.py
++++ b/src/Mod/CAM/CAMTests/TestPathDressupHoldingTags.py
+@@ -68,3 +68,16 @@ class TestHoldingTags(PathTestUtils.PathTestBase):
+         h = 2.5 * math.tan((60 / 180.0) * math.pi) * 1.01
+         print(h)
+         self.assertConeAt(tag.solid, Vector(0, 0, -h * 0.01), 2.5, 0, h)
++
++    def test_material_height_is_limited_by_width_and_angle(self):
++        """The material on the tag's centre line is min(Height, Width/2 * tan(Angle)), whatever the
++        tool radius ("CAM: principles, verification and AI", chapter 13)."""
++        tag = Tag(0, 0, 0, 4, 3, 60, 0, True)  # 2 * tan 60 = 3.464 > 3: reachable
++        tag.createSolidsAt(0, 3)
++        self.assertRoughly(tag.materialHeight(), 3)
++        tag = Tag(0, 0, 0, 4, 5, 45, 0, True)  # 2 * tan 45 = 2 < 5: only 2 high
++        tag.createSolidsAt(0, 3)
++        self.assertRoughly(tag.materialHeight(), 2)
++        tag = Tag(0, 0, 0, 4, 5, 90, 0, True)  # square tag: the full height
++        self.assertRoughly(tag.materialHeight(), 5)
++
+diff --git a/src/Mod/CAM/Path/Dressup/Tags.py b/src/Mod/CAM/Path/Dressup/Tags.py
+index b0df883..c6d1958 100644
+--- a/src/Mod/CAM/Path/Dressup/Tags.py
++++ b/src/Mod/CAM/Path/Dressup/Tags.py
+@@ -139,6 +139,16 @@ class Tag:
+     def fullWidth(self):
+         return 2 * self.toolRadius + self.width
+ 
++    def materialHeight(self):
++        """Height of the material left on the tag's centre line.
++
++        The tool centre follows a cone of base radius R + Width/2, but the material it leaves has
++        base half-width Width/2 and the same flank angle, so the tag can be no taller than
++        (Width/2) * tan(Angle) ("CAM: principles, verification and AI", chapter 13)."""
++        if Path.Geom.isRoughly(90, self.angle) or self.angle <= 0.0:
++            return self.height
++        return min(self.height, self.width / 2 * math.tan(math.radians(self.angle)))
++
+     def originAt(self, z):
+         return FreeCAD.Vector(self.x, self.y, z)
+ 
+@@ -164,6 +174,12 @@ class Tag:
+             Path.Log.debug("Part.makeCylinder(%f, %f)" % (r1, height))
+         elif self.angle > 0.0 and height > 0.0:
+             # cone
++            if self.materialHeight() < self.height - 1e-6:
++                Path.Log.warning(
++                    "Tag %d: height %.3f cannot be reached with width %.3f and angle %.1f; "
++                    "the material on its centre line will only be %.3f high"
++                    % (self.nr, self.height, self.width, self.angle, self.materialHeight())
++                )
+             rad = math.radians(self.angle)
+             tangens = math.tan(rad)
+             dr = height / tangens

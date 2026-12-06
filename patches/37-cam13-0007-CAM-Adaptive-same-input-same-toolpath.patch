@@ -1,0 +1,126 @@
+diff --git a/src/Mod/CAM/CAMTests/TestPathAdaptiveRepeatable.py b/src/Mod/CAM/CAMTests/TestPathAdaptiveRepeatable.py
+new file mode 100644
+index 0000000..7271ae3
+--- /dev/null
++++ b/src/Mod/CAM/CAMTests/TestPathAdaptiveRepeatable.py
+@@ -0,0 +1,38 @@
++# SPDX-License-Identifier: LGPL-2.1-or-later
++"""The same adaptive clearing input gives the same toolpath on every run
++("CAM: principles, verification and AI", chapter 13: rand() without a fixed seed and a CPU-time
++limit made five runs of one pocket give 4713-4748 points, only one equal to the first)."""
++import hashlib
++import json
++import unittest
++
++import area
++
++
++def _run():
++    outer = [(0, 0), (60, 0), (60, 40), (35, 40), (35, 25), (25, 25), (25, 40), (0, 40)]
++    island = [(10, 10), (18, 10), (18, 18), (10, 18)][::-1]
++    stock = [[(-5, -5), (65, -5), (65, 45), (-5, 45)]]
++    a = area.Adaptive2d()
++    a.stepOverFactor = 0.2
++    a.toolDiameter = 6.0
++    a.helixRampDiameter = 3.0
++    a.keepToolDownDistRatio = 3.0
++    a.stockToLeave = 0.0
++    a.tolerance = 0.1
++    a.forceInsideOut = False
++    a.finishingProfile = True
++    a.opType = area.AdaptiveOperationType.ClearingInside
++    res = a.Execute(stock, [outer, island], lambda tp: False)
++    data = [
++        (r.HelixCenterPoint, [(t, [tuple(round(c, 6) for c in p) for p in pts]) for t, pts in r.AdaptivePaths])
++        for r in res
++    ]
++    return hashlib.md5(json.dumps(data).encode()).hexdigest()
++
++
++class TestPathAdaptiveRepeatable(unittest.TestCase):
++    def test_five_runs_identical(self):
++        first = _run()
++        for _ in range(4):
++            self.assertEqual(_run(), first)
+diff --git a/src/Mod/CAM/CMakeLists.txt b/src/Mod/CAM/CMakeLists.txt
+index 468bf20..d8d976f 100644
+--- a/src/Mod/CAM/CMakeLists.txt
++++ b/src/Mod/CAM/CMakeLists.txt
+@@ -552,6 +552,7 @@ SET(Tests_SRCS
+     CAMTests/TestPathToolMachine.py
+     CAMTests/TestPathToolController.py
+     CAMTests/TestPathAreaOffset.py
++    CAMTests/TestPathAdaptiveRepeatable.py
+     CAMTests/TestPathLength.py
+     CAMTests/TestPathJobCycleTime.py
+     CAMTests/TestFanucPostArcs.py
+diff --git a/src/Mod/CAM/TestCAMApp.py b/src/Mod/CAM/TestCAMApp.py
+index 151cd86..4778e72 100644
+--- a/src/Mod/CAM/TestCAMApp.py
++++ b/src/Mod/CAM/TestCAMApp.py
+@@ -94,6 +94,7 @@ from CAMTests.TestPathToolChangeGenerator import TestPathToolChangeGenerator
+ from CAMTests.TestPathToolController import TestPathToolController
+ from CAMTests.TestPathToolMachine import TestPathToolMachine
+ from CAMTests.TestPathAreaOffset import TestPathAreaOffset
++from CAMTests.TestPathAdaptiveRepeatable import TestPathAdaptiveRepeatable
+ from CAMTests.TestPathLength import TestPathLength
+ from CAMTests.TestPathJobCycleTime import TestPathJobCycleTime
+ from CAMTests.TestFanucPostArcs import TestFanucPostArcs
+diff --git a/src/Mod/CAM/libarea/Adaptive.cpp b/src/Mod/CAM/libarea/Adaptive.cpp
+index 13497a6..a212a99 100644
+--- a/src/Mod/CAM/libarea/Adaptive.cpp
++++ b/src/Mod/CAM/libarea/Adaptive.cpp
+@@ -29,6 +29,7 @@
+ #include <ctime>
+ #include <algorithm>
+ #include <numbers>
++#include <random>
+ 
+ namespace ClipperLib
+ {
+@@ -1171,9 +1172,12 @@ public:
+         return angle;
+     }
+ 
++    // Each run draws from its own generator with a fixed seed, so the same input gives the same
++    // toolpath every time; rand() carried its state across runs and documents
++    // ("CAM: principles, verification and AI", chapter 13).
+     double getRandomAngle()
+     {
+-        return MIN_ANGLE + (MAX_ANGLE - MIN_ANGLE) * double(rand()) / double(RAND_MAX);
++        return MIN_ANGLE + (MAX_ANGLE - MIN_ANGLE) * double(rng()) / double(std::mt19937::max());
+     }
+     size_t getPointCount()
+     {
+@@ -1183,6 +1187,7 @@ public:
+ private:
+     vector<double> angles;
+     vector<double> areas;
++    std::mt19937 rng {5489u};
+ };
+ 
+ //***************************************
+@@ -2250,8 +2255,10 @@ bool Adaptive2d::ResolveLinkPath(
+     size_t sindex;
+     double par;
+ 
+-    // put a time limit on the resolving the link path
+-    clock_t time_limit = (clock_t)(max(keepToolDownDistRatio, 3.0) * CLOCKS_PER_SEC / 6);
++    // The search is bounded by the point limit below, which gives the same answer on every run.
++    // The CPU-time limit (formerly the first one to bite, so the result depended on machine load)
++    // stays only as a generous safety net and says so when it triggers.
++    clock_t time_limit = (clock_t)(10 * max(keepToolDownDistRatio, 3.0) * CLOCKS_PER_SEC);
+ 
+     clock_t time_out = clock() + time_limit;
+ 
+@@ -2260,7 +2267,9 @@ bool Adaptive2d::ResolveLinkPath(
+             return false;
+         }
+         if (clock() > time_out) {
+-            cout << "Unable to resolve tool down linking path (limit reached)." << endl;
++            cout << "Unable to resolve tool down linking path (CPU time safety limit reached; "
++                    "the result may differ between runs)."
++                 << endl;
+             return false;
+         }
+ 

@@ -1,0 +1,148 @@
+diff --git a/src/Mod/CAM/CAMTests/TestPathJobCycleTime.py b/src/Mod/CAM/CAMTests/TestPathJobCycleTime.py
+new file mode 100644
+index 0000000..b6c8b23
+--- /dev/null
++++ b/src/Mod/CAM/CAMTests/TestPathJobCycleTime.py
+@@ -0,0 +1,47 @@
++# SPDX-License-Identifier: LGPL-2.1-or-later
++"""Job cycle time counts each dressup's own path and adds unrounded seconds
++("CAM: principles, verification and AI", chapter 13)."""
++import time
++import types
++import unittest
++
++import Path
++import Path.Main.Job as PathJob
++
++
++def _q(v):
++    return types.SimpleNamespace(Value=v)
++
++
++TC = types.SimpleNamespace(HorizFeed=_q(10.0), VertFeed=_q(10.0), HorizRapid=_q(0.0), VertRapid=_q(0.0))
++
++
++def _op(cmds, base=None):
++    o = types.SimpleNamespace(Path=Path.Path([Path.Command(c) for c in cmds]), Active=True)
++    if base is None:
++        o.ToolController = TC
++        # what the operation itself shows (Op/Base.py getCycleTimeEstimate: whole seconds)
++        o.CycleTime = time.strftime("%H:%M:%S", time.gmtime(o.Path.getCycleTime(10.0, 10.0, 0.0, 0.0)))
++    else:
++        o.Base = base
++    return o
++
++
++def _job_seconds(ops):
++    job = types.SimpleNamespace(obj=types.SimpleNamespace(Operations=types.SimpleNamespace(Group=ops), CycleTime=""))
++    PathJob.ObjectJob.getCycleTime(job)
++    h, m, s = (int(x) for x in job.obj.CycleTime.split(":"))
++    return 3600 * h + 60 * m + s
++
++
++class TestPathJobCycleTime(unittest.TestCase):
++    def test_dressup_counts_its_own_path(self):
++        """Base: 50 mm at 10 mm/s = 5 s; the dressup adds a 50 mm detour: 10 s, not the base's 5 s."""
++        base = _op(["G0 X0 Y0 Z0", "G1 X50 F10"])
++        dressup = _op(["G0 X0 Y0 Z0", "G1 X50 F10", "G1 X50 Y25", "G1 X50 Y0"], base=base)
++        self.assertEqual(_job_seconds([dressup]), 10)
++
++    def test_seconds_added_before_rounding(self):
++        """Four operations of 6 mm at 10 mm/s (0.6 s each) take 2.4 s, shown as 2 s, not 4 x 0 s."""
++        ops = [_op(["G0 X0 Y0 Z0", "G1 X6 F10"]) for _ in range(4)]
++        self.assertEqual(_job_seconds(ops), 2)
+diff --git a/src/Mod/CAM/CMakeLists.txt b/src/Mod/CAM/CMakeLists.txt
+index ae6b6ac..96c42da 100644
+--- a/src/Mod/CAM/CMakeLists.txt
++++ b/src/Mod/CAM/CMakeLists.txt
+@@ -552,6 +552,7 @@ SET(Tests_SRCS
+     CAMTests/TestPathToolMachine.py
+     CAMTests/TestPathToolController.py
+     CAMTests/TestPathAreaOffset.py
++    CAMTests/TestPathJobCycleTime.py
+     CAMTests/TestFanucPostArcs.py
+     CAMTests/TestPathUtil.py
+     CAMTests/TestPathVcarve.py
+diff --git a/src/Mod/CAM/Path/Main/Job.py b/src/Mod/CAM/Path/Main/Job.py
+index 03afd88..c64d1d4 100644
+--- a/src/Mod/CAM/Path/Main/Job.py
++++ b/src/Mod/CAM/Path/Main/Job.py
+@@ -643,7 +643,12 @@ class ObjectJob:
+                 obj.PathChanged = True
+ 
+     def getCycleTime(self):
+-        seconds = 0
++        """Job cycle time: the sum of each operation's own path at its tool controller's feeds.
++
++        A dressup (ramp, tags, ...) changes the path, so its time is computed from the dressup's
++        path rather than taken from the base operation, and the seconds are added unrounded and
++        rounded once ("CAM: principles, verification and AI", chapter 13)."""
++        seconds = 0.0
+ 
+         if len(self.obj.Operations.Group):
+             for op in self.obj.Operations.Group:
+@@ -652,27 +657,35 @@ class ObjectJob:
+                 if PathUtil.opProperty(op, "Active") is False:
+                     continue
+ 
+-                # Skip operations that don't have a cycletime attribute
+-                if PathUtil.opProperty(op, "CycleTime") is None:
+-                    continue
+-
+-                formattedCycleTime = PathUtil.opProperty(op, "CycleTime")
+-                opCycleTime = 0
+-                try:
+-                    # Convert the formatted time from HH:MM:SS to just seconds
+-                    opCycleTime = sum(
+-                        x * int(t)
+-                        for x, t in zip([1, 60, 3600], reversed(formattedCycleTime.split(":")))
+-                    )
+-                except Exception:
+-                    continue
+-
+-                if opCycleTime > 0:
++                opCycleTime = ObjectJob._opSeconds(op)
++                if opCycleTime is not None and opCycleTime > 0:
+                     seconds = seconds + opCycleTime
+ 
+-        cycleTimeString = time.strftime("%H:%M:%S", time.gmtime(seconds))
++        cycleTimeString = time.strftime("%H:%M:%S", time.gmtime(int(round(seconds))))
+         self.obj.CycleTime = cycleTimeString
+ 
++    @staticmethod
++    def _opSeconds(op):
++        """Seconds of one operation (or dressup) from its own path; None when it cannot be told."""
++        tc = PathUtil.opProperty(op, "ToolController")
++        path = getattr(op, "Path", None)
++        if tc is not None and path is not None and hasattr(tc, "HorizFeed"):
++            h, v = tc.HorizFeed.Value, tc.VertFeed.Value
++            if h > 0 and v > 0:
++                t = path.getCycleTime(h, v, tc.HorizRapid.Value, tc.VertRapid.Value)
++                if t == t:  # not NaN
++                    return float(t)
++        # fall back to the operation's formatted HH:MM:SS
++        formattedCycleTime = PathUtil.opProperty(op, "CycleTime")
++        if formattedCycleTime is None:
++            return None
++        try:
++            return float(
++                sum(x * int(t) for x, t in zip([1, 60, 3600], reversed(formattedCycleTime.split(":"))))
++            )
++        except Exception:
++            return None
++
+     def addOperation(self, op, before=None, removeBefore=False):
+         group = self.obj.Operations.Group
+         if op not in group:
+diff --git a/src/Mod/CAM/TestCAMApp.py b/src/Mod/CAM/TestCAMApp.py
+index 7e057a1..df6ec8c 100644
+--- a/src/Mod/CAM/TestCAMApp.py
++++ b/src/Mod/CAM/TestCAMApp.py
+@@ -94,6 +94,7 @@ from CAMTests.TestPathToolChangeGenerator import TestPathToolChangeGenerator
+ from CAMTests.TestPathToolController import TestPathToolController
+ from CAMTests.TestPathToolMachine import TestPathToolMachine
+ from CAMTests.TestPathAreaOffset import TestPathAreaOffset
++from CAMTests.TestPathJobCycleTime import TestPathJobCycleTime
+ from CAMTests.TestFanucPostArcs import TestFanucPostArcs
+ from CAMTests.TestPathUtil import TestPathUtil
+ from CAMTests.TestPathVcarve import TestPathVcarve

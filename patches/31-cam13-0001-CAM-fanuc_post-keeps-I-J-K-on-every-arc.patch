@@ -1,0 +1,136 @@
+diff --git a/mm b/mm
+new file mode 100644
+index 0000000..0a2cd37
+--- /dev/null
++++ b/mm
+@@ -0,0 +1,43 @@
++# SPDX-License-Identifier: LGPL-2.1-or-later
++"""fanuc_post must keep the I, J, K of every arc ("CAM: principles, verification and AI", chapter 13).
++
++The generic parameter loop drops a parameter whose value equals the previous one. I, J, K are not
++modal: they give the arc centre relative to the start of this block, so two arcs in a row with the
++same I or J lose it and the control reads a different arc (radius 0, or 3.944 instead of 5)."""
++import FreeCAD
++
++import Path
++import CAMTests.PathTestUtils as PathTestUtils
++from importlib import reload
++from Path.Post.scripts import fanuc_post as postprocessor
++
++
++class TestFanucPostArcs(PathTestUtils.PathTestBase):
++    @classmethod
++    def setUpClass(cls):
++        FreeCAD.newDocument("Unnamed")
++
++    @classmethod
++    def tearDownClass(cls):
++        FreeCAD.closeDocument(FreeCAD.ActiveDocument.Name)
++
++    def setUp(self):
++        self.docobj = FreeCAD.ActiveDocument.addObject("Path::Feature", "testpath")
++        reload(postprocessor)
++
++    def tearDown(self):
++        FreeCAD.ActiveDocument.removeObject("testpath")
++
++    def _post(self, cmds):
++        self.docobj.Path = Path.Path([Path.Command(c) for c in cmds])
++        return postprocessor.export([self.docobj], "-", "--no-header --no-comments --no-show-editor")
++
++    def test_arcs_keep_i_and_j(self):
++        """Two half circles of radius 5 in a row with the same I5 J0: the second block must still carry
++        I and J (without them the control takes the start point as centre, radius 0)."""
++        g = self._post(["G1 X0 Y0 Z0 F100", "G2 X10 Y0 I5 J0", "G2 X20 Y0 I5 J0"])
++        lines = [ln for ln in g.splitlines() if "X10.000" in ln or "X20.000" in ln]
++        self.assertEqual(len(lines), 2, g)
++        for ln in lines:
++            self.assertIn("I5.000", ln, g)
++            self.assertIn("J0.000", ln, g)
+diff --git a/src/Mod/CAM/CAMTests/TestFanucPostArcs.py b/src/Mod/CAM/CAMTests/TestFanucPostArcs.py
+new file mode 100644
+index 0000000..0a2cd37
+--- /dev/null
++++ b/src/Mod/CAM/CAMTests/TestFanucPostArcs.py
+@@ -0,0 +1,43 @@
++# SPDX-License-Identifier: LGPL-2.1-or-later
++"""fanuc_post must keep the I, J, K of every arc ("CAM: principles, verification and AI", chapter 13).
++
++The generic parameter loop drops a parameter whose value equals the previous one. I, J, K are not
++modal: they give the arc centre relative to the start of this block, so two arcs in a row with the
++same I or J lose it and the control reads a different arc (radius 0, or 3.944 instead of 5)."""
++import FreeCAD
++
++import Path
++import CAMTests.PathTestUtils as PathTestUtils
++from importlib import reload
++from Path.Post.scripts import fanuc_post as postprocessor
++
++
++class TestFanucPostArcs(PathTestUtils.PathTestBase):
++    @classmethod
++    def setUpClass(cls):
++        FreeCAD.newDocument("Unnamed")
++
++    @classmethod
++    def tearDownClass(cls):
++        FreeCAD.closeDocument(FreeCAD.ActiveDocument.Name)
++
++    def setUp(self):
++        self.docobj = FreeCAD.ActiveDocument.addObject("Path::Feature", "testpath")
++        reload(postprocessor)
++
++    def tearDown(self):
++        FreeCAD.ActiveDocument.removeObject("testpath")
++
++    def _post(self, cmds):
++        self.docobj.Path = Path.Path([Path.Command(c) for c in cmds])
++        return postprocessor.export([self.docobj], "-", "--no-header --no-comments --no-show-editor")
++
++    def test_arcs_keep_i_and_j(self):
++        """Two half circles of radius 5 in a row with the same I5 J0: the second block must still carry
++        I and J (without them the control takes the start point as centre, radius 0)."""
++        g = self._post(["G1 X0 Y0 Z0 F100", "G2 X10 Y0 I5 J0", "G2 X20 Y0 I5 J0"])
++        lines = [ln for ln in g.splitlines() if "X10.000" in ln or "X20.000" in ln]
++        self.assertEqual(len(lines), 2, g)
++        for ln in lines:
++            self.assertIn("I5.000", ln, g)
++            self.assertIn("J0.000", ln, g)
+diff --git a/src/Mod/CAM/CMakeLists.txt b/src/Mod/CAM/CMakeLists.txt
+index 41b19ea..ae6b6ac 100644
+--- a/src/Mod/CAM/CMakeLists.txt
++++ b/src/Mod/CAM/CMakeLists.txt
+@@ -552,6 +552,7 @@ SET(Tests_SRCS
+     CAMTests/TestPathToolMachine.py
+     CAMTests/TestPathToolController.py
+     CAMTests/TestPathAreaOffset.py
++    CAMTests/TestFanucPostArcs.py
+     CAMTests/TestPathUtil.py
+     CAMTests/TestPathVcarve.py
+     CAMTests/TestPathVoronoi.py
+diff --git a/src/Mod/CAM/Path/Post/scripts/fanuc_post.py b/src/Mod/CAM/Path/Post/scripts/fanuc_post.py
+index 15af728..15bf883 100644
+--- a/src/Mod/CAM/Path/Post/scripts/fanuc_post.py
++++ b/src/Mod/CAM/Path/Post/scripts/fanuc_post.py
+@@ -667,6 +667,9 @@ def parse(pathobj):
+                             (not OUTPUT_DOUBLES)
+                             and (param in currLocation)
+                             and currLocation[param] == c.Parameters[param]
++                            # I, J, K are not modal: they place this arc's centre relative to its
++                            # start, so every arc block needs them even when they repeat
++                            and param not in ("I", "J", "K")
+                             and (
+                                 command not in DRILL_OPERATION
+                                 or (command in DRILL_OPERATION and param not in DRILL_PARAM_REQ)
+diff --git a/src/Mod/CAM/TestCAMApp.py b/src/Mod/CAM/TestCAMApp.py
+index fbf2856..7e057a1 100644
+--- a/src/Mod/CAM/TestCAMApp.py
++++ b/src/Mod/CAM/TestCAMApp.py
+@@ -94,6 +94,7 @@ from CAMTests.TestPathToolChangeGenerator import TestPathToolChangeGenerator
+ from CAMTests.TestPathToolController import TestPathToolController
+ from CAMTests.TestPathToolMachine import TestPathToolMachine
+ from CAMTests.TestPathAreaOffset import TestPathAreaOffset
++from CAMTests.TestFanucPostArcs import TestFanucPostArcs
+ from CAMTests.TestPathUtil import TestPathUtil
+ from CAMTests.TestPathVcarve import TestPathVcarve
+ from CAMTests.TestPathVoronoi import TestPathVoronoi

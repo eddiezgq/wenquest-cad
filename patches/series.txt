@@ -28,3 +28,14 @@
 28-ch28-0002-Part-volume-properties-keep-the-fixed-rule-on-invalid-shapes.patch	book ch28/0002: Part-volume-properties-keep-the-fixed-rule-on-invalid-shapes
 29-ch20-0002-PartDesign-Helix-self-intersection-check-uses-the-current-axis.patch	book ch20/0002: PartDesign-Helix-self-intersection-check-uses-the-current-axis
 30-wq3b-0001-Assembly-WenQuest-advanced-mates.patch	3b: 装配接入问渠高级配合（WQMateType 对象、只限距离 / 夹角、拖动时算相连；细则-对标SW-3b）
+31-cam13-0001-CAM-fanuc_post-keeps-I-J-K-on-every-arc.patch	CAM book ch13/0001: CAM-fanuc_post-keeps-I-J-K-on-every-arc
+32-cam13-0002-CAM-fanuc_post-dwell-in-whole-milliseconds.patch	CAM book ch13/0002: CAM-fanuc_post-dwell-in-whole-milliseconds
+33-cam13-0003-CAM-Helix-direction-follows-cut-mode-and-spindle.patch	CAM book ch13/0003: CAM-Helix-direction-follows-cut-mode-and-spindle
+34-cam13-0004-CAM-Tags-warn-when-the-tag-height-cannot-be-reached.patch	CAM book ch13/0004: CAM-Tags-warn-when-the-tag-height-cannot-be-reached
+35-cam13-0005-CAM-Job-cycle-time-counts-dressups-and-unrounded-seconds.patch	CAM book ch13/0005: CAM-Job-cycle-time-counts-dressups-and-unrounded-seconds
+36-cam13-0006-CAM-Path-length-and-cycle-time-arcs-drilling-cycles-and-Z-noise.patch	CAM book ch13/0006: CAM-Path-length-and-cycle-time-arcs-drilling-cycles-and-Z-noise
+37-cam13-0007-CAM-Adaptive-same-input-same-toolpath.patch	CAM book ch13/0007: CAM-Adaptive-same-input-same-toolpath
+38-cam13-0008-CAM-Boundary-warns-when-it-removes-every-cut.patch	CAM book ch13/0008: CAM-Boundary-warns-when-it-removes-every-cut
+39-cam14-0001-CAM-Surface-V-bit-half-angle-in-radians-for-OpenCamLib.patch	CAM book ch14/0001: CAM-Surface-V-bit-half-angle-in-radians-for-OpenCamLib
+40-cam14-0002-CAM-Surface-tapered-ball-nose-keeps-its-taper.patch	CAM book ch14/0002: CAM-Surface-tapered-ball-nose-keeps-its-taper
+41-cam14-0003-CAM-Waterline-and-Surface-say-what-their-sampling-does.patch	CAM book ch14/0003: CAM-Waterline-and-Surface-say-what-their-sampling-does

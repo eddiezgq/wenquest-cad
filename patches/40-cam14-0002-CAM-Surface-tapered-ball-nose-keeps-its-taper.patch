@@ -1,0 +1,61 @@
+diff --git a/src/Mod/CAM/CAMTests/TestPathSurfaceSupportCutters.py b/src/Mod/CAM/CAMTests/TestPathSurfaceSupportCutters.py
+index 003e3b2..29b2909 100644
+--- a/src/Mod/CAM/CAMTests/TestPathSurfaceSupportCutters.py
++++ b/src/Mod/CAM/CAMTests/TestPathSurfaceSupportCutters.py
+@@ -27,3 +27,20 @@ class TestPathSurfaceSupportCutters(unittest.TestCase):
+             ocl, _obj("V-Bit", Diameter=10.0, CuttingEdgeAngle=90.0, CuttingEdgeHeight=10.0)
+         ).getOclTool()
+         self.assertIn("angle=0.785398", str(cutter))
++
++    def test_tapered_ball_nose_keeps_its_taper(self):
++        """Ball D4 tapering at 30 degrees (included) to D10: next to a wall top 4 mm from the axis the
++        plain ball misses the wall, the taper rests on it (z about 0.80 above the wall foot line)."""
++        cutter = PathSurfaceSupport.OCL_Tool(
++            ocl,
++            _obj("TaperedBallNose", Diameter=4.0, TaperDiameter=10.0, TaperAngle=30.0, CuttingEdgeHeight=30.0),
++        ).getOclTool()
++        self.assertIn("ConeCutter", str(cutter))
++        surf = ocl.STLSurf()
++        surf.addTriangle(ocl.Triangle(ocl.Point(4, -50, 10), ocl.Point(4, 50, 10), ocl.Point(4, 0, -50)))
++        drop = ocl.BatchDropCutter()
++        drop.setSTL(surf)
++        drop.setCutter(cutter)
++        drop.appendPoint(ocl.CLPoint(0, 0, -100))
++        drop.run()
++        self.assertGreater(drop.getCLPoints()[0].z, 0.0)
+diff --git a/src/Mod/CAM/Path/Op/SurfaceSupport.py b/src/Mod/CAM/Path/Op/SurfaceSupport.py
+index 995ac9b..8e0a3b7 100644
+--- a/src/Mod/CAM/Path/Op/SurfaceSupport.py
++++ b/src/Mod/CAM/Path/Op/SurfaceSupport.py
+@@ -2639,6 +2639,22 @@ class OCL_Tool:
+             self.cutEdgeHeight + self.lengthOffset,
+         )
+ 
++    def _oclBallConeCutter(self):
++        # A tapered ball nose is a ball of Diameter with a cone of included angle TaperAngle up to
++        # TaperDiameter; taken as a plain ball it lets the taper cut into steep walls
++        # ("CAM: principles, verification and AI", chapter 14).
++        # OCL -> BallConeCutter::BallConeCutter(ball diameter, cone diameter, half angle in radians)
++        taper_d = float(getattr(self.tool, "TaperDiameter", 0.0) or 0.0)
++        taper_a = float(getattr(self.tool, "TaperAngle", 0.0) or 0.0)
++        if self.diameter == -1.0 or taper_d <= self.diameter or not 0.0 < taper_a < 180.0:
++            Path.Log.warning(
++                "Tapered ball nose without a usable TaperDiameter / TaperAngle: "
++                "treated as a ball end, so its taper is not checked against the model"
++            )
++            self._oclBallCutter()
++            return
++        self.oclTool = self.ocl.BallConeCutter(self.diameter, taper_d, math.radians(taper_a / 2))
++
+     def _oclConeCutter(self):
+         # Engraver or V-bit cutter
+         # OCL -> ConeCutter::ConeCutter(diameter, angle, length)
+@@ -2658,7 +2674,7 @@ class OCL_Tool:
+                 "endmill": "CylCutter",
+                 "ballend": "BallCutter",
+                 "bullnose": "BullCutter",
+-                "taperedballnose": "BallCutter",
++                "taperedballnose": "BallConeCutter",
+                 "drill": "ConeCutter",
+                 "engraver": "ConeCutter",
+                 "v_bit": "ConeCutter",
