@@ -7,8 +7,8 @@
  ],
  "results": {
   "1.1": {
-   "status": "错",
-   "note": "服务器实测没通过：问渠命令区：零件 8 页 129 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台",
+   "status": "半",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 8 页 133 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_assembly_en.png",
@@ -61,7 +61,7 @@
   },
   "1.9": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 203 行，SolidWorks 叫法 171 个，其中 78 个对到 SolidWorks 官方中文资料原文，93 个待核；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 208 行，SolidWorks 叫法 175 个，其中 78 个对到 SolidWorks 官方中文资料原文，97 个待核；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_part_zh.png"
@@ -819,17 +819,26 @@
   },
   "10.1": {
    "status": "半",
-   "note": "有检查几何（补丁 14、26、27 加强）；两个相接方块合并后合法：True；位置：AssemblyWorkbench 菜单/工具栏",
-   "shots": [],
+   "note": "服务器实测通过（细则-对标SW-8）：“评估”页的“检查”：好方块无问题：True；少一面的盒子：开放边 4 条、总长 160.000（手算 4、160）；最短边 Edge8（0.0500，手算 0.05）；倒圆 R3 最小曲率半径 3.000000；8 字形面报自相交：True；等 Eddie 本机验过改“有”",
+   "shots": [
+    "10_1_check.png"
+   ],
    "commands": {
-    "Part_CheckGeometry": true
+    "WQ_Check": true
    }
   },
   "10.2": {
-   "status": "无",
-   "note": "没有拔模分析、厚度分析、底切分析、对称检查",
-   "shots": [],
-   "commands": {}
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-8）：拔模：圆台侧面 5.000000°（手算 5°），要求 3° → 正拔模；厚度：管壁 3.000000 … 3.000000（手算 3）；底切：T 形槽全底切的面 4 个（手算 4：两肩下表面 + 两侧壁），槽底底切 0.6667（手算 2/3）；对称：一侧打孔的方块 对称 4 / 不对称 2 / 只有一边有 1（手算 4 / 2 / 1）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "10_2_undercut.png"
+   ],
+   "commands": {
+    "WQ_DraftAnalysis": true,
+    "WQ_ThicknessAnalysis": true,
+    "WQ_UndercutAnalysis": true,
+    "WQ_SymmetryCheck": true
+   }
   },
   "10.3": {
    "status": "有",
