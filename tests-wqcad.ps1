@@ -89,17 +89,5 @@ $Launcher = Join-Path $Root "WenQuestCAD.cmd"
 # pixi run 把命令里的反斜杠当转义符吃掉，所以传给它的路径一律用正斜杠
 $cmdText = "@echo off`r`ncd /d `"$Src`"`r`n`"$Pixi`" run --frozen --manifest-path `"$($Manifest -replace '\\','/')`" `"$($Exe -replace '\\','/')`" %*`r`n"
 [System.IO.File]::WriteAllText($Launcher, $cmdText, (New-Object System.Text.UTF8Encoding($false)))
-# WScript.Shell 处理不了中文文件名：先用英文名建快捷方式，再改名
-$desk = [Environment]::GetFolderPath("Desktop")
-$tmpLnk = Join-Path $desk "WenQuestCAD.lnk"
-$lnk = Join-Path $desk "问渠 CAD.lnk"
-$ws = New-Object -ComObject WScript.Shell
-$sc = $ws.CreateShortcut($tmpLnk)
-$sc.TargetPath = $Launcher
-$sc.WorkingDirectory = $Src
-$sc.WindowStyle = 7
-$sc.IconLocation = "$Exe,0"
-$sc.Save()
-if (Test-Path -LiteralPath $lnk) { Remove-Item -LiteralPath $lnk -Force }
-Move-Item -LiteralPath $tmpLnk -Destination $lnk -Force
+& (Join-Path $Kit "tools\make-launcher.ps1") -Root $Root | ForEach-Object { Step "  $_" }   # 0.7.5 第 8 条：不带黑框
 Step "完成。双击桌面上的“问渠 CAD”启动（首次启动约需半分钟）。"
