@@ -8,7 +8,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: mamba-org/setup-micromamba@v2
@@ -26,5 +26,6 @@ jobs:
           for cfg in "Chinese (Simplified)|1600x1000" "English|1600x1000" "English|1024x728"; do
             L="${cfg%|*}"; SCR="${cfg#*|}"
             echo "== $L $SCR"
-            WQ_LANG="$L" PYTHONPATH="$CONDA_PREFIX/lib" xvfb-run -a -s "-screen 0 ${SCR}x24" python mod/WenQuest/tests/run_gui.py
+            WQ_LANG="$L" PYTHONPATH="$CONDA_PREFIX/lib" xvfb-run -a -s "-screen 0 ${SCR}x24" python mod/WenQuest/tests/run_gui.py --each || rc=1
           done
+          exit ${rc:-0}

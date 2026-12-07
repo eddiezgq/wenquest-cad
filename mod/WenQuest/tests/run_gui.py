@@ -5,6 +5,10 @@
 Windows 安装版：<安装目录>\\env\\python.exe mod\\WenQuest\\tests\\run_gui.py
 做法：临时用户目录（新装状态），把 mod/WenQuest 加进 FreeCAD 的模块目录表，启动界面，进程内跑 pytest。
 （已经装了 WenQuest 的安装版，用环境变量 WQ_INSTALLED=1：不再加，测装好的那份。）
+
+--each：每个测试文件单独起一个进程跑（CI 用）。所有测试放在一个进程里时，Qt 画界面偶尔堆损坏、整个进程
+Aborted，后面的测试全没跑、也看不出是谁；分开跑，崩了的那个文件照样算失败，并且报出文件名
+（2026-12-07 总控指令）。
 """
 
 import os
@@ -15,7 +19,53 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MOD = os.path.dirname(HERE)
 
 
+def _files(argv):
+    """要跑的测试文件：和 main() 收的目录一样（本目录；带插件时加钣金扩展的 tests）。"""
+    dirs = [HERE]
+    sm_tests = os.path.join(os.path.dirname(MOD), "WenQuestSheetMetal", "tests")
+    if os.environ.get("WQ_ADDONS") and os.path.isdir(sm_tests):
+        dirs.append(sm_tests)
+    out = []
+    for d in dirs:
+        out += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.startswith("test_") and f.endswith(".py")]
+    return out
+
+
+def each(argv):
+    import subprocess
+    import time
+
+    results = []
+    for f in _files(argv):
+        t0 = time.time()
+        p = subprocess.run([sys.executable, os.path.abspath(__file__), "--only-file", f] + argv,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        out = p.stdout.decode("utf-8", "replace")
+        crashed = p.returncode < 0 or p.returncode in (134, 139) or "Fatal Python error" in out
+        rc = p.returncode
+        ok = rc in (0, 5) and not crashed  # 5 = 这个文件没有界面测试
+        name = os.path.relpath(f, os.path.dirname(MOD))
+        tag = "通过" if ok else ("崩溃（进程中止，返回码 {}）".format(rc) if crashed else "失败（返回码 {}）".format(rc))
+        print("== {}  {}  {:.0f} 秒".format(name, tag, time.time() - t0), flush=True)
+        if not ok:
+            print(out[-6000:], flush=True)
+        results.append((name, ok, tag))
+    bad = [(n, t) for n, ok, t in results if not ok]
+    print("\n界面测试：{} 个文件，{} 个通过".format(len(results), len(results) - len(bad)))
+    for n, t in bad:
+        print("  没过：{}  {}".format(n, t))
+    sys.stdout.flush()
+    os._exit(1 if bad else 0)
+
+
 def main(argv):
+    if "--each" in argv:
+        return each([a for a in argv if a != "--each"])
+    only = None
+    if "--only-file" in argv:
+        i = argv.index("--only-file")
+        only = argv[i + 1]
+        argv = argv[:i] + argv[i + 2:]
     home = tempfile.mkdtemp(prefix="wq-home-")
     os.environ["HOME"] = home
     os.environ["USERPROFILE"] = home
@@ -53,6 +103,9 @@ def main(argv):
     __main__.Gui = __main__.FreeCADGui = FreeCADGui
     import pytest
 
+    if only:
+        paths = [only]
+        sys.path.insert(0, HERE)  # fcutil、conftest 在本目录
     rc = pytest.main(["-p", "no:cacheprovider", "-q", "-m", "gui"] + paths + argv)
     sys.stdout.flush()
     sys.stderr.flush()
