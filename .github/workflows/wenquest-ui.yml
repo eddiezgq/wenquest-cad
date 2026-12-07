@@ -23,9 +23,15 @@ jobs:
         shell: bash -el {0}
         run: |
           sudo apt-get install -y -qq xvfb > /dev/null
+          set +e  # 一个配置没过也接着跑完另外两个，最后一起报
+          fails=0
           for cfg in "Chinese (Simplified)|1600x1000" "English|1600x1000" "English|1024x728"; do
             L="${cfg%|*}"; SCR="${cfg#*|}"
             echo "== $L $SCR"
-            WQ_LANG="$L" PYTHONPATH="$CONDA_PREFIX/lib" xvfb-run -a -s "-screen 0 ${SCR}x24" python mod/WenQuest/tests/run_gui.py --each || rc=1
+            WQ_LANG="$L" PYTHONPATH="$CONDA_PREFIX/lib" xvfb-run -a -s "-screen 0 ${SCR}x24" python mod/WenQuest/tests/run_gui.py --each
+            code=$?
+            echo "== $L $SCR 返回码 $code"
+            [ "$code" -eq 0 ] || fails=$((fails + 1))
           done
-          exit ${rc:-0}
+          echo "没过的配置：$fails"
+          [ "$fails" -eq 0 ]
