@@ -1,0 +1,63 @@
+# 第十四轮：填充分析在 Windows 上走 WSL 的那条路单独试（不装问渠 CAD）：setup-wsl + 用户用的安装脚本，
+# 再用系统 Python 调 moldflow.py 算 40 × 2 × 2 直条（Windows 路径 → /mnt/c、wsl --exec、边算边看）。只手动跑。
+name: Moldflow on Windows (WSL)
+on:
+  workflow_dispatch:
+    inputs:
+      nproc:
+        default: "1"
+jobs:
+  wsl:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Vampire/setup-wsl@v3
+        with:
+          distribution: Ubuntu-20.04
+      - name: 装求解器
+        shell: pwsh
+        run: |
+          $sh = (Resolve-Path mod\WenQuest\moldflow_setup\setup-moldflow.sh).Path
+          $w = "/mnt/" + $sh.Substring(0, 1).ToLower() + $sh.Substring(2).Replace("\", "/")
+          wsl.exe -d Ubuntu -u root -- bash -c "tr -d '\r' < '$w' > /tmp/s.sh && bash /tmp/s.sh"
+          if ($LASTEXITCODE -ne 0) { throw "setup 失败 $LASTEXITCODE" }
+      - name: 算直条（中网格，6 格壁厚）
+        shell: pwsh
+        env:
+          WQ_MOLDFLOW_WSL: Ubuntu
+          PYTHONIOENCODING: utf-8
+        run: |
+          python -m pip install -q numpy
+          New-Item -ItemType Directory -Force C:\wqfill | Out-Null
+          $code = @'
+          import os, sys, time, json
+          sys.path.insert(0, r"mod\WenQuest"); sys.path.insert(0, r"mod\WenQuest\tests")
+          from wenquest import moldflow as MF
+          from test_moldflow import box_stl
+          print(MF.available(), flush=True)
+          stl = box_stl(r"C:\wqfill\strip.stl", 40, 2, 2)
+          s = MF.make_setup(stl=stl, inside=(20.013, 1.011, 1.007), gates=[(0, 1, 1, -1, 0, 0, 2)], cell=2 / 6, volume=160,
+                            material="newtonian_test", mu=1000, T_melt=200, T_mold=200, Q=0.16, nproc=int(os.environ["NP"]))
+          case = MF.write_case(s, r"C:\wqfill\strip")
+          t0 = time.time()
+          p = MF.start(case)
+          while p.poll() is None:
+              time.sleep(10)
+              MF.watch(case)
+              print(round(time.time() - t0), MF.progress(case), flush=True)
+          print("rc", p.returncode, round(time.time() - t0))
+          r = MF.results(case)
+          print(json.dumps(r["summary"], ensure_ascii=False))
+          '@
+          $env:NP = "${{ inputs.nproc }}"
+          $code -replace '(?m)^          ', '' | Out-File -Encoding utf8 run.py
+          python run.py
+          Get-Content C:\wqfill\strip\log.wq -Tail 20
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moldflow-win
+          path: |
+            C:\wqfill\strip\log.*
+            C:\wqfill\strip\postProcessing
