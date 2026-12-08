@@ -1,0 +1,28 @@
+{
+ "version": [
+  "1",
+  "1",
+  "4",
+  "20260928 (Git shallow)",
+  "Unknown",
+  "2026/09/28 13:46:34",
+  "HEAD",
+  "4fd3bf320d9566a27e60069fc8387448aaa3a094"
+ ],
+ "home": "C:\\Users\\eddie\\AppData\\Local\\Programs\\WenQuestCAD\\env\\Library\\\\",
+ "wenquest": "C:\\Users\\eddie\\AppData\\Local\\Programs\\WenQuestCAD\\env\\Library\\Mod\\WenQuest\\wenquest\\__init__.py",
+ "results": {
+  "10.10": {
+   "status": "半",
+   "note": "电气服务器实测通过（细则-对标SW-11）：“电气”页（线束布线）：接线表 5 行全部布上；线长 = 路径 + 两头出线 5 + 5 + 余量 10：去 M1 的 187.124（手算 187.124）、去 M2 的 207.124（手算 207.124）；线束直径（1.6 mm 线）：5 根 4.3221（最优 4.3221）、3 根 3.4475（3.4475）、2 根 3.2000（3.2000）；弯曲：R30 ≥ 5 × 4.322 = 21.610，合格；圆角改成 21.600（差 0.01）→ 弯曲不够；线束穿过支架 → 干涉 146.7 mm³；展平图：3 段，每段长度和三维一致，总长 227.124；导出接线表 5 行、线束 BOM 2 种线型。管路、模具在后两轮做；等 Eddie 本机验过改“有”",
+   "shots": [
+    "10_10_harness.png"
+   ],
+   "commands": {
+    "WQ_ConnPoint": false,
+    "WQ_HarnessWireList": false,
+    "WQ_HarnessFlatten": false
+   }
+  }
+ }
+}

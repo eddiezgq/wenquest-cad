@@ -1,0 +1,29 @@
+{
+ "version": [
+  "1",
+  "1",
+  "4",
+  "20260928 (Git shallow)",
+  "Unknown",
+  "2026/09/28 13:46:34",
+  "HEAD",
+  "4fd3bf320d9566a27e60069fc8387448aaa3a094"
+ ],
+ "home": "C:\\Users\\eddie\\AppData\\Local\\Programs\\WenQuestCAD\\env\\Library\\\\",
+ "wenquest": "C:\\Users\\eddie\\AppData\\Local\\Programs\\WenQuestCAD\\env\\Library\\Mod\\WenQuest\\wenquest\\__init__.py",
+ "results": {
+  "10.8": {
+   "status": "半",
+   "note": "服务器实测通过（细则-对标SW-10）：“PDM”页与库面板：库在 共享文件夹 C:\\Users\\eddie\\Projects\\wenquest-cad\\_setup\\pdm10；甲检出后，乙（另一个进程）检出被拒：LOCKED 甲；检入 3 次 → 版本 1、2、3（共 3 版），取第 2 版和当时逐字节一样（SHA-256 6f6847586341…）；回退到第 2 版 → 第 4 版 = 第 2 版，第 3 版还在；20 个进程同时检出、重复 10 次，每次赢的个数 [1]；没检出时保存：拒绝，库里文件不变；甲不是审核者：批准被拒；乙批准 → 已批准、修订版 A：released A；已批准的不能检出；变更后再批准 → 修订版 B；修订版跳过 I、O（H 之后是 J）；标题栏：修订版 B、批准 乙 2026-12-07、图号 WQ-100-01；装配引用零件：零件“用在哪里”= 装配；检入装配时提示：零件被 乙 检出；改了历史第 2 条 → 校验报出第 2 条；真库的历史链完整（33 条）；等 Eddie 本机验过改“有”",
+   "shots": [
+    "10_8_pdm.png"
+   ],
+   "commands": {
+    "WQ_PdmCheckOut": false,
+    "WQ_PdmCheckIn": false,
+    "WQ_PdmApprove": false,
+    "WQ_PdmPanel": false
+   }
+  }
+ }
+}
