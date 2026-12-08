@@ -1,0 +1,258 @@
+# -*- coding: utf-8 -*-
+"""问渠多体动力学服务器实测（wenquest-cad docs/细则-0.7.6.md 第七节；12-08 Eddie：“能在服务器验证的就不要本机验证”）。
+
+在装好的问渠 CAD 里跑（FreeCAD.exe <本文件>），只用界面层（多体动力学装配面板、加运动副对话框）：
+方向一致（Orientation，对标 Adams 1.5）的四条验收——自由度、偏心力、方向一致 + 点在线上 = 移动副、对话框不要轴，
+每条对手算，截图。写 results.json、log.txt、shots/*.png，然后退出。WQ_BENCH_OUT 指定输出目录，WQ_FLAG 跑完时写入。
+"""
+
+import json
+import math
+import os
+import sys
+import time
+import traceback
+
+import FreeCAD as App
+import FreeCADGui as Gui
+
+OUT = os.environ.get("WQ_BENCH_OUT") or os.path.join(os.path.expanduser("~"), "wq_bench_mbd")
+SHOTS = os.path.join(OUT, "shots")
+os.makedirs(SHOTS, exist_ok=True)
+LOG = open(os.path.join(OUT, "log.txt"), "w", encoding="utf-8")
+RESULTS = {}
+_lib = os.path.join(App.getHomePath(), "Mod", "FreeCADAIParts", "lib")   # 安装包里的 AI 工作台代码（服务器上换成了待测提交）
+if os.path.isdir(_lib) and _lib not in sys.path:
+    sys.path.insert(0, _lib)
+STEEL = "06ae5c92-de7b-46c9-984d-4dd87964bc5c"          # FreeCAD 材料库 Steel-Generic
+G = 9.80665
+
+
+def log(*a):
+    LOG.write(" ".join(str(x) for x in a) + "\n")
+    LOG.flush()
+
+
+def record(key, ok, basis, shots=()):
+    RESULTS[key] = {"pass": bool(ok), "basis": basis, "shots": list(shots)}
+    log("==", key, "PASS" if ok else "FAIL", basis)
+
+
+def pump(cond, timeout=600):
+    from PySide import QtWidgets
+
+    app = QtWidgets.QApplication.instance()
+    t = time.time()
+    while not cond() and time.time() - t < timeout:
+        app.processEvents()
+        time.sleep(0.02)
+
+
+def grab(name, widget=None):
+    from PySide import QtWidgets
+
+    QtWidgets.QApplication.instance().processEvents()
+    try:
+        Gui.SendMsgToActiveView("ViewFit")
+        Gui.activeDocument().activeView().viewIsometric()
+    except Exception:                                   # noqa: BLE001
+        pass
+    QtWidgets.QApplication.instance().processEvents()
+    path = os.path.join(SHOTS, name + ".png")
+    (widget or Gui.getMainWindow()).grab().save(path)
+    return os.path.basename(path)
+
+
+def frame_and_block(name):
+    """机架（不动）+ 钢块 20×20×20 mm，质心在原点；块和机架之间不加 FreeCAD 配合，运动副全由面板加"""
+    import Materials
+    import Part
+
+    from freecad_addon.fc import mbd_mates as MMt
+
+    doc = App.newDocument(name)
+    fr = doc.addObject("Part::Feature", "Frame")
+    fr.Shape = Part.makeBox(40, 40, 10, App.Vector(-20, -20, -60))
+    bl = doc.addObject("Part::Feature", "Block")
+    bl.Shape = Part.makeBox(20, 20, 20, App.Vector(-10, -10, -10))
+    mat = Materials.MaterialManager().getMaterial(STEEL)
+    for o in (fr, bl):
+        o.ShapeMaterial = mat
+    doc.recompute()
+    MMt.build_assembly(doc, [fr, bl], "Frame", [])
+    return doc
+
+
+def open_panel():
+    """同“多体动力学装配”命令：面板停靠在主窗口右侧"""
+    from PySide import QtCore
+
+    from freecad_addon.gui.mbd_assembly_panel import MbdAssemblyPanel
+
+    mw = Gui.getMainWindow()
+    p = MbdAssemblyPanel(parent=mw)
+    mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, p)
+    p.show()
+    p.raise_()
+    return p
+
+
+def run(panel, end, steps):
+    panel.kind.setCurrentIndex(panel.kind.findData("dynamic"))
+    panel.end.setText(str(end))
+    panel.steps.setText(str(steps))
+    assert panel.compute() is True, panel.status.text()
+    pump(lambda: not panel.busy)
+    assert panel.data is not None, panel.status.text()
+    return panel.data
+
+
+def dof(data):
+    return next(v for v in data.get("verification", []) if v.get("key") == "dof")
+
+
+def joint_out(data, jid):
+    js = data["joints"]
+    k = jid if jid in js else next(k for k in js if k.endswith(jid) or jid in k)
+    return js[k]
+
+
+def check_dialog():
+    """验收 4 的界面部分：加运动副对话框选“方向一致”，两个轴输入框灰掉，结果里没有轴"""
+    from freecad_addon.gui import mbd_elements as ME
+
+    jd = ME.JointDialog(None, "O1", [("Frame", "Frame"), ("Block", "Block")],
+                        {"joint_type": "orientation", "part_i": "Frame", "part_j": "Block", "point_mm": [0, 0, 0]})
+    try:
+        jd.show()
+        s = grab("ori_dialog", jd)
+        e = jd.build()
+        ok = (jd.kind.currentData() == "orientation" and not jd.axis_i.isEnabled() and not jd.axis_j.isEnabled()
+              and "axis" not in e and "axis_i" not in e and e["joint_type"] == "orientation")
+        record("ori_dialog", ok, f"类型 {jd.kind.currentText()}；轴输入框可用：{jd.axis_i.isEnabled()}、{jd.axis_j.isEnabled()}；"
+               f"结果 {e}", [s])
+    finally:
+        jd.close()
+
+
+def check_force():
+    """验收 1、2：方向一致挂在机架上，自由度 3；质心外 r = (0, 50, 0) mm 加地面系恒力 F，零件不转，
+    质心位移 = ½(F/m + g)t²，副的反力 = 0、反力矩 = r × F"""
+    import numpy as np
+
+    doc = frame_and_block("ori_force")
+    p = open_panel()
+    try:
+        assert p.load_document(doc) is True, p.status.text()
+        bid = p.model["bodies"][0]["id"]
+        m = p.model["bodies"][0]["mass_kg"]
+        ok = p.add_element({"id": "O1", "type": "joint", "joint_type": "orientation", "part_i": "Frame",
+                            "part_j": "Block", "point_mm": [0, 0, 0]})
+        assert ok, p.status.text()
+        F = np.array([0.1, 0.0, 0.04])
+        r = np.array([0.0, 0.05, 0.0])
+        assert p.add_element({"id": "F1", "type": "force", "body": bid, "point_mm": (r * 1000).tolist(),
+                              "frame": "ground", "fx_n": F[0], "fy_n": F[1], "fz_n": F[2]}), p.status.text()
+        p._sync_elements()
+        t = 0.2
+        d = run(p, t, 20)
+        p.show_frame(10 ** 6)            # 停在最后一帧
+        s = grab("ori_force")
+        v = dof(d)
+        record("ori_dof", v.get("value") == 3 and v.get("redundant", 0) == 0,
+               f"结构自由度 {v.get('value')}（手算 6 − 3 = 3），冗余 {v.get('redundant')}；面板：{p.status.text()[:120]}", [s])
+        g = np.array(p.model["gravity_mm_s2"]) / 1000.0
+        cm = np.array(d["bodies"][bid]["cm_mm"])
+        disp = (cm[-1] - cm[0]) / 1000.0
+        hand = 0.5 * (F / m + g) * t * t
+        err = float(np.max(np.abs(disp - hand)))
+        rot = d["bodies"][bid].get("euler_parameters")
+        jo = joint_out(d, "O1")
+        T = np.array(jo["torque_n_m"][-1])
+        Fo = np.array(jo["force_n"][-1])
+        rxf = np.cross(r, F)
+        terr = float(np.max(np.abs(np.abs(T) - np.abs(rxf))))
+        turned = None
+        if rot is not None:
+            a0, a1 = np.array(rot[0], float), np.array(rot[-1], float)
+            turned = float(np.max(np.abs(a1 - a0)))
+        ok = err < 1e-7 * max(1.0, float(np.max(np.abs(hand)))) and float(np.linalg.norm(Fo)) < 1e-9 and terr < 1e-9 \
+            and turned is not None and turned < 1e-9
+        record("ori_force", ok,
+               f"m = {m:.6f} kg，t = {t} s：质心位移 {np.round(disp * 1000, 6).tolist()} mm，手算 ½(F/m+g)t² = "
+               f"{np.round(hand * 1000, 6).tolist()} mm，差 {err:.2e} m；欧拉参数变化 {turned:.2e}；副反力 {np.round(Fo, 12).tolist()} N；"
+               f"反力矩 {np.round(T, 9).tolist()} N·m，手算 r × F = {np.round(rxf, 9).tolist()}，差 {terr:.2e}", [s])
+    finally:
+        p.close()
+        App.closeDocument(doc.Name)
+
+
+def check_incline():
+    """验收 3：方向一致 + 点在线上（线沿 25° 斜面向下）= 移动副，自由度 1；重力下滑 s = ½ g sinθ t²"""
+    import numpy as np
+
+    doc = frame_and_block("ori_incline")
+    p = open_panel()
+    try:
+        assert p.load_document(doc) is True, p.status.text()
+        bid = p.model["bodies"][0]["id"]
+        th = math.radians(25)
+        ax = [math.cos(th), 0.0, -math.sin(th)]
+        assert p.add_element({"id": "O1", "type": "joint", "joint_type": "orientation", "part_i": "Frame",
+                              "part_j": "Block", "point_mm": [0, 0, 0]}), p.status.text()
+        assert p.add_element({"id": "L1", "type": "joint", "joint_type": "point_on_line", "part_i": "Frame",
+                              "part_j": "Block", "point_mm": [0, 0, 0], "axis": ax}), p.status.text()
+        p._sync_elements()
+        t = 0.5
+        d = run(p, t, 50)
+        p.show_frame(10 ** 6)            # 停在最后一帧
+        s = grab("ori_incline")
+        v = dof(d)
+        g = float(np.linalg.norm(p.model["gravity_mm_s2"])) / 1000.0
+        cm = np.array(d["bodies"][bid]["cm_mm"]) / 1000.0
+        disp = cm[-1] - cm[0]
+        hand = 0.5 * g * math.sin(th) * t * t
+        along = float(np.dot(disp, ax))
+        off = float(np.linalg.norm(disp - along * np.array(ax)))
+        ok = v.get("value") == 1 and abs(along - hand) < 1e-9 + 1e-7 * hand and off < 1e-9
+        record("ori_incline", ok,
+               f"自由度 {v.get('value')}（手算 6 − 3 − 2 = 1）；沿斜面 {along * 1000:.6f} mm，手算 ½g·sin25°·t² = "
+               f"{hand * 1000:.6f} mm，差 {abs(along - hand):.2e} m；离开直线 {off:.2e} m", [s])
+    finally:
+        p.close()
+        App.closeDocument(doc.Name)
+
+
+def main():
+    log("FreeCAD", ".".join(App.Version()[:3]))
+    for f in (check_dialog, check_force, check_incline):
+        try:
+            f()
+        except Exception:                               # noqa: BLE001
+            log("ERROR", f.__name__, traceback.format_exc())
+            RESULTS[f.__name__] = {"pass": False, "basis": traceback.format_exc()[-600:], "shots": []}
+    json.dump(RESULTS, open(os.path.join(OUT, "results.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    allok = all(v["pass"] for v in RESULTS.values())
+    log("ALL", "PASS" if allok else "FAIL")
+    flag = os.environ.get("WQ_FLAG")
+    if flag:
+        open(flag, "w").write("ok " + ("PASS" if allok else "FAIL"))
+    LOG.close()
+    os._exit(0)
+
+
+def _go():
+    try:
+        main()
+    except Exception:                                   # noqa: BLE001
+        log("FATAL", traceback.format_exc())
+        os._exit(1)
+
+
+if os.environ.get("WQ_DIRECT"):
+    Gui.showMainWindow()
+    _go()
+else:
+    from PySide import QtCore
+
+    QtCore.QTimer.singleShot(int(os.environ.get("WQ_DELAY_MS", "8000")), _go)

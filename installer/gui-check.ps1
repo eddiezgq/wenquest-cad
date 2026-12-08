@@ -10,6 +10,7 @@ param(
   [string]$Macro = "",     # 给了就跑这个宏，不跑默认的小宏
   [int]$MaxWait = 300,
   [string]$AddMod = "",
+  [string]$AiLib = "",     # 给了就把这个目录（freecad_addon.bundle 生成的 AI 工作台包）盖到装好的 Mod\FreeCADAIParts\lib 上：测待测提交，不重新打包
   [switch]$SoftGL          # GitHub 的 Windows 机器没有显卡驱动（只有 OpenGL 1.1）：检查时临时放 Mesa 软件渲染，查完删掉
 )
 $ErrorActionPreference = "Stop"
@@ -39,6 +40,12 @@ if ($AddMod) {
 }
 Get-ChildItem $Dir -Recurse -Include qt.conf, qt6.conf, qt5.conf -ErrorAction SilentlyContinue | ForEach-Object {
   Write-Host "--- $($_.FullName)"; Get-Content $_.FullName | Select-Object -First 4 | ForEach-Object { Write-Host "  $_" }
+}
+if ($AiLib) {
+  $libDst = Join-Path (Split-Path $bin) "Mod\FreeCADAIParts\lib"
+  if (-not (Test-Path $libDst)) { throw "没找到 AI 工作台：$libDst" }
+  Copy-Item -Recurse -Force (Join-Path $AiLib "*") $libDst     # 源码 .py 比旁边的字节码 .pyc 先被导入
+  Write-Host "AI 工作台换成：$AiLib"
 }
 $added = @()
 if ($SoftGL) {
