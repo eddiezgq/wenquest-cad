@@ -1,0 +1,64 @@
+# 填充分析（模流）预研：在 Linux 上装 OpenFOAM 7、编译开源求解器 openInjMoldSim（v7.1，卢布尔雅那大学），
+# 跑它自带的验证算例，看能不能对上解析解 / 文献数（12-08 Eddie“按建议”：模具之后单独一轮“填充分析”，先在服务器试）。
+# 只手动跑，不在 push / PR 上跑。不装进问渠安装包。
+name: Moldflow probe
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: openInjMoldSim 的版本（tag / 分支）
+        default: v7.1
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    container: ubuntu:20.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: 装 OpenFOAM 7（openfoam.org 的软件源）
+        shell: bash
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq wget gnupg software-properties-common ca-certificates git gnuplot python3 > /dev/null
+          sh -c "wget -qO - https://dl.openfoam.org/gpg.key | apt-key add -"
+          add-apt-repository -y http://dl.openfoam.org/ubuntu
+          apt-get update -qq
+          apt-get install -y -qq openfoam7 > /dev/null
+          ls /opt/openfoam7
+      - name: 取 openInjMoldSim 并编译
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "${{ inputs.ref }}" https://github.com/krebeljk/openInjMoldSim.git src
+          cd src
+          git log -1 --format='%H %ad %s' | tee ../probe-commit.txt
+          ls -R | head -80 | tee ../probe-tree.txt
+          set +e
+          source /opt/openfoam7/etc/bashrc
+          set -e
+          (./Allwmake 2>&1 || true) | tail -60 | tee ../probe-build.txt
+          which openInjMoldSim || ls $FOAM_USER_APPBIN || true
+      - name: 跑自带算例（验证用的先跑）
+        shell: bash
+        run: |
+          set +e
+          source /opt/openfoam7/etc/bashrc
+          cd src/tutorials 2>/dev/null || cd src
+          find . -name Allrun | sort | tee ../../probe-cases.txt
+          for c in $(find . -name Allrun | sort | head -6); do
+            d=$(dirname $c)
+            echo "== $d" | tee -a ../../probe-run.txt
+            (cd $d && timeout 1200 ./Allrun > ../../probe-$(echo $d | tr '/.' '__').log 2>&1; echo "rc=$?") | tee -a ../../probe-run.txt
+          done
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moldflow-probe
+          path: |
+            probe-*.txt
+            probe-*.log
+            src/tutorials/**/*.dat
+            src/tutorials/**/*.csv
+            src/tutorials/**/*.png
+          if-no-files-found: warn
