@@ -2598,6 +2598,122 @@ def part_rows_wq11():
         [os.path.basename(shotp)] if shotp else [], ["WQ_ConnPoint", "WQ_HarnessWireList", "WQ_HarnessFlatten"])
 
 
+WQ12 = "管路服务器实测通过（细则-对标SW-12）："
+
+
+def part_rows_wq12():
+    """第十二轮（细则-对标SW-12）：10.10 的管路部分。硬管：主管 + 一个三通分支、三个 90° 弯头、起点法兰；
+    弯管：三个弯的空间弯管。截断长度、弯头体积、YBC、容积质量和手算对；干涉、弯曲 / 直段检查；管段图；导出。"""
+    import csv
+    import math
+    import tempfile
+
+    import Part
+
+    from wenquest import pipinggui as G
+
+    got, bad = [], []
+
+    def check(ok, text):
+        (got if ok else bad).append(text)
+
+    seen = []
+    G.ASK.update(warn=seen.append, info=seen.append)
+    doc = App.newDocument("Piping12")
+    lib = G.library_obj(doc, create=True)
+    lib.Text = ("kind,spec,od_mm,wall_mm,material,density_kg_m3,angle_deg,radius_mm,center_end_mm,thickness_mm,"
+                "flange_od_mm,min_bend_radius_mm,min_straight_mm,note\n"
+                "pipe,B60,60.3,3.2,钢,7850,,,,,,,,对标测试用（非标准数据）\n"
+                "elbow,B60,,,,,90,76.2,,,,,,对标测试用\n"
+                "tee,B60,,,,,,,64.0,,,,,对标测试用\n"
+                "flange,B60,,,,,,,,20.0,165,,,对标测试用\n"
+                "tube,B12,12.0,1.0,钢,7850,,,,,,24.0,30.0,对标测试用\n")
+    main = G.make_route(doc, [(0, 0, 0), (1000, 0, 0), (1000, 600, 0), (1000, 600, 500), (1400, 600, 500)], "主管")
+    br = G.make_route(doc, [(500, 0, 0), (500, -400, 0)], "支管")
+    o = G.make_piping(doc, [main, br], "B60", "Hard", (True, False))
+    res = G.result(o)
+    check(res["errors"] == [], "硬管布置无缺件")
+    R, C, F = 76.2, 64.0, 20.0
+    want = sorted([500 - F - C, 500 - C - R, 600 - 2 * R, 500 - 2 * R, 400 - R, 400 - C])
+    got_len = sorted(p["length"] for p in res["pipes"])
+    check(len(got_len) == 6 and all(abs(a - b) < 1e-9 for a, b in zip(got_len, want)),
+          "切管长度 {}（手算 {}）".format("、".join("{:.1f}".format(x) for x in got_len),
+                                  "、".join("{:.1f}".format(x) for x in want)))
+    A = math.pi / 4 * (60.3 ** 2 - 53.9 ** 2)
+    el = [s for k, s in zip(res["kinds"], o.Shape.Solids) if k == "elbow"]
+    ev = A * R * math.pi / 2
+    check(len(el) == 3 and all(abs(s.Volume - ev) / ev < 1e-3 for s in el),
+          "3 个 90° 弯头，每个实体体积 {:.1f}（手算 π/4·(D²−d²)·R·θ = {:.1f}）".format(el[0].Volume if el else 0, ev))
+    check(sum(1 for k in res["kinds"] if k == "tee") == 1 and sum(1 for k in res["kinds"] if k == "flange") == 1,
+          "分支点一个三通、起点一个法兰")
+    vol = math.pi / 4 * 53.9 ** 2 * (sum(want) + 3 * R * math.pi / 2)
+    check(abs(res["volume"] - vol) < 1e-6, "管内容积 {:.3f} L（手算 {:.3f} L）".format(res["volume"] / 1e6, vol / 1e6))
+    blk = doc.addObject("Part::Feature", "Support")
+    blk.Shape = Part.makeBox(40, 100, 100, App.Vector(200, -50, -50))
+    doc.recompute()
+    out = G.check(o)
+    check(any(c[1] == "Support" for c in out["clash"]), "管子穿过支架 → 干涉 {:.1f} mm³".format(
+        max([c[2] for c in out["clash"]] or [0])))
+    doc.removeObject("Support")
+    doc.recompute()
+    # 弯管
+    t = G.make_route(doc, [(0, 300, 0), (300, 300, 0), (300, 500, 0), (300, 500, 150)], "弯管路径")
+    tb = G.make_piping(doc, [t], "B12", "Tube")
+    tr_ = G.result(tb)
+    Rt = 24.0
+    cl = (300 - Rt) + (200 - 2 * Rt) + (150 - Rt) + 2 * Rt * math.pi / 2
+    ybc = tr_["ybc"]
+    check(abs(tr_["centerline"] - cl) < 1e-9 and abs(ybc[0][0] - (300 - Rt)) < 1e-9 and abs(ybc[1][0] - (200 - 2 * Rt)) < 1e-9
+          and ybc[0][1] == 0 and abs(abs(ybc[1][1]) - 90) < 1e-9 and all(abs(c[2] - 90) < 1e-9 for c in ybc),
+          "弯管 YBC：Y {:.1f} / {:.1f} / {:.1f}，B 0 / {:.1f}°，C 90 / 90°；中心线 {:.3f}（手算 {:.3f}）".format(
+              ybc[0][0], ybc[1][0], tr_["last_y"], ybc[1][1], tr_["centerline"], cl))
+    tv = math.pi / 4 * (144 - 100) * cl
+    check(abs(tb.Shape.Volume - tv) / tv < 1e-3, "弯管实体体积 {:.1f}（手算 {:.1f}）".format(tb.Shape.Volume, tv))
+    t.Points = [App.Vector(*p) for p in [(0, 300, 0), (300, 300, 0), (300, 300 + 2 * Rt + 30 - 0.01, 0),
+                                         (300, 300 + 2 * Rt + 30 - 0.01, 150)]]
+    doc.recompute()
+    check([c[4] for c in G.check(tb)["checks"] if c[0] == "straight"] == ["pass", "fail", "pass"],
+          "两个弯之间直段比最短直段 30 少 0.01 → 判不够")
+    t.Points = [App.Vector(*p) for p in [(0, 300, 0), (300, 300, 0), (300, 500, 0), (300, 500, 150)]]
+    doc.recompute()
+    # 管段图、导出
+    page, view, sym = G.spool_page(o)
+    _pump(1.0)
+    check(view.Source == [o] and "{:.1f}".format(want[0]) in sym.Symbol, "管段图：轴测视图 + 切管表 + 管件 BOM")
+    d = tempfile.mkdtemp()
+    p1, _p2 = G.export_csv(o, d)
+    check(len(list(csv.DictReader(open(p1, encoding="utf-8-sig")))) == 6, "导出切管表 6 行")
+    shots = []
+    try:
+        import TechDrawGui
+
+        sp = os.path.join(SHOTS, "10_10_spool.svg")
+        TechDrawGui.exportPageAsSvg(page, sp)
+        shots.append(os.path.basename(sp))
+    except Exception:                                # noqa: BLE001
+        pass
+    App.setActiveDocument(doc.Name)
+    try:
+        Gui.activateView("Gui::View3DInventor", True)
+        v = Gui.ActiveDocument.ActiveView
+        v.viewIsometric()
+        v.fitAll()
+        _pump(0.5)
+        sp = os.path.join(SHOTS, "10_10_piping.png")
+        v.saveImage(sp, 1200, 800, "White")
+        shots.append(os.path.basename(sp))
+    except Exception:                                # noqa: BLE001
+        pass
+    good = not bad
+    prev = RESULTS.get("10.10", {})
+    pre = prev.get("note", "").split("。管路、模具在后两轮做")[0] if prev.get("status") == "半" else ""
+    row("10.10", "半" if good else "错",
+        (pre + "。" if pre else "") + (WQ12 if good else "【没过】" + "；".join(bad) + "。过了的：")
+        + "“管路”页：" + "；".join(got) + "。模具在第十三轮做" + WQ4_END,
+        list(prev.get("shots", [])) + shots,
+        ["WQ_PipeHard", "WQ_PipeTube", "WQ_PipeDrawing"])
+
+
 def FreeCADPlacement(base):
     return App.Placement(base, App.Rotation())
 
@@ -2714,6 +2830,16 @@ def main():
             RESULTS["10.10"] = {"status": "错", "note": "第十一轮实测程序出错：" + traceback.format_exc()[-600:],
                                 "shots": []}
             log("11 wq", "ERROR", traceback.format_exc())
+        try:
+            import wenquest.pipinggui  # noqa: F401 — 第十二轮在才测
+        except ImportError:
+            return
+        try:
+            part_rows_wq12()
+        except Exception:                            # noqa: BLE001
+            RESULTS["10.10"] = {"status": "错", "note": "第十二轮实测程序出错：" + traceback.format_exc()[-600:],
+                                "shots": []}
+            log("12 wq", "ERROR", traceback.format_exc())
 
     # 第五轮放在最后：asm_all、other_rows 里有 5.13、5.14、7.x 的老判定（只看插件在不在），不能盖掉实测结果
     for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows,

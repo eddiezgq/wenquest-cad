@@ -323,6 +323,19 @@ ELECTRICAL = [
     "WQ_HarnessExport",
 ]
 
+# 管路（第十二轮）
+PIPING = [
+    "WQ_PipeLibrary",
+    "WQ_PipeRoute",
+    "|",
+    "WQ_PipeHard",
+    "WQ_PipeTube",
+    "|",
+    "WQ_PipeCheck",
+    "WQ_PipeDrawing",
+    "WQ_PipeExport",
+]
+
 # 每种文档的页：(键, 中文, 英文, 内容)
 PAGES = {
     "part": [
@@ -335,6 +348,7 @@ PAGES = {
         ("simulation", "仿真", "Simulation", SIMULATION),
         ("render", "渲染", "Render", RENDER),
         ("electrical", "电气", "Electrical", ELECTRICAL),
+        ("piping", "管路", "Piping", PIPING),
         ("pdm", "PDM", "PDM", PDM),
         ("ai", "问渠 AI", "WenQuest AI", AI),
     ],
@@ -345,6 +359,7 @@ PAGES = {
         ("simulation", "仿真", "Simulation", SIMULATION),
         ("render", "渲染", "Render", RENDER),
         ("electrical", "电气", "Electrical", ELECTRICAL),
+        ("piping", "管路", "Piping", PIPING),
         ("pdm", "PDM", "PDM", PDM),
         ("ai", "问渠 AI", "WenQuest AI", AI),
     ],

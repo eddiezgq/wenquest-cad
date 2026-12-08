@@ -232,3 +232,10 @@ WQ_HarnessWireList,,,,导入接线表,Import Wire List,电气;接线表;from-to;
 WQ_HarnessCheck,,,,布线检查,Route Check,电气;弯曲半径;干涉;检查,
 WQ_HarnessFlatten,,展平线路,Flatten Route,,,电气;线束;展平;线束图,待核
 WQ_HarnessExport,,,,导出线表,Export Lists,电气;接线表;BOM;CSV;导出,
+WQ_PipeLibrary,,,,管路库,Piping Library,管路;管子;弯头;三通;法兰;库,
+WQ_PipeRoute,,,,管道路径,Pipe Route,管路;路径;中心线;布管,
+WQ_PipeHard,,,,硬管,Pipe,管路;管道;弯头;三通;截断;piping,
+WQ_PipeTube,,,,弯管,Tube,管路;弯管;tubing;YBC;弯曲半径,
+WQ_PipeCheck,,,,管路检查,Piping Check,管路;干涉;弯曲半径;直段;检查,
+WQ_PipeDrawing,,,,管段图,Spool Drawing,管路;管段图;轴测;切管表;spool,
+WQ_PipeExport,,,,导出管表,Export Tables,管路;切管表;BOM;YBC;CSV;导出,

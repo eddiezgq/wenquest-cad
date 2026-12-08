@@ -248,6 +248,10 @@ def register():
     from . import electrical
 
     electrical.register()
+
+    from . import pipinggui
+
+    pipinggui.register()
     from .fillets import FaceFilletCommand, FilletExpertCommand, FullRoundCommand, VariableFilletCommand
 
     Gui.addCommand("WQ_VariableFillet", VariableFilletCommand())
