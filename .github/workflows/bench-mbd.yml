@@ -38,6 +38,8 @@ jobs:
       - name: 生成待测的 AI 工作台包
         shell: pwsh
         working-directory: ai
+        env:
+          PYTHONUTF8: "1"
         run: |
           python -m freecad_addon.bundle "$env:RUNNER_TEMP\ailib"
           if ($LASTEXITCODE -ne 0) { throw "bundle" }
