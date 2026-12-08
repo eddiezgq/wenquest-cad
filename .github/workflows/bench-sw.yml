@@ -42,15 +42,15 @@ jobs:
         uses: Vampire/setup-wsl@v3
         with:
           distribution: Ubuntu-20.04
-      - name: WSL 里装 OpenFOAM 7、编译 openInjMoldSim（问渠给用户的同一个脚本）
+      - name: WSL 里装 OpenFOAM 7、编译 openInjMoldSim（问渠给用户的同一个脚本；setup-wsl 装的 20.04 注册名是 Ubuntu）
         if: inputs.moldflow
         shell: pwsh
         run: |
           $sh = (Resolve-Path kit\mod\WenQuest\moldflow_setup\setup-moldflow.sh).Path
           $w = "/mnt/" + $sh.Substring(0, 1).ToLower() + $sh.Substring(2).Replace("\", "/")
-          wsl.exe -d Ubuntu-20.04 -u root -- bash -c "tr -d '\r' < '$w' > /tmp/s.sh && bash /tmp/s.sh"
+          wsl.exe -d Ubuntu -u root -- bash -c "tr -d '\r' < '$w' > /tmp/s.sh && bash /tmp/s.sh"
           if ($LASTEXITCODE -ne 0) { throw "setup-moldflow.sh 失败 $LASTEXITCODE" }
-          wsl.exe -d Ubuntu-20.04 -- bash -c "source /opt/openfoam7/etc/bashrc; which openInjMoldSim"
+          wsl.exe -d Ubuntu -- bash -c "source /opt/openfoam7/etc/bashrc; which openInjMoldSim"
       - name: 安装、在问渠 CAD 里逐行实测
         shell: pwsh
         env:
@@ -58,6 +58,7 @@ jobs:
           WQ_BENCH_OUT: ${{ runner.temp }}\bench
           WQ_DELAY_MS: "15000"
           WQ_PDM_SHARE: \\localhost\wqpdm
+          WQ_MOLDFLOW_WSL: Ubuntu  # setup-wsl 装的 Ubuntu 20.04 注册名是 Ubuntu
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $extra = @{}   # 数组展开会把 "-AddMod" 当成位置参数，要用哈希表
