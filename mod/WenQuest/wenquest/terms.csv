@@ -225,3 +225,10 @@ WQ_PdmCard,,数据卡,Data Card,,,PDM;数据卡;属性;标题栏,待核
 WQ_PdmHistory,,历史记录,History,,,PDM;历史;版本,待核
 WQ_PdmWhereUsed,,在哪里使用,Where Used,,,PDM;用在哪里;反查,待核
 WQ_PdmVerify,,,,校验库,Verify Vault,PDM;校验;指纹,
+WQ_ConnPoint,,连接点,Connection Point,,,电气;接插件;连接点;针;pin,待核
+WQ_HarnessRoute,,,,线束路径,Harness Route,电气;线束;路径;布线;route,
+WQ_WireLibrary,,,,导线库,Wire Library,电气;导线;电缆;线型;库,
+WQ_HarnessWireList,,,,导入接线表,Import Wire List,电气;接线表;from-to;布线,
+WQ_HarnessCheck,,,,布线检查,Route Check,电气;弯曲半径;干涉;检查,
+WQ_HarnessFlatten,,展平线路,Flatten Route,,,电气;线束;展平;线束图,待核
+WQ_HarnessExport,,,,导出线表,Export Lists,电气;接线表;BOM;CSV;导出,

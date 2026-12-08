@@ -2492,6 +2492,112 @@ def part_rows_wq10():
         [os.path.basename(shotp)], ["WQ_PdmCheckOut", "WQ_PdmCheckIn", "WQ_PdmApprove", "WQ_PdmPanel"])
 
 
+WQ11 = "电气服务器实测通过（细则-对标SW-11）："
+
+
+def part_rows_wq11():
+    """第十一轮（细则-对标SW-11）：10.10 的电气部分（线束布线）。控制盒 J1（5 针）、两个电机接插件 M1、M2，
+    5 根线；路径主干 + 分支，拐角 R30。线长、线束直径和手算对，弯曲与干涉检查、展平图长度、导出表格。"""
+    import csv
+    import math
+    import tempfile
+
+    import Part
+
+    from wenquest import electrical
+
+    got, bad = [], []
+
+    def check(ok, text):
+        (got if ok else bad).append(text)
+
+    seen = []
+    electrical.ASK.update(warn=seen.append, info=seen.append)
+    doc = App.newDocument("Harness11")
+
+    def plug(name, base, pins, face_dir):
+        o = doc.addObject("Part::Feature", name)
+        o.Shape = Part.makeBox(10, 10, 10)
+        o.Placement.Base = App.Vector(*base)
+        doc.recompute()
+        f = [f"Face{i + 1}" for i, fc in enumerate(o.Shape.Faces)
+             if (fc.normalAt(0, 0) - App.Vector(*face_dir)).Length < 1e-9][0]
+        for p in pins:
+            electrical.add_connection_point(o, f, p, name)
+        return o
+
+    plug("J1", (-15, -5, -5), ["1", "2", "3", "4", "5"], (1, 0, 0))
+    plug("M1", (95, 85, -5), ["1", "2", "3"], (0, -1, 0))
+    plug("M2", (165, 35, -5), ["1", "2"], (-1, 0, 0))
+    electrical.make_route(doc, [(0, 0, 0), (100, 0, 0), (100, 80, 0)], [0, 30, 0], "主干")
+    electrical.make_route(doc, [(100, 40, 0), (160, 40, 0)], None, "分支")
+    lib = ("type,area_mm2,od_mm,color,min_bend_factor,note\n"
+           "T-0.5,0.5,1.6,红,5,对标测试用（非厂商数据）\nT-0.75,0.75,1.6,黑,5,对标测试用（非厂商数据）\n")
+    wl = ("wire,from,to,type\nW1,J1-1,M1-1,T-0.5\nW2,J1-2,M1-2,T-0.75\nW3,J1-3,M1-3,T-0.75\n"
+          "W4,J1-4,M2-1,T-0.5\nW5,J1-5,M2-2,T-0.75\n")
+    h = electrical.make_harness(doc, wl, lib, extra_mm=10.0)
+    res = electrical.result(h)
+    check(res["errors"] == [], "接线表 5 行全部布上")
+    t = 30.0
+    main = (100 - t) + (80 - t) + 30 * math.pi / 2
+    br = (100 - t) + 30 * math.pi / 2 + (40 - t) + 60
+    w = {x["wire"]: x for x in res["wires"]}
+    ok = all(abs(w[k]["length"] - (main + 20)) < 1e-9 for k in ("W1", "W2", "W3")) and \
+        all(abs(w[k]["length"] - (br + 20)) < 1e-9 for k in ("W4", "W5"))
+    check(ok, "线长 = 路径 + 两头出线 5 + 5 + 余量 10：去 M1 的 {:.3f}（手算 {:.3f}）、去 M2 的 {:.3f}（手算 {:.3f}）".format(
+        w["W1"]["length"], main + 20, w["W4"]["length"], br + 20))
+    D = res["diameters"]
+    by_n = {len(ids): float(D[k]) for k, ids in res["edges"].items()}
+    exact = {5: 1.6 * (1 + math.sqrt(2 * (1 + 1 / math.sqrt(5)))), 3: 1.6 * (1 + 2 / math.sqrt(3)), 2: 3.2}
+    check(all(abs(by_n[n] - exact[n]) / exact[n] < 1e-3 for n in exact),
+          "线束直径（1.6 mm 线）：5 根 {:.4f}（最优 {:.4f}）、3 根 {:.4f}（{:.4f}）、2 根 {:.4f}（{:.4f}）".format(
+              by_n[5], exact[5], by_n[3], exact[3], by_n[2], exact[2]))
+    need = 5 * by_n[5]
+    check([b["result"] for b in res["bends"]] == ["pass"], "弯曲：R30 ≥ 5 × {:.3f} = {:.3f}，合格".format(by_n[5], need))
+    r = [o for o in doc.Objects if getattr(o, "WQType", "") == "WQHarnessRoute"][0]
+    r.Radii = [0, need - 0.01, 0]
+    blk = doc.addObject("Part::Feature", "Bracket")
+    blk.Shape = Part.makeBox(10, 10, 10, App.Vector(40, -5, -5))
+    doc.recompute()
+    out = electrical.check(h)
+    check([b["result"] for b in out["bends"]] == ["fail"] and any(c[1] == "Bracket" for c in out["clash"]),
+          "圆角改成 {:.3f}（差 0.01）→ 弯曲不够；线束穿过支架 → 干涉 {:.1f} mm³".format(
+              need - 0.01, max([c[2] for c in out["clash"]] or [0])))
+    r.Radii = [0, 30, 0]
+    doc.removeObject("Bracket")
+    doc.recompute()
+    page, sym, info = electrical.flatten_page(h)
+    net = electrical.network_of(h.Routes)
+    okf = all(abs(math.dist(a, b) - net.edges[int(k)]["length"]) < 1e-9 for k, (a, b) in info["edges"].items())
+    check(okf and info["skipped"] == [], "展平图：{} 段，每段长度和三维一致，总长 {:.3f}".format(
+        len(info["edges"]), net.total_length()))
+    d = tempfile.mkdtemp()
+    p1, p2 = electrical.export_csv(h, d)
+    rows = list(csv.DictReader(open(p1, encoding="utf-8-sig")))
+    check(len(rows) == 5, "导出接线表 5 行、线束 BOM {} 种线型".format(
+        len(list(csv.DictReader(open(p2, encoding="utf-8-sig"))))))
+    # 截图：3D 里的线束
+    App.setActiveDocument(doc.Name)
+    try:
+        Gui.activateView("Gui::View3DInventor", True)
+    except Exception:                                # noqa: BLE001
+        pass
+    shotp = os.path.join(SHOTS, "10_10_harness.png")
+    try:
+        v = Gui.ActiveDocument.ActiveView
+        v.viewIsometric()
+        v.fitAll()
+        _pump(0.5)
+        v.saveImage(shotp, 1200, 800, "White")
+    except Exception:                                # noqa: BLE001
+        shotp = ""
+    good = not bad
+    row("10.10", "半" if good else "错",
+        (WQ11 if good else "【没过】" + "；".join(bad) + "。过了的：") + "“电气”页（线束布线）：" + "；".join(got)
+        + "。管路、模具在后两轮做" + WQ4_END,
+        [os.path.basename(shotp)] if shotp else [], ["WQ_ConnPoint", "WQ_HarnessWireList", "WQ_HarnessFlatten"])
+
+
 def FreeCADPlacement(base):
     return App.Placement(base, App.Rotation())
 
@@ -2598,6 +2704,16 @@ def main():
         except Exception:                            # noqa: BLE001
             RESULTS["10.8"] = {"status": "错", "note": "第十轮实测程序出错：" + traceback.format_exc()[-600:], "shots": []}
             log("10 wq", "ERROR", traceback.format_exc())
+        try:
+            import wenquest.electrical  # noqa: F401 — 第十一轮在才测
+        except ImportError:
+            return
+        try:
+            part_rows_wq11()
+        except Exception:                            # noqa: BLE001
+            RESULTS["10.10"] = {"status": "错", "note": "第十一轮实测程序出错：" + traceback.format_exc()[-600:],
+                                "shots": []}
+            log("11 wq", "ERROR", traceback.format_exc())
 
     # 第五轮放在最后：asm_all、other_rows 里有 5.13、5.14、7.x 的老判定（只看插件在不在），不能盖掉实测结果
     for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows,

@@ -310,6 +310,19 @@ PDM = [
     "WQ_PdmVerify",
 ]
 
+# 电气（第十一轮）
+ELECTRICAL = [
+    "WQ_ConnPoint",
+    "|",
+    "WQ_HarnessRoute",
+    "WQ_WireLibrary",
+    "WQ_HarnessWireList",
+    "|",
+    "WQ_HarnessCheck",
+    "WQ_HarnessFlatten",
+    "WQ_HarnessExport",
+]
+
 # 每种文档的页：(键, 中文, 英文, 内容)
 PAGES = {
     "part": [
@@ -321,6 +334,7 @@ PAGES = {
         ("evaluate", "评估", "Evaluate", EVALUATE),
         ("simulation", "仿真", "Simulation", SIMULATION),
         ("render", "渲染", "Render", RENDER),
+        ("electrical", "电气", "Electrical", ELECTRICAL),
         ("pdm", "PDM", "PDM", PDM),
         ("ai", "问渠 AI", "WenQuest AI", AI),
     ],
@@ -330,6 +344,7 @@ PAGES = {
         ("evaluate", "评估", "Evaluate", EVALUATE),
         ("simulation", "仿真", "Simulation", SIMULATION),
         ("render", "渲染", "Render", RENDER),
+        ("electrical", "电气", "Electrical", ELECTRICAL),
         ("pdm", "PDM", "PDM", PDM),
         ("ai", "问渠 AI", "WenQuest AI", AI),
     ],
