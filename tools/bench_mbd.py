@@ -2,7 +2,8 @@
 """问渠多体动力学服务器实测（wenquest-cad docs/细则-0.7.6.md 第七节；12-08 Eddie：“能在服务器验证的就不要本机验证”）。
 
 在装好的问渠 CAD 里跑（FreeCAD.exe <本文件>），只用界面层（多体动力学装配面板、加运动副对话框）：
-方向一致（Orientation，对标 Adams 1.5）的四条验收——自由度、偏心力、方向一致 + 点在线上 = 移动副、对话框不要轴，
+方向一致（Orientation，对标 Adams 1.5）的四条验收——自由度、偏心力、方向一致 + 点在线上 = 移动副、对话框不要轴；
+恒速副（对标 Adams 1.4，第八节）：等速、力矩、与万向副对比，
 每条对手算，截图。写 results.json、log.txt、shots/*.png，然后退出。WQ_BENCH_OUT 指定输出目录，WQ_FLAG 跑完时写入。
 """
 
@@ -223,9 +224,83 @@ def check_incline():
         App.closeDocument(doc.Name)
 
 
+def cardan_doc(name, beta_deg):
+    """两根钢轴 Ø20×90 mm 各用转动副（FreeCAD 关节）装在机架上，夹角 beta，轴线交在原点（同万向副那道题）"""
+    import Materials
+    import Part
+
+    from freecad_addon.fc import mbd_mates as MMt
+
+    b = math.radians(beta_deg)
+    ax2 = App.Vector(math.cos(b), math.sin(b), 0)
+    doc = App.newDocument(name)
+    frame = doc.addObject("Part::Feature", "Frame")
+    frame.Shape = Part.makeBox(40, 40, 10, App.Vector(-20, -20, -80))
+    s1 = doc.addObject("Part::Feature", "ShaftIn")
+    s1.Shape = Part.makeCylinder(10, 90, App.Vector(-100, 0, 0), App.Vector(1, 0, 0))
+    s2 = doc.addObject("Part::Feature", "ShaftOut")
+    s2.Shape = Part.makeCylinder(10, 90, ax2 * 10, ax2)
+    mat = Materials.MaterialManager().getMaterial(STEEL)
+    for o in (frame, s1, s2):
+        o.ShapeMaterial = mat
+    doc.recompute()
+    MMt.build_assembly(doc, [frame, s1, s2], "Frame", [
+        {"part1": "Frame", "part2": "ShaftIn", "type": "revolute", "name": "BearingIn", "axis": [1, 0, 0], "point_mm": [-55, 0, 0]},
+        {"part1": "Frame", "part2": "ShaftOut", "type": "revolute", "name": "BearingOut", "axis": list(ax2),
+         "point_mm": list(ax2 * 55)}])
+    return doc, [ax2.x, ax2.y, ax2.z]
+
+
+def check_cv():
+    """恒速副（对标 Adams 1.4，细则-0.7.6 第八节验收 2、3）：两轴夹角 30°，输入 60 rpm，输出转速每步 = 360 °/s；
+    输出端 0.5 N·m 负载，输入驱动力矩整圈 = 0.5 N·m。同一模型换成万向副，速比在 cos30° 与 1/cos30° 之间"""
+    import numpy as np
+
+    out_ratio = {}
+    for jt, axes in (("constant_velocity", None), ("universal", ([0, 1, 0], [0, 0, 1]))):
+        doc, a2 = cardan_doc("cv_" + jt, 30.0)
+        p = open_panel()
+        try:
+            assert p.load_document(doc) is True, p.status.text()
+            ai, aj = axes or ([1, 0, 0], a2)
+            assert p.add_element({"id": "C1", "type": "joint", "joint_type": jt, "part_i": "ShaftIn", "part_j": "ShaftOut",
+                                  "point_mm": [0, 0, 0], "axis_i": ai, "axis_j": aj}), p.status.text()
+            bodies = {b["id"]: b.get("source", "") for b in p.model["bodies"]}
+            out = next(b for b, s in bodies.items() if "ShaftOut" in s)
+            assert p.add_element({"id": "load", "type": "torque", "body": out, "point_mm": [0, 0, 0], "frame": "ground",
+                                  "tx_n_m": -0.5 * a2[0], "ty_n_m": -0.5 * a2[1], "tz_n_m": 0.0}), p.status.text()
+            drive = next(j["id"] for j in p.model["joints"]
+                         if j["type"] == "revolute" and "ShaftIn" in bodies.get(j["body_j"], ""))
+            assert p.set_drive(drive, "speed", 60), p.status.text()
+            p.kind.setCurrentIndex(p.kind.findData("kinematic"))
+            p.end.setText("1")
+            p.steps.setText("120")
+            assert p.compute() is True, p.status.text()
+            pump(lambda: not p.busy)
+            assert p.data is not None, p.status.text()
+            p.show_frame(40)
+            s = grab("cv_" + jt)
+            w2 = np.abs(np.array(p.data["bodies"][out]["w_deg_s"]) @ np.array(a2)) / 360.0
+            eff = np.abs(np.array(next(iter(p.data["motions"].values()))["effort"]))
+            out_ratio[jt] = (w2, eff, s)
+        finally:
+            p.close()
+            App.closeDocument(doc.Name)
+    w, eff, s = out_ratio["constant_velocity"]
+    werr, terr = float(np.max(np.abs(w - 1))), float(np.max(np.abs(eff - 0.5)))
+    record("cv_speed", werr < 1e-6, f"夹角 30°、输入 360 °/s：输出/输入转速 {w.min():.9f} ~ {w.max():.9f}，与 1 最大差 {werr:.2e}", [s])
+    record("cv_torque", terr < 1e-6, f"输出负载 0.5 N·m：输入驱动力矩 {eff.min():.9f} ~ {eff.max():.9f} N·m，与 0.5 最大差 {terr:.2e}"
+           "（功率守恒、速比 1）", [s])
+    wu, _effu, su = out_ratio["universal"]
+    c = math.cos(math.radians(30))
+    ok = abs(wu.min() - c) < 1e-4 * c and abs(wu.max() - 1 / c) < 1e-4 / c
+    record("cv_vs_universal", ok, f"同一模型换成万向副：速比 {wu.min():.6f} ~ {wu.max():.6f}，解析 cos30° = {c:.6f}、1/cos30° = {1 / c:.6f}"
+           "（说明恒速副确实不同）", [su])
+
+
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline):
+    for f in (check_dialog, check_force, check_incline, check_cv):
         try:
             f()
         except Exception:                               # noqa: BLE001
