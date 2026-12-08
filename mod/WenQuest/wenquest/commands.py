@@ -256,6 +256,10 @@ def register():
     from . import mold
 
     mold.register()
+
+    from . import moldflowgui
+
+    moldflowgui.register()
     from .fillets import FaceFilletCommand, FilletExpertCommand, FullRoundCommand, VariableFilletCommand
 
     Gui.addCommand("WQ_VariableFillet", VariableFilletCommand())

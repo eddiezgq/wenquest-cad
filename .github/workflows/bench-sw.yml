@@ -12,12 +12,16 @@ on:
         description: 装好后换上仓库里最新的 mod/WenQuest（问渠界面层，对标 SW 第一轮）
         type: boolean
         default: true
+      moldflow:
+        description: 也测填充分析（10.12）：先在 WSL 里装 OpenFOAM 7 + openInjMoldSim（多 30–60 分钟）
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   bench:
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 240
     steps:
       - name: 取安装包
         shell: bash
@@ -33,6 +37,20 @@ jobs:
           New-Item -ItemType Directory -Force C:\wqpdm | Out-Null
           New-SmbShare -Name wqpdm -Path C:\wqpdm -FullAccess Everyone | Out-Null
           Test-Path \\localhost\wqpdm
+      - name: 填充分析的求解器（WSL 里的 Ubuntu 20.04，细则-对标SW-14）
+        if: inputs.moldflow
+        uses: Vampire/setup-wsl@v3
+        with:
+          distribution: Ubuntu-20.04
+      - name: WSL 里装 OpenFOAM 7、编译 openInjMoldSim（问渠给用户的同一个脚本）
+        if: inputs.moldflow
+        shell: pwsh
+        run: |
+          $sh = (Resolve-Path kit\mod\WenQuest\moldflow_setup\setup-moldflow.sh).Path
+          $w = "/mnt/" + $sh.Substring(0, 1).ToLower() + $sh.Substring(2).Replace("\", "/")
+          wsl.exe -d Ubuntu-20.04 -u root -- bash -c "tr -d '\r' < '$w' > /tmp/s.sh && bash /tmp/s.sh"
+          if ($LASTEXITCODE -ne 0) { throw "setup-moldflow.sh 失败 $LASTEXITCODE" }
+          wsl.exe -d Ubuntu-20.04 -- bash -c "source /opt/openfoam7/etc/bashrc; which openInjMoldSim"
       - name: 安装、在问渠 CAD 里逐行实测
         shell: pwsh
         env:
@@ -44,7 +62,7 @@ jobs:
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $extra = @{}   # 数组展开会把 "-AddMod" 当成位置参数，要用哈希表
           if ("${{ inputs.wenquest_mod }}" -eq "true") { $extra = @{ AddMod = (Resolve-Path kit\mod\WenQuest).Path } }
-          & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_sw.py -MaxWait 3000 @extra
+          & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_sw.py -MaxWait ${{ inputs.moldflow && 9000 || 3000 }} @extra
           Get-Content "$env:WQ_BENCH_OUT\log.txt" -Tail 60 -ErrorAction SilentlyContinue
       - name: 结果与截图
         if: always()

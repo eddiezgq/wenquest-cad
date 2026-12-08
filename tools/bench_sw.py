@@ -2810,6 +2810,97 @@ def part_rows_wq13():
         list(prev.get("shots", [])) + shots, ["WQ_PartingLine", "WQ_CoreCavity", "WQ_SideCore"])
 
 
+WQ14 = "塑料填充分析服务器实测通过（细则-对标SW-14）："
+
+
+def duct_factor(h, w, n=41):
+    """矩形截面管道里牛顿流体的流量修正（White《Viscous Fluid Flow》）：Q = W h³ Δp / (12 μ L) · f，h ≤ w。"""
+    import math
+
+    s = sum(math.tanh(k * math.pi * w / (2 * h)) / k ** 5 for k in range(1, n, 2))
+    return 1 - 192 * h / (math.pi ** 5 * w) * s
+
+
+def part_rows_wq14():
+    """第十四轮（细则-对标SW-14）：10.12 塑料填充分析。界面同一套命令（填充设置、浇口、计算、结果、报告），
+    算 40 × 2 × 2 mm 直条（测试用牛顿流体 μ = 1000 Pa·s，流量 0.16 cm³/s → 1 s 充满），和手算比。"""
+    import json as _json
+    import tempfile
+
+    import Part
+
+    from wenquest import moldflow as MF
+    from wenquest import moldflowgui as G
+
+    ok, why = MF.available()
+    if not ok:
+        log("14 wq", "SKIP", "没有求解器：" + why)
+        return
+    got, bad = [], []
+
+    def check(c, text):
+        (got if c else bad).append(text)
+
+    seen = []
+    G.ASK.update(warn=seen.append, info=seen.append, yes=lambda *a: True)
+    # Windows 上算例目录放在 C:\wqfill（临时目录常是 RUNNER~1 这种短名，WSL 里认不出）
+    os.environ["WQ_FILL_DIR"] = r"C:\wqfill" if os.name == "nt" else tempfile.mkdtemp()
+    os.makedirs(os.environ["WQ_FILL_DIR"], exist_ok=True)
+    doc = App.newDocument("Fill14")
+    p = doc.addObject("Part::Feature", "Strip")
+    p.Shape = Part.makeBox(40, 2, 2)
+    doc.recompute()
+    f = G.make_fill(doc, p)
+    f.Material, f.MeltTemperature, f.MoldTemperature = "newtonian_test", 200.0, 200.0
+    f.Mode, f.FlowRate, f.MeshLevel = "flow", 0.16, "medium"
+    G.add_point(f, "gate", App.Vector(0, 1, 1), App.Vector(-1, 0, 0))
+    import time as _t
+
+    t0 = _t.time()
+    G.start(f)
+    G.wait(f, timeout=4 * 3600)
+    s = _json.loads(f.Summary or "{}")
+    if not s:
+        row("10.12", "错", "填充分析没算出结果：" + f.Status + "；" + "；".join(str(x) for x in seen)[-400:])
+        return
+    log("14 wq", "time", "{:.0f} s，{} 格".format(_t.time() - t0, s.get("cells")))
+    check(abs(s["volume_mm3"] - 160) / 160 < 1e-6, "网格体积 {:.4f} mm³（零件 160）".format(s["volume_mm3"]))
+    check(not s["short_shot"] and abs(s["fill_time_s"] - 1.0) < 0.02,
+          "充填时间 {:.4f} s（手算 V / Q = 160 / 160 = 1 s）".format(s["fill_time_s"] or -1))
+    # 矩形截面 2 × 2：Δp = 12 μ Q x / (W h³ f)，f = 0.4217；壁厚 6 格时有限体积法压力偏低约 1/(1 + 2·36) 再加前沿混合区
+    fct = duct_factor(2.0, 2.0)
+    dp = 12 * 1000 * 0.16e-6 * 0.98 * 0.04 / (2e-3 * 8e-9 * fct) / 1e6
+    err = (s["p_inlet_end_MPa"] - dp) / dp
+    check(abs(err) < 0.08, "充满 98 % 时浇口压力 {:.4f} MPa（手算 方管 Δp = 12μQx/(Wh³f) = {:.4f} MPa，差 {:+.1%}；"
+          "壁厚 6 格的网格偏低几个百分点）".format(s["p_inlet_end_MPa"], dp, err))
+    res = G.result(f)
+    A = res["C"][res["air_trap"]] * 1e3
+    check(len(A) > 0 and A[:, 0].min() > 38, "气穴在远端（x = {:.2f}–{:.2f} mm）".format(A[:, 0].min() if len(A) else -1,
+                                                                                  A[:, 0].max() if len(A) else -1))
+    check(s["weld_cells"] == 0, "一个浇口：没有熔接线")
+    rep = G.report(f, tempfile.mkdtemp())
+    check(os.path.exists(rep), "报告 CSV 导出")
+    shots = []
+    try:
+        App.setActiveDocument(doc.Name)
+        Gui.activateView("Gui::View3DInventor", True)
+        G.show(f, "fillTime")
+        v = Gui.ActiveDocument.ActiveView
+        v.viewIsometric()
+        v.fitAll()
+        _pump(0.5)
+        sp = os.path.join(SHOTS, "10_12_fill_time.png")
+        v.saveImage(sp, 1200, 800, "White")
+        shots.append(os.path.basename(sp))
+    except Exception:                                # noqa: BLE001
+        pass
+    good = not bad
+    row("10.12", "半" if good else "错",
+        (WQ14 if good else "【没过】" + "；".join(bad) + "。过了的：") + "“填充分析”页（openInjMoldSim + OpenFOAM 7，"
+        "Windows 上在 WSL 里跑）：" + "；".join(got) + "。只做充填（不做保压、冷却、翘曲），材料库只有一种真材料，按细则-14 填“半”",
+        shots, ["WQ_FillSetup", "WQ_FillGate", "WQ_FillRun", "WQ_FillResults", "WQ_FillReport"])
+
+
 def FreeCAD_gui():
     return bool(getattr(App, "GuiUp", 0))
 
@@ -2950,6 +3041,16 @@ def main():
             RESULTS["10.10"] = {"status": "错", "note": "第十三轮实测程序出错：" + traceback.format_exc()[-600:],
                                 "shots": []}
             log("13 wq", "ERROR", traceback.format_exc())
+        try:
+            import wenquest.moldflowgui  # noqa: F401 — 第十四轮在才测
+        except ImportError:
+            return
+        try:
+            part_rows_wq14()
+        except Exception:                            # noqa: BLE001
+            RESULTS["10.12"] = {"status": "错", "note": "第十四轮实测程序出错：" + traceback.format_exc()[-600:],
+                                "shots": []}
+            log("14 wq", "ERROR", traceback.format_exc())
 
     # 第五轮放在最后：asm_all、other_rows 里有 5.13、5.14、7.x 的老判定（只看插件在不在），不能盖掉实测结果
     for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows,

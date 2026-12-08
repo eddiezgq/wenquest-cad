@@ -350,6 +350,20 @@ MOLD = [
     "WQ_MoldList",
 ]
 
+# 塑料填充分析（第十四轮）
+FILL = [
+    "WQ_FillSetup",
+    "WQ_FillGate",
+    "WQ_FillVent",
+    "|",
+    "WQ_FillRun",
+    "WQ_FillStop",
+    "|",
+    "WQ_FillResults",
+    "WQ_FillPlay",
+    "WQ_FillReport",
+]
+
 # 每种文档的页：(键, 中文, 英文, 内容)
 PAGES = {
     "part": [
@@ -360,6 +374,7 @@ PAGES = {
         ("surface", "曲面", "Surfaces", SURFACE),
         ("evaluate", "评估", "Evaluate", EVALUATE),
         ("mold", "模具", "Mold Tools", MOLD),
+        ("fill", "填充分析", "Plastics", FILL),
         ("simulation", "仿真", "Simulation", SIMULATION),
         ("render", "渲染", "Render", RENDER),
         ("electrical", "电气", "Electrical", ELECTRICAL),

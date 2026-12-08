@@ -245,3 +245,11 @@ WQ_ShutOff,,关闭曲面,Shut-off Surfaces,,,模具;关闭曲面;补孔;shut-off
 WQ_CoreCavity,,切削分割,Tooling Split,,,模具;型芯;型腔;分型面;core;cavity,待核
 WQ_SideCore,,型芯,Core,,,模具;侧抽;斜顶;侧型芯,待核
 WQ_MoldList,,,,模具清单,Mold List,模具;清单;尺寸;体积;CSV,
+WQ_FillSetup,,,,填充设置,Fill Setup,填充分析;模流;材料;熔体温度;模具温度;Plastics,
+WQ_FillGate,,注射位置,Injection Location,浇口,Injection Location,填充分析;浇口;注射位置;gate,待核
+WQ_FillVent,,,,出气口,Vent,填充分析;出气口;排气;vent,
+WQ_FillRun,,,,计算,Run,填充分析;计算;网格;求解;openInjMoldSim,
+WQ_FillStop,,,,停止,Stop,填充分析;停止,
+WQ_FillResults,,,,结果,Results,填充分析;充填时间;压力;熔接线;气穴;短射,
+WQ_FillPlay,,,,播放充填,Animate Fill,填充分析;播放;动画,
+WQ_FillReport,,,,报告,Report,填充分析;报告;锁模力;CSV,

@@ -1,0 +1,36 @@
+# 第十四轮（细则-对标SW-14）：塑料填充分析和手算对照——真求解器（openInjMoldSim + OpenFOAM 7，放在容器里），
+# 问渠这边用 conda 的 FreeCAD 1.1。纯 Python 的手算用例 + 界面里真鼠标点一遍（设置 → 浇口 → 计算 → 结果 → 报告）。
+# 重：只手动跑（不在 push / PR 上跑）。
+name: Moldflow tests
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: 求解器容器
+        run: |
+          cp mod/WenQuest/moldflow_setup/setup-moldflow.sh tools/moldflow/
+          docker build -q -t oims:7.1 tools/moldflow
+          docker run --rm oims:7.1 bash -c "source /opt/openfoam7/etc/bashrc; which openInjMoldSim"
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: fc
+          create-args: freecad=1.1 python=3.11 pytest
+          cache-environment: true
+      - name: 手算对照（直条、熔接线、气穴、短射、圆盘）
+        shell: bash -el {0}
+        run: |
+          export WQ_MOLDFLOW_RUN="docker run --rm --user $(id -u):$(id -g) --network none -v {case}:{case} oims:7.1 bash -c {cmd}"
+          python -m pytest -v --durations=0 --basetemp="$RUNNER_TEMP/mf" mod/WenQuest/tests/test_moldflow.py
+      - name: 界面（真鼠标）
+        if: always()
+        shell: bash -el {0}
+        run: |
+          export WQ_MOLDFLOW_RUN="docker run --rm --user $(id -u):$(id -g) --network none -v {case}:{case} oims:7.1 bash -c {cmd}"
+          sudo apt-get install -y -qq xvfb > /dev/null
+          for L in "Chinese (Simplified)" "English"; do
+            WQ_LANG="$L" PYTHONPATH="$CONDA_PREFIX/lib" xvfb-run -a -s "-screen 0 1600x1000x24" python mod/WenQuest/tests/run_gui.py --only-file mod/WenQuest/tests/test_moldflow_gui.py -v || exit 1
+          done

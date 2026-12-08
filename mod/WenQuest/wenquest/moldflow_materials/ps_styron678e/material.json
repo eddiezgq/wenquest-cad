@@ -1,0 +1,8 @@
+{
+ "name": "聚苯乙烯 PS（Styron 678E）",
+ "name_en": "Polystyrene PS (Styron 678E)",
+ "source": "粘度 Cross-WLF 参数：Vietri 2011（openInjMoldSim 注明）；Tait、比热、导热表：openInjMoldSim v7.1 tutorials/demo/fill_pack（GPLv3），该算例和实测型腔压力对照过（问渠预研 docs/对标实测/模流预研）",
+ "family": "PS",
+ "T_melt_C": 230,
+ "T_mold_C": 50
+}

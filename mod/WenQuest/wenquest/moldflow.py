@@ -1,0 +1,879 @@
+"""第十四轮（细则-对标SW-14）：塑料填充分析——求解器包装（不依赖 FreeCAD 的部分）。
+
+求解器是 openInjMoldSim（卢布尔雅那大学，GPLv3），建在 OpenFOAM 7（GPLv3）上，作为单独的计算程序调用，不链接。
+这里做：材料库、按设置生成 OpenFOAM 算例（snappyHexMesh 网格、浇口 / 出气口补丁、注射条件）、
+调网格和求解器（本机 Linux、WSL、或开发用的容器）、读回各时刻的场并算出结果
+（充填时间、充填结束时压力、流动前沿温度、熔接线、气穴、短射、锁模力）。
+
+单位：设置里长度 mm、温度 °C、流量 cm³/s、压力 MPa、时间 s；写进算例时换成 SI（m、K、m³/s、Pa）。
+算例模板（fvSchemes、fvSolution、空气物性等）改自 openInjMoldSim 的 tutorials/demo/fill_pack。
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shlex
+import shutil
+import subprocess
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CASE_TEMPLATE = os.path.join(HERE, "moldflow_case")
+MAT_DIR = os.path.join(HERE, "moldflow_materials")
+# 型腔里空气的初始压力。取 1 kPa（相当于充分排气）：被熔体挤到角落的空气压缩到几 MPa 时只剩原体积的千分之几，
+# 不用事先猜出气口在哪；没排出去的空气留在最后充满的地方，就是气穴。出气口另可手动加。
+P_AMB = 1e3
+
+HEADER = """FoamFile
+{{
+    version     2.0;
+    format      ascii;
+    class       {cls};
+    location    "{loc}";
+    object      {obj};
+}}
+"""
+
+
+def foam(cls, loc, obj, body):
+    return "/* 问渠 CAD 填充分析生成（模板改自 openInjMoldSim，GPLv3） */\n" + HEADER.format(cls=cls, loc=loc, obj=obj) + body
+
+
+def vec(v):
+    return "(" + " ".join(f"{x:.9g}" for x in v) + ")"
+
+
+# ---------------------------------------------------------------- 材料库
+
+MATERIAL_KEYS = ("n", "Tau", "D1", "D2", "D3", "A1", "A2")
+TAIT_KEYS = ("b1m", "b2m", "b3m", "b4m", "b1s", "b2s", "b3s", "b4s", "b5", "b6", "b7", "b8", "b9")
+
+
+def materials():
+    """材料库：每种材料一个目录（物性文件 + material.json 出处）；只收参数齐全、有公开出处的。另有一个测试用牛顿流体。"""
+    out = {}
+    for d in sorted(os.listdir(MAT_DIR)):
+        meta = os.path.join(MAT_DIR, d, "material.json")
+        if os.path.exists(meta):
+            with open(meta, encoding="utf-8") as f:
+                m = json.load(f)
+            m["id"], m["dir"] = d, os.path.join(MAT_DIR, d)
+            out[d] = m
+    out["newtonian_test"] = {
+        "id": "newtonian_test", "name": "测试用牛顿流体（不是真材料）", "name_en": "Newtonian test fluid (not a real material)",
+        "source": "测试用：Cross-WLF 取 n = 1、A1 = 0，粘度恒为 D1 / 2；Tait 取 b3 很大（几乎不可压）",
+        "test": True, "mu": 1000.0,
+    }
+    return out
+
+
+def newtonian_files(mu, rho=1000.0, cp=1500.0, kappa=0.2):
+    """测试用牛顿流体的物性文件：η = η0 / (1 + (η0 γ̇ / τ*)⁰) = D1 / 2，所以 D1 = 2μ；A1 = 0 让它和温度无关。"""
+    v = 1.0 / rho
+    tp = f"""thermoType
+{{
+    type            mojHeRhoThermo;
+    mixture         pureMixture;
+    transport       crossWLFTTC;
+    thermo          hTabular;
+    equationOfState polymerPVT;
+    specie          specie;
+    energy          sensibleInternalEnergy;
+}}
+mixture
+{{
+    specie {{ nMoles 1; molWeight 18.0; }}
+    equationOfState
+    {{
+        b1m {v:.9g}; b2m 0; b3m 1e10; b4m 0;
+        b1s {v:.9g}; b2s 0; b3s 1e10; b4s 0;
+        b5 200; b6 0; b7 0; b8 0; b9 0;
+    }}
+    thermodynamics {{ Hf 0; Sf 0; }}
+    transport
+    {{
+        n 1; Tau 1e5; D1 {2 * mu:.9g}; D2 0; D3 0; A1 0; A2 1;
+        kappa {kappa}; etaMin {mu * 1e-3:.9g}; etaMax {mu * 1e3:.9g}; TnoFlow 100; deltaTempInterp 5.0;
+    }}
+}}
+"""
+    cpt = f"(\n(200((0 {cp})))\n(1000((0 {cp})))\n)\n"
+    kt = f"(\n(200((0 {kappa})(1e9 {kappa})))\n(1000((0 {kappa})(1e9 {kappa})))\n)\n"
+    # 粘度远低于 viscLimEl：不进入固化后的弹性计算
+    sol = f"shearModulus 1e9;\nshrRateLimEl 1.0;\nviscLimEl {mu * 1e6:.9g};\n"
+    return {
+        "thermophysicalProperties.poly": foam("dictionary", "constant", "thermophysicalProperties.poly", tp),
+        "cpTable": cpt, "kappaTable": kt,
+        "solidificationProperties": foam("dictionary", "constant", "solidificationProperties", sol),
+    }
+
+
+# ---------------------------------------------------------------- 设置
+
+DEFAULTS = {
+    "material": "ps_styron678e",
+    "T_melt": 230.0,      # °C
+    "T_mold": 50.0,       # °C
+    "mode": "flow",       # flow：给流量 Q；time：给充填时间 fill_time（流量 = 体积 / 充填时间）
+    "fill_time": 1.0,     # s（time 模式）
+    "Q": 10.0,            # cm³/s
+    "p_max": 150.0,       # MPa（flow 模式的压力上限，超了报短射）
+    "end_time": None,     # s；None = flow 模式按 1.3 × V/Q
+    "h_mold": 1250.0,     # W/(m²K)，熔体到模壁的换热系数（openInjMoldSim 算例取值）
+    "gate_r": None,       # mm；None = 1.5 格
+    # 浇口 gates、出气口 vents：[(x, y, z[, nx, ny, nz[, r[, cos]]])]，mm；法向朝外（给了就只选和它夹角余弦 ≥ cos（默认 0.9）的面），
+    # r 是选面方框的半边长
+    "vents": [],          # 出气口（可不给，见 P_AMB）；None = 自动放在零件上离各浇口最远的那一点
+    "symmetry": [],       # 对称面（同上格式），算一半零件时用
+    "n_writes": 80,
+    "nproc": 1,
+}
+
+
+def cell_size(min_wall, level="medium"):
+    """格子大小（mm）：壁厚方向粗 4 格、中 6 格、细 8 格。
+    有限体积法在壁厚方向 N 格时，算出的压力比精确解低约 1 / (1 + 2N²)（N = 4 低 11 %、6 低 5 %、8 低 3 %），见细则-14。"""
+    return min_wall / THICK_CELLS[level]
+
+
+THICK_CELLS = {"coarse": 4, "medium": 6, "fine": 8}
+
+
+def estimate(volume_mm3, cell_mm, fill_time_s=None, Q=None):
+    """格子数和预计用时（s）。用时按预研 fill_pack：9600 格、充填 0.135 s 物理时间、4 核 520 s，按格子数的 4/3 次方外推（时间步随格子变小）。"""
+    n = volume_mm3 / cell_mm ** 3
+    return int(n), 520.0 * (n / 9600.0) ** (4 / 3) / (os.cpu_count() or 1) * 4
+
+
+def make_setup(**kw):
+    s = dict(DEFAULTS)
+    s.update(kw)
+    for k in ("stl", "inside", "gates", "cell", "volume"):
+        if k not in s:
+            raise ValueError(f"设置缺 {k}")
+    # 只做“给流量 / 给充填时间”（和 SOLIDWORKS Plastics 的充填设置一样），到注射压力上限判短射。
+    # 恒压入口（给注射压力）在 OpenFOAM 7 下第一步就发散，试过换边界条件、先放熔体、慢慢加压都不行（细则-14 偏差），不做。
+    if s["mode"] not in ("flow", "time"):
+        raise ValueError("mode 只能是 flow（给流量）或 time（给充填时间）")
+    if s["mode"] == "time":
+        s["Q"] = s["volume"] / 1000.0 / s["fill_time"]
+    if s.get("p_air") is None:
+        s["p_air"] = P_AMB
+    if s["end_time"] is None:
+        s["end_time"] = 1.3 * s["volume"] / 1000.0 / s["Q"]
+    if s["gate_r"] is None:
+        s["gate_r"] = 1.5 * s["cell"]
+    if s["vents"] is None:
+        s["vents"] = [auto_vent(s["stl"], s["gates"])]
+    return s
+
+
+def auto_vent(stl, gates):
+    """默认出气口：零件表面上离最近的浇口最远的那个点（最可能最后充满的地方）。"""
+    pts = []
+    with open(stl, encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            t = line.split()
+            if t and t[0] == "vertex":
+                pts.append([float(x) for x in t[1:4]])
+    P = np.unique(np.round(np.array(pts), 9), axis=0)
+    G = np.array([g[:3] for g in gates], float)
+    d = np.min(np.linalg.norm(P[:, None, :] - G[None, :, :], axis=2), axis=1)
+    return tuple(float(x) for x in P[int(np.argmax(d))])
+
+
+# ---------------------------------------------------------------- 写算例
+
+def _write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def _bbox_from_stl(stl):
+    pts = []
+    with open(stl, encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            t = line.split()
+            if t and t[0] == "vertex":
+                pts.append([float(x) for x in t[1:4]])
+    a = np.array(pts)
+    return a.min(axis=0), a.max(axis=0)
+
+
+def write_case(setup, case):
+    """按设置写一个完整的 OpenFOAM 算例（Allrun 一跑就是网格 + 充填）。返回算例目录。"""
+    s = setup
+    if os.path.exists(case):
+        shutil.rmtree(case)
+    shutil.copytree(CASE_TEMPLATE, case)
+    os.makedirs(os.path.join(case, "constant", "triSurface"))
+    shutil.copy(s["stl"], os.path.join(case, "constant", "triSurface", "part.stl"))
+    mm = 1e-3
+    lo, hi = _bbox_from_stl(s["stl"])
+    c = s["cell"]
+    # 背景网格：零件外各留 1.02 格（零件面离背景格子面 0.02 格，不重合；方正的零件几乎不用贴合就对齐）
+    lo, hi = lo - 1.02 * c, hi + 1.02 * c
+    n = np.ceil((hi - lo) / c).astype(int)
+    hi = lo + n * c
+    v = [(lo[0], lo[1], lo[2]), (hi[0], lo[1], lo[2]), (hi[0], hi[1], lo[2]), (lo[0], hi[1], lo[2]),
+         (lo[0], lo[1], hi[2]), (hi[0], lo[1], hi[2]), (hi[0], hi[1], hi[2]), (lo[0], hi[1], hi[2])]
+    _write(os.path.join(case, "system", "blockMeshDict"), foam("dictionary", "system", "blockMeshDict", f"""convertToMeters {mm};
+vertices
+(
+{chr(10).join("    " + vec(p) for p in v)}
+);
+blocks ( hex (0 1 2 3 4 5 6 7) ({n[0]} {n[1]} {n[2]}) simpleGrading (1 1 1) );
+boundary ( background {{ type patch; faces ( (0 3 2 1) (4 5 6 7) (0 1 5 4) (2 3 7 6) (0 4 7 3) (1 2 6 5) ); }} );
+"""))
+    ins = vec(np.array(s["inside"]) * mm)
+    _write(os.path.join(case, "system", "snappyHexMeshDict"), foam("dictionary", "system", "snappyHexMeshDict", f"""castellatedMesh true;
+snap            true;
+addLayers       false;
+geometry {{ part.stl {{ type triSurfaceMesh; scale {mm}; name walls; }} }};
+castellatedMeshControls
+{{
+    maxLocalCells 10000000; maxGlobalCells 50000000; minRefinementCells 0; maxLoadUnbalance 0.10; nCellsBetweenLevels 2;
+    features ( );
+    refinementSurfaces {{ walls {{ level (0 0); patchInfo {{ type wall; }} }} }}
+    resolveFeatureAngle 30;
+    refinementRegions {{ }}
+    locationInMesh {ins};
+    allowFreeStandingZoneFaces true;
+}}
+snapControls
+{{
+    nSmoothPatch 3; tolerance 1.0; nSolveIter 100; nRelaxIter 5;
+    nFeatureSnapIter 15; implicitFeatureSnap true; explicitFeatureSnap false; multiRegionFeatureSnap false;
+}}
+addLayersControls {{ relativeSizes true; layers {{ }} expansionRatio 1.0; finalLayerThickness 0.3; minThickness 0.1;
+    nGrow 0; featureAngle 60; nRelaxIter 3; nSmoothSurfaceNormals 1; nSmoothNormals 3; nSmoothThickness 10;
+    maxFaceThicknessRatio 0.5; maxThicknessToMedialRatio 0.3; minMedianAxisAngle 90; nBufferCellsNoExtrude 0; nLayerIter 50; }}
+meshQualityControls
+{{
+    maxNonOrtho 65; maxBoundarySkewness 20; maxInternalSkewness 4; maxConcave 80; minVol 1e-30; minTetQuality 1e-30;
+    minArea -1; minTwist 0.02; minDeterminant 0.001; minFaceWeight 0.05; minVolRatio 0.01; minTriangleTwist -1;
+    nSmoothScale 4; errorReduction 0.75;
+}}
+mergeTolerance 1e-6;
+"""))
+    # 浇口、出气口：面心在中心 ± r 的方框里的壁面面；给了法向（朝外）的再只留法向相近的面
+    acts, patches = [], []
+    for kind, pts in (("sym", s.get("symmetry", [])), ("vent", s["vents"]), ("inlet", s["gates"])):
+        for i, g in enumerate(pts):
+            nm = f"{kind}{i}"
+            r = (g[6] if len(g) > 6 else s["gate_r"]) * mm
+            c0 = np.array(g[:3]) * mm
+            acts.append(f"""    {{ name {nm}; type faceSet; action new; source patchToFace; sourceInfo {{ name walls; }} }}
+    {{ name {nm}; type faceSet; action subset; source boxToFace; sourceInfo {{ box {vec(c0 - r)} {vec(c0 + r)}; }} }}""")
+            if len(g) >= 6:
+                cs = g[7] if len(g) > 7 else 0.9
+                acts.append(f"    {{ name {nm}; type faceSet; action subset; source normalToFace; sourceInfo {{ normal {vec(g[3:6])}; cos {cs}; }} }}")
+            patches.append(f"    {{ name {nm}; patchInfo {{ type {'symmetry' if kind == 'sym' else 'patch'}; }} constructFrom set; set {nm}; }}")
+    _write(os.path.join(case, "system", "topoSetDict"), foam("dictionary", "system", "topoSetDict",
+                                                             "actions\n(\n" + "\n".join(acts) + "\n);\n"))
+    _write(os.path.join(case, "system", "createPatchDict"), foam("dictionary", "system", "createPatchDict",
+                                                                 "pointSync false;\npatches\n(\n" + "\n".join(patches) + "\n);\n"))
+    _write(os.path.join(case, "system", "decomposeParDict"), foam("dictionary", "system", "decomposeParDict",
+                                                                  f"numberOfSubdomains {s['nproc']};\nmethod scotch;\n"))
+    # 材料
+    mats = materials()
+    m = mats[s["material"]]
+    if m.get("test"):
+        files = newtonian_files(s.get("mu", m["mu"]))
+        for k, t in files.items():
+            _write(os.path.join(case, "constant", k), t)
+    else:
+        for k in ("thermophysicalProperties.poly", "cpTable", "kappaTable", "solidificationProperties"):
+            shutil.copy(os.path.join(m["dir"], k), os.path.join(case, "constant", k))
+    _write_fields(s, case)
+    _write_control(s, case)
+    _write(os.path.join(case, "setup.json"), json.dumps(s, ensure_ascii=False, indent=1))
+    _write(os.path.join(case, "Allrun"), ALLRUN.format(np=s["nproc"]))
+    os.chmod(os.path.join(case, "Allrun"), 0o755)
+    return case
+
+
+ALLRUN = """#!/bin/bash
+# 问渠 CAD 填充分析：网格 + 充填
+cd "${{0%/*}}" || exit 1
+. $WM_PROJECT_DIR/bin/tools/RunFunctions
+step() {{ echo "WQSTEP $1" ; }}
+step mesh
+runApplication blockMesh || exit 11
+runApplication snappyHexMesh -overwrite || exit 13
+runApplication topoSet || exit 14
+runApplication createPatch -overwrite || exit 15
+runApplication checkMesh
+mkdir -p 0 && cp 0.orig/* 0/
+runApplication -s C postProcess -func writeCellCentres -time 0
+runApplication -s V postProcess -func writeCellVolumes -time 0
+step solve
+if [ {np} -gt 1 ]; then
+  runApplication decomposePar -force || exit 16
+  runParallel openInjMoldSim || exit 17
+  runApplication reconstructPar || exit 18
+else
+  runApplication openInjMoldSim || exit 17
+fi
+step done
+"""
+
+
+def _bc(walls, inlet, vent, s, extra=""):
+    pats = [("walls", walls)]
+    pats += [(f"inlet{i}", inlet[i] if isinstance(inlet, list) else inlet) for i in range(len(s["gates"]))]
+    pats += [(f"vent{i}", vent) for i in range(len(s["vents"]))]
+    pats += [(f"sym{i}", "        type symmetry;\n") for i in range(len(s.get("symmetry", [])))]
+    return "boundaryField\n{\n" + "".join(f"    {n}\n    {{\n{b}    }}\n" for n, b in pats) + extra + "}\n"
+
+
+def _write_fields(s, case):
+    T0 = s["T_melt"] + 273.15
+    Tw = s["T_mold"] + 273.15
+    d = os.path.join(case, "0.orig")
+    ng = max(1, len(s["gates"]))
+    share = s.get("gate_share") or [1.0 / ng] * ng  # 几个浇口分流量的比例（默认平分）
+    u_in = [f"        type flowRateInletVelocity;\n        volumetricFlowRate constant {s['Q'] * 1e-6 * w:.9g};\n        value uniform (0 0 0);\n"
+            for w in share]
+    p_in = f"        type fixedFluxPressure;\n        value uniform {s['p_air']};\n"
+    vent_u = "        type pressureInletOutletVelocity;\n        value uniform (0 0 0);\n"
+    wall_u = "        type fixedValue;\n        value uniform (0 0 0);\n"
+    _write(os.path.join(d, "U"), foam("volVectorField", "0", "U", "dimensions [0 1 -1 0 0 0 0];\ninternalField uniform (0 0 0);\n"
+                                      + _bc(wall_u, u_in, vent_u, s)))
+    _write(os.path.join(d, "p_rgh"), foam("volScalarField", "0", "p_rgh", f"dimensions [1 -1 -2 0 0 0 0];\ninternalField uniform {s['p_air']};\n"
+                                          + _bc(f"        type fixedFluxPressure;\n        value uniform {s['p_air']};\n", p_in,
+                                                f"        type fixedValue;\n        value uniform {s['p_air']};\n", s)))
+    _write(os.path.join(d, "p"), foam("volScalarField", "0", "p", f"dimensions [1 -1 -2 0 0 0 0];\ninternalField uniform {s['p_air']};\n"
+                                      + _bc(*(f"        type calculated;\n        value uniform {s['p_air']};\n",) * 3, s)))
+    tw = f"""        type externalWallHeatFluxTemperature;
+        kappaMethod lookup;
+        mode coefficient;
+        Ta uniform {Tw};
+        h uniform {s["h_mold"]};
+        value uniform {T0};
+        kappa mojKappaOut;
+        Qr none;
+        relaxation 1;
+"""
+    _write(os.path.join(d, "T"), foam("volScalarField", "0", "T", f"dimensions [0 0 0 1 0 0 0];\ninternalField uniform {T0};\n"
+                                      + _bc(tw, f"        type fixedValue;\n        value uniform {T0};\n",
+                                            f"        type inletOutlet;\n        inletValue uniform {T0};\n        value uniform {T0};\n", s)))
+    _write(os.path.join(d, "alpha.poly"), foam("volScalarField", "0", "alpha.poly", "dimensions [0 0 0 0 0 0 0];\ninternalField uniform 0;\n"
+                                               + _bc("        type zeroGradient;\n", "        type fixedValue;\n        value uniform 1;\n",
+                                                     "        type inletOutlet;\n        inletValue uniform 0;\n        value uniform 0;\n", s)))
+    _write(os.path.join(d, "shrRate"), foam("volScalarField", "0", "shrRate", "dimensions [0 0 -1 0 0 0 0];\ninternalField uniform 0;\n"
+                                            + _bc(*("        type zeroGradient;\n",) * 3, s)))
+
+
+def _write_control(s, case):
+    end = s["end_time"]
+    wi = end / s["n_writes"]
+    fns = """functions
+{
+    wqStop
+    {
+        type abort; libs ("libutilityFunctionObjects.so");
+        file "$FOAM_CASE/WQ_STOP"; action writeNow;
+    }
+    fill
+    {
+        type volFieldValue; libs ("libfieldFunctionObjects.so");
+        writeControl timeStep; writeInterval 1; writeFields false; log false;
+        regionType all; operation volIntegrate; fields (alpha.poly);
+    }
+    inletP
+    {
+        type surfaceFieldValue; libs ("libfieldFunctionObjects.so");
+        writeControl timeStep; writeInterval 1; writeFields false; log false;
+        regionType patch; name inlet0; operation areaAverage; fields (p);
+    }
+}
+"""
+    _write(os.path.join(case, "system", "controlDict"), foam("dictionary", "system", "controlDict", f"""application     openInjMoldSim;
+startFrom       latestTime;
+startTime       0;
+stopAt          endTime;
+endTime         {end:.9g};
+deltaT          1e-7;
+writeControl    adjustableRunTime;
+writeInterval   {wi:.9g};
+purgeWrite      0;
+writeFormat     ascii;
+writePrecision  8;
+writeCompression off;
+timeFormat      general;
+timePrecision   10;
+runTimeModifiable yes;
+adjustTimeStep  yes;
+maxCo           0.15;
+maxDeltaT       {wi:.9g};
+maxAlphaCo      0.15;
+{fns}"""))
+
+
+# ---------------------------------------------------------------- 运行
+
+def runner_prefix():
+    """怎么调 OpenFOAM：WQ_MOLDFLOW_RUN 环境变量（开发用容器等，{case} 换成算例目录，{cmd} 换成命令）；
+    没设时：Linux 上直接 source /opt/openfoam7/etc/bashrc；Windows 上走 WSL（发行版 WQ_MOLDFLOW_WSL，默认 Ubuntu-20.04）。"""
+    return os.environ.get("WQ_MOLDFLOW_RUN", "")
+
+
+def _win_to_wsl(p):
+    p = os.path.abspath(p)
+    return "/mnt/" + p[0].lower() + p[2:].replace("\\", "/")
+
+
+def command(case, cmd):
+    """在算例目录里跑一条 OpenFOAM 命令的完整命令行（列表）。"""
+    tmpl = runner_prefix()
+    inner = f"source /opt/openfoam7/etc/bashrc >/dev/null 2>&1; cd {shlex.quote(case)}; {cmd}"
+    if tmpl:
+        return shlex.split(tmpl.format(case=case, cmd=shlex.quote(inner)))
+    if os.name == "nt":
+        wcase = _win_to_wsl(case)
+        inner = f"source /opt/openfoam7/etc/bashrc >/dev/null 2>&1; cd {shlex.quote(wcase)}; {cmd}"
+        return ["wsl", "-d", os.environ.get("WQ_MOLDFLOW_WSL", "Ubuntu-20.04"), "--exec", "bash", "-c", inner]
+    return ["bash", "-c", inner]
+
+
+def available():
+    """求解器装好了没有：(True, 版本说明) 或 (False, 原因)。"""
+    try:
+        import tempfile
+
+        r = subprocess.run(command(tempfile.gettempdir(), "which openInjMoldSim && echo $WM_PROJECT_VERSION"),
+                           capture_output=True, text=True, timeout=60, **_no_window())
+    except Exception as e:
+        return False, str(e)
+    out = (r.stdout or "").strip().splitlines()
+    if r.returncode == 0 and out and out[0].endswith("openInjMoldSim"):
+        return True, "OpenFOAM " + (out[-1] if len(out) > 1 else "?")
+    return False, (r.stderr or r.stdout or "").strip()[-400:] or f"rc={r.returncode}"
+
+
+def _no_window():
+    if os.name == "nt":
+        return {"creationflags": 0x08000000}
+    return {}
+
+
+def start(case):
+    """后台开始跑 Allrun，返回 Popen（输出写 case/log.wq）。"""
+    log = open(os.path.join(case, "log.wq"), "w", encoding="utf-8")
+    return subprocess.Popen(command(case, "bash ./Allrun"), stdout=log, stderr=subprocess.STDOUT, **_no_window())
+
+
+FULL = 0.995   # 充满比例到这个数算充满（剩下的是被压缩的空气）
+P_END_AT = 0.98  # 充填结束的压力、锁模力取充满 98 % 的时刻
+AIR_MIN = 0.01    # 充满时空气比例到这个数以上、且 ≥ 最多那格的 1/4 的格子算气穴
+STOP_AT = 0.998
+
+
+def watch(case):
+    """边算边看：充满了、或（给流量时）浇口压力超过上限，就让求解器写出当前结果后停下（写 WQ_STOP 文件）。
+    返回 None（继续）或停下的原因 "full" / "over_pressure"。"""
+    s = _setup(case)
+    if os.path.exists(os.path.join(case, "WQ_STOP")):
+        return "stopped"
+    stage, t, frac = progress(case)
+    why = None
+    if frac >= STOP_AT:
+        why = "full"
+    elif s.get("vents") and _plateau(case, s) is not None:
+        why = "full"
+    else:
+        ip = _all_dat(case, "inletP", "surfaceFieldValue.dat")
+        if len(ip) and (ip[:, 1].max() - s['p_air']) / 1e6 > s["p_max"]:
+            why = "over_pressure"
+    if why:
+        _write(os.path.join(case, "WQ_STOP"), why + "\n")
+    return why
+
+
+def _plateau(case, s):
+    """有出气口时熔体到了出气口会漏出去，充满比例停在 99 % 上下、到不了 99.5 %：
+    注进去的熔体已经够填满型腔（Q·t ≥ V）而且充满比例 ≥ 98 %，就算充满，返回那个时刻；否则 None。"""
+    fv = _all_dat(case, "fill", "volFieldValue.dat")
+    V = total_volume(case)
+    if not len(fv) or not V:
+        return None
+    frac = fv[:, 1] / V
+    ok = (frac >= 0.98) & (fv[:, 0] * s["Q"] * 1e-6 >= V)
+    return float(fv[int(np.argmax(ok)), 0]) if ok.any() else None
+
+
+def _setup(case):
+    with open(os.path.join(case, "setup.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def run(case, timeout=None, poll=2.0):
+    """跑完一个算例（边跑边 watch）。返回 Allrun 的退出码。"""
+    import time
+
+    p = start(case)
+    t0 = time.time()
+    while p.poll() is None:
+        time.sleep(poll)
+        watch(case)
+        if timeout and time.time() - t0 > timeout:
+            stop(p)
+            raise subprocess.TimeoutExpired("Allrun", timeout)
+    return p.returncode
+
+
+def stop(p):
+    try:
+        p.kill()
+    except Exception:
+        pass
+
+
+def progress(case):
+    """(阶段, 当前物理时间, 充填百分比)。"""
+    stage, t, frac = "", 0.0, 0.0
+    try:
+        with open(os.path.join(case, "log.wq"), encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.startswith("WQSTEP"):
+                    stage = line.split()[1]
+    except OSError:
+        pass
+    f = _fill_file(case)
+    if f:
+        a = _load_dat(f)
+        if len(a):
+            V = total_volume(case)
+            t, frac = float(a[-1, 0]), float(a[-1, 1]) / V if V else 0.0
+    return stage, t, frac
+
+
+# ---------------------------------------------------------------- 读 OpenFOAM 文件
+
+def _strip(txt):
+    txt = re.sub(r"/\*.*?\*/", "", txt, flags=re.S)
+    return re.sub(r"//[^\n]*", "", txt)
+
+
+def read_field(path, ncells=None):
+    """读 volScalarField / volVectorField 的 internalField（ascii）。"""
+    with open(path, encoding="utf-8", errors="ignore") as f:
+        txt = f.read()
+    m = re.search(r"internalField\s+uniform\s+(\([^)]*\)|[-+\d.eE]+)\s*;", txt)
+    if m:
+        v = np.array(m.group(1).strip("()").split(), float)
+        if ncells is None:
+            return v if len(v) > 1 else v[0]
+        return np.tile(v, (ncells, 1)) if len(v) > 1 else np.full(ncells, v[0])
+    m = re.search(r"internalField\s+nonuniform\s+List<(\w+)>\s*(\d+)\s*\(", txt)
+    if not m:
+        raise ValueError(f"读不到 internalField：{path}")
+    n = int(m.group(2))
+    body = txt[m.end():]
+    if m.group(1) == "scalar":
+        return np.array(body.split(None, n)[:n], float)
+    vals = re.findall(r"\(([^()]*)\)", body[: body.find("\n)") + 2])[:n]
+    return np.array([v.split() for v in vals], float)
+
+
+def _read_list(path, kind=float):
+    with open(path, encoding="utf-8", errors="ignore") as f:
+        txt = _strip(f.read())
+    txt = txt[txt.index("}") + 1:] if "FoamFile" in txt else txt
+    m = re.search(r"(\d+)\s*\(", txt)
+    n = int(m.group(1))
+    return txt[m.end():], n
+
+
+def read_mesh(case):
+    """读 polyMesh：点、面（点号列表）、owner、neighbour、边界补丁 {名字: (起始面, 面数)}。"""
+    pm = os.path.join(case, "constant", "polyMesh")
+    body, n = _read_list(os.path.join(pm, "points"))
+    pts = np.array(re.findall(r"\(([^()]*)\)", body)[:n] and [v.split() for v in re.findall(r"\(([^()]*)\)", body)[:n]], float)
+    body, n = _read_list(os.path.join(pm, "faces"))
+    faces = [list(map(int, f.split())) for f in re.findall(r"\d+\(([^()]*)\)", body)[:n]]
+    body, n = _read_list(os.path.join(pm, "owner"))
+    owner = np.array(body.split(None, n)[:n], int)
+    body, n = _read_list(os.path.join(pm, "neighbour"))
+    neigh = np.array(body.split(None, n)[:n], int)
+    with open(os.path.join(pm, "boundary"), encoding="utf-8") as f:
+        txt = _strip(f.read())
+    txt = txt[txt.index("}") + 1:]
+    patches = {}
+    for nm, blk in re.findall(r"(\w+)\s*\{([^{}]*)\}", txt):
+        nf = int(re.search(r"nFaces\s+(\d+)", blk).group(1))
+        sf = int(re.search(r"startFace\s+(\d+)", blk).group(1))
+        patches[nm] = (sf, nf)
+    return {"points": pts, "faces": faces, "owner": owner, "neighbour": neigh, "patches": patches}
+
+
+def face_geom(mesh, idx):
+    """面心、面积矢量（朝外，按 owner）。"""
+    P = mesh["points"]
+    cs, ss = [], []
+    for i in idx:
+        p = P[mesh["faces"][i]]
+        c0 = p.mean(axis=0)
+        s = np.zeros(3)
+        cc = np.zeros(3)
+        for k in range(len(p)):
+            a, b = p[k], p[(k + 1) % len(p)]
+            t = 0.5 * np.cross(a - c0, b - c0)
+            s += t
+            cc += np.linalg.norm(t) * (a + b + c0) / 3
+        ar = np.linalg.norm(s)
+        cs.append(cc / ar if ar > 0 else c0)
+        ss.append(s)
+    return np.array(cs), np.array(ss)
+
+
+def times(case):
+    out = []
+    for d in os.listdir(case):
+        try:
+            t = float(d)
+        except ValueError:
+            continue
+        if os.path.isdir(os.path.join(case, d)):
+            out.append((t, d))
+    return sorted(out)
+
+
+def _fill_file(case):
+    g = os.path.join(case, "postProcessing", "fill")
+    if not os.path.isdir(g):
+        return None
+    for d in sorted(os.listdir(g), key=float):
+        p = os.path.join(g, d, "volFieldValue.dat")
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def _load_dat(path):
+    rows = []
+    with open(path, encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            if line.strip() and not line.startswith("#"):
+                try:
+                    rows.append([float(x) for x in line.replace("(", " ").replace(")", " ").split()])
+                except ValueError:
+                    pass
+    return np.array(rows) if rows else np.zeros((0, 2))
+
+
+def _all_dat(case, fo, name):
+    g = os.path.join(case, "postProcessing", fo)
+    if not os.path.isdir(g):
+        return np.zeros((0, 2))
+    parts = [_load_dat(os.path.join(g, d, name)) for d in sorted(os.listdir(g), key=float)
+             if os.path.exists(os.path.join(g, d, name))]
+    parts = [p for p in parts if len(p)]
+    if not parts:
+        return np.zeros((0, 2))
+    a = np.vstack(parts)
+    _, keep = np.unique(a[:, 0], return_index=True)
+    return a[np.sort(keep)]
+
+
+def total_volume(case):
+    p = os.path.join(case, "0", "V")
+    if not os.path.exists(p):
+        return 0.0
+    return float(np.sum(read_field(p)))
+
+
+# ---------------------------------------------------------------- 结果
+
+def results(case, fill_level=0.5):
+    """读一个算完的算例，算出结果。返回 dict（SI 单位，另有 mm / MPa / s 的摘要 summary）。"""
+    s = _setup(case)
+    V = read_field(os.path.join(case, "0", "V"))
+    nc = len(V)
+    C = read_field(os.path.join(case, "0", "C"), nc)
+    ts = [(t, d) for t, d in times(case) if t > 0]
+    tfill = np.full(nc, np.inf)
+    Tfront = np.full(nc, np.nan)
+    Ufront = np.zeros((nc, 3))  # 熔体到达时的速度（找熔接线用）
+    prev_t = 0.0
+    prev_a = np.zeros(nc)
+    last = None
+    for t, d in ts:
+        fa = os.path.join(case, d, "alpha.poly")
+        if not os.path.exists(fa):
+            continue
+        a = read_field(fa, nc)
+        new = (a >= fill_level) & ~np.isfinite(tfill)
+        if new.any():
+            # 两次写出之间线性插值到 alpha = fill_level 的时刻
+            w = np.clip((fill_level - prev_a[new]) / np.maximum(a[new] - prev_a[new], 1e-12), 0, 1)
+            tfill[new] = prev_t + w * (t - prev_t)
+            Tfront[new] = read_field(os.path.join(case, d, "T"), nc)[new] - 273.15
+            Ufront[new] = read_field(os.path.join(case, d, "U"), nc)[new]
+        prev_t, prev_a, last = t, a, (t, d, a)
+    fillv = _all_dat(case, "fill", "volFieldValue.dat")
+    inlet = _all_dat(case, "inletP", "surfaceFieldValue.dat")
+    Vt = V.sum()
+    frac = fillv[:, 1] / Vt if len(fillv) else np.zeros(0)
+    filled = np.isfinite(tfill)
+    full_t = None
+    if len(frac) and frac.max() >= FULL:
+        k = int(np.argmax(frac >= FULL))
+        full_t = float(fillv[k, 0]) if k == 0 else float(np.interp(FULL, frac[k - 1:k + 1], fillv[k - 1:k + 1, 0]))
+    elif s.get("vents"):
+        full_t = _plateau(case, s)  # 有出气口：熔体从出气口漏出去，充满比例停在 99 % 上下
+    pin = inlet[:, 1] if len(inlet) else np.zeros(0)
+    t_lim = None
+    if len(pin):
+        over = (pin - s['p_air']) / 1e6 > s["p_max"]
+        if over.any() and (full_t is None or inlet[int(np.argmax(over)), 0] < full_t):
+            t_lim = float(inlet[int(np.argmax(over)), 0])  # 浇口压力到上限的时刻：这时还没充满 = 短射
+            full_t = None
+            tfill[tfill > t_lim] = np.inf
+            filled = np.isfinite(tfill)
+    mesh = read_mesh(case)
+    # 充填结束（或算到最后、或到压力上限）时的压力场
+    t_end = full_t if full_t is not None else (t_lim if t_lim is not None else (last[0] if last else 0.0))
+    # “充填结束”的压力取充满 98 % 的时刻：最后 2 % 是角落里的空气被挤压，压力跳动，不代表流动阻力（细则-14 偏差）
+    t98 = t_end
+    if len(frac) and frac.max() >= P_END_AT:
+        k = int(np.argmax(frac >= P_END_AT))
+        t98 = float(fillv[k, 0]) if k == 0 else float(np.interp(P_END_AT, frac[k - 1:k + 1], fillv[k - 1:k + 1, 0]))
+    # 压力场：t98 前后两次写出的场按时间线性插值
+    before = [x for x in ts if x[0] <= t98 + 1e-12] or ts[:1]
+    after = [x for x in ts if x[0] >= t98 - 1e-12] or ts[-1:]
+    (ta, da), (tb, db) = (before[-1], after[0]) if ts else ((0.0, "0"), (0.0, "0"))
+    pa = read_field(os.path.join(case, da, "p"), nc)
+    if full_t is not None and tb > full_t:
+        # 后一次写出已在充满之后（封闭型腔里压力猛涨），只用前一次的场，表压按浇口压力的比例放大到 t98
+        pin_ = inlet[:, 1] if len(inlet) else np.zeros(0)
+        ra = (np.interp(t98, inlet[:, 0], pin_) - s['p_air']) / max(np.interp(ta, inlet[:, 0], pin_) - s['p_air'], 1e-9) if len(pin_) else 1.0
+        p_end = s['p_air'] + (pa - s['p_air']) * ra
+    else:
+        pb = pa if db == da else read_field(os.path.join(case, db, "p"), nc)
+        w = 0.0 if tb - ta < 1e-15 else (t98 - ta) / (tb - ta)
+        p_end = (1 - w) * pa + w * pb
+    # 锁模力：开模方向 d 上，模腔一侧（n·d > 0 的壁面）的表压积分
+    dvec = np.array(s.get("open_dir", (0, 0, 1)), float)
+    dvec /= np.linalg.norm(dvec)
+    sf, nf = mesh["patches"]["walls"]
+    fidx = np.arange(sf, sf + nf)
+    _, Sf = face_geom(mesh, fidx)
+    own = mesh["owner"][fidx]
+    proj = Sf @ dvec
+    clamp = float(np.sum(np.clip(proj, 0, None) * (p_end[own] - s['p_air'])))
+    # 熔接线：两股熔体迎面相遇的地方——一个格子两侧（夹角 > 135°）各有一个比它先满的相邻格子，
+    # 而且这两格熔体到达时的流动方向都朝着它（一左一右往中间流）；只按时间先后判会把壁面附近 VOF 前沿的小抖动当成熔接线
+    nb = [[] for _ in range(nc)]
+    for o, n_ in zip(mesh["owner"][: len(mesh["neighbour"])], mesh["neighbour"]):
+        nb[o].append(n_)
+        nb[n_].append(o)
+    weld = np.zeros(nc, bool)
+    cos_opp = math.cos(math.radians(135))
+    for i in range(nc):
+        if not filled[i]:
+            continue
+        e = []
+        for j in nb[i]:
+            if not filled[j] or tfill[j] > tfill[i]:
+                continue
+            dv = C[i] - C[j]
+            u = Ufront[j]
+            nu = np.linalg.norm(u)
+            if nu > 0 and u @ dv / (nu * np.linalg.norm(dv)) > 0.5:  # j 那里的熔体朝 i 流（夹角 < 60°）
+                e.append(dv / np.linalg.norm(dv))
+        if len(e) >= 2:
+            E = np.array(e)
+            if (E @ E.T).min() < cos_opp:
+                weld[i] = True
+    # 两股熔体正好在两格之间的面上相遇：两格到达时的流向都朝着对方
+    nn = len(mesh["neighbour"])
+    for o, n_ in zip(mesh["owner"][:nn], mesh["neighbour"]):
+        if not (filled[o] and filled[n_]):
+            continue
+        d = C[n_] - C[o]
+        d /= np.linalg.norm(d)
+        uo, un = Ufront[o], Ufront[n_]
+        if uo @ d > 0.5 * np.linalg.norm(uo) > 0 and -(un @ d) > 0.5 * np.linalg.norm(un) > 0:
+            weld[o] = weld[n_] = True
+    # 气穴：最后（充满停下时）空气比例明显多的格子——那里是被挤到一起、压缩了的空气
+    # （空气初始 1 kPa，被压到几 MPa 只剩千分之几的体积，但还留在那几格里）；短射时只算已被熔体包住的格子
+    # 看充满 99 % 那一刻（不看最后停下的那一刻：停下的早晚取决于界面多久看一次进度，空气被压得多少不一样）
+    a_last = last[2] if last else np.zeros(nc)
+    if len(frac) and frac.max() >= 0.99 and ts:
+        t99 = float(fillv[int(np.argmax(frac >= 0.99)), 0])
+        d99 = min(ts, key=lambda x: abs(x[0] - t99))[1]
+        a_last = read_field(os.path.join(case, d99, "alpha.poly"), nc)
+    gas = 1 - a_last
+    # 空气多的格子：空气比例 ≥ 最多那格的 1/4（且 ≥ 1 %）——被挤到一起的空气有时分在两三格里，每格只有一两个百分点
+    air = gas >= max(AIR_MIN, 0.25 * float(gas[filled].max()) if filled.any() else 1.0)
+    if full_t is None:
+        air &= a_last >= 0.5
+    vents = [np.array(v[:3]) * 1e-3 for v in s.get("vents", [])]
+    for v in vents:
+        air &= np.linalg.norm(C - v, axis=1) > 2 * s["cell"] * 1e-3
+    short = full_t is None
+    summary = {
+        "cells": nc,
+        "volume_mm3": float(Vt * 1e9),
+        "fill_time_s": full_t,
+        "filled_pct": float(100 * (np.interp(t_lim, fillv[:, 0], frac) if t_lim is not None else frac[-1])) if len(frac) else 0.0,
+        "t_limit_s": t_lim,
+        "short_shot": short,
+        "p_inlet_end_MPa": float((np.interp(t98, inlet[:, 0], pin) - s['p_air']) / 1e6) if len(pin) else None,
+        "p_inlet_max_MPa": float((pin[inlet[:, 0] <= t98 + 1e-12].max() - s['p_air']) / 1e6) if len(pin) else None,
+        "t_p_end_s": t98,
+        "clamp_force_kN": clamp / 1e3,
+        "T_front_min_C": float(np.nanmin(Tfront)) if np.isfinite(Tfront).any() else None,
+        "weld_cells": int(weld.sum()),
+        "air_cells": int(air.sum()),
+    }
+    if t_lim is not None:
+        summary["over_pressure"] = True  # 到压力上限还没充满
+    return {"setup": s, "C": C, "V": V, "fill_time": tfill, "T_front": Tfront, "p_end": p_end, "weld": weld,
+            "air_trap": air, "fill_curve": np.c_[fillv[:, 0], frac] if len(fillv) else np.zeros((0, 2)),
+            "inlet_p": inlet, "summary": summary, "mesh": mesh, "t_end": t_end}
+
+
+def write_result_fields(case, res):
+    """把结果写成 OpenFOAM 场（0 时刻目录旁边的 result 目录），供 foamToVTK 转成 VTK 给界面上色。"""
+    d = os.path.join(case, "result")
+    os.makedirs(d, exist_ok=True)
+    nc = len(res["V"])
+    tf = np.where(np.isfinite(res["fill_time"]), res["fill_time"], -1.0)
+    flds = {"fillTime": tf, "frontT": np.nan_to_num(res["T_front"], nan=-1.0), "pEnd": res["p_end"] / 1e6,
+            "weldLine": res["weld"].astype(float), "airTrap": res["air_trap"].astype(float)}
+    for nm, v in flds.items():
+        body = (f"dimensions [0 0 0 0 0 0 0];\ninternalField nonuniform List<scalar> {nc}\n(\n"
+                + "\n".join(f"{x:.8g}" for x in v) + "\n);\nboundaryField { \".*\" { type zeroGradient; } }\n")
+        _write(os.path.join(d, nm), foam("volScalarField", "result", nm, body))
+    return d
+
+
+def export_csv(res, path):
+    """结果报告 CSV：摘要 + 充填曲线 + 浇口压力。"""
+    import csv
+
+    s = res["summary"]
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["项目 Item", "值 Value"])
+        names = {"cells": "格子数 Cells", "volume_mm3": "型腔体积 Volume (mm³)", "fill_time_s": "充填时间 Fill time (s)",
+                 "filled_pct": "充满 Filled (%)", "short_shot": "短射 Short shot", "p_inlet_end_MPa": "充填结束（98 %）浇口压力 Inlet pressure at end of fill, 98 % (MPa)",
+                 "p_inlet_max_MPa": "最大浇口压力 Max inlet pressure (MPa)", "clamp_force_kN": "锁模力 Clamp force (kN)",
+                 "T_front_min_C": "流动前沿最低温度 Min flow-front temperature (°C)", "weld_cells": "熔接线格子数 Weld-line cells",
+                 "air_cells": "气穴格子数 Air-trap cells"}
+        for k, nm in names.items():
+            v = s.get(k)
+            w.writerow([nm, "unknown" if v is None else (f"{v:.6g}" if isinstance(v, float) else v)])
+        w.writerow([])
+        w.writerow(["时间 Time (s)", "充满比例 Fill fraction"])
+        for t, fr in res["fill_curve"]:
+            w.writerow([f"{t:.6g}", f"{fr:.6f}"])
+    return path

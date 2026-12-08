@@ -1,0 +1,239 @@
+"""第十四轮（细则-对标SW-14）：塑料填充分析和手算对照。
+
+要真求解器（openInjMoldSim + OpenFOAM 7）：本机 Linux / WSL，或者设 WQ_MOLDFLOW_RUN 用容器
+（moldflow.yml 工作流就是这样跑的）。求解器不在时这些用例跳过（标记 moldflow），不在时只跑最后几个不用求解器的。
+
+手算用“测试用牛顿流体”（粘度恒为 μ）、模具温度 = 熔体温度（等温）：
+- 直条（两侧对称面 = 无限宽平板间流动）：充填时间 = V / Q；浇口压力 Δp = 12 μ Q x / (W h³)（x = 熔体流过的长度）；
+  锁模力（顶面）= Δp · x · W / 2。有限体积法壁厚方向 N 格时压力比精确解低约 1 / (1 + 2N²)，再加流动前沿
+  一两格的混合区，N = 8 时总共低 3–5 %：容差 5 %。
+- 中心浇口圆盘（四分之一，两侧对称面）：Δp = 6 μ Q ln(r / r0) / (π h³)。
+- 熔接线：两端各一个浇口、流量 Q1、Q2：相遇在离第一个浇口 L·Q1 / (Q1 + Q2) 处。
+- 气穴：一端浇口，最后充满的另一端。
+- 短射：给流量、注射压力上限 p_max，到上限时前沿走到 x = p_max W h³ / (12 μ Q)，充满比例 x / L。
+"""
+
+import math
+import os
+
+import pytest
+
+from wenquest import moldflow as MF
+
+MU = 1000.0  # Pa·s
+
+
+def _solver():
+    ok, _why = MF.available()
+    return ok
+
+
+need_solver = pytest.mark.skipif(not _solver(), reason="没有 openInjMoldSim（见 moldflow.yml）")
+
+
+def box_stl(path, L, W, H):
+    quads = [((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)),
+             ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)), ((0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)),
+             ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1))]
+    with open(path, "w") as f:
+        f.write("solid part\n")
+        for a, b, c, d in quads:
+            for tri in ((a, b, c), (a, c, d)):
+                f.write(" facet normal 0 0 0\n  outer loop\n")
+                for p in tri:
+                    f.write("   vertex %.9g %.9g %.9g\n" % (p[0] * L, p[1] * W, p[2] * H))
+                f.write("  endloop\n endfacet\n")
+        f.write("endsolid part\n")
+    return path
+
+
+def strip(tmp, name, N, L=40.0, H=2.0, Q=None, gates=None, **kw):
+    """直条：长 L、厚 H，宽 W = 4 格（两侧对称面），壁厚方向 N 格。"""
+    cell = H / N
+    W = 4 * cell
+    stl = box_stl(os.path.join(tmp, name + ".stl"), L, W, H)
+    if Q is None:
+        Q = L * W * H / 1000.0  # 1 s 充满
+    s = MF.make_setup(stl=stl, inside=(L / 2 + 0.013 * cell, W / 2 + 0.011 * cell, H / 2 + 0.007 * cell),
+                      gates=gates or [(0, W / 2, H / 2, -1, 0, 0, max(W, H))], cell=cell, volume=L * W * H,
+                      material="newtonian_test", mu=MU, T_melt=200, T_mold=200, Q=Q, n_writes=50,
+                      symmetry=[(L / 2, 0, H / 2, 0, -1, 0, L), (L / 2, W, H / 2, 0, 1, 0, L)], **kw)
+    case = MF.write_case(s, os.path.join(tmp, name))
+    assert MF.run(case, timeout=3 * 3600) == 0, open(os.path.join(case, "log.wq")).read()[-2000:]
+    return MF.results(case), dict(L=L, W=W, H=H, Q=Q, cell=cell, N=N)
+
+
+@pytest.fixture(scope="module")
+def strip8(tmp_path_factory):
+    return strip(str(tmp_path_factory.mktemp("s8")), "strip8", 8)
+
+
+def dp_plate(g, x):
+    """平板间泊肃叶流：流过长度 x 的压降（Pa）。"""
+    return 12 * MU * g["Q"] * 1e-6 * x * 1e-3 / (g["W"] * 1e-3 * (g["H"] * 1e-3) ** 3)
+
+
+@need_solver
+def test_strip_fill_time(strip8):
+    r, g = strip8
+    s = r["summary"]
+    assert abs(s["volume_mm3"] - g["L"] * g["W"] * g["H"]) / (g["L"] * g["W"] * g["H"]) < 1e-6  # 网格体积和零件一样
+    assert not s["short_shot"]
+    assert abs(s["fill_time_s"] - 1.0) < 0.02
+
+
+@need_solver
+def test_strip_pressure_and_clamp(strip8):
+    r, g = strip8
+    s = r["summary"]
+    x98 = 0.98 * g["L"]
+    dp = dp_plate(g, x98) / 1e6
+    assert abs(s["p_inlet_end_MPa"] - dp) / dp < 0.05, (s["p_inlet_end_MPa"], dp)
+    clamp = dp * 1e6 * x98 * 1e-3 * g["W"] * 1e-3 / 2 / 1e3  # kN
+    assert abs(s["clamp_force_kN"] - clamp) / clamp < 0.05, (s["clamp_force_kN"], clamp)
+    # 压力沿时间线性上升（前沿每走一段，压降按比例加）：40 %、70 % 两个时刻
+    ip = r["inlet_p"]
+    for t in (0.4, 0.7):
+        p = (float(__import__("numpy").interp(t, ip[:, 0], ip[:, 1])) - r["setup"]["p_air"]) / 1e6
+        want = dp_plate(g, t * g["L"]) / 1e6
+        assert abs(p - want) / want < 0.06, (t, p, want)
+
+
+@need_solver
+def test_strip_air_trap_at_far_end(strip8):
+    r, g = strip8
+    A = r["C"][r["air_trap"]] * 1e3
+    assert len(A) > 0 and A[:, 0].min() > g["L"] - 1.0  # 最后 1 mm 里
+    assert r["summary"]["weld_cells"] == 0
+
+
+@need_solver
+@pytest.mark.parametrize("share", [0.5, 0.25])
+def test_weld_line_position(tmp_path, share):
+    L, H, N = 40.0, 2.0, 4
+    cell = H / N
+    W = 4 * cell
+    gates = [(0, W / 2, H / 2, -1, 0, 0, max(W, H)), (L, W / 2, H / 2, 1, 0, 0, max(W, H))]
+    r, g = strip(str(tmp_path), "weld", N, gates=gates, gate_share=[share, 1 - share])
+    xs = r["C"][r["weld"]][:, 0] * 1e3
+    assert len(xs) > 0
+    want = L * share
+    assert abs(xs.mean() - want) <= cell + 1e-9, (xs.mean(), want)
+    # 气穴也在熔接处（两股熔体之间的空气）
+    A = r["C"][r["air_trap"]][:, 0] * 1e3
+    assert len(A) and abs(A.mean() - want) <= 2 * cell
+
+
+@need_solver
+def test_short_shot_pressure_limit(tmp_path):
+    L, H, N = 40.0, 2.0, 6
+    cell = H / N
+    W = 4 * cell
+    Q = L * W * H / 1000.0
+    g = dict(L=L, W=W, H=H, Q=Q)
+    pmax = 0.5 * dp_plate(g, L) / 1e6  # 只够走一半
+    r, g = strip(str(tmp_path), "limit", N, p_max=pmax)
+    s = r["summary"]
+    assert s["short_shot"] and s.get("over_pressure")
+    assert abs(s["filled_pct"] / 100 - 0.5) < 0.04, s["filled_pct"]  # 算出的压力偏低几个百分点 → 走得稍远
+
+
+def sector_stl(path, r0, R, H, n=96):
+    """四分之一圆环（0°–90°）的 STL：顶、底、内外圆柱面（各 n 段）、两个侧平面。法向朝外。"""
+    ang = [math.pi / 2 * k / n for k in range(n + 1)]
+    tris = []
+    for a0, a1 in zip(ang, ang[1:]):
+        def P(r, a, z):
+            return (r * math.cos(a), r * math.sin(a), z)
+        i0, i1, o0, o1 = P(r0, a0, 0), P(r0, a1, 0), P(R, a0, 0), P(R, a1, 0)
+        I0, I1, O0, O1 = P(r0, a0, H), P(r0, a1, H), P(R, a0, H), P(R, a1, H)
+        tris += [(i0, i1, o1), (i0, o1, o0)]          # 底（朝 −z）
+        tris += [(I0, O0, O1), (I0, O1, I1)]          # 顶
+        tris += [(o0, o1, O1), (o0, O1, O0)]          # 外圆柱
+        tris += [(i0, I0, I1), (i0, I1, i1)]          # 内圆柱（朝轴心）
+    a, b = ang[0], ang[-1]
+    tris += [((r0, 0, 0), (R, 0, 0), (R, 0, H)), ((r0, 0, 0), (R, 0, H), (r0, 0, H))]  # y = 0 面
+    tris += [((0, r0, 0), (0, r0, H), (0, R, H)), ((0, r0, 0), (0, R, H), (0, R, 0))]  # x = 0 面
+    _ = (a, b)
+    with open(path, "w") as f:
+        f.write("solid part\n")
+        for t in tris:
+            f.write(" facet normal 0 0 0\n  outer loop\n")
+            for p in t:
+                f.write("   vertex %.9g %.9g %.9g\n" % p)
+            f.write("  endloop\n endfacet\n")
+        f.write("endsolid part\n")
+    return path
+
+
+@need_solver
+def test_center_gated_disk(tmp_path):
+    R, r0, H, N = 10.0, 3.0, 1.5, 6  # 浇口半径是壁厚的 2 倍：浇口附近才算得上“薄壁径向流”
+    cell = H / N
+    stl = sector_stl(str(tmp_path / "disk.stl"), r0, R, H)
+    Vq = math.pi * (R * R - r0 * r0) * H / 4
+    Qq = Vq / 1000.0  # 四分之一 1 s 充满
+    s = MF.make_setup(stl=stl, inside=(R * 0.5 + 0.013 * cell, R * 0.5 + 0.011 * cell, H / 2 + 0.007 * cell),
+                      gates=[(0, 0, H / 2, -0.70710678, -0.70710678, 0, r0 + 0.1, 0.72)], cell=cell, volume=Vq,
+                      material="newtonian_test", mu=MU, T_melt=200, T_mold=200, Q=Qq, n_writes=50,
+                      vents=[(R * 0.70710678, R * 0.70710678, H / 2, 0.70710678, 0.70710678, 0, R + 1, 0.72)],  # 外圈一整圈出气
+                      symmetry=[(R / 2, 0, H / 2, 0, -1, 0, R), (0, R / 2, H / 2, -1, 0, 0, R)])
+    case = MF.write_case(s, str(tmp_path / "disk"))
+    assert MF.run(case, timeout=3 * 3600) == 0
+    r = MF.results(case)
+    sm = r["summary"]
+    assert abs(sm["volume_mm3"] - Vq) / Vq < 0.01  # 曲面贴合后的网格体积
+    # 外圈开了出气口：熔体到了外圈会漏出去一点，所以“充满”按注进去的量够了、充满比例 ≥ 98 % 算（细则-14 偏差）
+    assert not sm["short_shot"] and sm["fill_time_s"] >= sm["volume_mm3"] / 1000 / Qq - 1e-9
+    # 充满 98 % 时前沿半径 r98：四分之一圆环面积 × 0.98
+    r98 = math.sqrt(r0 * r0 + 0.98 * (R * R - r0 * r0))
+    dp = 6 * MU * 4 * Qq * 1e-6 * math.log(r98 / r0) / (math.pi * (H * 1e-3) ** 3) / 1e6
+    assert abs(sm["p_inlet_end_MPa"] - dp) / dp < 0.05, (sm["p_inlet_end_MPa"], dp)
+    # 充填过程中：充满 50 %、80 %、95 % 时浇口压力和 ln(r / r0) 公式
+    import numpy as np
+
+    fv, ip = r["fill_curve"], r["inlet_p"]
+    for f in (0.5, 0.8, 0.95):
+        t = float(np.interp(f, fv[:, 1], fv[:, 0]))
+        rf = math.sqrt(r0 * r0 + f * (R * R - r0 * r0))
+        want = 6 * MU * 4 * Qq * 1e-6 * math.log(rf / r0) / (math.pi * (H * 1e-3) ** 3) / 1e6
+        got = (float(np.interp(t, ip[:, 0], ip[:, 1])) - r["setup"]["p_air"]) / 1e6
+        assert abs(got - want) / want < 0.05, (f, got, want)
+
+
+# ---------------------------------------------------------------- 不用求解器的
+
+def test_newtonian_test_fluid_files():
+    f = MF.newtonian_files(1234.0)
+    tp = f["thermophysicalProperties.poly"]
+    assert "n 1;" in tp and "D1 2468;" in tp and "A1 0;" in tp  # η = D1 / 2
+    assert "newtonian_test" in MF.materials() and MF.materials()["newtonian_test"]["test"]
+
+
+def test_materials_have_sources():
+    for k, m in MF.materials().items():
+        assert m["source"], k
+        if not m.get("test"):
+            for fn in ("thermophysicalProperties.poly", "cpTable", "kappaTable", "solidificationProperties"):
+                assert os.path.exists(os.path.join(m["dir"], fn)), (k, fn)
+
+
+def test_case_files(tmp_path):
+    stl = box_stl(str(tmp_path / "b.stl"), 20, 10, 2)
+    s = MF.make_setup(stl=stl, inside=(10.1, 5.1, 1.1), gates=[(0, 5, 1, -1, 0, 0, 3), (20, 5, 1, 1, 0, 0, 3)],
+                      cell=0.5, volume=400, material="ps_styron678e", Q=2.0, gate_share=[0.25, 0.75])
+    assert abs(s["end_time"] - 1.3 * 0.4 / 2.0) < 1e-12
+    case = MF.write_case(s, str(tmp_path / "c"))
+    u = open(os.path.join(case, "0.orig", "U")).read()
+    assert "volumetricFlowRate constant 5e-07" in u and "volumetricFlowRate constant 1.5e-06" in u
+    ts = open(os.path.join(case, "system", "topoSetDict")).read()
+    assert ts.count("normalToFace") == 2
+    assert "Vietri" in MF.materials()["ps_styron678e"]["source"]
+    assert os.path.exists(os.path.join(case, "constant", "cpTable"))
+    assert MF.auto_vent(stl, [(0, 5, 1)])[0] == 20  # 默认出气口：离浇口最远的一端
+    assert MF.THICK_CELLS == {"coarse": 4, "medium": 6, "fine": 8}
+    t = MF.make_setup(stl=stl, inside=(10.1, 5.1, 1.1), gates=[(0, 5, 1)], cell=0.5, volume=400, mode="time", fill_time=0.5)
+    assert abs(t["Q"] - 0.8) < 1e-12 and abs(t["end_time"] - 0.65) < 1e-12  # 给充填时间：流量 = 0.4 cm³ / 0.5 s
+    with pytest.raises(ValueError):
+        MF.make_setup(stl=stl, inside=(10.1, 5.1, 1.1), gates=[(0, 5, 1)], cell=0.5, volume=400, mode="pressure")
+    assert abs(MF.cell_size(3.0, "medium") - 0.5) < 1e-12
