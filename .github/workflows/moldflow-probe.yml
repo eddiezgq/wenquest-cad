@@ -12,6 +12,9 @@ on:
         description: 也跑 demo/fill_pack（和实测型腔压力对照，7 个进程并行，较慢）
         type: boolean
         default: true
+      temps:
+        description: crossWLF 虚拟流变仪的熔体温度（°C，空格分开）
+        default: "150 200 250 300"
 jobs:
   probe:
     runs-on: ubuntu-24.04
@@ -27,7 +30,7 @@ jobs:
         shell: bash
         run: |
           apt-get update -qq
-          apt-get install -y -qq wget gnupg software-properties-common ca-certificates git gnuplot python3 > /dev/null
+          apt-get install -y -qq wget gnupg software-properties-common ca-certificates git gnuplot python3 bc > /dev/null
           sh -c "wget -qO - https://dl.openfoam.org/gpg.key | apt-key add -"
           add-apt-repository -y http://dl.openfoam.org/ubuntu
           apt-get update -qq
@@ -67,8 +70,21 @@ jobs:
             (cd src/tutorials/$d && tar czf $W/out/$n.tgz --exclude='processor*' postProcessing log.* $(foamListTimes -latestTime 2>/dev/null | tail -1) 2>/dev/null; \
              tail -30 log.* >> $W/out/$n.run.log 2>&1; true)
           }
+          # 自带算例按 OpenFOAM 早期版本写的，OpenFOAM 7 下要改三处（只改算例输入，不改求解器）：
+          # 1 taitEq：边界条件关键字 kappaName 在 OF7 改名 kappa
+          sed -i 's/kappaName /kappa /' src/tutorials/test/taitEq/org0/T
+          # 2 shearModulus：OF7 的 changeDictionary 不认 dictionaryReplacement 外壳，改用 foamDictionary 改同样两项
+          sed -i -e 's#^changeDictionary -instance system .*#foamDictionary system/controlDict -entry endTime -set 0.005001; foamDictionary system/controlDict -entry writeInterval -set 1e-7#' \
+                 -e 's#^changeDictionary -instance constant .*#foamDictionary constant/solidificationProperties -entry shrRateLimEl -set 1e10#' \
+                 src/tutorials/test/shearModulus/Allrun
+          # 3 crossWLF：温度是 doe.py 填进去的占位符；按 doe.py 的做法每个温度复制一份；末尾 writeCellCentres 在 OF7 已没有（只是写网格中心，不影响结果）
+          sed -i 's/^writeCellCentres/true/' src/tutorials/test/crossWLF/case_00_org/Allrun
+          for T in ${{ inputs.temps }}; do
+            cp -r src/tutorials/test/crossWLF/case_00_org src/tutorials/test/crossWLF/T$T
+            sed -i "s/PY_PL_HLD_01/$(echo "$T + 273.15" | bc)/" src/tutorials/test/crossWLF/T$T/org0/T
+          done
           run_case test/shearModulus Allrun 1500
-          run_case test/crossWLF/case_00_org Allrun 1500
+          for T in ${{ inputs.temps }}; do run_case test/crossWLF/T$T Allrun 1500; done
           run_case test/heatTransfer AllRun 1500
           run_case test/taitEq AllRun 1500
           if [ "${{ inputs.demo }}" = "true" ]; then run_case demo/fill_pack AllRun 5400; fi
