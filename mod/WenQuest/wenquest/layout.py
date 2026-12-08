@@ -336,6 +336,20 @@ PIPING = [
     "WQ_PipeExport",
 ]
 
+# 模具（第十三轮）
+MOLD = [
+    "WQ_DraftAnalysis",
+    "WQ_UndercutAnalysis",
+    "|",
+    "WQ_MoldScale",
+    "WQ_PartingLine",
+    "WQ_ShutOff",
+    "WQ_CoreCavity",
+    "WQ_SideCore",
+    "|",
+    "WQ_MoldList",
+]
+
 # 每种文档的页：(键, 中文, 英文, 内容)
 PAGES = {
     "part": [
@@ -345,6 +359,7 @@ PAGES = {
         ("weldment", "焊件", "Weldments", WELDMENT),
         ("surface", "曲面", "Surfaces", SURFACE),
         ("evaluate", "评估", "Evaluate", EVALUATE),
+        ("mold", "模具", "Mold Tools", MOLD),
         ("simulation", "仿真", "Simulation", SIMULATION),
         ("render", "渲染", "Render", RENDER),
         ("electrical", "电气", "Electrical", ELECTRICAL),

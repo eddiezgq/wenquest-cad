@@ -2714,6 +2714,106 @@ def part_rows_wq12():
         ["WQ_PipeHard", "WQ_PipeTube", "WQ_PipeDrawing"])
 
 
+WQ13 = "模具服务器实测通过（细则-对标SW-13）："
+
+
+def part_rows_wq13():
+    """第十三轮（细则-对标SW-13）：10.10 的模具部分。缩放、分型线、关闭曲面、型芯 / 型腔（体积守恒和手算）、侧抽、清单。"""
+    import csv
+    import math
+    import tempfile
+
+    import Part
+
+    from wenquest import mold
+
+    got, bad = [], []
+
+    def check(ok, text):
+        (got if ok else bad).append(text)
+
+    seen = []
+    mold.ASK.update(warn=seen.append, info=seen.append)
+    doc = App.newDocument("Mold13")
+    d = App.Vector(0, 0, 1)
+    blk = doc.addObject("Part::Feature", "Blk")
+    blk.Shape = Part.makeBox(100, 60, 20)
+    sc = mold.make_scale(doc, blk, 0.5)
+    check(abs(sc.Shape.Volume - 120000 * 1.005 ** 3) < 1e-6,
+          "缩放 0.5%：体积 {:.3f}（手算 120000 × 1.005³ = {:.3f}）".format(sc.Shape.Volume, 120000 * 1.005 ** 3))
+    H, R0 = 60.0, 30.0
+    R1 = R0 + H * math.tan(math.radians(3))
+    bowl = Part.makeCone(R0, R1, H).cut(Part.makeCone(R0 - 3, R1 - 3, H - 3, App.Vector(0, 0, 3)))
+    pr = mold.parting(bowl, d)
+    check(abs(pr["parting"].Length - 2 * math.pi * R1) < 1e-6,
+          "碗（3° 拔模）分型线 {:.4f}（手算 π × 口径 = {:.4f}）".format(pr["parting"].Length, 2 * math.pi * R1))
+    pr = mold.parting(Part.makeSphere(30), d)
+    check(abs(pr["parting"].Length - 60 * math.pi) < 1e-6, "球 R30 分型线（赤道）{:.4f}（手算 {:.4f}）".format(
+        pr["parting"].Length, 60 * math.pi))
+    plate = Part.makeBox(100, 60, 10).cut(Part.makeCylinder(10, 10, App.Vector(30, 30, 0)))
+    fs = mold.shutoff_faces(mold.parting(plate, d)["openings"])
+    check(len(fs) == 1 and abs(fs[0].Area - 100 * math.pi) < 1e-6,
+          "Φ20 通孔关闭曲面面积 {:.3f}（手算 {:.3f}）".format(fs[0].Area if fs else 0, 100 * math.pi))
+    p = doc.addObject("Part::Feature", "Box")
+    p.Shape = Part.makeBox(60, 40, 20)
+    m = mold.make_mold(doc, p, (0, 0, 1), 20.0)
+    check(abs(m.CoreShape.Volume - 160000) < 1e-6 and abs(m.CavityShape.Volume - 272000) < 1e-6,
+          "方块平分型：型芯 {:.1f}、型腔 {:.1f}（手算 160000、272000）".format(m.CoreShape.Volume, m.CavityShape.Volume))
+    for name, shp in (("碗", bowl), ("带孔板", plate)):
+        q = doc.addObject("Part::Feature", "P_" + ("bowl" if name == "碗" else "plate"))
+        q.Shape = shp
+        mm = mold.make_mold(doc, q, (0, 0, 1), 15.0)
+        bv = mold.block_for(shp, d, 15.0).Volume
+        tot = mm.CoreShape.Volume + mm.CavityShape.Volume + shp.Volume
+        check(abs(tot - bv) / bv < 1e-6 and mm.CoreShape.common(mm.CavityShape).Volume < 1e-6,
+              "{}：型芯 + 型腔 + 零件 = {:.1f}（模块 {:.1f}），两块不重叠".format(name, tot, bv))
+    part = Part.makeBox(60, 40, 20).cut(Part.makeCylinder(5, 15, App.Vector(60, 20, 10), App.Vector(-1, 0, 0)))
+    ps = doc.addObject("Part::Feature", "SidePart")
+    ps.Shape = part
+    ms = mold.make_mold(doc, ps, (0, 0, 1), 20.0)
+    sq = doc.addObject("Part::Feature", "SideSketch")
+    sq.Shape = Part.Face(Part.makePolygon([App.Vector(80, 10, 0), App.Vector(80, 30, 0), App.Vector(80, 30, 20),
+                                           App.Vector(80, 10, 20), App.Vector(80, 10, 0)]))
+    side = mold.make_side_core(doc, ms, sq, (-1, 0, 0), 35.0)
+    want = 8000 + math.pi * 25 * 15
+    check(abs(side.Shape.Volume - want) < 1e-6, "侧抽体积 {:.3f}（手算 20³ + π·5²·15 = {:.3f}）".format(
+        side.Shape.Volume, want))
+    f = mold.export_csv(ms, tempfile.mkdtemp())
+    check(len(list(csv.DictReader(open(f, encoding="utf-8-sig")))) == 3, "模具清单：型腔、型芯、侧抽 3 行，导出 CSV")
+    mold.show_parts(ms)
+    for o in doc.Objects:
+        if o.Name.startswith(("P_", "Box", "Blk", "MoldScale", "Mold")) and getattr(o, "WQMoldView", "") != ms.Name \
+                and FreeCAD_gui():
+            o.ViewObject.Visibility = False
+    shots = []
+    try:
+        App.setActiveDocument(doc.Name)
+        Gui.activateView("Gui::View3DInventor", True)
+        v = Gui.ActiveDocument.ActiveView
+        for o in doc.Objects:
+            if getattr(o, "WQMoldView", "") == ms.Name and o.Name.startswith("Mold_cavity"):
+                o.Placement.Base = App.Vector(0, 0, 40)  # 型腔抬起来看得见里面
+        v.viewIsometric()
+        v.fitAll()
+        _pump(0.5)
+        sp = os.path.join(SHOTS, "10_10_mold.png")
+        v.saveImage(sp, 1200, 800, "White")
+        shots.append(os.path.basename(sp))
+    except Exception:                                # noqa: BLE001
+        pass
+    good = not bad
+    prev = RESULTS.get("10.10", {})
+    pre = prev.get("note", "").split("。模具在第十三轮做")[0] if prev.get("status") == "半" else ""
+    row("10.10", "有" if (good and pre) else ("半" if good else "错"),
+        (pre + "。" if pre else "") + (WQ13 if good else "【没过】" + "；".join(bad) + "。过了的：")
+        + "“模具”页：" + "；".join(got) + "；电气、管路、模具都有了，按对标表规矩④改“有”（Eddie 电脑在 2027-01-04 月验）",
+        list(prev.get("shots", [])) + shots, ["WQ_PartingLine", "WQ_CoreCavity", "WQ_SideCore"])
+
+
+def FreeCAD_gui():
+    return bool(getattr(App, "GuiUp", 0))
+
+
 def FreeCADPlacement(base):
     return App.Placement(base, App.Rotation())
 
@@ -2840,6 +2940,16 @@ def main():
             RESULTS["10.10"] = {"status": "错", "note": "第十二轮实测程序出错：" + traceback.format_exc()[-600:],
                                 "shots": []}
             log("12 wq", "ERROR", traceback.format_exc())
+        try:
+            import wenquest.mold  # noqa: F401 — 第十三轮在才测
+        except ImportError:
+            return
+        try:
+            part_rows_wq13()
+        except Exception:                            # noqa: BLE001
+            RESULTS["10.10"] = {"status": "错", "note": "第十三轮实测程序出错：" + traceback.format_exc()[-600:],
+                                "shots": []}
+            log("13 wq", "ERROR", traceback.format_exc())
 
     # 第五轮放在最后：asm_all、other_rows 里有 5.13、5.14、7.x 的老判定（只看插件在不在），不能盖掉实测结果
     for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows,

@@ -252,6 +252,10 @@ def register():
     from . import pipinggui
 
     pipinggui.register()
+
+    from . import mold
+
+    mold.register()
     from .fillets import FaceFilletCommand, FilletExpertCommand, FullRoundCommand, VariableFilletCommand
 
     Gui.addCommand("WQ_VariableFillet", VariableFilletCommand())

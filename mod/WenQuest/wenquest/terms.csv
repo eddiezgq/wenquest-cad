@@ -239,3 +239,9 @@ WQ_PipeTube,,,,弯管,Tube,管路;弯管;tubing;YBC;弯曲半径,
 WQ_PipeCheck,,,,管路检查,Piping Check,管路;干涉;弯曲半径;直段;检查,
 WQ_PipeDrawing,,,,管段图,Spool Drawing,管路;管段图;轴测;切管表;spool,
 WQ_PipeExport,,,,导出管表,Export Tables,管路;切管表;BOM;YBC;CSV;导出,
+WQ_MoldScale,,比例缩放,Scale,,,模具;缩放;收缩率;shrink,待核
+WQ_PartingLine,,分型线,Parting Lines,,,模具;分型线;开模方向,待核
+WQ_ShutOff,,关闭曲面,Shut-off Surfaces,,,模具;关闭曲面;补孔;shut-off,待核
+WQ_CoreCavity,,切削分割,Tooling Split,,,模具;型芯;型腔;分型面;core;cavity,待核
+WQ_SideCore,,型芯,Core,,,模具;侧抽;斜顶;侧型芯,待核
+WQ_MoldList,,,,模具清单,Mold List,模具;清单;尺寸;体积;CSV,

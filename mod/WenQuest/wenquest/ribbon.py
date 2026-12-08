@@ -128,7 +128,8 @@ ICON_FROM = {"WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "T
              "WQ_NewFolder": "Std_Group", "WQ_DissolveFolder": "Std_Group", "WQ_SuppressFolder": "Std_Group",
              "WQ_PdmPanel": "WQ_PdmPanel", "WQ_PdmNewVault": "WQ_PdmNewVault", "WQ_PdmOpenVault": "WQ_PdmOpenVault", "WQ_PdmAdd": "WQ_PdmAdd", "WQ_PdmCheckOut": "WQ_PdmCheckOut", "WQ_PdmCheckIn": "WQ_PdmCheckIn", "WQ_PdmUndoCheckOut": "WQ_PdmUndoCheckOut", "WQ_PdmSubmit": "WQ_PdmSubmit", "WQ_PdmApprove": "WQ_PdmApprove", "WQ_PdmReject": "WQ_PdmReject", "WQ_PdmChange": "WQ_PdmChange", "WQ_PdmCard": "WQ_PdmCard", "WQ_PdmHistory": "WQ_PdmHistory", "WQ_PdmWhereUsed": "WQ_PdmWhereUsed", "WQ_PdmVerify": "WQ_PdmVerify",
              "WQ_ConnPoint": "WQ_ConnPoint", "WQ_HarnessRoute": "WQ_HarnessRoute", "WQ_WireLibrary": "WQ_WireLibrary", "WQ_HarnessWireList": "WQ_HarnessWireList", "WQ_HarnessCheck": "WQ_HarnessCheck", "WQ_HarnessFlatten": "WQ_HarnessFlatten", "WQ_HarnessExport": "WQ_HarnessExport",
-             "WQ_PipeLibrary": "WQ_PipeLibrary", "WQ_PipeRoute": "WQ_PipeRoute", "WQ_PipeHard": "WQ_PipeHard", "WQ_PipeTube": "WQ_PipeTube", "WQ_PipeCheck": "WQ_PipeCheck", "WQ_PipeDrawing": "WQ_PipeDrawing", "WQ_PipeExport": "WQ_PipeExport"}
+             "WQ_PipeLibrary": "WQ_PipeLibrary", "WQ_PipeRoute": "WQ_PipeRoute", "WQ_PipeHard": "WQ_PipeHard", "WQ_PipeTube": "WQ_PipeTube", "WQ_PipeCheck": "WQ_PipeCheck", "WQ_PipeDrawing": "WQ_PipeDrawing", "WQ_PipeExport": "WQ_PipeExport",
+             "WQ_MoldScale": "WQ_MoldScale", "WQ_PartingLine": "WQ_PartingLine", "WQ_ShutOff": "WQ_ShutOff", "WQ_CoreCavity": "WQ_CoreCavity", "WQ_SideCore": "WQ_SideCore", "WQ_MoldList": "WQ_MoldList"}
 
 
 def command_action(cmd, parent):
