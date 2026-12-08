@@ -28,7 +28,7 @@ jobs:
           WQ_MOLDFLOW_WSL: Ubuntu
           PYTHONIOENCODING: utf-8
         run: |
-          python -m pip install -q numpy
+          python -m pip install -q numpy pytest
           New-Item -ItemType Directory -Force C:\wqfill | Out-Null
           $code = @'
           import os, sys, time, json
