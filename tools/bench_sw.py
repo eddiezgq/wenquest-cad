@@ -2393,14 +2393,18 @@ def part_rows_wq10():
     rec = v.record(rel)
     tmp = os.path.join(tempfile.mkdtemp(), "v2.FCStd")
     v.get_version(rel, 2, tmp)
-    check([x["n"] for x in rec["versions"]] == [1, 2, 3] and pdm.sha256_file(tmp) == shas[1],
-          "检入 3 次 → 版本 1、2、3，取第 2 版和当时逐字节一样（SHA-256 {}…）".format(shas[1][:12]))
+    # 最后那次检入（不带说明）一般内容没变、不多存；工程图页保存后被重算时文件字节会变，就多存一版——都对
+    check([x["sha"] for x in rec["versions"][:3]] == shas and pdm.sha256_file(tmp) == shas[1],
+          "检入 3 次 → 版本 1、2、3（共 {} 版），取第 2 版和当时逐字节一样（SHA-256 {}…）".format(
+              len(rec["versions"]), shas[1][:12]))
+    n_before = len(rec["versions"])
     pdmgui.checkout()
     pdmgui.rollback(v.abspath(rel), 2, "回退")
     rec = v.record(rel)
     d = App.ActiveDocument
-    check(len(rec["versions"]) == 4 and rec["versions"][3]["sha"] == shas[1],
-          "回退到第 2 版 → 第 4 版 = 第 2 版，第 3 版还在")
+    check(len(rec["versions"]) == n_before + 1 and rec["versions"][-1]["sha"] == shas[1]
+          and rec["versions"][2]["sha"] == shas[2],
+          "回退到第 2 版 → 第 {} 版 = 第 2 版，第 3 版还在".format(len(rec["versions"])))
     # 抢锁
     wins = pdm.race(root, rel, 20, 10)
     check(set(wins) == {1}, "20 个进程同时检出、重复 10 次，每次赢的个数 {}".format(sorted(set(wins))))
