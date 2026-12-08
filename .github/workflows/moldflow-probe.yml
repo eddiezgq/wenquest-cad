@@ -32,16 +32,20 @@ jobs:
           git clone --depth 1 --branch "${{ inputs.ref }}" https://github.com/krebeljk/openInjMoldSim.git src
           cd src
           git log -1 --format='%H %ad %s' | tee ../probe-commit.txt
-          ls -R | head -80 | tee ../probe-tree.txt
-          set +e
+          ls -R > ../probe-tree.txt
+          cp LICENSE.md ../probe-license.txt || true
+          set +e +o pipefail
           source /opt/openfoam7/etc/bashrc
-          set -e
-          (./Allwmake 2>&1 || true) | tail -60 | tee ../probe-build.txt
-          which openInjMoldSim || ls $FOAM_USER_APPBIN || true
+          cd applications/solvers/multiphase/openInjMoldSim
+          ./Allwmake > ../../../../../probe-build-full.txt 2>&1
+          echo "Allwmake rc=$?" >> ../../../../../probe-build-full.txt
+          tail -80 ../../../../../probe-build-full.txt > ../../../../../probe-build.txt
+          (which openInjMoldSim; ls -la $FOAM_USER_APPBIN) >> ../../../../../probe-build.txt 2>&1
+          true
       - name: 跑自带算例（验证用的先跑）
         shell: bash
         run: |
-          set +e
+          set +e +o pipefail
           source /opt/openfoam7/etc/bashrc
           cd src/tutorials 2>/dev/null || cd src
           find . -name Allrun | sort | tee ../../probe-cases.txt
