@@ -2375,7 +2375,8 @@ def part_rows_wq10():
         env[pdm.USER_ENV] = user
         env["PYTHONIOENCODING"] = "utf-8"
         src = "import sys; sys.path.insert(0, sys.argv[1]); from wenquest import pdm; v = pdm.Vault(sys.argv[2])\n" + code
-        r = subprocess.run([py, "-c", src, mod, root], capture_output=True, env=env, timeout=120)
+        r = subprocess.run([py, "-c", src, mod, root], capture_output=True, env=env, timeout=120,
+                           **getattr(pdm, "no_window", dict)())
         return (r.stdout + r.stderr).decode("utf-8", "replace").strip()
 
     pdmgui.checkout()

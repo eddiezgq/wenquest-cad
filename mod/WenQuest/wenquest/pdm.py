@@ -120,7 +120,18 @@ except pdm.Locked:
 """
 
 
-def race(vault_root, rel, n=20, rounds=10, delay=1.5):
+def no_window():
+    """Windows 上从界面程序起 python.exe 子进程：不弹控制台窗口（否则每个子进程开一个终端窗口，
+    Eddie 电脑上这样起 20 个会卡住，12-07 实测）。"""
+    import subprocess
+    import sys
+
+    if sys.platform == "win32":
+        return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+    return {}
+
+
+def race(vault_root, rel, n=20, rounds=10, delay=8.0):
     """n 个进程同时检出同一个文件，重复 rounds 次；返回每次赢的个数（应该全是 1）。"""
     import subprocess
 
@@ -138,8 +149,17 @@ def race(vault_root, rel, n=20, rounds=10, delay=1.5):
         go = time.time() + delay
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
         ps = [subprocess.Popen([py, "-c", RACE_SCRIPT, mod, v.root, "u{}".format(i), str(go), rel], env=env,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) for i in range(n)]
-        outs = [p.communicate(timeout=120)[0].decode("utf-8", "replace").strip() for p in ps]
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, **no_window())
+              for i in range(n)]
+        outs = []
+        for p in ps:
+            try:
+                outs.append(p.communicate(timeout=120)[0].decode("utf-8", "replace").strip())
+            except subprocess.TimeoutExpired:
+                for q in ps:  # 不留下卡住的进程
+                    if q.poll() is None:
+                        q.kill()
+                raise PdmError("抢锁测试有进程 2 分钟没结束", "Race helper timed out")
         if outs.count("WIN") + outs.count("LOST") != n:
             raise PdmError("抢锁测试有进程出错：{}".format(outs), "Race helper failed")
         wins.append(outs.count("WIN"))
