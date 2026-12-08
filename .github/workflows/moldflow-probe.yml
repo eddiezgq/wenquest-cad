@@ -64,7 +64,7 @@ jobs:
             local t0=$(date +%s)
             (cd src/tutorials/$d && timeout $3 bash ./$2 > $W/out/$n.run.log 2>&1; echo $? > $W/out/$n.rc)
             echo "== $d rc=$(cat $W/out/$n.rc) $(( $(date +%s) - t0 ))s" | tee -a $W/probe-run.txt
-            (cd src/tutorials/$d && tar czf $W/out/$n.tgz --exclude='processor*' postProcessing log.* 2>/dev/null; \
+            (cd src/tutorials/$d && tar czf $W/out/$n.tgz --exclude='processor*' postProcessing log.* $(foamListTimes -latestTime 2>/dev/null | tail -1) 2>/dev/null; \
              tail -30 log.* >> $W/out/$n.run.log 2>&1; true)
           }
           run_case test/shearModulus Allrun 1500
