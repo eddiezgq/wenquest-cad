@@ -253,6 +253,8 @@ def build_setup(fill, cell=None):
     s = MF.make_setup(**kw)
     if MF.estimate(shape.Volume, cell)[0] < 4000:
         s["nproc"] = 1
+    if os.environ.get("WQ_MOLDFLOW_NPROC"):  # 指定进程数（服务器验收用 1：WSL1 里多进程把机器压垮过）
+        s["nproc"] = max(1, int(os.environ["WQ_MOLDFLOW_NPROC"]))
     return s, d
 
 

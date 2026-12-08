@@ -466,7 +466,8 @@ def _no_window():
 def start(case):
     """后台开始跑 Allrun，返回 Popen（输出写 case/log.wq）。"""
     log = open(os.path.join(case, "log.wq"), "w", encoding="utf-8")
-    return subprocess.Popen(command(case, "bash ./Allrun"), stdout=log, stderr=subprocess.STDOUT, **_no_window())
+    # 降低优先级：算的时候问渠 CAD 界面还要响应
+    return subprocess.Popen(command(case, "nice -n 10 bash ./Allrun"), stdout=log, stderr=subprocess.STDOUT, **_no_window())
 
 
 FULL = 0.995   # 充满比例到这个数算充满（剩下的是被压缩的空气）
