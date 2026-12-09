@@ -47,7 +47,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: 生成教学臂整机装配（freecad-ai-parts ADR-0200 复核用）
+      - name: 生成教学臂整机装配（freecad-ai-parts ADR-0203 复核用）
         shell: pwsh
         working-directory: ai
         env:

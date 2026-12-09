@@ -388,7 +388,7 @@ def check_volume():
 
 
 def check_arm_volumes():
-    """整机零件体积（freecad-ai-parts ADR-0200）：服务器上用待测提交生成教学臂装配，问渠 CAD 读回，
+    """整机零件体积（freecad-ai-parts ADR-0203）：服务器上用待测提交生成教学臂装配，问渠 CAD 读回，
     面板同一个函数认零件，每个自制件的 Shape.Volume 与零件表（cad-result.json）相对差 < 1e-4"""
     import Part
 
