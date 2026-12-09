@@ -1,0 +1,80 @@
+# 问渠有限元服务器实测（freecad-ai-parts docs/wenquest-fea/细则-F1.md 第五节第 5 步；12-08 Eddie：“能在服务器验证的就不要本机验证”）。
+# 从本仓库发布版取问渠 CAD 安装包（不重新打包），静默安装，把 AI 工作台换成 freecad-ai-parts 待测提交，
+# 用安装包自带的 Python、CalculiX、Gmsh 跑 F1 安全底线的回归题（书例，逐条对手算 / 解析解）。手动运行。
+name: Benchmark FEA
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 发布版标签
+        default: v0.19.0-beta
+      ai_commit:
+        description: freecad-ai-parts 待测提交（完整 40 位）
+        required: true
+      tests:
+        description: 要跑的回归题（pytest 路径，空格分开）
+        default: >-
+          tests/test_fea_safety_floor_rigid.py tests/test_fea_safety_floor_buckling.py
+          tests/test_fea_safety_floor_temp.py tests/test_fea_safety_floor_dynamics.py
+          tests/test_fea_f5.py::test_sdof_harmonic_amplification tests/test_fea_f5.py::test_sdof_step_load
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - name: 取安装包
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ inputs.tag }}" --repo "${{ github.repository }}" --pattern "*.exe" --dir pkg && ls -l pkg
+      - uses: actions/checkout@v4
+        with:
+          repository: eddiezgq/freecad-ai-parts
+          ref: ${{ inputs.ai_commit }}
+          path: ai
+      - name: 静默安装、换上待测的 AI 工作台
+        shell: pwsh
+        working-directory: ai
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          $setup = (Get-ChildItem ..\pkg -Filter *.exe | Select-Object -First 1).FullName
+          $dir = "C:\wq-fea-bench"
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$dir", "/LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 30; throw "安装失败 $($p.ExitCode)" }
+          $env_ = if (Test-Path "$dir\env\python.exe") { "$dir\env" } else { "$dir\bin" }      # 问渠 CAD 是 conda 环境；FEA 版是 bin
+          $py = "$env_\python.exe"
+          $lib = Get-ChildItem $dir -Recurse -Directory -Filter lib | Where-Object { $_.Parent.Name -eq "FreeCADAIParts" } | Select-Object -First 1
+          if (-not $lib) { throw "安装目录里没有 Mod\FreeCADAIParts\lib" }
+          & $py -m freecad_addon.bundle "$env:RUNNER_TEMP\ailib"
+          if ($LASTEXITCODE -ne 0) { throw "bundle" }
+          Copy-Item -Recurse -Force "$env:RUNNER_TEMP\ailib\*" $lib.FullName
+          "PY=$py" >> $env:GITHUB_ENV
+          "AILIB=$($lib.FullName)" >> $env:GITHUB_ENV
+          "WQENV=$env_" >> $env:GITHUB_ENV
+          Write-Host "装在 $dir；Python $py；AI 工作台 $($lib.FullName)"
+      - name: 用安装包的求解器跑回归题
+        shell: pwsh
+        working-directory: ai
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          $env:PATH = "$env:WQENV;$env:WQENV\Library\mingw-w64\bin;$env:WQENV\Library\usr\bin;$env:WQENV\Library\bin;$env:WQENV\Scripts;$env:PATH"
+          $env:PYTHONPATH = "$env:AILIB"                   # 装进去的那份（与 tests 同一提交）；要验的是安装包的 Python、CalculiX、Gmsh
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\bench" | Out-Null
+          Remove-Item Env:FAP_CCX -ErrorAction SilentlyContinue
+          & $env:PY -c "import analysis, sys; from analysis.common.solvers import find_ccx, ccx_version; c = find_ccx(); print('analysis from', analysis.__file__); print('ccx', c, ccx_version(c) if c else None); sys.exit(0 if c else 1)"
+          if ($LASTEXITCODE -ne 0) { throw "安装包里找不到 CalculiX" }
+          & $env:PY -m pip install -q pytest
+          $t = "${{ inputs.tests }}" -split '\s+' | Where-Object { $_ }
+          & $env:PY -m pytest -v -p no:cacheprovider --junitxml "$env:RUNNER_TEMP\bench\junit.xml" @t 2>&1 | Tee-Object "$env:RUNNER_TEMP\bench\log.txt"
+          if ($LASTEXITCODE -ne 0) { throw "有没过的题，见 log.txt" }
+      - name: 结果
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-fea
+          path: ${{ runner.temp }}/bench
+          if-no-files-found: warn
