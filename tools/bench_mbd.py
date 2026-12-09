@@ -610,6 +610,49 @@ def check_gears():
             App.closeDocument(e["doc"].Name)
 
 
+def check_error_where():
+    """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
+    “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
+    import re
+
+    from PySide import QtWidgets
+
+    doc, _a2 = cardan_doc("locked", 30.0)
+    p = open_panel()
+    if not hasattr(p, "point_at"):
+        p.close()
+        App.closeDocument(doc.Name)
+        return
+    try:
+        assert p.load_document(doc) is True, p.status.text()
+        assert p.add_element({"id": "O1", "type": "joint", "joint_type": "orientation", "part_i": "ShaftIn",
+                              "part_j": "ShaftOut", "point_mm": [0, 0, 0]}), p.status.text()
+        bodies = {b["id"]: b.get("source", "") for b in p.model["bodies"]}
+        drive = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute" and "ShaftIn" in bodies.get(j["body_j"], ""))
+        assert p.set_drive(drive, "speed", 60), p.status.text()
+        p.kind.setCurrentIndex(p.kind.findData("kinematic"))
+        assert p.compute() is True, p.status.text()
+        pump(lambda: not p.busy)
+        item = (getattr(p, "problems", None) or [None])[0]
+        assert item is not None, p.status.text()
+        r = p.point_at(p._current_model()[0], item)
+        sel = {o.Name for o in Gui.Selection.getSelection()}
+        got = {o.Name for o in r["objects"]} | {o.Label for o in r["objects"]} | {getattr(o, "ElementId", "") for o in r["objects"]}
+        dlg = p.problem_dialog
+        lst = dlg.findChild(QtWidgets.QListWidget)
+        texts = [lst.item(k).text() for k in range(lst.count())] + [dlg.windowTitle()]
+        cjk = [t for t in texts if re.search(r"[\u4e00-\u9fff]", t)]
+        en = not re.search(r"[\u4e00-\u9fff]", p.check_btn.text())
+        s = grab("error_where", dlg)
+        dlg.close()
+        ok = p.data is None and item["joints"] and sel == {o.Name for o in r["objects"]} and set(item["joints"]) <= got \
+            and (not en or not cjk)
+        record("error_where", ok, f"锁死：错误指出运动副 {item['joints']}；点那一条选中 {sorted(sel)}；英文界面列表里的中文 {cjk[:1]}", [s])
+    finally:
+        p.close()
+        App.closeDocument(doc.Name)
+
+
 def check_volume():
     """OCCT 读回 STEP 体积诊断（docs/诊断/OCCT读回STEP体积.md 末节）：j1 舵盘法兰读回实体，问渠 CAD 的 Shape.Volume
     应等于自适应 / GK 积分的 18120.3 mm³（云端 cadquery-ocp 7.8.1 算出 18120.34 / 18120.36），实体合法；
@@ -663,7 +706,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_error_where, check_volume, check_arm_volumes):
         try:
             f()
         except Exception:                               # noqa: BLE001
