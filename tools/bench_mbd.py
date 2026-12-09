@@ -370,6 +370,73 @@ def check_verify():
         App.closeDocument(doc.Name)
 
 
+def turntable_doc(name):
+    """转盘（钢 Ø200×10，绕 z 转动副装在机架上）+ 盘上滑块（钢 10×10×10，质心离轴 50 mm，沿盘的 x 方向移动副）"""
+    import Materials
+    import Part
+
+    from freecad_addon.fc import mbd_mates as MMt
+
+    doc = App.newDocument(name)
+    fr = doc.addObject("Part::Feature", "Frame")
+    fr.Shape = Part.makeBox(40, 40, 10, App.Vector(-20, -20, -40))
+    disk = doc.addObject("Part::Feature", "Disk")
+    disk.Shape = Part.makeCylinder(100, 10, App.Vector(0, 0, -10))
+    sl = doc.addObject("Part::Feature", "Slider")
+    sl.Shape = Part.makeBox(10, 10, 10, App.Vector(45, -5, 0))
+    mat = Materials.MaterialManager().getMaterial(STEEL)
+    for o in (fr, disk, sl):
+        o.ShapeMaterial = mat
+    doc.recompute()
+    MMt.build_assembly(doc, [fr, disk, sl], "Frame", [
+        {"part1": "Frame", "part2": "Disk", "type": "revolute", "name": "Spin", "axis": [0, 0, 1], "point_mm": [0, 0, 0]},
+        {"part1": "Disk", "part2": "Slider", "type": "translational", "name": "Rail", "axis": [1, 0, 0], "point_mm": [50, 0, 5]}])
+    return doc
+
+
+def check_ref_body():
+    """力的参考零件（ADR-0204，细则-0.7.6 第九节第 5 项，对标 Adams 1.10）：转盘 60 rpm，盘上滑块受沿盘径向的恒力 F，
+    方向跟着转盘转（加力对话框“方向跟着谁转”选转盘）。相对转盘 r̈ = F/m + ω²r → r(t) = (r0 + F/(mω²))·cosh ωt − F/(mω²)"""
+    import numpy as np
+
+    from freecad_addon.gui import mbd_elements as ME
+
+    if not hasattr(ME, "assembly_parts"):
+        return
+    doc = turntable_doc("refbody")
+    p = open_panel()
+    try:
+        assert p.load_document(doc) is True, p.status.text()
+        bodies = {b["id"]: b for b in p.model["bodies"]}
+        sid = next(b for b, v in bodies.items() if "Slider" in v.get("source", ""))
+        m = bodies[sid]["mass_kg"]
+        r0 = float(np.hypot(*bodies[sid]["cm_mm"][:2])) / 1000
+        F = 0.001
+        fd = ME.ForceDialog(p, "F1", {"name": "Slider", "body": sid, "part": "Slider", "point_mm": bodies[sid]["cm_mm"]},
+                            [1, 0, 0], parts=ME.assembly_parts(p.assembly))
+        fd.mag.setText(str(F))
+        fd.follow.setCurrentIndex(fd.follow.findData("Disk"))
+        assert p.add_element(fd.build()), p.status.text()
+        spin = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute")
+        assert p.set_drive(spin, "speed", 60), p.status.text()
+        p.gravity.setCurrentIndex(p.gravity.findData("none"))
+        d = run(p, 0.2, 40)
+        t = np.array(d["times_s"])
+        c = np.array(d["bodies"][sid]["cm_mm"]) / 1000
+        r = np.hypot(c[:, 0], c[:, 1])
+        w = 2 * math.pi
+        a = F / (m * w * w)
+        hand = (r0 + a) * np.cosh(w * t) - a
+        err = float(np.max(np.abs(r - hand)))
+        p.show_frame(10 ** 6)
+        s = grab("ref_body")
+        record("ref_body", err < 1e-7, f"m = {m:.6f} kg，r0 = {r0 * 1000:.3f} mm，F = {F} N 跟着转盘转，ω = 2π rad/s：t = 0.2 s 时"
+               f" r = {r[-1] * 1000:.6f} mm，手算 {hand[-1] * 1000:.6f} mm，全程最大差 {err:.2e} m", [s])
+    finally:
+        p.close()
+        App.closeDocument(doc.Name)
+
+
 def check_volume():
     """OCCT 读回 STEP 体积诊断（docs/诊断/OCCT读回STEP体积.md 末节）：j1 舵盘法兰读回实体，问渠 CAD 的 Shape.Volume
     应等于自适应 / GK 积分的 18120.3 mm³（云端 cadquery-ocp 7.8.1 算出 18120.34 / 18120.36），实体合法；
@@ -418,7 +485,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_volume, check_arm_volumes):
         try:
             f()
         except Exception:                               # noqa: BLE001
