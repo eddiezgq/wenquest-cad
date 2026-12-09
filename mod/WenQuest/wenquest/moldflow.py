@@ -424,9 +424,41 @@ def runner_prefix():
     return os.environ.get("WQ_MOLDFLOW_RUN", "")
 
 
+def wsl_distro():
+    return os.environ.get("WQ_MOLDFLOW_WSL", "Ubuntu-20.04")
+
+
 def _win_to_wsl(p):
+    r"""Windows 路径 → WSL 里的路径：\\wsl$\<发行版>\a\b（或 \\wsl.localhost\…）→ /a/b；C:\a → /mnt/c/a。"""
+    q = p.replace("/", "\\")
+    for pre in ("\\\\wsl$\\", "\\\\wsl.localhost\\"):
+        if q.lower().startswith(pre.lower()):
+            rest = q[len(pre):].split("\\", 1)
+            return "/" + (rest[1].replace("\\", "/") if len(rest) > 1 else "")
     p = os.path.abspath(p)
     return "/mnt/" + p[0].lower() + p[2:].replace("\\", "/")
+
+
+_WSL_HOME = {}
+
+
+def default_base():
+    r"""Windows 上算例默认放在 WSL 自己的文件系统里（\\wsl$\<发行版>\<家目录>\WenQuestFill）：
+    放在 C 盘（/mnt/c）时求解器每一步都往 Windows 盘上写小文件，又慢又曾把 GitHub 的 Windows 服务器拖到失联（细则-14 偏差 11）。
+    取不到 WSL 家目录（没装 WSL）时返回 None。不是 Windows 也返回 None。"""
+    if os.name != "nt":
+        return None
+    d = wsl_distro()
+    if d not in _WSL_HOME:
+        try:
+            r = subprocess.run(["wsl", "-d", d, "--exec", "bash", "-c", "echo $HOME"], capture_output=True, text=True,
+                               timeout=60, **_no_window())
+            h = r.stdout.strip().splitlines()[-1] if r.returncode == 0 and r.stdout.strip() else ""
+        except Exception:
+            h = ""
+        _WSL_HOME[d] = h if h.startswith("/") else None
+    h = _WSL_HOME[d]
+    return None if h is None else "\\\\wsl$\\" + d + h.replace("/", "\\") + "\\WenQuestFill"
 
 
 def command(case, cmd):
@@ -438,7 +470,7 @@ def command(case, cmd):
     if os.name == "nt":
         wcase = _win_to_wsl(case)
         inner = f"source /opt/openfoam7/etc/bashrc >/dev/null 2>&1; cd {shlex.quote(wcase)}; {cmd}"
-        return ["wsl", "-d", os.environ.get("WQ_MOLDFLOW_WSL", "Ubuntu-20.04"), "--exec", "bash", "-c", inner]
+        return ["wsl", "-d", wsl_distro(), "--exec", "bash", "-c", inner]
     return ["bash", "-c", inner]
 
 

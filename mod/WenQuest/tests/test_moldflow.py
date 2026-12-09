@@ -237,3 +237,12 @@ def test_case_files(tmp_path):
     with pytest.raises(ValueError):
         MF.make_setup(stl=stl, inside=(10.1, 5.1, 1.1), gates=[(0, 5, 1)], cell=0.5, volume=400, mode="pressure")
     assert abs(MF.cell_size(3.0, "medium") - 0.5) < 1e-12
+
+
+def test_windows_paths_to_wsl():
+    # 算例放在 WSL 自己的文件系统里（\\wsl$\发行版\…），或者 C 盘（/mnt/c/…）
+    assert MF._win_to_wsl("\\\\wsl$\\Ubuntu\\home\\me\\WenQuestFill\\a_b") == "/home/me/WenQuestFill/a_b"
+    assert MF._win_to_wsl("\\\\wsl.localhost\\Ubuntu-20.04\\root\\x") == "/root/x"
+    if os.name != "nt":
+        assert MF.default_base() is None
+

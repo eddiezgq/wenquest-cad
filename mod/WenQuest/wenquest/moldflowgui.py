@@ -226,7 +226,7 @@ def inside_point(shape, cell):
 
 
 def case_dir(fill):
-    base = os.environ.get("WQ_FILL_DIR") or os.path.join(FreeCAD.getUserAppDataDir(), "WenQuestFill")
+    base = os.environ.get("WQ_FILL_DIR") or MF.default_base() or os.path.join(FreeCAD.getUserAppDataDir(), "WenQuestFill")
     doc = fill.Document
     name = os.path.splitext(os.path.basename(doc.FileName))[0] if doc.FileName else doc.Name
     return os.path.join(base, "{}_{}".format(name, fill.Name))

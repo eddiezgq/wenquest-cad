@@ -2843,9 +2843,10 @@ def part_rows_wq14():
 
     seen = []
     G.ASK.update(warn=seen.append, info=seen.append, yes=lambda *a: True)
-    # Windows 上算例目录放在 C:\wqfill（临时目录常是 RUNNER~1 这种短名，WSL 里认不出）
-    os.environ["WQ_FILL_DIR"] = r"C:\wqfill" if os.name == "nt" else tempfile.mkdtemp()
+    # Windows 上算例放在 WSL 自己的文件系统里（和用户一样，见 moldflow.default_base）；Linux 上放临时目录
+    os.environ["WQ_FILL_DIR"] = (MF.default_base() if os.name == "nt" else None) or tempfile.mkdtemp()
     os.makedirs(os.environ["WQ_FILL_DIR"], exist_ok=True)
+    log("14 wq", "dir", os.environ["WQ_FILL_DIR"])
     doc = App.newDocument("Fill14")
     p = doc.addObject("Part::Feature", "Strip")
     p.Shape = Part.makeBox(40, 2, 2)

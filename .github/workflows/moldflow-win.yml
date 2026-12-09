@@ -29,17 +29,19 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: |
           python -m pip install -q numpy pytest
-          New-Item -ItemType Directory -Force C:\wqfill | Out-Null
           $code = @'
           import os, sys, time, json
           sys.path.insert(0, r"mod\WenQuest"); sys.path.insert(0, r"mod\WenQuest\tests")
           from wenquest import moldflow as MF
           from test_moldflow import box_stl
           print(MF.available(), flush=True)
-          stl = box_stl(r"C:\wqfill\strip.stl", 40, 2, 2)
+          base = MF.default_base()
+          print("base", base, flush=True)
+          os.makedirs(base, exist_ok=True)
+          stl = box_stl(os.path.join(base, "strip.stl"), 40, 2, 2)
           s = MF.make_setup(stl=stl, inside=(20.013, 1.011, 1.007), gates=[(0, 1, 1, -1, 0, 0, 2)], cell=2 / 6, volume=160,
                             material="newtonian_test", mu=1000, T_melt=200, T_mold=200, Q=0.16, nproc=int(os.environ["NP"]))
-          case = MF.write_case(s, r"C:\wqfill\strip")
+          case = MF.write_case(s, os.path.join(base, "strip"))
           t0 = time.time()
           p = MF.start(case)
           while p.poll() is None:
@@ -53,11 +55,9 @@ jobs:
           $env:NP = "${{ inputs.nproc }}"
           $code -replace '(?m)^          ', '' | Out-File -Encoding utf8 run.py
           python run.py
-          Get-Content C:\wqfill\strip\log.wq -Tail 20
+          wsl.exe -d Ubuntu -- bash -c "tail -20 ~/WenQuestFill/strip/log.wq; mkdir -p /mnt/c/wqout; cp -r ~/WenQuestFill/strip/log.* ~/WenQuestFill/strip/postProcessing /mnt/c/wqout/"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: moldflow-win
-          path: |
-            C:\wqfill\strip\log.*
-            C:\wqfill\strip\postProcessing
+          path: C:\wqout
