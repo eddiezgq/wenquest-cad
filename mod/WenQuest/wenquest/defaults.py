@@ -7,7 +7,7 @@
 
 from . import PARAM_PATH, WORKBENCH
 
-VERSION = 2
+VERSION = 3
 
 # 启动时在后台加载：命令区要用这些工作台的命令，不用再切工作台（FreeCAD 自己的 BackgroundAutoloadModules 机制）
 PRELOAD = [
@@ -46,6 +46,10 @@ TECHDRAW = "User parameter:BaseApp/Preferences/Mod/TechDraw/General"
 OVERLAY_RIGHT = "User parameter:BaseApp/MainWindow/DockWindows/OverlayRight"
 TREEVIEW = "User parameter:BaseApp/Preferences/TreeView"
 
+# 颜色：FreeCAD 参数里存成 0xRRGGBBAA
+SW_UNDER = 0x0000FFFF   # 欠定义：蓝
+SW_FULL = 0x000000FF    # 完全定义：黑
+
 
 def plan():
     """要写的参数：[(路径, 类型, 名字, 值)]。纯数据，便于测试。"""
@@ -69,6 +73,11 @@ def plan():
 # 命令区跟着换成零件页，下一下就点错了命令。SolidWorks 在设计树里选东西不切窗口：关掉同步。
 _ADDED = [
     ((TREEVIEW, "Bool", "SyncView", False), 2),
+    # 第 3 版起（细则-对标SW-15，2.2）：草图颜色照 SolidWorks——欠定义蓝、完全定义黑（FreeCAD 原来白 / 绿）；
+    # 过定义时 FreeCAD 把冲突、冗余的约束标红（和 SolidWorks 一样），不用改
+    ((VIEW, "Unsigned", "SketchEdgeColor", SW_UNDER), 3),
+    ((VIEW, "Unsigned", "FullyConstraintElementColor", SW_FULL), 3),
+    ((VIEW, "Unsigned", "SketchVertexColor", SW_UNDER), 3),
 ]
 
 

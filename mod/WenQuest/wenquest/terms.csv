@@ -253,3 +253,8 @@ WQ_FillStop,,,,停止,Stop,填充分析;停止,
 WQ_FillResults,,,,结果,Results,填充分析;充填时间;压力;熔接线;气穴;短射,
 WQ_FillPlay,,,,播放充填,Animate Fill,填充分析;播放;动画,
 WQ_FillReport,,,,报告,Report,填充分析;报告;锁模力;CSV,
+WQ_PadToVertex,,成形到顶点,Up To Vertex,成形到顶点,Up To Vertex,拉伸;凸台;顶点;终止条件,待核
+WQ_ThinPad,,薄壁特征,Thin Feature,薄壁拉伸,Thin Extrude,拉伸;薄壁;壁厚,待核
+WQ_MultiShell,,多厚度设定,Multi-thickness Settings,多厚度抽壳,Multi-thickness Shell,抽壳;壁厚;多厚度,待核
+WQ_CheckSketch,,检查草图合法性,Check Sketch for Feature,检查草图,Check Sketch for Feature,草图;检查;开口;自相交,待核
+WQ_RepairSketch,,修复草图,Repair Sketch,修复草图,Repair Sketch,草图;修复;缺口;重复,待核

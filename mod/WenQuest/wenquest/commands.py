@@ -269,6 +269,16 @@ def register():
     from .rib import RibCommand
 
     Gui.addCommand("WQ_Rib", RibCommand())
+    # 第十五轮（细则-对标SW-15）：成形到顶点、薄壁拉伸、多厚度抽壳、检查草图、修复草图
+    from .extrude import PadToVertexCommand, ThinPadCommand
+    from .multishell import MultiShellCommand
+    from .sketchcheck import CheckCommand, RepairCommand
+
+    Gui.addCommand("WQ_PadToVertex", PadToVertexCommand())
+    Gui.addCommand("WQ_ThinPad", ThinPadCommand())
+    Gui.addCommand("WQ_MultiShell", MultiShellCommand())
+    Gui.addCommand("WQ_CheckSketch", CheckCommand())
+    Gui.addCommand("WQ_RepairSketch", RepairCommand())
     from .patterns import CurvePatternCommand, FillPatternCommand, SketchPatternCommand
 
     Gui.addCommand("WQ_CurvePattern", CurvePatternCommand())

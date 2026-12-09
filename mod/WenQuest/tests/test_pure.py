@@ -25,6 +25,12 @@ class FakeGroup(dict):
     def SetBool(self, k, v):
         self[k] = v
 
+    def GetUnsigned(self, k, d=0):
+        return self._get(k, d)
+
+    def SetUnsigned(self, k, v):
+        self[k] = v
+
 
 class FakeParams(dict):
     def __call__(self, path):
@@ -185,13 +191,13 @@ def test_gb_title_block_fields_are_editable_and_autofilled():
 
 
 def test_upgrading_from_version_1_only_adds_the_new_items():
-    """老用户（第 1 版缺省已写）升级：只补第 2 版新加的项，他自己改过的旧设置不动。"""
+    """老用户（第 1 版缺省已写）升级：只补第 2、3 版新加的项，他自己改过的旧设置不动。"""
     p = FakeParams()
     p(PARAM_PATH)["DefaultsVersion"] = 1
     p(defaults.VIEW)["NavigationStyle"] = "Gui::BlenderNavigationStyle"
     keys = {}
     done = defaults.apply(p, lambda c, k: keys.setdefault(c, k) is not None)
-    assert done == ["SyncView"] and keys == {}
+    assert done == ["SyncView", "SketchEdgeColor", "FullyConstraintElementColor", "SketchVertexColor"] and keys == {}
     assert p(defaults.TREEVIEW)["SyncView"] is False
     assert p(defaults.VIEW)["NavigationStyle"] == "Gui::BlenderNavigationStyle"
     assert p(PARAM_PATH)["DefaultsVersion"] == defaults.VERSION
@@ -224,3 +230,14 @@ def test_gb_title_block_cells_follow_figure_a1():
     assert by_label["设计"][1] == 28 and by_label["审核"][1] == 42 and by_label["工艺"][1] == 49
     assert by_label["批准"] == (40, 49, 12, 7)
     assert by_label["标记"][1] == 21
+
+
+def test_upgrading_from_version_2_sets_solidworks_sketch_colours():
+    """第 3 版（细则-对标SW-15，2.2）：草图欠定义蓝、完全定义黑；第 2 版的老用户只补这三项。"""
+    p = FakeParams()
+    p(PARAM_PATH)["DefaultsVersion"] = 2
+    p(defaults.TREEVIEW)["SyncView"] = True  # 用户自己改回来的
+    done = defaults.apply(p, None)
+    assert done == ["SketchEdgeColor", "FullyConstraintElementColor", "SketchVertexColor"]
+    assert p(defaults.VIEW)["SketchEdgeColor"] == 0x0000FFFF and p(defaults.VIEW)["FullyConstraintElementColor"] == 0x000000FF
+    assert p(defaults.TREEVIEW)["SyncView"] is True

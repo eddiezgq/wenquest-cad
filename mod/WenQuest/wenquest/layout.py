@@ -8,6 +8,8 @@
 # 零件文档 --------------------------------------------------------------------------------
 FEATURES = [
     "PartDesign_Pad",
+    "WQ_PadToVertex",
+    "WQ_ThinPad",
     "PartDesign_Revolution",
     "PartDesign_AdditivePipe",
     "PartDesign_AdditiveLoft",
@@ -25,7 +27,7 @@ FEATURES = [
      ["PartDesign_Fillet", "WQ_VariableFillet", "WQ_FaceFillet", "WQ_FullRoundFillet", "WQ_FilletExpert"]),
     "PartDesign_Chamfer",
     "PartDesign_Draft",
-    "PartDesign_Thickness",
+    ("下拉", "抽壳", "Shell", "PartDesign_Thickness", ["PartDesign_Thickness", "WQ_MultiShell"]),
     "|",
     "PartDesign_LinearPattern",
     "PartDesign_PolarPattern",
@@ -68,6 +70,7 @@ SKETCH = [
     "Sketcher_CreateRegularPolygon",
     "Sketcher_CreateSlot",
     "Sketcher_CreateBSpline",
+    "Sketcher_CreateBSplineByInterpolation",  # 过点样条（SolidWorks 的样条就是过点的；第十五轮 2.1）
     "Sketcher_CreateEllipseByCenter",
     "Sketcher_CreatePoint",
     "Sketcher_CreateFillet",
@@ -86,6 +89,8 @@ SKETCH = [
     "Sketcher_Scale",
     "|",
     "Sketcher_ValidateSketch",
+    "WQ_CheckSketch",
+    "WQ_RepairSketch",
 ]
 
 EVALUATE = [
