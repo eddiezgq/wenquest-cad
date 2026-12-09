@@ -437,6 +437,54 @@ def check_ref_body():
         App.closeDocument(doc.Name)
 
 
+def check_if_curve():
+    """函数 IF 与导入曲线（对标 Adams 1.15、1.16，细则-0.7.6 第九节第 3、4 项）：两根钢轴的万向节模型，只看输入轴（无重力、
+    不加驱动，绕自身轴自由转）。① 力矩 IF(time − 0.3, 0.002, 0.002, 0) N·m：ω = 0.002 × 0.3 / I；
+    ② 导入折线 (0,0)(0.1,2)(0.3,2)(0.4,0)(1,0) mN·m 当力矩：冲量 = 面积 0.6 mN·m·s，ω = 6e-4 / I。函数编辑器能选 IF、曲线模板"""
+    import tempfile
+
+    import numpy as np
+
+    from freecad_addon.gui import mbd_elements as ME
+
+    if not hasattr(ME, "set_curves"):
+        return
+    shots = []
+    for key, expr, impulse in (("if_switch", "IF(time - 0.3, 0.002, 0.002, 0)", 0.002 * 0.3),
+                               ("curve_impulse", "SPLINE(pulse, time)", 6e-4)):
+        doc, _a2 = cardan_doc(key, 30.0)
+        p = open_panel()
+        try:
+            assert p.load_document(doc) is True, p.status.text()
+            if key == "curve_impulse":
+                csv = os.path.join(tempfile.mkdtemp(), "pulse.csv")
+                open(csv, "w", encoding="utf-8").write("t,T\n0,0\n0.1,0.002\n0.3,0.002\n0.4,0\n1,0\n")
+                assert p.import_curve(csv, "pulse", "linear"), p.status.text()
+            fe = ME.FunctionEditor(None, "", t_end=1.0)
+            tpl = [fe.tpl.itemData(i) or "" for i in range(fe.tpl.count())]
+            fe.close()
+            bodies = {b["id"]: b for b in p.model["bodies"]}
+            sin = next(b for b, v in bodies.items() if "ShaftIn" in v.get("source", ""))
+            assert p.add_element({"id": "TQ", "type": "torque", "body": sin, "point_mm": [-55, 0, 0], "frame": "ground",
+                                  "tx_n_m": f"({expr})*(1)", "ty_n_m": 0.0, "tz_n_m": 0.0}), p.status.text()
+            p.gravity.setCurrentIndex(p.gravity.findData("none"))
+            d = run(p, 1.0, 100)
+            ixx = bodies[sin]["inertia_kg_m2"]["ixx"]
+            w = math.radians(float(np.array(d["bodies"][sin]["w_deg_s"])[-1, 0]))
+            want = impulse / ixx
+            p.show_frame(10 ** 6)
+            s = grab(key)
+            shots.append(s)
+            tpl_ok = any(t.startswith("IF(") for t in tpl) and (key != "curve_impulse" or "SPLINE(pulse, time)" in tpl)
+            record(key, abs(w - want) < 1e-6 * want and tpl_ok,
+                   f"力矩 {expr}：输入轴末角速度 {w:.9f} rad/s，手算 冲量/I = {impulse:g}/{ixx:.6e} = {want:.9f}，"
+                   f"相对差 {abs(w - want) / want:.2e}；函数编辑器模板有 IF{'、SPLINE(pulse, time)' if key == 'curve_impulse' else ''}：{tpl_ok}",
+                   [s])
+        finally:
+            p.close()
+            App.closeDocument(doc.Name)
+
+
 def check_volume():
     """OCCT 读回 STEP 体积诊断（docs/诊断/OCCT读回STEP体积.md 末节）：j1 舵盘法兰读回实体，问渠 CAD 的 Shape.Volume
     应等于自适应 / GK 积分的 18120.3 mm³（云端 cadquery-ocp 7.8.1 算出 18120.34 / 18120.36），实体合法；
@@ -462,6 +510,11 @@ def check_arm_volumes():
     o = os.environ.get("WQ_ARM_OUT")
     if not o or not os.path.isdir(o):
         return
+    from assist import robot_cad as RC
+
+    if "ADR-0203" not in (RC._place.__doc__ or ""):        # 待测提交还没有刚体放置（freecad-ai-parts #1070 未合并）：不考这一题
+        log("-- arm_volumes 跳过：待测提交的 robot_cad 还是一般仿射放置（ADR-0203 未合并）")
+        return
     from freecad_addon.fc.robot_doc import match
 
     cad = json.load(open(os.path.join(o, "cad", "cad-result.json"), encoding="utf-8"))
@@ -485,7 +538,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_volume, check_arm_volumes):
         try:
             f()
         except Exception:                               # noqa: BLE001
