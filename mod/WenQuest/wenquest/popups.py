@@ -613,7 +613,8 @@ def hook_active_view():
     mdi = mw.findChild(QtWidgets.QMdiArea)
     sub = mdi.activeSubWindow() if mdi else None
     w = sub.widget() if sub else None
-    if w is None:
+    if w is None or not isinstance(w, QtWidgets.QWidget):
+        # PySide 偶尔把刚删掉的对象地址上的旧包装（例如 QTreeWidgetItem）还回来（12-09 服务器日志）：这一轮跳过
         return None
     old = w.findChild(ViewHook)
     if old is not None:
