@@ -136,6 +136,12 @@ class DesignTableDialog:
         self._filling = False
         self.refresh()
 
+    def _refresh_later(self):
+        """改格子的信号里不能当场重建表格：正在发信号的格子会被删掉，程序崩（12-09 CI 段错误）。等信号处理完再重建。"""
+        from PySide import QtCore
+
+        QtCore.QTimer.singleShot(0, self.refresh)
+
     def refresh(self):
         W = _W()
         self._filling = True
@@ -170,7 +176,7 @@ class DesignTableDialog:
                 configs.activate(self.body, configs.active(self.body))
         except Exception as e:      # noqa: BLE001 — 写错了提示、还原
             FreeCAD.Console.PrintError("{}\n".format(e))
-        self.refresh()
+        self._refresh_later()
 
     def _add(self):
         W = _W()
