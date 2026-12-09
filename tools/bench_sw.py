@@ -2967,7 +2967,7 @@ def part_rows_wq15():
             if report.outcome != "passed":                # 准备、清理出错也算没过
                 outcome[name] = report.outcome
                 if report.outcome == "failed":
-                    log("15 wq", name, str(report.longrepr)[-1500:])
+                    log("15 wq", name, str(report.longrepr)[-1500:], "输出：" + report.capstdout[-600:])
             elif report.when == "call" and name not in outcome:
                 outcome[name] = "passed"
 

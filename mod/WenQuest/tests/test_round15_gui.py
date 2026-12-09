@@ -290,7 +290,13 @@ def test_sketch_tools_trim_extend_by_mouse():
     l1 = [g for g in sk.Geometry if g.TypeId == "Part::GeomLineSegment" and abs(g.StartPoint.y) < 1e-9 and abs(g.EndPoint.y) < 1e-9]
     assert len(l1) == 1 and abs(l1[0].length() - 20) < 1e-6, [(g.StartPoint, g.EndPoint) for g in l1]
     _ribbon_click("sketch", "Sketcher_Extend")
-    P.click(9, 20)
+    # 点线上离右端 3 的地方（离端点太近会先预选到端点，延伸只认线；Windows 服务器上拾取半径大，12-09 点 9 没点中线）
+    P.move(7, 20)
+    pump(0.5)
+    import FreeCADGui as Gui
+
+    print("PRESEL", Gui.Selection.getPreselection().SubElementNames, flush=True)
+    P.click(7, 20)
     P.click(30, 25)
     P.end_tool()
     doc.recompute()
