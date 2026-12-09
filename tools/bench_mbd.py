@@ -485,6 +485,131 @@ def check_if_curve():
             App.closeDocument(doc.Name)
 
 
+def _asm_env(name):
+    import Materials
+
+    from freecad_addon.fc.assembly_modules import load
+
+    JO, _ = load()
+    doc = App.newDocument(name)
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    jg = asm.newObject("Assembly::JointGroup", "Joints")
+    return {"doc": doc, "asm": asm, "jg": jg, "JO": JO, "mat": Materials.MaterialManager().getMaterial(STEEL)}
+
+
+def _abox(e, name, size, corner):
+    b = e["asm"].newObject("Part::Box", name)
+    b.Length, b.Width, b.Height = size
+    b.Placement = App.Placement(App.Vector(*corner), App.Rotation())
+    b.ShapeMaterial = e["mat"]
+    return b
+
+
+def _ajoint(e, name, kind, o1, o2, at1, z1=(0, 0, 1), at2=None, z2=None):
+    j = e["jg"].newObject("App::FeaturePython", name)
+    e["JO"].Joint(j, e["JO"].JointTypes.index(kind))
+    p1 = App.Placement(App.Vector(*at1), App.Rotation(App.Vector(0, 0, 1), App.Vector(*z1)))
+    p2 = App.Placement(App.Vector(*(at2 or at1)), App.Rotation(App.Vector(0, 0, 1), App.Vector(*(z2 or z1))))
+    j.Detach1 = j.Detach2 = True
+    j.Reference1 = [e["asm"], [o1.Name + ".", o1.Name + "."]]
+    j.Reference2 = [e["asm"], [o2.Name + ".", o2.Name + "."]]
+    j.Placement1 = o1.Placement.inverse() * p1
+    j.Placement2 = o2.Placement.inverse() * p2
+    return j
+
+
+def check_gears():
+    """齿轮（对标 Adams 1.6，细则-0.7.6 第十节 ①②）：问渠 CAD 里用装配工作台的真关节建模、面板计算。
+    ② 一对齿轮 A 50 mm / B 100 mm，B 负载 20 N·m：切向力 200 N、径向力 200·tan20° = 72.79 N、B 轴承 212.84 N；
+    ① 齿轮齿条：小齿轮节圆半径 20 mm、60 rpm，齿条在上方：齿条速度 −125.66 mm/s；齿条 100 N 负载 → 小齿轮 2 N·m"""
+    import numpy as np
+
+    from analysis.mbd import assembly as A
+
+    if not hasattr(A, "PRESSURE_ANGLE_DEG") and not hasattr(A, "_rack_pinion"):
+        return
+    if hasattr(A, "PRESSURE_ANGLE_DEG"):
+        e = _asm_env("gear_radial")
+        fr = _abox(e, "Frame", (10, 10, 10), (-5, -60, -5))
+        g = e["jg"].newObject("App::FeaturePython", "GroundedJoint")
+        e["JO"].GroundedJoint(g, fr)
+        a = _abox(e, "A", (10, 10, 10), (-5, -5, 0))
+        b = _abox(e, "B", (10, 10, 10), (145, -5, 0))
+        _ajoint(e, "RA", "Revolute", fr, a, (0, 0, 0))
+        _ajoint(e, "RB", "Revolute", fr, b, (150, 0, 0))
+        gj = _ajoint(e, "G1", "Gears", a, b, (0, 0, 0), at2=(150, 0, 0))
+        gj.Distance, gj.Distance2 = 50, 100
+        e["doc"].recompute()
+        p = open_panel()
+        try:
+            assert p.load_document(e["doc"]) is True, p.status.text()
+            bodies = {x["id"]: x.get("source", "") for x in p.model["bodies"]}
+            bid = next(k for k, v in bodies.items() if "FreeCAD B" in v)
+            ra = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute" and "FreeCAD A" in bodies.get(j["body_j"], ""))
+            rb = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute" and j["body_j"] == bid)
+            assert p.add_element({"id": "load", "type": "torque", "body": bid, "point_mm": [150, 0, 5], "frame": "ground",
+                                  "tx_n_m": 0.0, "ty_n_m": 0.0, "tz_n_m": -20.0}), p.status.text()
+            assert p.set_drive(ra, "speed", 60), p.status.text()
+            p.gravity.setCurrentIndex(p.gravity.findData("none"))
+            p.kind.setCurrentIndex(p.kind.findData("kinematic"))
+            p.end.setText("0.1")
+            p.steps.setText("10")
+            assert p.compute() is True, p.status.text()
+            pump(lambda: not p.busy)
+            gm = p.data["gear_meshes"]["G1"]
+            f = float(np.linalg.norm(np.asarray(p.data["joints"][rb]["force_n"][5])[:2]))
+            ft, frad = gm["tangential_n"][5], gm["radial_n"][5]
+            want = 200.0 / math.cos(math.radians(20))
+            ok = abs(ft - 200) < 1e-6 * 200 and abs(frad - 200 * math.tan(math.radians(20))) < 1e-6 * 73 and abs(f - want) < 1e-6 * want
+            p.arrows.setChecked(True)
+            s = grab("gear_radial")
+            record("gear_radial", ok, f"切向力 {ft:.6f} N（手算 200）、径向力 {frad:.6f} N（手算 200·tan20° = 72.794)、"
+                   f"B 轴承反力 {f:.6f} N（手算 200/cos20° = {want:.6f}）", [s])
+        finally:
+            p.close()
+            App.closeDocument(e["doc"].Name)
+    if hasattr(A, "_rack_pinion"):
+        e = _asm_env("rack_pinion")
+        fr = _abox(e, "Frame", (10, 10, 10), (-5, -60, -5))
+        g = e["jg"].newObject("App::FeaturePython", "GroundedJoint")
+        e["JO"].GroundedJoint(g, fr)
+        pin = _abox(e, "Pinion", (10, 10, 10), (-5, -5, 0))
+        rack = _abox(e, "Rack", (40, 5, 10), (-20, 17.5, 0))
+        _ajoint(e, "RP", "Revolute", fr, pin, (0, 0, 0))
+        _ajoint(e, "SL", "Slider", fr, rack, (0, 20, 5), (1, 0, 0))
+        rpj = _ajoint(e, "G", "RackPinion", rack, pin, (0, 20, 5), (1, 0, 0), at2=(0, 0, 0), z2=(0, 0, 1))
+        rpj.Distance = 20.0
+        e["doc"].recompute()
+        p = open_panel()
+        try:
+            assert p.load_document(e["doc"]) is True, p.status.text()
+            bodies = {x["id"]: x.get("source", "") for x in p.model["bodies"]}
+            rk = next(k for k, v in bodies.items() if "FreeCAD Rack" in v)
+            rid = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute")
+            assert p.add_element({"id": "push", "type": "force", "body": rk, "point_mm": [0, 20, 5], "frame": "ground",
+                                  "fx_n": 100.0, "fy_n": 0.0, "fz_n": 0.0}), p.status.text()
+            assert p.set_drive(rid, "speed", 60), p.status.text()
+            p.gravity.setCurrentIndex(p.gravity.findData("none"))
+            p.kind.setCurrentIndex(p.kind.findData("kinematic"))
+            p.end.setText("0.1")
+            p.steps.setText("10")
+            assert p.compute() is True, p.status.text()
+            pump(lambda: not p.busy)
+            d = p.data
+            x = np.array(d["bodies"][rk]["cm_mm"])[:, 0]
+            v = (x[-1] - x[0]) / (d["times_s"][-1] - d["times_s"][0])
+            eff = float(np.max(np.abs(np.abs(np.array(next(iter(d["motions"].values()))["effort"])) - 2.0)))
+            want = -2 * math.pi * 20.0
+            p.show_frame(5)
+            s = grab("rack_pinion")
+            record("rack_pinion", abs(v - want) < 1e-6 * abs(want) and eff < 1e-9,
+                   f"小齿轮 60 rpm、节圆半径 20 mm、齿条在上方：齿条速度 {v:.6f} mm/s（手算 −2π·20 = {want:.6f}）；"
+                   f"齿条 100 N：小齿轮驱动力矩与 2 N·m 最大差 {eff:.2e}", [s])
+        finally:
+            p.close()
+            App.closeDocument(e["doc"].Name)
+
+
 def check_volume():
     """OCCT 读回 STEP 体积诊断（docs/诊断/OCCT读回STEP体积.md 末节）：j1 舵盘法兰读回实体，问渠 CAD 的 Shape.Volume
     应等于自适应 / GK 积分的 18120.3 mm³（云端 cadquery-ocp 7.8.1 算出 18120.34 / 18120.36），实体合法；
@@ -538,7 +663,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_volume, check_arm_volumes):
         try:
             f()
         except Exception:                               # noqa: BLE001
