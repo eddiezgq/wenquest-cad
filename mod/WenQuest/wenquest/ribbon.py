@@ -110,7 +110,7 @@ ICON_FROM = {"WQ_ProjectionAngle": "TechDraw_ProjectionGroup", "WQ_HalfSection":
              "WQ_VariableFillet": "PartDesign_Fillet", "WQ_FaceFillet": "PartDesign_Fillet",
              "WQ_FullRoundFillet": "PartDesign_Fillet", "WQ_FilletExpert": "PartDesign_Fillet",
              "WQ_Rib": "PartDesign_AdditiveWedge",
-             "WQ_SheetMetalJog": "SheetMetal_AddFoldWall",
+             "WQ_SheetMetalJog": "SheetMetal_AddFoldWall", "WQ_SheetMetalMiterFlange": "SheetMetal_AddWall",
              "WQ_SheetMetalFlatPattern": "SheetMetal_Unfold", "WQ_SheetMetalBendTable": "Spreadsheet_CreateSheet",
              "WQ_SheetMetalFlatDrawing": "TechDraw_PageDefault", "WQ_SheetMetalExportDXF": "Std_Export",
              "WQ_SheetMetalFormingTool": "SheetMetal_Forming",

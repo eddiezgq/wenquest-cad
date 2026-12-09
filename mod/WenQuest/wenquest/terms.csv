@@ -166,7 +166,7 @@ WQ_NewFolder,,添加到新文件夹,Add to New Folder,加到新文件夹,Add to 
 WQ_DissolveFolder,,解散文件夹,Dissolve Folder,,,文件夹,待核
 WQ_SuppressFolder,,压缩,Suppress,压缩 / 解除压缩文件夹,Suppress / Unsuppress Folder,文件夹,待核
 SheetMetal_AddBase,,基体法兰/薄片,Base Flange/Tab,,,基体法兰;钣金,待核
-SheetMetal_AddWall,,边线法兰,Edge Flange,,,法兰;斜接法兰,待核
+SheetMetal_AddWall,,边线法兰,Edge Flange,,,法兰,待核
 SheetMetal_AddHem,,褶边,Hem,,,褶边,待核
 SheetMetal_AddFoldWall,,绘制的折弯,Sketched Bend,,,折弯,待核
 WQ_SheetMetalJog,,转折,Jog,,,转折,待核
@@ -277,3 +277,4 @@ TechDraw_ExtensionCreateHorizCoordDimension,,坐标尺寸,Ordinate Dimension,水
 TechDraw_ExtensionCreateVertCoordDimension,,坐标尺寸,Ordinate Dimension,竖直坐标尺寸,Vertical Ordinate Dimension,尺寸;坐标;基准,待核
 TechDraw_ExtensionCreateHorizChamferDimension,,倒角尺寸,Chamfer Dimension,水平倒角尺寸,Horizontal Chamfer Dimension,尺寸;倒角,待核
 TechDraw_ExtensionCreateVertChamferDimension,,倒角尺寸,Chamfer Dimension,竖直倒角尺寸,Vertical Chamfer Dimension,尺寸;倒角,待核
+WQ_SheetMetalMiterFlange,,斜接法兰,Miter Flange,斜接法兰,Miter Flange,法兰;斜接,待核

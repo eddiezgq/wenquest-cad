@@ -2,7 +2,7 @@
 # 静默安装 → 按启动器的办法设环境 → FreeCAD.exe 跑一个小宏（8 秒后写一个文件、关窗口）→ 等那个文件。
 #   pwsh installer/gui-check.ps1 -Setup <安装包.exe> [-Dir <装到哪里>] [-Hide <打包机环境目录：检查时先改名藏起来>]
 #   -Macro <宏文件> -MaxWait <秒>：改跑这个宏（对标实测 tools/bench_sw.py），宏跑完自己写 $env:WQ_FLAG
-#   -AddMod <目录>：装好后把这个模块目录拷进 Library\Mod（对标实测：不重新打包，测仓库里最新的 mod\WenQuest）
+#   -AddMod <目录[;目录…]>：装好后把这些模块目录拷进 Library\Mod（对标实测：不重新打包，测仓库里最新的 mod\WenQuest）
 param(
   [Parameter(Mandatory = $true)][string]$Setup,
   [string]$Dir = "",
@@ -32,11 +32,13 @@ if (Test-Path "$Dir\WenQuestCAD.cmd") {          # 问渠 CAD：照启动器设�
   if ($line) { $env:QT_PLUGIN_PATH = "$cp\Library\lib\qt6\plugins" }
 }
 if ($AddMod) {
-  $modDst = Join-Path (Split-Path $bin) ("Mod\" + (Split-Path $AddMod -Leaf))
-  if (Test-Path $modDst) { Remove-Item -Recurse -Force $modDst }
-  Copy-Item -Recurse $AddMod $modDst
-  Remove-Item -Recurse -Force (Join-Path $modDst "tests") -ErrorAction SilentlyContinue
-  Write-Host "拷进模块：$modDst"
+  foreach ($one in ($AddMod -split ";" | Where-Object { $_ })) {   # 几个模块用分号隔开（第十八轮：问渠钣金扩展也要换新）
+    $modDst = Join-Path (Split-Path $bin) ("Mod\" + (Split-Path $one -Leaf))
+    if (Test-Path $modDst) { Remove-Item -Recurse -Force $modDst }
+    Copy-Item -Recurse $one $modDst
+    Remove-Item -Recurse -Force (Join-Path $modDst "tests") -ErrorAction SilentlyContinue
+    Write-Host "拷进模块：$modDst"
+  }
 }
 Get-ChildItem $Dir -Recurse -Include qt.conf, qt6.conf, qt5.conf -ErrorAction SilentlyContinue | ForEach-Object {
   Write-Host "--- $($_.FullName)"; Get-Content $_.FullName | Select-Object -First 4 | ForEach-Object { Write-Host "  $_" }

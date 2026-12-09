@@ -99,6 +99,42 @@ def _sel():
     return face, sketch
 
 
+class MiterFlangeCommand:
+    def GetResources(self):
+        return {"MenuText": tr("斜接法兰", "Miter Flange"),
+                "ToolTip": tr("选轮廓草图（开口折线，画在垂直于第一条边、过它端点的平面上，从板的上表面边线开始）"
+                              "和一串首尾相连的板边：轮廓沿边扫出法兰，拐角斜接、留缝隙",
+                              "Select a profile sketch and a chain of edges: sweep the profile along the edges with "
+                              "mitered corners")}
+
+    def _sel(self):
+        import FreeCADGui as Gui
+
+        sketch, base, edges = None, None, []
+        for s in Gui.Selection.getSelectionEx():
+            if s.Object.TypeId == "Sketcher::SketchObject" and not any(n.startswith("Edge") for n in s.SubElementNames):
+                sketch = s.Object
+                continue
+            for n in s.SubElementNames:
+                if n.startswith("Edge"):
+                    base = s.Object
+                    edges.append(n)
+        return sketch, base, edges
+
+    def IsActive(self):
+        sk, base, edges = self._sel()
+        return sk is not None and base is not None and bool(edges)
+
+    def Activated(self):
+        from . import miter
+
+        sk, base, edges = self._sel()
+        vals = ASK["numbers"](tr("斜接法兰", "Miter Flange"), [(tr("缝隙", "Gap"), 0.2, "mm", 0.0, 100.0)])
+        if vals is None:
+            return None
+        return miter.make(base, edges, sk, vals[0])
+
+
 class JogCommand:
     def GetResources(self):
         return {"MenuText": tr("转折", "Jog"),
@@ -339,6 +375,7 @@ def register():
             FAILED[m] = repr(e)
             FreeCAD.Console.PrintWarning(f"WenQuest sheet metal: {m} failed: {e}\n")
     Gui.addCommand("WQ_SheetMetalJog", JogCommand())
+    Gui.addCommand("WQ_SheetMetalMiterFlange", MiterFlangeCommand())
     Gui.addCommand("WQ_SheetMetalFlatPattern", FlatPatternCommand())
     Gui.addCommand("WQ_SheetMetalBendTable", BendTableCommand())
     Gui.addCommand("WQ_SheetMetalFlatDrawing", FlatDrawingCommand())

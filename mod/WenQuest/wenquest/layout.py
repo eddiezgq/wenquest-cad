@@ -134,6 +134,7 @@ SIMULATION = [
 SHEETMETAL = [
     "SheetMetal_AddBase",
     "SheetMetal_AddWall",
+    "WQ_SheetMetalMiterFlange",
     "SheetMetal_AddHem",
     "SheetMetal_AddFoldWall",
     "WQ_SheetMetalJog",

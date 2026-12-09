@@ -2943,7 +2943,8 @@ def _round_tests(tag, files, rows_map, title):
         log(tag, "SKIP", "没有 pytest")
         return False
     here = os.path.dirname(os.path.abspath(globals().get("__file__", os.path.join(os.getcwd(), "x"))))
-    cands = [os.environ.get("WQ_TESTS_DIR", ""), os.path.join(here, "..", "mod", "WenQuest", "tests"),
+    cands = [os.environ.get("WQ_TESTS_DIR", ""), os.environ.get("WQ_SM_TESTS_DIR", ""),
+             os.path.join(here, "..", "mod", "WenQuest", "tests"), os.path.join(here, "..", "mod", "WenQuestSheetMetal", "tests"),
              os.path.join(os.path.dirname(os.path.dirname(App.getHomePath())), "Mod", "WenQuest", "tests"),
              os.path.join(App.getHomePath(), "Mod", "WenQuest", "tests")]
     tdir = next((os.path.abspath(c) for c in cands if os.path.exists(os.path.join(c, files[0]))), None)
@@ -3063,6 +3064,21 @@ def part_rows_wq17():
     """第十七轮（细则-对标SW-17）：工程图 6.x。"""
     _round_tests("17 wq", ["test_round17_gui.py", "test_drawing_gui.py"], WQ17_ROWS,
                  "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：")
+
+
+WQ18_ROWS = {
+    "7.1": (["test_base_flange_inside_keeps_sketch_outer_size", "test_edge_flange_90_height_30", "test_jog_command_from_selection",
+             "test_edge_flange_two_adjacent_edges_auto_miter", "test_miter_flange_along_two_edges"],
+            "基体法兰、边线法兰（90° R2 腿长 30）、转折、两条相邻边自动收角照旧；新加“斜接法兰”（钣金页）：板 100 × 60 × 2 沿前边、右边，"
+            "轮廓往上 22、往外 12 → 法兰体积 A(160 + 2d_c − √2g)，A = 48 + 6π：缝隙 0.2 → 11302.118、0.5 → 11273.757；"
+            "能展开：4 道 90° 折弯，展开后 133.425 × 93.425（条宽 33.425）"),
+}
+
+
+def part_rows_wq18():
+    """第十八轮（细则-对标SW-18）：斜接法兰（7.1）。测试在问渠钣金扩展里。"""
+    _round_tests("18 wq", ["test_sheetmetal_gui.py"], WQ18_ROWS,
+                 "第十八轮服务器实测通过（细则-对标SW-18，装好的问渠 CAD + 新的问渠钣金扩展里跑钣金界面测试）：")
 
 
 def part_rows_wq16():
@@ -3258,6 +3274,10 @@ def main():
             part_rows_wq17()
         except Exception:                            # noqa: BLE001
             log("17 wq", "ERROR", traceback.format_exc())
+        try:
+            part_rows_wq18()
+        except Exception:                            # noqa: BLE001
+            log("18 wq", "ERROR", traceback.format_exc())
         try:
             import wenquest.moldflowgui  # noqa: F401 — 第十四轮在才测
         except ImportError:

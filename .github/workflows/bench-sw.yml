@@ -65,11 +65,12 @@ jobs:
           WQ_MOLDFLOW_WSL: Ubuntu  # setup-wsl 装的 Ubuntu 20.04 注册名是 Ubuntu
           WQ_PYTEST_PATH: C:\wqpy
           WQ_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuest\tests
+          WQ_SM_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuestSheetMetal\tests
           WQ_MOLDFLOW_NPROC: "1"   # 12-08 第一次：WSL1 里 4 个进程并行，服务器失联
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $extra = @{}   # 数组展开会把 "-AddMod" 当成位置参数，要用哈希表
-          if ("${{ inputs.wenquest_mod }}" -eq "true") { $extra = @{ AddMod = (Resolve-Path kit\mod\WenQuest).Path } }
+          if ("${{ inputs.wenquest_mod }}" -eq "true") { $extra = @{ AddMod = (Resolve-Path kit\mod\WenQuest).Path + ";" + (Resolve-Path kit\mod\WenQuestSheetMetal).Path } }
           & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_sw.py -MaxWait ${{ inputs.moldflow && 9000 || 3000 }} @extra
           Get-Content "$env:WQ_BENCH_OUT\log.txt" -Tail 60 -ErrorAction SilentlyContinue
       - name: 结果与截图

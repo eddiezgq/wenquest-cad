@@ -721,3 +721,78 @@ def test_edge_flange_two_adjacent_edges_auto_miter(_doc):
     ext = 32.0 - g - 30.0  # 腿在角上多伸出 1.8
     want = walls["x"].Shape.Volume + walls["y"].Shape.Volume - b.Shape.Volume + 2 * (30 * T * ext)
     assert abs(s.Volume - want) < 1e-6
+
+
+def test_miter_flange_along_two_edges(_doc):
+    """斜接法兰（细则-对标SW-18，对标表 7.1）：板 100 × 60 × 2（R 2），沿前边、右边；轮廓从前边左端起往上 22、再往外 12。
+    截面面积 A = 48 + 6π，形心离板边 d_c；法兰体积 = A(160 + 2d_c − √2·g)：g = 0.2 → 11302.118，g = 0.5 → 11273.757；
+    能展开：4 道折弯（90°、R 2），展开后板 100 × 60 外加 33.425 宽的条。"""
+    import FreeCADGui as Gui
+    import Part
+    import SheetMetalBaseCmd
+
+    import FreeCAD
+    from wqsheetmetal import commands, flat, miter
+
+    _commands_registered()
+    sk = _sketch(_doc, [(0, 0), (100, 0), (100, 60), (0, 60)], closed=True)
+    b = _doc.addObject("Part::FeaturePython", "Plate")
+    SheetMetalBaseCmd.SMBaseBend(b, sk)
+    b.Thickness, b.Radius = T, R
+    _doc.recompute()
+
+    def top_edge(x=None, y=None):
+        for i, e in enumerate(b.Shape.Edges, 1):
+            bb = e.BoundBox
+            if abs(bb.ZMin - T) > 1e-6 or bb.ZLength > 1e-9:
+                continue
+            if x is not None and abs(bb.XMin - x) < 1e-6 and bb.XLength < 1e-9:
+                return "Edge%d" % i
+            if y is not None and abs(bb.YMin - y) < 1e-6 and bb.YLength < 1e-9:
+                return "Edge%d" % i
+
+    prof = _doc.addObject("Sketcher::SketchObject", "Profile")
+    # 草图平面 x = 0：草图 x 轴 → 往外（−y），y 轴 → 往上（+z），原点在前边左端的上表面 (0, 0, 2)
+    prof.Placement = FreeCAD.Placement(V(0, 0, T), FreeCAD.Rotation(V(0, -1, 0), V(0, 0, 1), V(-1, 0, 0), "ZXY"))
+    prof.addGeometry(Part.LineSegment(V(0, 0, 0), V(0, 22, 0)))
+    prof.addGeometry(Part.LineSegment(V(0, 22, 0), V(12, 22, 0)))
+    _doc.recompute()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(_doc.Name, prof.Name)
+    Gui.Selection.addSelection(_doc.Name, b.Name, top_edge(y=0))
+    Gui.Selection.addSelection(_doc.Name, b.Name, top_edge(x=100))
+    keep = commands.ASK["numbers"]
+    commands.ASK["numbers"] = lambda title, fields: [0.2]
+    try:
+        assert Gui.Command.get("WQ_SheetMetalMiterFlange").isActive()
+        Gui.runCommand("WQ_SheetMetalMiterFlange")
+    finally:
+        commands.ASK["numbers"] = keep
+    mf = [o for o in _doc.Objects if getattr(o, "WQType", "") == "WQMiterFlange"][0]
+    A = 48 + 6 * math.pi
+    dc = (56 / 3 + 96 + (18 * math.pi - 56 / 3) + 160) / A
+    assert abs(miter.section_area([(0, 0), (0, 22), (12, 22)], T, R) - A) < 1e-9
+    assert abs(A - 66.849556) < 1e-6 and abs(dc - 4.675404) < 1e-6
+    s = mf.Shape
+    assert s.isValid() and len(s.Solids) == 1
+    want = 12000 + A * (160 + 2 * dc - math.sqrt(2) * 0.2)
+    assert abs(want - 23302.118) < 1e-3 and abs(s.Volume - want) / want < 1e-9, s.Volume
+    # 拐角：高 10 处两段的截面相距 g（斜接面各退 g/2，垂直于平分面量）
+    mf.Gap = 0.5
+    _doc.recompute()
+    assert abs(mf.Shape.Volume - 12000 - A * (160 + 2 * dc - math.sqrt(2) * 0.5)) < 1e-6
+    assert abs(mf.Shape.Volume - 12000 - 11273.757) < 1e-3
+    mf.Gap = 0.2
+    _doc.recompute()
+    # 展开：基准面是板的底面
+    bot = ["Face%d" % (i + 1) for i, f in enumerate(mf.Shape.Faces)
+           if abs(f.CenterOfMass.z) < 1e-9 and f.Area > 5000][0]
+    solid, th, bends = flat.unfold(mf, bot, 0.5)
+    assert abs(th - T) < 1e-9 and len(bends) == 4
+    # 展开器按基准面（底面）那一侧量半径：根部两道 R + T = 4（向下），上面两道 R = 2（向上）
+    assert all(abs(x["angle"] - 90) < 1e-6 for x in bends)
+    assert sorted((round(x["radius"], 9), x["up"]) for x in bends) == [(2.0, True), (2.0, True), (4.0, False), (4.0, False)]
+    bb = solid.BoundBox
+    strip = 16 + 8 + 2 * (R + 0.5 * T) * math.pi / 2
+    assert abs(strip - 33.425) < 1e-3
+    assert abs(bb.XLength - (100 + strip)) < 1e-6 and abs(bb.YLength - (60 + strip)) < 1e-6
