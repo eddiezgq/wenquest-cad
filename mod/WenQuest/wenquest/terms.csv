@@ -259,3 +259,11 @@ WQ_MultiShell,,多厚度设定,Multi-thickness Settings,多厚度抽壳,Multi-th
 WQ_CheckSketch,,检查草图合法性,Check Sketch for Feature,检查草图,Check Sketch for Feature,草图;检查;开口;自相交,待核
 WQ_RepairSketch,,修复草图,Repair Sketch,修复草图,Repair Sketch,草图;修复;缺口;重复,待核
 Sketcher_CreateBSplineByInterpolation,,样条曲线,Spline,样条曲线（过点）,Spline (through points),样条;过点;插值,待核
+WQ_GuideLoft,,放样（引导线）,Loft (Guide Curves),放样（引导线）,Loft (Guide Curves),放样;引导线;截面,待核
+WQ_CenterlineLoft,,放样（中心线参数）,Loft (Centerline Parameters),放样（中心线）,Loft (Centerline),放样;中心线;截面,待核
+WQ_DesignTable,,设计表,Design Table,设计表,Design Table,配置;表格;Excel;CSV,待核
+WQ_Equations,,方程式,Equations,方程式,Equations,全局变量;公式;变量,待核
+WQ_CustomProperties,,自定义属性,Custom Properties,自定义属性,Custom Properties,属性;零件号;材料;重量,待核
+WQ_TangentMate,,相切,Tangent,相切,Tangent,配合;相切,待核
+WQ_AssemblyBom,,材料明细表,Bill of Materials,装配体 BOM,Assembly BOM,BOM;明细表;顶层;零件;缩进,待核
+WQ_ExplodeLines,,爆炸直线草图,Explode Line Sketch,爆炸直线,Explode Lines,爆炸;直线;装配,待核

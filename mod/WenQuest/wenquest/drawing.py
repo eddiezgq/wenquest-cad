@@ -190,12 +190,19 @@ def title_values(page):
     doc = page.Document
     out = {}
     name = doc.Label if src.Label in ("Body", "实体", "Assembly", "装配体", "装配") else src.Label
-    out["title"] = name
+    from . import custprops
+
+    cp = custprops.get(src)                     # 自定义属性（细则-对标SW-16，4.4）优先
+    out["title"] = cp.get("Description", name)
     for p in NUMBER_PROPS:
         v = getattr(src, p, None)
         if isinstance(v, str) and v.strip():
             out["drawing_number"] = v.strip()
             break
+    if "PartNumber" in cp:
+        out["drawing_number"] = cp["PartNumber"]
+    if "DrawnBy" in cp:
+        out["designer"] = cp["DrawnBy"]
     mat, rho = material_of(src)
     if mat:
         out["material"] = mat

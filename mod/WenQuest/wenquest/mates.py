@@ -447,10 +447,15 @@ def _selected_refs():
 
     doc = FreeCAD.ActiveDocument
     asm = assembly_of(doc) if doc else None
+    sel = Gui.Selection.getSelectionEx("", 0)
+    # 文档里有几个装配时，用选中的那个（不是文档里第一个）
+    picked = [s.Object for s in sel if s.Object.TypeId == "Assembly::AssemblyObject"]
+    if picked:
+        asm = picked[0]
     refs = []
     if asm is None:
         return None, refs
-    for s in Gui.Selection.getSelectionEx("", 0):
+    for s in sel:
         for sub in s.SubElementNames:
             r = ref_of(asm, s.Object, sub)
             if r is not None:

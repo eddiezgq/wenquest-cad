@@ -12,7 +12,8 @@ FEATURES = [
     "WQ_ThinPad",
     "PartDesign_Revolution",
     "PartDesign_AdditivePipe",
-    "PartDesign_AdditiveLoft",
+    ("下拉", "放样", "Loft", "PartDesign_AdditiveLoft",
+     ["PartDesign_AdditiveLoft", "WQ_GuideLoft", "WQ_CenterlineLoft"]),
     "PartDesign_AdditiveHelix",
     "WQ_Rib",
     "|",
@@ -45,6 +46,9 @@ FEATURES = [
     "|",
     "PartDesign_Body",
     "WQ_ConfigurationManager",
+    "WQ_DesignTable",
+    "WQ_Equations",
+    "WQ_CustomProperties",
     "WQ_NewFolder",
     "Std_SetMaterial",  # 编辑材料：工程图标题栏的材料、重量从这里来（第二轮 6.10）
 ]
@@ -192,7 +196,7 @@ ASSEMBLY = [
     ("下拉", "配合", "Mate", "Assembly_CreateJointFixed",
      ["Assembly_CreateJointFixed", "Assembly_CreateJointRevolute", "Assembly_CreateJointCylindrical",
       "Assembly_CreateJointSlider", "Assembly_CreateJointBall", "Assembly_CreateJointDistance",
-      "Assembly_CreateJointParallel", "Assembly_CreateJointPerpendicular", "Assembly_CreateJointAngle",
+      "WQ_TangentMate", "Assembly_CreateJointParallel", "Assembly_CreateJointPerpendicular", "Assembly_CreateJointAngle",
       "Assembly_CreateJointRackPinion", "Assembly_CreateJointScrew", "Assembly_CreateJointGears",
       "Assembly_CreateJointBelt"]),
     ("下拉", "高级配合", "Advanced Mates", "WQ_LimitDistance",
@@ -208,7 +212,10 @@ ASSEMBLY = [
     "WQ_StopAtCollision",
     "|",
     "Assembly_CreateView",
+    "WQ_ExplodeLines",
     "Assembly_CreateBom",
+    "WQ_AssemblyBom",
+    "WQ_CustomProperties",
     "Assembly_CreateSimulation",
 ]
 

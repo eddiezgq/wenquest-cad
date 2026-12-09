@@ -279,6 +279,23 @@ def register():
     Gui.addCommand("WQ_MultiShell", MultiShellCommand())
     Gui.addCommand("WQ_CheckSketch", CheckCommand())
     Gui.addCommand("WQ_RepairSketch", RepairCommand())
+    # 第十六轮（细则-对标SW-16）：引导线 / 中心线放样、设计表、方程式、自定义属性、相切配合、装配体 BOM 三种
+    from .asmbom import AssemblyBomCommand
+    from .custprops import CustomPropertiesCommand
+    from .designtable import DesignTableCommand
+    from .equations import EquationsCommand
+    from .explodelines import ExplodeLinesCommand
+    from .loft import CenterlineLoftCommand, GuideLoftCommand
+    from .tangent import TangentCommand
+
+    Gui.addCommand("WQ_GuideLoft", GuideLoftCommand())
+    Gui.addCommand("WQ_CenterlineLoft", CenterlineLoftCommand())
+    Gui.addCommand("WQ_DesignTable", DesignTableCommand())
+    Gui.addCommand("WQ_Equations", EquationsCommand())
+    Gui.addCommand("WQ_CustomProperties", CustomPropertiesCommand())
+    Gui.addCommand("WQ_TangentMate", TangentCommand())
+    Gui.addCommand("WQ_AssemblyBom", AssemblyBomCommand())
+    Gui.addCommand("WQ_ExplodeLines", ExplodeLinesCommand())
     from .patterns import CurvePatternCommand, FillPatternCommand, SketchPatternCommand
 
     Gui.addCommand("WQ_CurvePattern", CurvePatternCommand())

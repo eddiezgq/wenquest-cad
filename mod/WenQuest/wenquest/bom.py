@@ -14,7 +14,7 @@ from xml.sax.saxutils import escape
 
 import FreeCAD
 
-from . import drawing, gbsheets
+from . import custprops, drawing, gbsheets
 from .i18n import tr
 
 V = FreeCAD.Vector
@@ -82,6 +82,8 @@ def rows_of(asm):
             if isinstance(v, str) and v.strip():
                 code = v.strip()
                 break
+        cp = custprops.get(part)                # 自定义属性（细则-对标SW-16，4.4）优先
+        code = cp.get("PartNumber", code)
         mat, rho = drawing.material_of(part)
         unit = total = ""
         if mat and rho:
@@ -91,7 +93,7 @@ def rows_of(asm):
                 total = "{:.4g}".format(kg * count[key])
             except Exception:
                 pass
-        name = part_name(part) + (" " + conf[key] if conf[key] else "")  # 国标明细栏没有“规格”栏，配置名写在名称后
+        name = cp.get("Description", part_name(part)) + (" " + conf[key] if conf[key] else "")  # 国标明细栏没有“规格”栏，配置名写在名称后
         rows.append({"no": i + 1, "key": key, "code": code, "name": name, "qty": count[key],
                      "material": mat or "", "unit": unit, "total": total, "note": "", "instance": inst[key].Name})
     return rows
