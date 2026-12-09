@@ -2967,14 +2967,21 @@ def part_rows_wq15():
             if report.outcome != "passed":                # 准备、清理出错也算没过
                 outcome[name] = report.outcome
                 if report.outcome == "failed":
-                    log("15 wq", name, str(report.longrepr)[-800:])
+                    log("15 wq", name, str(report.longrepr)[-1500:])
             elif report.when == "call" and name not in outcome:
                 outcome[name] = "passed"
 
+    # 宏自己每 1.5 秒关一次弹出的对话框（_close_modal）：测试里正多边形问边数的对话框会被它抢先关掉（12-09 服务器第二次）。
+    # 跑测试时只让它关“AI Parts 首次设置”（新文档时会弹，一律取消），测试自己的对话框由测试填好按确定
+    global _CLOSE_ONLY
+    _CLOSE_ONLY = "AI Parts"
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        pytest.main(["-q", "-p", "no:cacheprovider", os.path.join(tdir, "test_round15_gui.py"),
-                     os.path.join(tdir, "test_round15b_gui.py")], plugins=[Collect()])
+    try:
+        with contextlib.redirect_stdout(buf):
+            pytest.main(["-q", "-p", "no:cacheprovider", os.path.join(tdir, "test_round15_gui.py"),
+                         os.path.join(tdir, "test_round15b_gui.py")], plugins=[Collect()])
+    finally:
+        _CLOSE_ONLY = None
     log("15 wq", "pytest", buf.getvalue()[-1500:])
     for rid, (tests, text) in WQ15_ROWS.items():
         res = [outcome.get(t, "missing") for t in tests]
@@ -3208,9 +3215,14 @@ def _go():
 from PySide import QtCore, QtWidgets  # noqa: E402
 
 
+_CLOSE_ONLY = None   # 给了就只关标题里有这几个字的对话框（第十五轮跑界面测试时）
+
+
 def _close_modal():
     """启动、切工作台时弹出的对话框（首次设置、提示）一律关掉，记下标题"""
     w = QtWidgets.QApplication.activeModalWidget()
+    if w is not None and _CLOSE_ONLY and _CLOSE_ONLY not in w.windowTitle():
+        return
     if w is not None:
         log("closed dialog:", w.windowTitle())
         try:

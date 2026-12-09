@@ -111,11 +111,14 @@ class Pointer:
     def move(self, x, y, z=0.0, local=None):
         from PySide import QtCore, QtGui
 
+        # 先挪到旁边一个像素再挪到目标：预选（鼠标下的线高亮）要靠移动触发；Windows 服务器是软件渲染、拾取慢，
+        # 每次移动后多等一会儿（12-09 服务器上“延伸”第一下没点中线）
         p = self.scr(x, y, z, local)
-        ev = QtGui.QMouseEvent(QtCore.QEvent.MouseMove, QtCore.QPointF(p), QtCore.QPointF(self.vp.mapToGlobal(p)),
-                               QtCore.Qt.NoButton, QtCore.Qt.NoButton, QtCore.Qt.NoModifier)
-        _W().QApplication.sendEvent(self.vp, ev)
-        pump(0.05)
+        for q in (p + QtCore.QPoint(1, 0), p):
+            ev = QtGui.QMouseEvent(QtCore.QEvent.MouseMove, QtCore.QPointF(q), QtCore.QPointF(self.vp.mapToGlobal(q)),
+                                   QtCore.Qt.NoButton, QtCore.Qt.NoButton, QtCore.Qt.NoModifier)
+            _W().QApplication.sendEvent(self.vp, ev)
+            pump(0.15)
 
     def click(self, x, y, button=None, z=0.0, local=None):
         from PySide import QtCore
