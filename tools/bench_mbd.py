@@ -315,9 +315,38 @@ def check_volume():
            f"合法 = {ok_valid}；生成时记的 18268.7 偏大 {(18268.7 / v - 1) * 100:.2f} %")
 
 
+def check_arm_volumes():
+    """整机零件体积（freecad-ai-parts ADR-0200）：服务器上用待测提交生成教学臂装配，问渠 CAD 读回，
+    面板同一个函数认零件，每个自制件的 Shape.Volume 与零件表（cad-result.json）相对差 < 1e-4"""
+    import Part
+
+    o = os.environ.get("WQ_ARM_OUT")
+    if not o or not os.path.isdir(o):
+        return
+    from freecad_addon.fc.robot_doc import match
+
+    cad = json.load(open(os.path.join(o, "cad", "cad-result.json"), encoding="utf-8"))
+    solids = Part.read(os.path.join(o, "cad", cad.get("step", "assembly.step"))).Solids
+    idx = match(solids, cad["parts"])
+    worst, name, n = 0.0, "", 0
+    for p, k in zip(cad["parts"], idx):
+        v = p.get("volume_mm3")
+        if not v:
+            continue
+        n += 1
+        e = abs(solids[k].Volume - v) / v
+        if e > worst:
+            worst, name = e, p["name"]
+    j1 = next(p for p, k in zip(cad["parts"], idx) if p["name"] == "j1 舵盘法兰")
+    j1v = solids[idx[cad["parts"].index(j1)]].Volume
+    record("arm_volumes", n > 0 and worst < 1e-4,
+           f"教学臂 {n} 个自制件：问渠 CAD 读回体积与零件表最大相对差 {worst:.2e}（{name}）；"
+           f"j1 舵盘法兰零件表 {j1['volume_mm3']}、读回 {j1v:.2f} mm³")
+
+
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_volume):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_volume, check_arm_volumes):
         try:
             f()
         except Exception:                               # noqa: BLE001

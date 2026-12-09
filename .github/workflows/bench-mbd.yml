@@ -44,12 +44,27 @@ jobs:
           python -m freecad_addon.bundle "$env:RUNNER_TEMP\ailib"
           if ($LASTEXITCODE -ne 0) { throw "bundle" }
           Get-Content "$env:RUNNER_TEMP\ailib\*.json" -TotalCount 5 -ErrorAction SilentlyContinue
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 生成教学臂整机装配（freecad-ai-parts ADR-0200 复核用）
+        shell: pwsh
+        working-directory: ai
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python -m pip install -q numpy gmsh pyyaml jsonschema pint
+          $o = "$env:RUNNER_TEMP\arm"
+          Copy-Item -Recurse examples\robots\teaching-arm\out $o
+          python -m assist.robot_cad "$o\concept-result.json" "$o\build-result.json" -o "$o\cad" --plates examples\robots\teaching-arm\plates.json
+          if ($LASTEXITCODE -ne 0) { throw "robot_cad" }
       - name: 安装、在问渠 CAD 里实测
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           WQ_BENCH_OUT: ${{ runner.temp }}\bench
           WQ_DELAY_MS: "15000"
+          WQ_ARM_OUT: ${{ runner.temp }}\arm
           WQ_DIAG_STEP: ${{ github.workspace }}\kit\docs\诊断\j1舵盘法兰-读回.step
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
