@@ -2927,9 +2927,9 @@ WQ15_ROWS = {
 }
 
 
-def part_rows_wq15():
-    """第十五轮（细则-对标SW-15）：草图与特征 A 档 10 行。在装好的问渠 CAD 里跑第十五轮的界面测试
-    （真鼠标画草图、点命令区按钮，数值和手算对照），一个测试一个结果，过了的行改“有”。"""
+def _round_tests(tag, files, rows_map, title):
+    """在装好的问渠 CAD 里进程内跑某一轮的界面测试（真鼠标、点命令区按钮，数值和手算对照），
+    一个测试一个结果；rows_map = {行号: ([测试名], 说明)}，一行的测试全过才记“有”。"""
     import contextlib
     import io
     import sys
@@ -2940,16 +2940,16 @@ def part_rows_wq15():
     try:
         import pytest
     except ImportError:
-        log("15 wq", "SKIP", "没有 pytest")
-        return
+        log(tag, "SKIP", "没有 pytest")
+        return False
     here = os.path.dirname(os.path.abspath(globals().get("__file__", os.path.join(os.getcwd(), "x"))))
     cands = [os.environ.get("WQ_TESTS_DIR", ""), os.path.join(here, "..", "mod", "WenQuest", "tests"),
              os.path.join(os.path.dirname(os.path.dirname(App.getHomePath())), "Mod", "WenQuest", "tests"),
              os.path.join(App.getHomePath(), "Mod", "WenQuest", "tests")]
-    tdir = next((os.path.abspath(c) for c in cands if os.path.exists(os.path.join(c, "test_round15_gui.py"))), None)
+    tdir = next((os.path.abspath(c) for c in cands if os.path.exists(os.path.join(c, files[0]))), None)
     if tdir is None:
-        log("15 wq", "SKIP", "找不到第十五轮的测试")
-        return
+        log(tag, "SKIP", "找不到测试 " + files[0])
+        return False
     if tdir not in sys.path:
         sys.path.insert(0, tdir)
     # 前面几轮的检查切过别的工作台（装配、钣金……），问渠工作台不在前面时命令区是收起来的（workbench.py 停用时 ribbon.hide()），
@@ -2967,7 +2967,7 @@ def part_rows_wq15():
             if report.outcome != "passed":                # 准备、清理出错也算没过
                 outcome[name] = report.outcome
                 if report.outcome == "failed":
-                    log("15 wq", name, str(report.longrepr)[-1500:], "输出：" + report.capstdout[-600:])
+                    log(tag, name, str(report.longrepr)[-1500:], "输出：" + report.capstdout[-600:])
             elif report.when == "call" and name not in outcome:
                 outcome[name] = "passed"
 
@@ -2978,23 +2978,60 @@ def part_rows_wq15():
     buf = io.StringIO()
     try:
         with contextlib.redirect_stdout(buf):
-            pytest.main(["-q", "-p", "no:cacheprovider", os.path.join(tdir, "test_round15_gui.py"),
-                         os.path.join(tdir, "test_round15b_gui.py")], plugins=[Collect()])
+            pytest.main(["-q", "-p", "no:cacheprovider"] + [os.path.join(tdir, f) for f in files], plugins=[Collect()])
     finally:
         _CLOSE_ONLY = None
-    log("15 wq", "pytest", buf.getvalue()[-1500:])
-    for rid, (tests, text) in WQ15_ROWS.items():
+    log(tag, "pytest", buf.getvalue()[-1500:])
+    for rid, (tests, text) in rows_map.items():
         res = [outcome.get(t, "missing") for t in tests]
         good = all(r == "passed" for r in res)
         bad = [t for t, r in zip(tests, res) if r != "passed"]
-        row(rid, "有" if good else "错",
-            ("第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：" if good else
-             "【没过】" + "、".join(bad) + "；") + text, [], [])
+        row(rid, "有" if good else "错", (title if good else "【没过】" + "、".join(bad) + "；") + text, [], [])
+    return True
+
+
+def part_rows_wq15():
+    """第十五轮（细则-对标SW-15）：草图与特征 A 档 10 行。"""
+    if not _round_tests("15 wq", ["test_round15_gui.py", "test_round15b_gui.py"], WQ15_ROWS,
+                        "第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）："):
+        return
     # 截图：薄壁拉伸 + 多厚度抽壳
     try:
         _shot_wq15()
     except Exception:                                    # noqa: BLE001
         log("15 wq", "shot", traceback.format_exc()[-400:])
+
+
+WQ16_ROWS = {
+    "3.3": (["test_guide_loft_square_and_circle_from_ribbon", "test_centerline_loft_from_ribbon"],
+            "新加“放样（引导线）”“放样（中心线）”（特征页“放样”下拉）：方截面 20 → 10、高 15，引导线 w(z) = 10 − z/3 + 0.02z(15 − z) → "
+            "体积 ∫4w² dz = 4215.5（不加引导线 3500）；圆截面 r 10 → 5 直引导线 → 圆台 875π、引导线外鼓 → ∫πw² dz；"
+            "中心线（R 50 四分之一圆弧）截面 r 5 → 3 → ∫πr² ds = 4030.09，终点截面垂直于中心线"),
+    "4.2": (["test_design_table_drives_three_configurations"],
+            "新加“设计表”：一张表 S / M / L 三个配置（L 压缩孔）→ 3748.673 / 8748.673 / 25600；表里改 M 的长 70 → 10248.673；"
+            "导出 / 导入 CSV（Excel 打开）"),
+    "4.3": (["test_equations_window_global_variable_drives_hole"],
+            "新加“方程式”窗口：全局变量 D = 10，孔径 = D、孔深 = 2D → 48429.204；窗口里改 D = 8 → 49195.752；改公式立刻重算"),
+    "4.4": (["test_custom_properties_flow_into_title_block_and_bom"],
+            "新加“自定义属性”：零件号、名称、材料、重量（40×20×10 Steel-C15 → 0.0624 kg，自动算）、设计；"
+            "工程图标题栏、材料明细表从这里取，改零件号跟着改"),
+    "5.1": (["test_fix_float_toggle_and_real_drag"], "命令区“固定 / 浮动”：固定件真鼠标拖不动，浮动件跟着走；再点一次改浮动"),
+    "5.2": (["test_seven_standard_mates_positions"],
+            "七种标准配合逐个核：重合、平行、垂直、距离 12、角度 30°、同轴、相切（新，配合下拉：圆柱 r 5 轴离平面 5、球心离平面 5、"
+            "两圆柱外切轴距 8）"),
+    "5.8": (["test_exploded_view_steps_and_explode_lines"],
+            "爆炸视图三步（z 30、x 20、y −15）爆炸后位置 = 原位 + 位移；新加“爆炸直线”（虚线）长 30、20、15，起点在零件中心"),
+    "5.9": (["test_rigid_and_flexible_subassembly"],
+            "子装配：刚性时转动摆杆求解后回到原位；柔性时子装配里的转动副在总装里能转，转 90° 后保持 90°"),
+    "5.11": (["test_assembly_bom_three_kinds_from_ribbon"],
+             "新加“装配体 BOM”三种：仅限顶层（子装配 A 2、底座 1、螺栓 2）、仅限零件（螺栓 10、板 2、底座 1）、缩进（A 下面螺栓 4、板 1）"),
+}
+
+
+def part_rows_wq16():
+    """第十六轮（细则-对标SW-16）：放样引导线、配置与属性、装配基础 9 行。"""
+    _round_tests("16 wq", ["test_round16_gui.py", "test_round16b_gui.py"], WQ16_ROWS,
+                 "第十六轮服务器实测通过（细则-对标SW-16，装好的问渠 CAD 里跑界面测试，命令区点按钮）：")
 
 
 def _shot_wq15():
@@ -3176,6 +3213,10 @@ def main():
             part_rows_wq15()
         except Exception:                            # noqa: BLE001
             log("15 wq", "ERROR", traceback.format_exc())
+        try:
+            part_rows_wq16()
+        except Exception:                            # noqa: BLE001
+            log("16 wq", "ERROR", traceback.format_exc())
         try:
             import wenquest.moldflowgui  # noqa: F401 — 第十四轮在才测
         except ImportError:
