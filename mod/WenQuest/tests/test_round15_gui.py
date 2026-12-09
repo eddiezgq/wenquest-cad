@@ -147,6 +147,14 @@ class Pointer:
             self.esc()
         assert Gui.Command.get("Sketcher_CreatePoint").isActive(), "草图工具退不出来"
 
+    def focus(self, cx, cy, height=60.0):
+        """把视图对准 (cx, cy)、竖向看 height 毫米：小屏（英文 1024×728 那遍）视口矮，整张图一起看每像素太粗，
+        画每个实体前对准它（12-09 总控：小屏上 1.5 像素 = 0.503 mm，没过 tol < 0.5 的前提）。"""
+        self.v.setCamera("#Inventor V2.1 ascii\nOrthographicCamera {{\n position {} {} 200\n orientation 0 0 1 0\n"
+                         " nearDistance 1\n farDistance 1000\n aspectRatio 1\n focalDistance 200\n height {}\n}}\n"
+                         .format(cx, cy, height))
+        pump(0.3)
+
     def mm_per_px(self):
         a, b = self.scr(0, 0), self.scr(100, 0)
         return 100.0 / max(1, abs(b.x() - a.x()))
@@ -187,11 +195,15 @@ def test_sketch_entities_by_mouse():
     doc = new_doc("Ent")
     _body, sk = _edit_sketch(doc)
     P = Pointer()
-    tol = 1.5 * P.mm_per_px()
-    assert tol < 0.5
+    tol = 0.0
 
     def draw(cmd, pts, finish=None):
+        nonlocal tol
         print("DRAW", cmd, flush=True)
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        P.focus((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+        tol = 1.5 * P.mm_per_px()
+        assert tol < 0.5, tol
         n0 = len(sk.Geometry)
         _ribbon_click("sketch", cmd)
         for p in pts:
