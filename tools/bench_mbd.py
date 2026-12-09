@@ -610,6 +610,73 @@ def check_gears():
             App.closeDocument(e["doc"].Name)
 
 
+def check_planetary():
+    """行星轮系（对标 Adams 1.6，细则-0.7.6 第十节 ③，ADR-0208）：装配工作台里画太阳轮 r 10、内齿圈 r 30（固定）、
+    行星架、3 个行星轮 r 10；太阳轮 60 rpm，行星架负载 4 N·m，压力角 0°。手算：传动比 1 + 60/20 = 4，太阳轮驱动力矩 1 N·m，
+    行星轮绝对转速 = ω_c(1 − 30/10) = −2ω_c，每个行星轮轴承 2·T_s/(3·r_s) = 66.667 N"""
+    import numpy as np
+
+    from analysis.mbd import assembly as A
+
+    if not hasattr(A, "_planetary"):
+        return
+    e = _asm_env("planetary")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, -40))
+    ring = _abox(e, "Ring", (4, 4, 4), (-2, -2, -25))
+    for o in (fr, ring):
+        g = e["jg"].newObject("App::FeaturePython", "GroundedJoint")
+        e["JO"].GroundedJoint(g, o)
+    sun = _abox(e, "Sun", (4, 4, 4), (-2, -2, -2))
+    car = _abox(e, "Carrier", (4, 4, 4), (-2, -2, 10))
+    _ajoint(e, "RS", "Revolute", fr, sun, (0, 0, 0))
+    _ajoint(e, "RC", "Revolute", fr, car, (0, 0, 10))
+    for k in range(3):
+        th = 2 * math.pi * k / 3
+        c = (20 * math.cos(th), 20 * math.sin(th), 0)
+        pl = _abox(e, f"Planet{k}", (2, 2, 2), (c[0] - 1, c[1] - 1, -1))
+        _ajoint(e, f"RP{k}", "Revolute", car, pl, c)
+        gs = _ajoint(e, f"GS{k}", "Gears", sun, pl, (0, 0, 0), at2=c)
+        gs.Distance, gs.Distance2 = 10, 10
+        gr = _ajoint(e, f"GR{k}", "Belt", ring, pl, (0, 0, 0), at2=c)
+        gr.Distance, gr.Distance2 = 30, 10
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bodies = {x["id"]: x.get("source", "") for x in p.model["bodies"]}
+        bid = {n: next(k for k, v in bodies.items() if f"FreeCAD {n}" in v) for n in ("Sun", "Carrier", "Planet0")}
+        js = {j["id"]: j for j in p.model["joints"]}
+        rs = next(k for k, j in js.items() if j["type"] == "revolute" and j["body_j"] == bid["Sun"])
+        rp = next(k for k, j in js.items() if j["type"] == "revolute" and j["body_j"] == bid["Planet0"])
+        assert p.add_element({"id": "load", "type": "torque", "body": bid["Carrier"], "point_mm": [0, 0, 10], "frame": "ground",
+                              "tx_n_m": 0.0, "ty_n_m": 0.0, "tz_n_m": -4.0}), p.status.text()
+        assert p.set_drive(rs, "speed", 60), p.status.text()
+        for c in p.model["couplers"]:
+            p.set_pressure_angle(c["id"], 0)
+        p.gravity.setCurrentIndex(p.gravity.findData("none"))
+        p.kind.setCurrentIndex(p.kind.findData("kinematic"))
+        p.end.setText("0.1")
+        p.steps.setText("10")
+        assert p.compute() is True, p.status.text()
+        pump(lambda: not p.busy)
+        d = p.data
+        w = {n: float(np.asarray(d["bodies"][b]["w_deg_s"])[5, 2]) for n, b in bid.items()}
+        ratio = w["Sun"] / w["Carrier"]
+        eff = abs(float(next(iter(d["motions"].values()))["effort"][5]))
+        fb = float(np.linalg.norm(np.asarray(d["joints"][rp]["force_n"][5])[:2]))
+        want = 2 / (3 * 0.010)
+        ok = (abs(ratio - 4) < 1e-6 * 4 and abs(w["Planet0"] + 2 * w["Carrier"]) < 1e-6 * abs(w["Carrier"])
+              and abs(eff - 1) < 1e-6 and abs(fb - want) < 1e-4 * want)
+        p.arrows.setChecked(True)
+        p.show_frame(5)
+        s = grab("planetary")
+        record("planetary", ok, f"太阳轮 / 行星架转速比 {ratio:.6f}（手算 4）；行星轮 {w['Planet0']:.4f}°/s、行星架 {w['Carrier']:.4f}°/s"
+               f"（手算 −2 倍）；太阳轮驱动力矩 {eff:.6f} N·m（手算 1）；行星轮轴承 {fb:.4f} N（手算 2/(3·0.01) = {want:.4f}）", [s])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -706,7 +773,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_error_where, check_volume, check_arm_volumes):
         try:
             f()
         except Exception:                               # noqa: BLE001
