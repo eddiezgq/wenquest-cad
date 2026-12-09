@@ -267,3 +267,13 @@ WQ_CustomProperties,,自定义属性,Custom Properties,自定义属性,Custom Pr
 WQ_TangentMate,,相切,Tangent,相切,Tangent,配合;相切,待核
 WQ_AssemblyBom,,材料明细表,Bill of Materials,装配体 BOM,Assembly BOM,BOM;明细表;顶层;零件;缩进,待核
 WQ_ExplodeLines,,爆炸直线草图,Explode Line Sketch,爆炸直线,Explode Lines,爆炸;直线;装配,待核
+WQ_ProjectionAngle,,第一视角 / 第三视角,First Angle / Third Angle,第一角 / 第三角,First / Third Angle,投影;第一角;第三角;三视图,待核
+WQ_HalfSection,,半剖视图,Half Section,半剖视图,Half Section,剖视;半剖,待核
+WQ_BrokenOutSection,,断开的剖视图,Broken-out Section,断裂剖视,Broken-out Section,剖视;局部剖;断裂剖视,待核
+WQ_HoleCallout,,异型孔标注,Hole Callout,孔标注,Hole Callout,孔;标注;尺寸;THRU,待核
+TechDraw_ExtensionCreateHorizChainDimension,,链尺寸,Chain Dimension,水平链式尺寸,Horizontal Chain Dimension,尺寸;链式,待核
+TechDraw_ExtensionCreateVertChainDimension,,链尺寸,Chain Dimension,竖直链式尺寸,Vertical Chain Dimension,尺寸;链式,待核
+TechDraw_ExtensionCreateHorizCoordDimension,,坐标尺寸,Ordinate Dimension,水平坐标尺寸,Horizontal Ordinate Dimension,尺寸;坐标;基准,待核
+TechDraw_ExtensionCreateVertCoordDimension,,坐标尺寸,Ordinate Dimension,竖直坐标尺寸,Vertical Ordinate Dimension,尺寸;坐标;基准,待核
+TechDraw_ExtensionCreateHorizChamferDimension,,倒角尺寸,Chamfer Dimension,水平倒角尺寸,Horizontal Chamfer Dimension,尺寸;倒角,待核
+TechDraw_ExtensionCreateVertChamferDimension,,倒角尺寸,Chamfer Dimension,竖直倒角尺寸,Vertical Chamfer Dimension,尺寸;倒角,待核

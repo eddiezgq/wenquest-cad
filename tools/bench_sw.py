@@ -2982,11 +2982,13 @@ def _round_tests(tag, files, rows_map, title):
     finally:
         _CLOSE_ONLY = None
     log(tag, "pytest", buf.getvalue()[-1500:])
-    for rid, (tests, text) in rows_map.items():
+    for rid, spec in rows_map.items():
+        tests, text = spec[0], spec[1]
+        ok_status = spec[2] if len(spec) > 2 else "有"     # 测试全过但这一行还缺东西的，给“半”
         res = [outcome.get(t, "missing") for t in tests]
         good = all(r == "passed" for r in res)
         bad = [t for t, r in zip(tests, res) if r != "passed"]
-        row(rid, "有" if good else "错", (title if good else "【没过】" + "、".join(bad) + "；") + text, [], [])
+        row(rid, ok_status if good else "错", (title if good else "【没过】" + "、".join(bad) + "；") + text, [], [])
     return True
 
 
@@ -3026,6 +3028,41 @@ WQ16_ROWS = {
     "5.11": (["test_assembly_bom_three_kinds_from_ribbon"],
              "新加“装配体 BOM”三种：仅限顶层（子装配 A 2、底座 1、螺栓 2）、仅限零件（螺栓 10、板 2、底座 1）、缩进（A 下面螺栓 4、板 1）"),
 }
+
+
+WQ17_ROWS = {
+    "6.1": (["test_first_and_third_angle_projection_from_ribbon"],
+            "标准三视图第一角（俯视在下、左视在右）；新加“第一角 / 第三角”切换（俯视在上、右视在右，再切回来）；轴测图三个孔是椭圆"),
+    "6.2": (["test_half_section_and_broken_out_section_from_ribbon"],
+            "新加“半剖视图”：管 Φ40 / Φ20 × 30 剖去四分之一后 21205.750、剖面 300，45° 剖面线都在剖面里，零件改长剖面跟着变 400；"
+            "新加“断裂剖视”：板上 Φ8 孔处挖掉 5000 − 80π、剖面 120；全剖、局部视图照样能建"),
+    "6.3": (["test_model_items_bring_the_driving_dimensions_into_the_views", "test_model_items_on_a_stepped_shaft"],
+            "模型项目：零件的驱动尺寸带进视图，每个只出一次，数值对"),
+    "6.4": (["test_chain_ordinate_chamfer_dimensions_and_hole_callout"],
+            "命令区补上链式 / 坐标 / 倒角尺寸：链式 15、25、25、15，坐标 15、40、65、80，倒角 2 × 45°；新加“孔标注”：2× ⌀8 THRU、⌀20 THRU"),
+    "6.5": (["test_chain_ordinate_chamfer_dimensions_and_hole_callout"],
+            "50 ± 0.1；Φ20 H7 = +0.021 / 0、g6 = −0.007 / −0.020（ISO 286-2 表值）"),
+    "6.6": (["test_tolerance_frame_and_datum_sit_on_the_selected_edges", "test_geometric_tolerance_command_uses_the_selected_edge",
+             "test_all_fourteen_tolerance_frames_are_valid_svg"],
+            "形位公差框（14 项）+ 基准符号，挂在选的边上、跟着视图走"),
+    "6.7": (["test_surface_finish_and_weld_symbol"],
+            "表面粗糙度从命令区放上视图，写成 ISO 的“Ra 3,2”（FreeCAD 原来写“Ra3, 2”，问渠改正）；焊接符号角焊 a5"),
+    "6.8": (["test_centerlines_center_marks_and_thread_lines"],
+            "Φ20 孔中心十字过孔心；两孔中心线；M8 内螺纹装饰线：端视大径圆 r 4、侧视两细线 + 终止线 8；小径 6.647"),
+    "6.9": (["test_bom_counts_parts_and_balloons_follow_the_row_numbers", "test_bom_sits_on_top_of_the_title_block"],
+            "材料明细表：同件合并、数量自动数，序号 = 行号；加一个支架、删两颗螺钉后数量 1、3、2，序号跟着变"),
+    "6.10": (["test_title_block_fills_name_material_weight_and_scale", "test_title_block_keeps_what_the_user_typed",
+              "test_weight_follows_a_material_change"],
+             "标题栏自动填图名、材料、重量（体积 × 密度）、比例；手填的不动；换材料重量跟着变"),
+    "6.13": (["test_export_pdf_and_dxf"],
+             "导出 PDF：1 页、A3 横 420 × 297；导出 DXF：有图线和尺寸 80。DWG 要外部转换器（许可），这一行仍“半”", "半"),
+}
+
+
+def part_rows_wq17():
+    """第十七轮（细则-对标SW-17）：工程图 6.x。"""
+    _round_tests("17 wq", ["test_round17_gui.py", "test_drawing_gui.py"], WQ17_ROWS,
+                 "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：")
 
 
 def part_rows_wq16():
@@ -3217,6 +3254,10 @@ def main():
             part_rows_wq16()
         except Exception:                            # noqa: BLE001
             log("16 wq", "ERROR", traceback.format_exc())
+        try:
+            part_rows_wq17()
+        except Exception:                            # noqa: BLE001
+            log("17 wq", "ERROR", traceback.format_exc())
         try:
             import wenquest.moldflowgui  # noqa: F401 — 第十四轮在才测
         except ImportError:

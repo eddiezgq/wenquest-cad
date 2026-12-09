@@ -90,7 +90,9 @@ def borrowed_icon(name):
 
 
 # ---------------------------------------------------------------- 按钮
-ICON_FROM = {"WQ_GuideLoft": "PartDesign_AdditiveLoft", "WQ_CenterlineLoft": "PartDesign_AdditiveLoft",
+ICON_FROM = {"WQ_ProjectionAngle": "TechDraw_ProjectionGroup", "WQ_HalfSection": "TechDraw_SectionView",
+             "WQ_BrokenOutSection": "TechDraw_ComplexSection", "WQ_HoleCallout": "TechDraw_DiameterDimension",
+             "WQ_GuideLoft": "PartDesign_AdditiveLoft", "WQ_CenterlineLoft": "PartDesign_AdditiveLoft",
              "WQ_DesignTable": "Spreadsheet_CreateSheet", "WQ_Equations": "Std_VarSet",
              "WQ_CustomProperties": "Std_DlgParameter", "WQ_TangentMate": "Assembly_CreateJointDistance",
              "WQ_AssemblyBom": "Assembly_CreateBom", "WQ_ExplodeLines": "Assembly_CreateView",

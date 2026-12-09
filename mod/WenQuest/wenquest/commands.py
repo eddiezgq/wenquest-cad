@@ -296,6 +296,16 @@ def register():
     Gui.addCommand("WQ_TangentMate", TangentCommand())
     Gui.addCommand("WQ_AssemblyBom", AssemblyBomCommand())
     Gui.addCommand("WQ_ExplodeLines", ExplodeLinesCommand())
+    # 第十七轮（细则-对标SW-17）：第一角 / 第三角、半剖、断裂剖视、孔标注
+    from .drawviews import BrokenOutCommand, HalfSectionCommand, HoleCalloutCommand, ProjectionAngleCommand
+
+    Gui.addCommand("WQ_ProjectionAngle", ProjectionAngleCommand())
+    Gui.addCommand("WQ_HalfSection", HalfSectionCommand())
+    Gui.addCommand("WQ_BrokenOutSection", BrokenOutCommand())
+    Gui.addCommand("WQ_HoleCallout", HoleCalloutCommand())
+    from . import drawviews
+
+    drawviews.watch()
     from .patterns import CurvePatternCommand, FillPatternCommand, SketchPatternCommand
 
     Gui.addCommand("WQ_CurvePattern", CurvePatternCommand())
