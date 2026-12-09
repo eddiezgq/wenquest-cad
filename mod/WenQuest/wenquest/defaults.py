@@ -80,6 +80,27 @@ _ADDED = [
     ((VIEW, "Unsigned", "SketchVertexColor", SW_UNDER), 3),
 ]
 
+# FreeCAD 自带的几套主题（首次启动时套用“FreeCAD Light”）会写草图颜色，可能在问渠写完以后才写，把颜色盖回去。
+# 每次启动再看一眼：颜色还是哪套 FreeCAD 主题的原值（或没写过），就换成 SolidWorks 的；用户自己挑过的颜色不动。
+THEME_COLOURS = {
+    "SketchEdgeColor": {0, 556083711, 4294967295, 4059297279},
+    "SketchVertexColor": {0, 556083711, 4294967295, 4059297279, 3218210047},
+    "FullyConstraintElementColor": {0, 798901503, 2161156351, 11173887},
+}
+SKETCH_COLOURS = {"SketchEdgeColor": SW_UNDER, "SketchVertexColor": SW_UNDER, "FullyConstraintElementColor": SW_FULL}
+
+
+def sketch_colours(param):
+    """把仍是 FreeCAD 主题原值的草图颜色换成 SolidWorks 约定。返回改了的名字。"""
+    g = param(VIEW)
+    done = []
+    for name, value in SKETCH_COLOURS.items():
+        cur = g.GetUnsigned(name, 0)
+        if cur != value and cur in THEME_COLOURS[name]:
+            g.SetUnsigned(name, value)
+            done.append(name)
+    return done
+
 
 def _items(since):
     """since 版以后新加的项（since=0 = 全部）。"""

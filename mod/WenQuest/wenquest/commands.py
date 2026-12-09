@@ -306,6 +306,13 @@ def first_run():
     """新装第一次启动：写 SolidWorks 风格缺省。返回改了的项。"""
     p = FreeCAD.ParamGet(PARAM_PATH)
     old = p.GetInt("DefaultsVersion", 0)
+    defaults.sketch_colours(FreeCAD.ParamGet)
+    try:  # 首次启动 FreeCAD 稍后才套主题（会把草图颜色盖回去）：过几秒再看一次
+        from PySide import QtCore
+
+        QtCore.QTimer.singleShot(4000, lambda: defaults.sketch_colours(FreeCAD.ParamGet))
+    except Exception:
+        pass
     if old >= defaults.VERSION:
         return []
     done = defaults.apply(FreeCAD.ParamGet, defaults.set_shortcut_freecad)

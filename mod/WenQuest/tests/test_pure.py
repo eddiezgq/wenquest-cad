@@ -241,3 +241,15 @@ def test_upgrading_from_version_2_sets_solidworks_sketch_colours():
     assert done == ["SketchEdgeColor", "FullyConstraintElementColor", "SketchVertexColor"]
     assert p(defaults.VIEW)["SketchEdgeColor"] == 0x0000FFFF and p(defaults.VIEW)["FullyConstraintElementColor"] == 0x000000FF
     assert p(defaults.TREEVIEW)["SyncView"] is True
+
+
+def test_sketch_colours_override_only_freecad_theme_values():
+    """FreeCAD 主题写的草图颜色换成 SolidWorks 的；用户自己挑的颜色不动。"""
+    p = FakeParams()
+    p(defaults.VIEW)["SketchEdgeColor"] = 556083711          # FreeCAD Light 主题原值
+    p(defaults.VIEW)["FullyConstraintElementColor"] = 0x123456FF  # 用户自己挑的
+    done = defaults.sketch_colours(p)
+    assert "SketchEdgeColor" in done and "FullyConstraintElementColor" not in done
+    assert p(defaults.VIEW)["SketchEdgeColor"] == defaults.SW_UNDER
+    assert p(defaults.VIEW)["FullyConstraintElementColor"] == 0x123456FF
+    assert defaults.sketch_colours(p) == []

@@ -51,6 +51,10 @@ jobs:
           wsl.exe -d Ubuntu -u root -- bash -c "tr -d '\r' < '$w' > /tmp/s.sh && bash /tmp/s.sh"
           if ($LASTEXITCODE -ne 0) { throw "setup-moldflow.sh 失败 $LASTEXITCODE" }
           wsl.exe -d Ubuntu -- bash -c "source /opt/openfoam7/etc/bashrc; which openInjMoldSim"
+      - name: 第十五轮的界面测试要用 pytest（装到单独目录，宏里加进 sys.path）
+        if: inputs.wenquest_mod
+        shell: pwsh
+        run: python -m pip install --target C:\wqpy pytest exceptiongroup tomli  # 装好的 FreeCAD 若是 3.10 也够
       - name: 安装、在问渠 CAD 里逐行实测
         shell: pwsh
         env:
@@ -59,6 +63,8 @@ jobs:
           WQ_DELAY_MS: "15000"
           WQ_PDM_SHARE: \\localhost\wqpdm
           WQ_MOLDFLOW_WSL: Ubuntu  # setup-wsl 装的 Ubuntu 20.04 注册名是 Ubuntu
+          WQ_PYTEST_PATH: C:\wqpy
+          WQ_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuest\tests
           WQ_MOLDFLOW_NPROC: "1"   # 12-08 第一次：WSL1 里 4 个进程并行，服务器失联
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName

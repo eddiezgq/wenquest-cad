@@ -258,3 +258,4 @@ WQ_ThinPad,,薄壁特征,Thin Feature,薄壁拉伸,Thin Extrude,拉伸;薄壁;�
 WQ_MultiShell,,多厚度设定,Multi-thickness Settings,多厚度抽壳,Multi-thickness Shell,抽壳;壁厚;多厚度,待核
 WQ_CheckSketch,,检查草图合法性,Check Sketch for Feature,检查草图,Check Sketch for Feature,草图;检查;开口;自相交,待核
 WQ_RepairSketch,,修复草图,Repair Sketch,修复草图,Repair Sketch,草图;修复;缺口;重复,待核
+Sketcher_CreateBSplineByInterpolation,,样条曲线,Spline,样条曲线（过点）,Spline (through points),样条;过点;插值,待核

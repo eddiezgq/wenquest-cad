@@ -2902,6 +2902,122 @@ def part_rows_wq14():
         shots, ["WQ_FillSetup", "WQ_FillGate", "WQ_FillRun", "WQ_FillResults", "WQ_FillReport"])
 
 
+WQ15_ROWS = {
+    "2.1": (["test_sketch_entities_by_mouse"],
+            "草图页八种实体真鼠标画：线段 50、圆 r 10（面积 πr²）、圆弧 r 10 / 90°（弧长 rθ）、矩形 20 × 10、正六边形（外接圆 10，面积 3√3/2·r²）、"
+            "椭圆 20 / 10（面积 πab）、槽口（面积 πr² + 2rL）、过点样条（五个点都在曲线上）"),
+    "2.2": (["test_sketch_colours_solidworks_convention"], "草图颜色照 SolidWorks：欠定义蓝、完全定义黑；过定义时冲突 / 冗余约束标红（FreeCAD 原有）"),
+    "2.3": (["test_convert_entities_and_intersection_curve_by_mouse", "test_sketch_tools_offset_mirror_move_rotate_scale_by_mouse"],
+            "转换实体引用（点 20 × 10 方块的四条边 → 四条线总长 60）、交叉曲线（点圆柱侧面 → r 10 的圆，周长 20π）、"
+            "等距实体（圆 r 10 → 12；矩形往外等距 d 圆角 → 周长 60 + 2πd）"),
+    "2.4": (["test_sketch_tools_trim_extend_by_mouse", "test_sketch_tools_offset_mirror_move_rotate_scale_by_mouse",
+             "test_sketch_move_rotate_scale_array_by_mouse"],
+            "剪裁（剩 20）、延伸（到另一条线，长 30）、镜像（(0,40)–(10,50) 关于 x = 20 → (40,40)–(30,50)）、移动、旋转 90°、"
+            "缩放 2 倍、线性阵列 5 个等距（间距按点的位置，像素精度）"),
+    "2.6": (["test_check_and_repair_sketch_from_ribbon"],
+            "新加“检查草图”“修复草图”：0.005 的缺口、重复线、零长度线都报出来；修复后检查通过，拉伸体积 = 面积 × 高"),
+    "3.1": (["test_extrude_end_conditions_and_up_to_vertex", "test_up_to_next_and_last_face_inside_body", "test_thin_feature_closed_and_open"],
+            "20 × 10：给定深度 5 → 1000；两侧对称 → 1000（z ±2.5）；到离面 2 → 1200；成形到顶点（新）z = 7 → 1400、点挪到 9 → 1800；"
+            "成形到实体（板面 z = 10 / 15）→ 2000 / 3000；成形到下一面 / 最远面 → 实体 + 2000 / + 2600；"
+            "薄壁（新）闭合向内 1 → 280、向外 → 320、两侧 → 360，开口 L 形两侧 1 → 150"),
+    "3.7": (["test_multi_thickness_shell"], "多厚度抽壳（新）：40 × 30 × 20 开顶面，默认 2、一侧 5 → 8556；默认改 3 → 10944"),
+    "3.9": (["test_draft_volume_matches_frustum"], "20 × 20 × 10 方块四个侧面拔模 3°（底面中性面）：体积等于棱台公式 h/3·(A1 + A2 + √(A1A2))，顶面面积 (20 − 2·10·tan3°)²"),
+    "3.17": (["test_reference_geometry_positions"], "等距面 z = 15、绕 x 轴 30° 面的法向、三点面法向（叉积）、两点轴方向、圆的轴线和圆心点、两边交点、坐标系原点"),
+    "4.6": (["test_measure_values"], "命令区“测量”逐项：点到点 13、平行面 5、边长 20、两面夹角 90° / 45°、面积 200、半径 10"),
+}
+
+
+def part_rows_wq15():
+    """第十五轮（细则-对标SW-15）：草图与特征 A 档 10 行。在装好的问渠 CAD 里跑第十五轮的界面测试
+    （真鼠标画草图、点命令区按钮，数值和手算对照），一个测试一个结果，过了的行改“有”。"""
+    import contextlib
+    import io
+    import sys
+
+    pyt = os.environ.get("WQ_PYTEST_PATH")
+    if pyt and pyt not in sys.path:
+        sys.path.insert(0, pyt)
+    try:
+        import pytest
+    except ImportError:
+        log("15 wq", "SKIP", "没有 pytest")
+        return
+    here = os.path.dirname(os.path.abspath(globals().get("__file__", os.path.join(os.getcwd(), "x"))))
+    cands = [os.environ.get("WQ_TESTS_DIR", ""), os.path.join(here, "..", "mod", "WenQuest", "tests"),
+             os.path.join(os.path.dirname(os.path.dirname(App.getHomePath())), "Mod", "WenQuest", "tests"),
+             os.path.join(App.getHomePath(), "Mod", "WenQuest", "tests")]
+    tdir = next((os.path.abspath(c) for c in cands if os.path.exists(os.path.join(c, "test_round15_gui.py"))), None)
+    if tdir is None:
+        log("15 wq", "SKIP", "找不到第十五轮的测试")
+        return
+    if tdir not in sys.path:
+        sys.path.insert(0, tdir)
+    outcome = {}
+
+    class Collect:
+        def pytest_runtest_logreport(self, report):
+            name = report.nodeid.split("::")[-1]
+            if report.outcome != "passed":                # 准备、清理出错也算没过
+                outcome[name] = report.outcome
+                if report.outcome == "failed":
+                    log("15 wq", name, str(report.longrepr)[-800:])
+            elif report.when == "call" and name not in outcome:
+                outcome[name] = "passed"
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        pytest.main(["-q", "-p", "no:cacheprovider", os.path.join(tdir, "test_round15_gui.py"),
+                     os.path.join(tdir, "test_round15b_gui.py")], plugins=[Collect()])
+    log("15 wq", "pytest", buf.getvalue()[-1500:])
+    for rid, (tests, text) in WQ15_ROWS.items():
+        res = [outcome.get(t, "missing") for t in tests]
+        good = all(r == "passed" for r in res)
+        bad = [t for t, r in zip(tests, res) if r != "passed"]
+        row(rid, "有" if good else "错",
+            ("第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：" if good else
+             "【没过】" + "、".join(bad) + "；") + text, [], [])
+    # 截图：薄壁拉伸 + 多厚度抽壳
+    try:
+        _shot_wq15()
+    except Exception:                                    # noqa: BLE001
+        log("15 wq", "shot", traceback.format_exc()[-400:])
+
+
+def _shot_wq15():
+    import Part
+    import Sketcher
+
+    from wenquest import extrude, multishell
+
+    doc = App.newDocument("R15")
+    body = doc.addObject("PartDesign::Body", "Body")
+    sk = body.newObject("Sketcher::SketchObject", "Sk")
+    sk.AttachmentSupport = [(body.Origin.OriginFeatures[3], "")]
+    sk.MapMode = "FlatFace"
+    V = App.Vector
+    P = [V(0, 0, 0), V(40, 0, 0), V(40, 30, 0), V(0, 30, 0)]
+    for i in range(4):
+        sk.addGeometry(Part.LineSegment(P[i], P[(i + 1) % 4]))
+    for i in range(4):
+        sk.addConstraint(Sketcher.Constraint("Coincident", i, 2, (i + 1) % 4, 1))
+    doc.recompute()
+    pad = body.newObject("PartDesign::Pad", "Pad")
+    pad.Profile, pad.Length = sk, 20
+    doc.recompute()
+    top = ["Face%d" % (i + 1) for i, f in enumerate(pad.Shape.Faces) if abs(f.CenterOfMass.z - 20) < 1e-9]
+    xp = ["Face%d" % (i + 1) for i, f in enumerate(pad.Shape.Faces) if abs(f.CenterOfMass.x - 40) < 1e-9]
+    ms = multishell.make(body, pad, top, 2.0, {xp[0]: 5.0})
+    doc.recompute()
+    log("15 wq", "multishell", ms.Shape.Volume)
+    Gui.activeDocument().activeView().viewIsometric()
+    Gui.SendMsgToActiveView("ViewFit")
+    _pump(0.5)
+    sp = os.path.join(SHOTS, "3_7_multi_shell.png")
+    Gui.ActiveDocument.ActiveView.saveImage(sp, 1200, 800, "White")
+    RESULTS["3.7"]["shots"] = [os.path.basename(sp)]
+    _ = extrude
+
+
 def FreeCAD_gui():
     return bool(getattr(App, "GuiUp", 0))
 
@@ -3042,6 +3158,10 @@ def main():
             RESULTS["10.10"] = {"status": "错", "note": "第十三轮实测程序出错：" + traceback.format_exc()[-600:],
                                 "shots": []}
             log("13 wq", "ERROR", traceback.format_exc())
+        try:
+            part_rows_wq15()
+        except Exception:                            # noqa: BLE001
+            log("15 wq", "ERROR", traceback.format_exc())
         try:
             import wenquest.moldflowgui  # noqa: F401 — 第十四轮在才测
         except ImportError:
