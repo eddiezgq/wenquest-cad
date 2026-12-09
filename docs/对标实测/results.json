@@ -8,7 +8,7 @@
  "results": {
   "1.1": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 14 页 187 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 14 页 192 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_assembly_en.png",
@@ -61,7 +61,7 @@
   },
   "1.9": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 260 行，SolidWorks 叫法 199 个，其中 78 个对到 SolidWorks 官方中文资料原文，121 个待核；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 268 行，SolidWorks 叫法 207 个，其中 78 个对到 SolidWorks 官方中文资料原文，129 个待核；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_part_zh.png"
@@ -185,17 +185,10 @@
    }
   },
   "3.3": {
-   "status": "半",
-   "note": "20×20 到 10×10、高 15 放样：体积 3500.000，棱台公式 3500.000，对；有扫描（带引导线、中心线未测）",
-   "shots": [
-    "3_3_loft.png"
-   ],
-   "commands": {
-    "PartDesign_AdditiveLoft": true,
-    "PartDesign_AdditivePipe": true,
-    "PartDesign_SubtractiveLoft": true,
-    "PartDesign_SubtractivePipe": true
-   }
+   "status": "有",
+   "note": "第十六轮服务器实测通过（细则-对标SW-16，装好的问渠 CAD 里跑界面测试，命令区点按钮）：新加“放样（引导线）”“放样（中心线）”（特征页“放样”下拉）：方截面 20 → 10、高 15，引导线 w(z) = 10 − z/3 + 0.02z(15 − z) → 体积 ∫4w² dz = 4215.5（不加引导线 3500）；圆截面 r 10 → 5 直引导线 → 圆台 875π、引导线外鼓 → ∫πw² dz；中心线（R 50 四分之一圆弧）截面 r 5 → 3 → ∫πr² ds = 4030.09，终点截面垂直于中心线",
+   "shots": [],
+   "commands": {}
   },
   "3.4": {
    "status": "无",
@@ -345,28 +338,22 @@
    }
   },
   "4.2": {
-   "status": "半",
-   "note": "表格驱动：表里 L = 30，凸台长度 = L / 2 → 体积 3000.000（手算 3000），对；是参数驱动，不是“一张表出多个配置”",
+   "status": "有",
+   "note": "第十六轮服务器实测通过（细则-对标SW-16，装好的问渠 CAD 里跑界面测试，命令区点按钮）：新加“设计表”：一张表 S / M / L 三个配置（L 压缩孔）→ 3748.673 / 8748.673 / 25600；表里改 M 的长 70 → 10248.673；导出 / 导入 CSV（Excel 打开）",
    "shots": [],
-   "commands": {
-    "Spreadsheet_CreateSheet": true
-   }
+   "commands": {}
   },
   "4.3": {
-   "status": "半",
-   "note": "有表达式、变量集（全局变量）；方程式 3.2 已用表达式核过；位置：AssemblyWorkbench 工具栏 Structure",
+   "status": "有",
+   "note": "第十六轮服务器实测通过（细则-对标SW-16，装好的问渠 CAD 里跑界面测试，命令区点按钮）：新加“方程式”窗口：全局变量 D = 10，孔径 = D、孔深 = 2D → 48429.204；窗口里改 D = 8 → 49195.752；改公式立刻重算",
    "shots": [],
-   "commands": {
-    "Std_VarSet": true
-   }
+   "commands": {}
   },
   "4.4": {
-   "status": "半",
-   "note": "零件能加属性；工程图有“填模板字段”，不与零件属性自动联动；位置：AssemblyWorkbench 菜单/工具栏",
+   "status": "有",
+   "note": "第十六轮服务器实测通过（细则-对标SW-16，装好的问渠 CAD 里跑界面测试，命令区点按钮）：新加“自定义属性”：零件号、名称、材料、重量（40×20×10 Steel-C15 → 0.0624 kg，自动算）、设计；工程图标题栏、材料明细表从这里取，改零件号跟着改",
    "shots": [],
-   "commands": {
-    "TechDraw_FillTemplateFields": true
-   }
+   "commands": {}
   },
   "4.5": {
    "status": "半",
@@ -383,30 +370,16 @@
    "commands": {}
   },
   "5.1": {
-   "status": "半",
-   "note": "有新建装配、插入零件、接地；位置：AssemblyWorkbench 工具栏 Assembly；AssemblyWorkbench 工具栏 Assembly Joints",
+   "status": "有",
+   "note": "第十六轮服务器实测通过（细则-对标SW-16，装好的问渠 CAD 里跑界面测试，命令区点按钮）：命令区“固定 / 浮动”：固定件真鼠标拖不动，浮动件跟着走；再点一次改浮动",
    "shots": [],
-   "commands": {
-    "Assembly_CreateAssembly": true,
-    "Assembly_Insert": true,
-    "Assembly_ToggleGrounded": true
-   }
+   "commands": {}
   },
   "5.2": {
-   "status": "半",
-   "note": "用“关节”表达配合：固定、转动、圆柱、移动、球、距离、平行、垂直、角度；缺：相切配合；位置：AssemblyWorkbench 工具栏 Assembly Joints",
+   "status": "有",
+   "note": "第十六轮服务器实测通过（细则-对标SW-16，装好的问渠 CAD 里跑界面测试，命令区点按钮）：七种标准配合逐个核：重合、平行、垂直、距离 12、角度 30°、同轴、相切（新，配合下拉：圆柱 r 5 轴离平面 5、球心离平面 5、两圆柱外切轴距 8）",
    "shots": [],
-   "commands": {
-    "Assembly_CreateJointFixed": true,
-    "Assembly_CreateJointRevolute": true,
-    "Assembly_CreateJointCylindrical": true,
-    "Assembly_CreateJointSlider": true,
-    "Assembly_CreateJointBall": true,
-    "Assembly_CreateJointDistance": true,
-    "Assembly_CreateJointParallel": true,
-    "Assembly_CreateJointPerpendicular": true,
-    "Assembly_CreateJointAngle": true
-   }
+   "commands": {}
   },
   "5.3": {
    "status": "半",
@@ -466,16 +439,14 @@
    }
   },
   "5.8": {
-   "status": "半",
-   "note": "有爆炸视图（步骤）；位置：AssemblyWorkbench 工具栏 Assembly",
+   "status": "有",
+   "note": "第十六轮服务器实测通过（细则-对标SW-16，装好的问渠 CAD 里跑界面测试，命令区点按钮）：爆炸视图三步（z 30、x 20、y −15）爆炸后位置 = 原位 + 位移；新加“爆炸直线”（虚线）长 30、20、15，起点在零件中心",
    "shots": [],
-   "commands": {
-    "Assembly_CreateView": true
-   }
+   "commands": {}
   },
   "5.9": {
-   "status": "半",
-   "note": "能插入子装配；柔性子装配未核",
+   "status": "有",
+   "note": "第十六轮服务器实测通过（细则-对标SW-16，装好的问渠 CAD 里跑界面测试，命令区点按钮）：子装配：刚性时转动摆杆求解后回到原位；柔性时子装配里的转动副在总装里能转，转 90° 后保持 90°",
    "shots": [],
    "commands": {}
   },
@@ -490,12 +461,10 @@
    }
   },
   "5.11": {
-   "status": "半",
-   "note": "有装配 BOM；位置：AssemblyWorkbench 工具栏 Assembly",
+   "status": "有",
+   "note": "第十六轮服务器实测通过（细则-对标SW-16，装好的问渠 CAD 里跑界面测试，命令区点按钮）：新加“装配体 BOM”三种：仅限顶层（子装配 A 2、底座 1、螺栓 2）、仅限零件（螺栓 10、板 2、底座 1）、缩进（A 下面螺栓 4、板 1）",
    "shots": [],
-   "commands": {
-    "Assembly_CreateBom": true
-   }
+   "commands": {}
   },
   "5.12": {
    "status": "无",
@@ -824,7 +793,7 @@
   },
   "10.8": {
    "status": "半",
-   "note": "服务器实测通过（细则-对标SW-10）：“PDM”页与库面板：库在 共享文件夹 \\\\localhost\\wqpdm；甲检出后，乙（另一个进程）检出被拒：LOCKED 甲；检入 3 次 → 版本 1、2、3（共 3 版），取第 2 版和当时逐字节一样（SHA-256 f31d141060a4…）；回退到第 2 版 → 第 4 版 = 第 2 版，第 3 版还在；20 个进程同时检出、重复 10 次，每次赢的个数 [1]；没检出时保存：拒绝，库里文件不变；甲不是审核者：批准被拒；乙批准 → 已批准、修订版 A：released A；已批准的不能检出；变更后再批准 → 修订版 B；修订版跳过 I、O（H 之后是 J）；标题栏：修订版 B、批准 乙 2026-12-09、图号 WQ-100-01；装配引用零件：零件“用在哪里”= 装配；检入装配时提示：零件被 乙 检出；改了历史第 2 条 → 校验报出第 2 条；真库的历史链完整（33 条）；等 Eddie 本机验过改“有”",
+   "note": "服务器实测通过（细则-对标SW-10）：“PDM”页与库面板：库在 共享文件夹 \\\\localhost\\wqpdm；甲检出后，乙（另一个进程）检出被拒：LOCKED 甲；检入 3 次 → 版本 1、2、3（共 3 版），取第 2 版和当时逐字节一样（SHA-256 123c5ec2c3ea…）；回退到第 2 版 → 第 4 版 = 第 2 版，第 3 版还在；20 个进程同时检出、重复 10 次，每次赢的个数 [1]；没检出时保存：拒绝，库里文件不变；甲不是审核者：批准被拒；乙批准 → 已批准、修订版 A：released A；已批准的不能检出；变更后再批准 → 修订版 B；修订版跳过 I、O（H 之后是 J）；标题栏：修订版 B、批准 乙 2026-12-09、图号 WQ-100-01；装配引用零件：零件“用在哪里”= 装配；检入装配时提示：零件被 乙 检出；改了历史第 2 条 → 校验报出第 2 条；真库的历史链完整（33 条）；等 Eddie 本机验过改“有”",
    "shots": [
     "10_8_pdm.png"
    ],
@@ -837,7 +806,7 @@
   },
   "10.9": {
    "status": "半",
-   "note": "服务器实测通过（细则-对标SW-9）：“渲染”页（LuxCoreRender）：白炉：漫反射率 0.5 的球 0.4999（手算 0.5）；颜色：(0.600, 0.300, 0.150)（设定 0.6, 0.3, 0.15）；玻璃板正面反射 0.0767（手算 2R/(1+R) = 0.0769，R = 4%）；轮廓和 3D 视图重合：正交 IoU 0.9961、透视 0.9938；降噪：地面噪点 13.90 → 1.47（[LuxCore][36.437] IntelOIDNPlugin Image Pipeline filter took: 0.3secs\r\n；[LuxCore][36.437] IntelOIDNPlugin copying output buffer\r\n；[LuxCore][36.437] IntelOIDNPlugin single execution took a total of 0.3）；等 Eddie 本机验过改“有”",
+   "note": "服务器实测通过（细则-对标SW-9）：“渲染”页（LuxCoreRender）：白炉：漫反射率 0.5 的球 0.4999（手算 0.5）；颜色：(0.600, 0.300, 0.150)（设定 0.6, 0.3, 0.15）；玻璃板正面反射 0.0765（手算 2R/(1+R) = 0.0769，R = 4%）；轮廓和 3D 视图重合：正交 IoU 0.9917、透视 0.9946；降噪：地面噪点 13.97 → 1.48（[LuxCore][28.234] IntelOIDNPlugin Image Pipeline filter took: 0.5secs\r\n；[LuxCore][28.234] IntelOIDNPlugin copying output buffer\r\n；[LuxCore][28.234] IntelOIDNPlugin single execution took a total of 0.5）；等 Eddie 本机验过改“有”",
    "shots": [
     "10_9_render.png"
    ],
