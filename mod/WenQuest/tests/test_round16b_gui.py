@@ -354,7 +354,7 @@ def test_assembly_bom_three_kinds_from_ribbon():
     base = doc.addObject("Part::Box", "Base")
     base.Length, base.Width, base.Height = 200, 100, 10
     doc.recompute()
-    custprops.set_text(bolt, PartNumber="GB-M8x20", Description="螺栓 M8×20")
+    custprops.set_text(bolt, PartNumber="ISO4762-M8x20", Description="螺栓 M8×20")
     custprops.set_text(plate, Description="连接板")
     custprops.set_text(base, Description="底座")
     sub = doc.addObject("Assembly::AssemblyObject", "A")
@@ -400,4 +400,4 @@ def test_assembly_bom_three_kinds_from_ribbon():
     assert ind == [("1", "子装配 A", 2), ("1.1", "连接板", 1), ("1.2", "螺栓 M8×20", 4), ("2", "底座", 1),
                    ("3", "螺栓 M8×20", 2)]
     sh = doc.getObject("WQ_BOM")
-    assert sh.getContents("B3").lstrip("'") == "" and sh.getContents("B4").lstrip("'") == "GB-M8x20"
+    assert sh.getContents("B3").lstrip("'") == "" and sh.getContents("B4").lstrip("'") == "ISO4762-M8x20"
