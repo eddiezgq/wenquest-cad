@@ -2952,6 +2952,13 @@ def part_rows_wq15():
         return
     if tdir not in sys.path:
         sys.path.insert(0, tdir)
+    # 前面几轮的检查切过别的工作台（装配、钣金……），问渠工作台不在前面时命令区是收起来的（workbench.py 停用时 ribbon.hide()），
+    # 用户用问渠 CAD 时是在问渠工作台：切回来再测（12-09 第一次服务器实测按钮全“看不见”就是这个原因）
+    import wenquest
+
+    _close_all()
+    Gui.activateWorkbench(wenquest.WORKBENCH)
+    _pump(1.0)
     outcome = {}
 
     class Collect:
