@@ -50,6 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WQ_BENCH_OUT: ${{ runner.temp }}\bench
           WQ_DELAY_MS: "15000"
+          WQ_DIAG_STEP: ${{ github.workspace }}\kit\docs\诊断\j1舵盘法兰-读回.step
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $extra = @{ AiLib = "$env:RUNNER_TEMP\ailib" }

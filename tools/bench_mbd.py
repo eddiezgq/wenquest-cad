@@ -298,9 +298,26 @@ def check_cv():
            "（说明恒速副确实不同）", [su])
 
 
+def check_volume():
+    """OCCT 读回 STEP 体积诊断（docs/诊断/OCCT读回STEP体积.md 末节）：j1 舵盘法兰读回实体，问渠 CAD 的 Shape.Volume
+    应等于自适应 / GK 积分的 18120.3 mm³（云端 cadquery-ocp 7.8.1 算出 18120.34 / 18120.36），实体合法；
+    原版 FreeCAD 固定阶数是 18268.0，生成整机时记的 18268.7 就是这个偏大的数"""
+    import Part
+
+    path = os.environ.get("WQ_DIAG_STEP")
+    if not path or not os.path.isfile(path):
+        return
+    sol = Part.read(path).Solids
+    s = sol[0]
+    v, ok_valid = s.Volume, s.isValid()
+    ok = len(sol) == 1 and ok_valid and abs(v - 18120.34) < 0.5
+    record("diag_j1_volume", ok, f"j1 舵盘法兰读回实体：问渠 CAD Shape.Volume = {v:.2f} mm³（自适应 / GK 18120.34），"
+           f"合法 = {ok_valid}；生成时记的 18268.7 偏大 {(18268.7 / v - 1) * 100:.2f} %")
+
+
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_volume):
         try:
             f()
         except Exception:                               # noqa: BLE001
