@@ -93,7 +93,7 @@ try {
     }
   }
   Start-Sleep 3
-  Write-Host "--- stderr"; Get-Content "$env:RUNNER_TEMP\fc_err.txt" -Tail 30 -ErrorAction SilentlyContinue
+  Write-Host "--- stderr"; Get-Content "$env:RUNNER_TEMP\fc_err.txt" -Tail 120 -ErrorAction SilentlyContinue
   if (-not (Test-Path $flag)) {
     # 打不开：截个屏、列出窗口标题（多半是有对话框挡住了），工作流把截图存成附件
     $wins = Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" }

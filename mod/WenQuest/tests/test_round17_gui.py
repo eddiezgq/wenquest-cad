@@ -366,7 +366,7 @@ def test_surface_finish_and_weld_symbol():
     cb.setCurrentIndex(k)
     pump(0.3)
     _task_ok()
-    pump(0.5)
+    pump(4.0)                                      # 命令区约 3 秒一次把粗糙度写法改成 ISO 的
     sym = [o for o in doc.Objects if o.Name not in before and o.TypeId == "TechDraw::DrawViewSymbol"]
     assert len(sym) == 1 and sym[0].Owner == front
     assert ">Ra 3,2<" in sym[0].Symbol and "Ra3, 2" not in sym[0].Symbol

@@ -522,6 +522,9 @@ class Ribbon(QtWidgets.QWidget):
                 from . import bom
 
                 bom.refresh(page)  # 装配改了：明细表、序号跟着改（对标表 6.9）
+                from . import drawviews
+
+                drawviews.fix_page_symbols(page)  # 粗糙度符号写成 ISO 的“Ra 3,2”（对标表 6.7）
         except Exception as e:  # 标题栏填不上不影响画图
             FreeCAD.Console.PrintLog("WenQuest: title block autofill: {}\n".format(e))
 

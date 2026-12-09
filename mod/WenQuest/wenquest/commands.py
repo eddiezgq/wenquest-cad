@@ -303,9 +303,6 @@ def register():
     Gui.addCommand("WQ_HalfSection", HalfSectionCommand())
     Gui.addCommand("WQ_BrokenOutSection", BrokenOutCommand())
     Gui.addCommand("WQ_HoleCallout", HoleCalloutCommand())
-    from . import drawviews
-
-    drawviews.watch()
     from .patterns import CurvePatternCommand, FillPatternCommand, SketchPatternCommand
 
     Gui.addCommand("WQ_CurvePattern", CurvePatternCommand())

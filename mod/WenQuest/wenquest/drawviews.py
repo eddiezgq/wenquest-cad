@@ -309,22 +309,10 @@ def _page_xy(view):
 
 
 class _Observer:
-    """文档重算完：剖切形体重算过的，重画对应视图的剖面线（零件改了剖面线跟着变）。"""
+    """文档重算完：剖切形体重算过的，重画对应视图的剖面线（零件改了剖面线跟着变）。
+    只在放了半剖 / 断裂剖视之后才挂上，只用“文档重算完”这一个通知。"""
 
     busy = False
-
-    def slotChangedObject(self, obj, prop):
-        """FreeCAD 的表面粗糙度符号（ISO）把 Ra 3,2 写成“Ra3, 2”（逗号后多一个空格、Ra 后少一个空格）：
-        改成 ISO 21920-1 / 1302 的写法“Ra 3,2”。"""
-        if prop != "Symbol" or _Observer.busy or obj.TypeId != "TechDraw::DrawViewSymbol":
-            return
-        fixed = fix_roughness_text(obj.Symbol)
-        if fixed != obj.Symbol:
-            _Observer.busy = True
-            try:
-                obj.Symbol = fixed
-            finally:
-                _Observer.busy = False
 
     def slotRecomputedDocument(self, doc):
         if _Observer.busy or not _pending:
@@ -340,6 +328,20 @@ def fix_roughness_text(svg):
     import re
 
     return re.sub(r">Ra(\d+), (\d+)<", r">Ra \1,\2<", re.sub(r">Ra(\d+)<", r">Ra \1<", svg))
+
+
+def fix_page_symbols(page):
+    """FreeCAD 的表面粗糙度符号（ISO）把 Ra 3,2 写成“Ra3, 2”（逗号后多一个空格、Ra 后少一个空格）：
+    改成 ISO 21920-1 / 1302 的写法“Ra 3,2”。命令区每 3 秒一次（和标题栏自动填一起）、放符号后也调。
+    （不用文档观察者盯每次属性改动：12-09 服务器上装了全局观察者后程序崩了。）"""
+    n = 0
+    for o in page.Views:
+        if o.TypeId == "TechDraw::DrawViewSymbol":
+            fixed = fix_roughness_text(o.Symbol)
+            if fixed != o.Symbol:
+                o.Symbol = fixed
+                n += 1
+    return n
 
 
 _OBS = None
