@@ -298,6 +298,52 @@ def check_cv():
            "（说明恒速副确实不同）", [su])
 
 
+def check_verify():
+    """检查模型（对标 Adams 1.18，细则-0.7.6 第九节第 1 项）：两根钢轴各用转动副装在机架上、夹角 30°——
+    手算自由度 2、冗余 0；再用恒速副连起来、加一个驱动：Grübler 12 − 5 − 5 − 4 = −2，实际自由度 1 → 冗余 3、剩 0。
+    对话框列出结果（截图），点冗余那条在模型树里选中涉及的对象；英文界面对话框里没有中文"""
+    import re
+
+    from PySide import QtWidgets
+
+    doc, a2 = cardan_doc("verify", 30.0)
+    p = open_panel()
+    if not hasattr(p, "check_model"):
+        App.closeDocument(doc.Name)
+        p.close()
+        return
+    try:
+        assert p.load_document(doc) is True, p.status.text()
+        r0 = p.check_model(show=False)
+        assert p.add_element({"id": "CV1", "type": "joint", "joint_type": "constant_velocity", "part_i": "ShaftIn",
+                              "part_j": "ShaftOut", "point_mm": [0, 0, 0], "axis_i": [1, 0, 0], "axis_j": a2}), p.status.text()
+        bodies = {b["id"]: b.get("source", "") for b in p.model["bodies"]}
+        drive = next(j["id"] for j in p.model["joints"]
+                     if j["type"] == "revolute" and "ShaftIn" in bodies.get(j["body_j"], ""))
+        assert p.set_drive(drive, "speed", 60), p.status.text()
+        p.kind.setCurrentIndex(p.kind.findData("kinematic"))
+        r = p.check_model()
+        dlg = p.check_dialog
+        lst = dlg.findChild(QtWidgets.QListWidget)
+        texts = [lst.item(k).text() for k in range(lst.count())]
+        s = grab("verify_dialog", dlg)
+        warn = next(i for i in r["items"] if i["level"] == "warning")
+        objs = p.select_refs(p._current_model()[0], warn)
+        sel = {o.Name for o in Gui.Selection.getSelection()}
+        cjk = [t for t in texts + [dlg.windowTitle(), p.status.text()] if re.search(r"[\u4e00-\u9fff]", t)]
+        lang_ok = not cjk if not re.search(r"[\u4e00-\u9fff]", p.check_btn.text()) else True
+        dlg.close()
+        record("verify_dof", (r0["dof"], r0["drives"], r0["redundant"]) == (2, 0, 0)
+               and r["ok"] and (r["dof"], r["grubler"], r["redundant"], r["free_dof"]) == (1, -2, 3, 0),
+               f"两轴各装转动副：自由度 {r0['dof']}、冗余 {r0['redundant']}（手算 2、0）；加恒速副和驱动：自由度 {r['dof']}、"
+               f"Grübler {r['grubler']}、冗余 {r['redundant']}、剩 {r['free_dof']}（手算 1、−2、3、0）", [s])
+        record("verify_dialog", len(texts) == len(r["items"]) >= 2 and objs and sel == {o.Name for o in objs} and lang_ok,
+               f"对话框 {len(texts)} 条；点冗余那条选中 {sorted(sel)}；界面按钮“{p.check_btn.text()}”，对话框里的中文 {cjk[:2]}", [s])
+    finally:
+        p.close()
+        App.closeDocument(doc.Name)
+
+
 def check_volume():
     """OCCT 读回 STEP 体积诊断（docs/诊断/OCCT读回STEP体积.md 末节）：j1 舵盘法兰读回实体，问渠 CAD 的 Shape.Volume
     应等于自适应 / GK 积分的 18120.3 mm³（云端 cadquery-ocp 7.8.1 算出 18120.34 / 18120.36），实体合法；
@@ -346,7 +392,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_volume, check_arm_volumes):
         try:
             f()
         except Exception:                               # noqa: BLE001
