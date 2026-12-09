@@ -8,7 +8,7 @@
  "results": {
   "1.1": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 13 页 173 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：问渠命令区：零件 14 页 187 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；不用切工作台；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_assembly_en.png",
@@ -61,7 +61,7 @@
   },
   "1.9": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 246 行，SolidWorks 叫法 192 个，其中 78 个对到 SolidWorks 官方中文资料原文，114 个待核；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 260 行，SolidWorks 叫法 199 个，其中 78 个对到 SolidWorks 官方中文资料原文，121 个待核；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_part_zh.png"
@@ -110,53 +110,28 @@
    "commands": {}
   },
   "2.1": {
-   "status": "半",
-   "note": "直线、圆、圆弧、矩形、多边形、槽口、样条、椭圆都有（没逐个画来核）；位置：AssemblyWorkbench 菜单/工具栏",
+   "status": "有",
+   "note": "第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：草图页八种实体真鼠标画：线段 50、圆 r 10（面积 πr²）、圆弧 r 10 / 90°（弧长 rθ）、矩形 20 × 10、正六边形（外接圆 10，面积 3√3/2·r²）、椭圆 20 / 10（面积 πab）、槽口（面积 πr² + 2rL）、过点样条（五个点都在曲线上）",
    "shots": [],
-   "commands": {
-    "Sketcher_CreateLine": true,
-    "Sketcher_CreateCircle": true,
-    "Sketcher_CreateArc": true,
-    "Sketcher_CreateRectangle": true,
-    "Sketcher_CreateRegularPolygon": true,
-    "Sketcher_CreateSlot": true,
-    "Sketcher_CreateBSpline": true,
-    "Sketcher_CreateEllipseByCenter": true
-   }
+   "commands": {}
   },
   "2.2": {
-   "status": "半",
-   "note": "矩形 + 两个尺寸 + 原点重合 → 完全定义：True；再加一个重复尺寸 → 求解返回 -2，冗余约束 [12]；完全定义的颜色约定与 SolidWorks（黑色）不同",
-   "shots": [
-    "2_2_sketch.png"
-   ],
-   "commands": {
-    "Sketcher_ConstrainDistance": true,
-    "Sketcher_Dimension": true
-   }
+   "status": "有",
+   "note": "第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：草图颜色照 SolidWorks：欠定义蓝、完全定义黑；过定义时冲突 / 冗余约束标红（FreeCAD 原有）",
+   "shots": [],
+   "commands": {}
   },
   "2.3": {
-   "status": "半",
-   "note": "外部几何（转换实体引用）、偏移（等距实体）、交线都有；位置：AssemblyWorkbench 菜单/工具栏",
+   "status": "有",
+   "note": "第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：转换实体引用（点 20 × 10 方块的四条边 → 四条线总长 60）、交叉曲线（点圆柱侧面 → r 10 的圆，周长 20π）、等距实体（圆 r 10 → 12；矩形往外等距 d 圆角 → 周长 60 + 2πd）",
    "shots": [],
-   "commands": {
-    "Sketcher_Projection": true,
-    "Sketcher_Offset": true,
-    "Sketcher_Intersection": true
-   }
+   "commands": {}
   },
   "2.4": {
-   "status": "半",
-   "note": "剪裁、延伸、对称（镜像）、平移阵列、旋转、缩放都有；位置：AssemblyWorkbench 菜单/工具栏",
+   "status": "有",
+   "note": "第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：剪裁（剩 20）、延伸（到另一条线，长 30）、镜像（(0,40)–(10,50) 关于 x = 20 → (40,40)–(30,50)）、移动、旋转 90°、缩放 2 倍、线性阵列 5 个等距（间距按点的位置，像素精度）",
    "shots": [],
-   "commands": {
-    "Sketcher_Trimming": true,
-    "Sketcher_Extend": true,
-    "Sketcher_Symmetry": true,
-    "Sketcher_Translate": true,
-    "Sketcher_Rotate": true,
-    "Sketcher_Scale": true
-   }
+   "commands": {}
   },
   "2.5": {
    "status": "无",
@@ -167,14 +142,10 @@
    }
   },
   "2.6": {
-   "status": "半",
-   "note": "有验证草图、选出冲突 / 冗余约束；位置：AssemblyWorkbench 菜单/工具栏",
+   "status": "有",
+   "note": "第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：新加“检查草图”“修复草图”：0.005 的缺口、重复线、零长度线都报出来；修复后检查通过，拉伸体积 = 面积 × 高",
    "shots": [],
-   "commands": {
-    "Sketcher_ValidateSketch": true,
-    "Sketcher_SelectConflictingConstraints": true,
-    "Sketcher_SelectRedundantConstraints": true
-   }
+   "commands": {}
   },
   "2.7": {
    "status": "无",
@@ -197,15 +168,10 @@
    }
   },
   "3.1": {
-   "status": "半",
-   "note": "凸台 20×10×5：体积 1000.000（手算 1000）；切除 4×4 深 3：952.000（手算 952），对；终止条件 6 种：Length, UpToLast, UpToFirst, UpToFace, ?TwoLengths, UpToShape；SolidWorks 还有成形到顶点、到离指定面指定距离、两侧对称、薄壁特征",
-   "shots": [
-    "3_1_pad_pocket.png"
-   ],
-   "commands": {
-    "PartDesign_Pad": true,
-    "PartDesign_Pocket": true
-   }
+   "status": "有",
+   "note": "第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：20 × 10：给定深度 5 → 1000；两侧对称 → 1000（z ±2.5）；到离面 2 → 1200；成形到顶点（新）z = 7 → 1400、点挪到 9 → 1800；成形到实体（板面 z = 10 / 15）→ 2000 / 3000；成形到下一面 / 最远面 → 实体 + 2000 / + 2600；薄壁（新）闭合向内 1 → 280、向外 → 320、两侧 → 360，开口 L 形两侧 1 → 150",
+   "shots": [],
+   "commands": {}
   },
   "3.2": {
    "status": "有",
@@ -260,14 +226,12 @@
    }
   },
   "3.7": {
-   "status": "半",
-   "note": "开顶面、壁厚 1 抽壳：体积 424.000；手算向内 424、向外 584，与向内一致；没有多厚度抽壳",
+   "status": "有",
+   "note": "第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：多厚度抽壳（新）：40 × 30 × 20 开顶面，默认 2、一侧 5 → 8556；默认改 3 → 10944",
    "shots": [
-    "3_7_shell.png"
+    "3_7_multi_shell.png"
    ],
-   "commands": {
-    "PartDesign_Thickness": true
-   }
+   "commands": {}
   },
   "3.8": {
    "status": "半",
@@ -280,12 +244,10 @@
    }
   },
   "3.9": {
-   "status": "半",
-   "note": "有拔模（数值未核）；位置：AssemblyWorkbench 菜单/工具栏",
+   "status": "有",
+   "note": "第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：20 × 20 × 10 方块四个侧面拔模 3°（底面中性面）：体积等于棱台公式 h/3·(A1 + A2 + √(A1A2))，顶面面积 (20 − 2·10·tan3°)²",
    "shots": [],
-   "commands": {
-    "PartDesign_Draft": true
-   }
+   "commands": {}
   },
   "3.10": {
    "status": "半",
@@ -358,15 +320,10 @@
    }
   },
   "3.17": {
-   "status": "半",
-   "note": "有基准面、基准轴、基准点、坐标系；位置：AssemblyWorkbench 菜单/工具栏",
+   "status": "有",
+   "note": "第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：等距面 z = 15、绕 x 轴 30° 面的法向、三点面法向（叉积）、两点轴方向、圆的轴线和圆心点、两边交点、坐标系原点",
    "shots": [],
-   "commands": {
-    "PartDesign_Plane": true,
-    "PartDesign_Line": true,
-    "PartDesign_Point": true,
-    "PartDesign_CoordinateSystem": true
-   }
+   "commands": {}
   },
   "3.18": {
    "status": "半",
@@ -420,12 +377,10 @@
    }
   },
   "4.6": {
-   "status": "半",
-   "note": "有统一测量（距离、角度、长度、面积、半径、位置）；数值未逐项核",
+   "status": "有",
+   "note": "第十五轮服务器实测通过（细则-对标SW-15，装好的问渠 CAD 里跑真鼠标界面测试）：命令区“测量”逐项：点到点 13、平行面 5、边长 20、两面夹角 90° / 45°、面积 200、半径 10",
    "shots": [],
-   "commands": {
-    "Std_Measure": true
-   }
+   "commands": {}
   },
   "5.1": {
    "status": "半",
@@ -869,7 +824,7 @@
   },
   "10.8": {
    "status": "半",
-   "note": "服务器实测通过（细则-对标SW-10）：“PDM”页与库面板：库在 共享文件夹 \\\\localhost\\wqpdm；甲检出后，乙（另一个进程）检出被拒：LOCKED 甲；检入 3 次 → 版本 1、2、3（共 3 版），取第 2 版和当时逐字节一样（SHA-256 734bcdb5926b…）；回退到第 2 版 → 第 4 版 = 第 2 版，第 3 版还在；20 个进程同时检出、重复 10 次，每次赢的个数 [1]；没检出时保存：拒绝，库里文件不变；甲不是审核者：批准被拒；乙批准 → 已批准、修订版 A：released A；已批准的不能检出；变更后再批准 → 修订版 B；修订版跳过 I、O（H 之后是 J）；标题栏：修订版 B、批准 乙 2026-12-08、图号 WQ-100-01；装配引用零件：零件“用在哪里”= 装配；检入装配时提示：零件被 乙 检出；改了历史第 2 条 → 校验报出第 2 条；真库的历史链完整（33 条）；等 Eddie 本机验过改“有”",
+   "note": "服务器实测通过（细则-对标SW-10）：“PDM”页与库面板：库在 共享文件夹 \\\\localhost\\wqpdm；甲检出后，乙（另一个进程）检出被拒：LOCKED 甲；检入 3 次 → 版本 1、2、3（共 3 版），取第 2 版和当时逐字节一样（SHA-256 f31d141060a4…）；回退到第 2 版 → 第 4 版 = 第 2 版，第 3 版还在；20 个进程同时检出、重复 10 次，每次赢的个数 [1]；没检出时保存：拒绝，库里文件不变；甲不是审核者：批准被拒；乙批准 → 已批准、修订版 A：released A；已批准的不能检出；变更后再批准 → 修订版 B；修订版跳过 I、O（H 之后是 J）；标题栏：修订版 B、批准 乙 2026-12-09、图号 WQ-100-01；装配引用零件：零件“用在哪里”= 装配；检入装配时提示：零件被 乙 检出；改了历史第 2 条 → 校验报出第 2 条；真库的历史链完整（33 条）；等 Eddie 本机验过改“有”",
    "shots": [
     "10_8_pdm.png"
    ],
@@ -882,7 +837,7 @@
   },
   "10.9": {
    "status": "半",
-   "note": "服务器实测通过（细则-对标SW-9）：“渲染”页（LuxCoreRender）：白炉：漫反射率 0.5 的球 0.4999（手算 0.5）；颜色：(0.600, 0.300, 0.150)（设定 0.6, 0.3, 0.15）；玻璃板正面反射 0.0763（手算 2R/(1+R) = 0.0769，R = 4%）；轮廓和 3D 视图重合：正交 IoU 0.9933、透视 0.9946；降噪：地面噪点 13.84 → 1.48（[LuxCore][35.453] IntelOIDNPlugin Image Pipeline filter took: 0.6secs\r\n；[LuxCore][35.469] IntelOIDNPlugin copying output buffer\r\n；[LuxCore][35.469] IntelOIDNPlugin single execution took a total of 0.6）；等 Eddie 本机验过改“有”",
+   "note": "服务器实测通过（细则-对标SW-9）：“渲染”页（LuxCoreRender）：白炉：漫反射率 0.5 的球 0.4999（手算 0.5）；颜色：(0.600, 0.300, 0.150)（设定 0.6, 0.3, 0.15）；玻璃板正面反射 0.0767（手算 2R/(1+R) = 0.0769，R = 4%）；轮廓和 3D 视图重合：正交 IoU 0.9961、透视 0.9938；降噪：地面噪点 13.90 → 1.47（[LuxCore][36.437] IntelOIDNPlugin Image Pipeline filter took: 0.3secs\r\n；[LuxCore][36.437] IntelOIDNPlugin copying output buffer\r\n；[LuxCore][36.437] IntelOIDNPlugin single execution took a total of 0.3）；等 Eddie 本机验过改“有”",
    "shots": [
     "10_9_render.png"
    ],
