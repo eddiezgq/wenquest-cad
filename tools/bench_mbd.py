@@ -183,9 +183,35 @@ def check_force():
                f"m = {m:.6f} kg，t = {t} s：质心位移 {np.round(disp * 1000, 6).tolist()} mm，手算 ½(F/m+g)t² = "
                f"{np.round(hand * 1000, 6).tolist()} mm，差 {err:.2e} m；欧拉参数变化 {turned:.2e}；副反力 {np.round(Fo, 12).tolist()} N；"
                f"反力矩 {np.round(T, 9).tolist()} N·m，手算 r × F = {np.round(rxf, 9).tolist()}，差 {terr:.2e}", [s])
+        check_torque_arrow(p, T, -rxf)
     finally:
         p.close()
         App.closeDocument(doc.Name)
+
+
+def check_torque_arrow(p, T, hand):
+    """反力矩箭头（对标 Adams 3.3，细则-0.7.6 第九节第 2 项）：接着偏心力那道题，打开“反力箭头”，方向一致副的反力矩
+    画成紫色双头箭头：方向 = 手算 −(r × F)，长度 = 机构尺度的 40 %（力矩全程不变，就是最大值）"""
+    import numpy as np
+
+    from freecad_addon.gui import mbd_viz
+
+    if not hasattr(mbd_viz, "moment_arrow"):
+        return
+    p.arrows.setChecked(True)
+    fs = p.force_show
+    assert fs is not None, "反力箭头没打开"
+    fs.apply(p.slider.value())
+    key = next(k for k in fs.last_moments if str(k).endswith("O1") or "O1" in str(k))
+    a, b = fs.last_moments[key]
+    v = np.array([b.x - a.x, b.y - a.y, b.z - a.z])
+    L, want = float(np.linalg.norm(v)), 0.4 * mbd_viz.model_size_mm(p.model)
+    cosang = float(v @ hand / (L * np.linalg.norm(hand)))
+    s = grab("torque_arrow")
+    record("torque_arrow", abs(cosang - 1) < 1e-9 and abs(L - want) < 1e-6 * want,
+           f"反力矩 {np.round(T, 9).tolist()} N·m（手算 −(r × F) = {np.round(hand, 9).tolist()}）："
+           f"紫色双头箭头方向夹角余弦 {cosang:.12f}，长 {L:.3f} mm（机构尺度 40 % = {want:.3f}）", [s])
+    p.arrows.setChecked(False)
 
 
 def check_incline():
