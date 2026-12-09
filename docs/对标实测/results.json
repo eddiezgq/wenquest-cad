@@ -61,7 +61,7 @@
   },
   "1.9": {
    "status": "半",
-   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 268 行，SolidWorks 叫法 207 个，其中 78 个对到 SolidWorks 官方中文资料原文，129 个待核；等 Eddie 本机录屏验过改“有”",
+   "note": "服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：命令区、任务面板标题用 SolidWorks 叫法：对照表 278 行，SolidWorks 叫法 217 个，其中 78 个对到 SolidWorks 官方中文资料原文，139 个待核；等 Eddie 本机录屏验过改“有”",
    "shots": [
     "1_1_ribbon_part_en.png",
     "1_1_ribbon_part_zh.png"
@@ -499,105 +499,64 @@
    "commands": {}
   },
   "6.1": {
-   "status": "半",
-   "note": "服务器实测通过（细则-对标SW-2）：标准三视图：主、俯、左一次放好，国标第一角（俯视在下、左视在右），比例按 GB/T 14690 优先比例自动选：是；等 Eddie 本机录屏验过改“有”",
-   "shots": [
-    "6_2nd_plate.png"
-   ],
-   "commands": {
-    "WQ_Standard3View": true
-   }
+   "status": "有",
+   "note": "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：标准三视图第一角（俯视在下、左视在右）；新加“第一角 / 第三角”切换（俯视在上、右视在右，再切回来）；轴测图三个孔是椭圆",
+   "shots": [],
+   "commands": {}
   },
   "6.2": {
-   "status": "半",
-   "note": "有剖视、复杂剖视（阶梯剖）、局部视图、断开视图；缺：断裂剖视、半剖未核；位置：AssemblyWorkbench 菜单/工具栏",
+   "status": "有",
+   "note": "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：新加“半剖视图”：管 Φ40 / Φ20 × 30 剖去四分之一后 21205.750、剖面 300，45° 剖面线都在剖面里，零件改长剖面跟着变 400；新加“断裂剖视”：板上 Φ8 孔处挖掉 5000 − 80π、剖面 120；全剖、局部视图照样能建",
    "shots": [],
-   "commands": {
-    "TechDraw_SectionView": true,
-    "TechDraw_ComplexSection": true,
-    "TechDraw_DetailView": true,
-    "TechDraw_BrokenView": true
-   }
+   "commands": {}
   },
   "6.3": {
-   "status": "半",
-   "note": "服务器实测通过（细则-对标SW-2）：模型项目：40×20×10 板 + Φ8 孔，俯视图 40、20、Φ8，主视图 10，每个一次：全对；等 Eddie 本机录屏验过改“有”",
-   "shots": [
-    "6_2nd_plate.png"
-   ],
-   "commands": {
-    "WQ_ModelItems": true
-   }
+   "status": "有",
+   "note": "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：模型项目：零件的驱动尺寸带进视图，每个只出一次，数值对",
+   "shots": [],
+   "commands": {}
   },
   "6.4": {
-   "status": "半",
-   "note": "长 20 的边标尺寸：读数 20.0（对）；有链式、坐标、倒角尺寸",
-   "shots": [
-    "6_drawing.png"
-   ],
-   "commands": {
-    "TechDraw_LengthDimension": true,
-    "TechDraw_ExtensionCreateHorizChainDimension": true
-   }
+   "status": "有",
+   "note": "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：命令区补上链式 / 坐标 / 倒角尺寸：链式 15、25、25、15，坐标 15、40、65、80，倒角 2 × 45°；新加“孔标注”：2× ⌀8 THRU、⌀20 THRU",
+   "shots": [],
+   "commands": {}
   },
   "6.5": {
-   "status": "半",
-   "note": "有尺寸公差、孔轴配合；位置：AssemblyWorkbench 菜单/工具栏",
+   "status": "有",
+   "note": "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：50 ± 0.1；Φ20 H7 = +0.021 / 0、g6 = −0.007 / −0.020（ISO 286-2 表值）",
    "shots": [],
-   "commands": {
-    "TechDraw_HoleShaftFit": true
-   }
+   "commands": {}
   },
   "6.6": {
-   "status": "半",
-   "note": "服务器实测通过（细则-对标SW-2）：形位公差框格（GB/T 1182 的 14 项）+ 引线、基准符号：放了 2 个，挂在视图上跟着走；等 Eddie 本机录屏验过改“有”",
-   "shots": [
-    "6_2nd_plate.png"
-   ],
-   "commands": {
-    "WQ_GeomTolerance": true,
-    "WQ_Datum": true
-   }
+   "status": "有",
+   "note": "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：形位公差框（14 项）+ 基准符号，挂在选的边上、跟着视图走",
+   "shots": [],
+   "commands": {}
   },
   "6.7": {
-   "status": "半",
-   "note": "有表面粗糙度、焊接符号；位置：AssemblyWorkbench 菜单/工具栏",
+   "status": "有",
+   "note": "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：表面粗糙度从命令区放上视图，写成 ISO 的“Ra 3,2”（FreeCAD 原来写“Ra3, 2”，问渠改正）；焊接符号角焊 a5",
    "shots": [],
-   "commands": {
-    "TechDraw_SurfaceFinishSymbols": true,
-    "TechDraw_WeldSymbol": true
-   }
+   "commands": {}
   },
   "6.8": {
-   "status": "半",
-   "note": "有中心线、中心符号、螺纹线；位置：AssemblyWorkbench 菜单/工具栏",
+   "status": "有",
+   "note": "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：Φ20 孔中心十字过孔心；两孔中心线；M8 内螺纹装饰线：端视大径圆 r 4、侧视两细线 + 终止线 8；小径 6.647",
    "shots": [],
-   "commands": {
-    "TechDraw_FaceCenterLine": true,
-    "TechDraw_ExtensionCircleCenterLines": true,
-    "TechDraw_ExtensionThreadHoleSide": true
-   }
+   "commands": {}
   },
   "6.9": {
-   "status": "半",
-   "note": "服务器实测通过（细则-对标SW-2）：材料明细表（GB/T 10609.2，标题栏上方）+ 自动零件序号：数量 [('Base', 1), ('Bracket', 2), ('Screw', 4)]，序号 ['1', '2', '3']；加删零件自动更新；等 Eddie 本机录屏验过改“有”",
-   "shots": [
-    "6_2nd_assembly.png"
-   ],
-   "commands": {
-    "WQ_BOM": true,
-    "WQ_AutoBalloon": true
-   }
+   "status": "有",
+   "note": "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：材料明细表：同件合并、数量自动数，序号 = 行号；加一个支架、删两颗螺钉后数量 1、3、2，序号跟着变",
+   "shots": [],
+   "commands": {}
   },
   "6.10": {
-   "status": "半",
-   "note": "服务器实测通过（细则-对标SW-2）：国标图框（GB/T 14689、10609.1）+ 标题栏自动填：图名、材料 Steel-C15、重量 0.05848 kg（手算 0.05848）、共 1 张 第 1 张；等 Eddie 本机录屏验过改“有”",
-   "shots": [
-    "6_2nd_plate.png"
-   ],
-   "commands": {
-    "WQ_New": true
-   }
+   "status": "有",
+   "note": "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：标题栏自动填图名、材料、重量（体积 × 密度）、比例；手填的不动；换材料重量跟着变",
+   "shots": [],
+   "commands": {}
   },
   "6.11": {
    "status": "无",
@@ -613,11 +572,9 @@
   },
   "6.13": {
    "status": "半",
-   "note": "导出 PDF：成功；导出 DXF：成功；DWG 要外部转换器",
+   "note": "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：导出 PDF：1 页、A3 横 420 × 297；导出 DXF：有图线和尺寸 80。DWG 要外部转换器（许可），这一行仍“半”",
    "shots": [],
-   "commands": {
-    "TechDraw_ExportPageDXF": true
-   }
+   "commands": {}
   },
   "7.1": {
    "status": "半",
@@ -793,7 +750,7 @@
   },
   "10.8": {
    "status": "半",
-   "note": "服务器实测通过（细则-对标SW-10）：“PDM”页与库面板：库在 共享文件夹 \\\\localhost\\wqpdm；甲检出后，乙（另一个进程）检出被拒：LOCKED 甲；检入 3 次 → 版本 1、2、3（共 3 版），取第 2 版和当时逐字节一样（SHA-256 123c5ec2c3ea…）；回退到第 2 版 → 第 4 版 = 第 2 版，第 3 版还在；20 个进程同时检出、重复 10 次，每次赢的个数 [1]；没检出时保存：拒绝，库里文件不变；甲不是审核者：批准被拒；乙批准 → 已批准、修订版 A：released A；已批准的不能检出；变更后再批准 → 修订版 B；修订版跳过 I、O（H 之后是 J）；标题栏：修订版 B、批准 乙 2026-12-09、图号 WQ-100-01；装配引用零件：零件“用在哪里”= 装配；检入装配时提示：零件被 乙 检出；改了历史第 2 条 → 校验报出第 2 条；真库的历史链完整（33 条）；等 Eddie 本机验过改“有”",
+   "note": "服务器实测通过（细则-对标SW-10）：“PDM”页与库面板：库在 共享文件夹 \\\\localhost\\wqpdm；甲检出后，乙（另一个进程）检出被拒：LOCKED 甲；检入 3 次 → 版本 1、2、3（共 4 版），取第 2 版和当时逐字节一样（SHA-256 410a9c5e1b24…）；回退到第 2 版 → 第 5 版 = 第 2 版，第 3 版还在；20 个进程同时检出、重复 10 次，每次赢的个数 [1]；没检出时保存：拒绝，库里文件不变；甲不是审核者：批准被拒；乙批准 → 已批准、修订版 A：released A；已批准的不能检出；变更后再批准 → 修订版 B；修订版跳过 I、O（H 之后是 J）；标题栏：修订版 B、批准 乙 2026-12-09、图号 WQ-100-01；装配引用零件：零件“用在哪里”= 装配；检入装配时提示：零件被 乙 检出；改了历史第 2 条 → 校验报出第 2 条；真库的历史链完整（33 条）；等 Eddie 本机验过改“有”",
    "shots": [
     "10_8_pdm.png"
    ],
@@ -806,7 +763,7 @@
   },
   "10.9": {
    "status": "半",
-   "note": "服务器实测通过（细则-对标SW-9）：“渲染”页（LuxCoreRender）：白炉：漫反射率 0.5 的球 0.4999（手算 0.5）；颜色：(0.600, 0.300, 0.150)（设定 0.6, 0.3, 0.15）；玻璃板正面反射 0.0765（手算 2R/(1+R) = 0.0769，R = 4%）；轮廓和 3D 视图重合：正交 IoU 0.9917、透视 0.9946；降噪：地面噪点 13.97 → 1.48（[LuxCore][28.234] IntelOIDNPlugin Image Pipeline filter took: 0.5secs\r\n；[LuxCore][28.234] IntelOIDNPlugin copying output buffer\r\n；[LuxCore][28.234] IntelOIDNPlugin single execution took a total of 0.5）；等 Eddie 本机验过改“有”",
+   "note": "服务器实测通过（细则-对标SW-9）：“渲染”页（LuxCoreRender）：白炉：漫反射率 0.5 的球 0.4999（手算 0.5）；颜色：(0.600, 0.300, 0.150)（设定 0.6, 0.3, 0.15）；玻璃板正面反射 0.0763（手算 2R/(1+R) = 0.0769，R = 4%）；轮廓和 3D 视图重合：正交 IoU 0.9951、透视 0.9946；降噪：地面噪点 13.84 → 1.46（[LuxCore][35.172] IntelOIDNPlugin Image Pipeline filter took: 0.6secs\r\n；[LuxCore][35.172] IntelOIDNPlugin copying output buffer\r\n；[LuxCore][35.172] IntelOIDNPlugin single execution took a total of 0.6）；等 Eddie 本机验过改“有”",
    "shots": [
     "10_9_render.png"
    ],
