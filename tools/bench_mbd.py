@@ -850,6 +850,60 @@ def check_hht_alpha():
         p.close()
 
 
+def check_mode_shape():
+    """模态振型动画（对标 Adams 2.5，细则-0.7.6 第十一节 ③）：两墙之间两块钢块（沿 x 的移动副）、三根 2 N/mm 弹簧；
+    线性化。手算：ω₁ = √(k/m)、ω₂ = √(3k/m)；振型 [1, 1]、[1, −1]——点一阶，相位 π/2 时两块位移 = 幅值 × 振型"""
+    import math
+
+    p0 = open_panel()
+    has = hasattr(p0, "play_mode")
+    p0.close()
+    if not has:
+        return
+    K = 2.0
+    e = _asm_env("mode_shape")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, -40))
+    _ground(e, fr)
+    b1 = _abox(e, "M1", (10, 10, 10), (-35, -5, -5))
+    b2 = _abox(e, "M2", (10, 10, 10), (25, -5, -5))
+    _ajoint(e, "S1", "Slider", fr, b1, (-30, 0, 0), z1=(1, 0, 0))
+    _ajoint(e, "S2", "Slider", fr, b2, (30, 0, 0), z1=(1, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bid = {n: _body_of(p, n)["id"] for n in ("M1", "M2")}
+        m = _body_of(p, "M1")["mass_kg"]
+        for k, (a, pa, b, pb) in enumerate((("ground", [-90, 0, 0], bid["M1"], [-35, 0, 0]), (bid["M1"], [-25, 0, 0], bid["M2"], [25, 0, 0]),
+                                             (bid["M2"], [35, 0, 0], "ground", [90, 0, 0]))):
+            assert p.add_element({"id": f"k{k}", "type": "spring_damper", "body_i": a, "point_i_mm": pa, "body_j": b, "point_j_mm": pb,
+                                  "stiffness_n_per_mm": K, "damping_n_s_per_mm": 0.0, "free_length_mm": math.dist(pa, pb),
+                                  "preload_n": 0.0}), p.status.text()
+        d = _solve(p, "linear", 1.0, 10)
+        modes = [x for x in d["linear"]["modes"] if not x["rigid_body"]]
+        f = [x["frequency_hz"] for x in modes[:2]]
+        want = [math.sqrt(K * 1000 / m) / (2 * math.pi), math.sqrt(3 * K * 1000 / m) / (2 * math.pi)]
+        ok = all(abs(a / b - 1) < 1e-6 for a, b in zip(f, want))
+        x0 = {n: p.animator.placement(bid[n], 0).Base.x for n in bid}
+        notes, shots = [f"固有频率 {f[0]:.6f}、{f[1]:.6f} Hz（手算 {want[0]:.6f}、{want[1]:.6f}）"], []
+        p.mode_amp.setText("4")
+        for k, (mode, sign) in enumerate(((modes[0], 1), (modes[1], -1))):
+            i = d["linear"]["modes"].index(mode)
+            assert p.play_mode(i) is True
+            p.mode_timer.stop()
+            p.show_mode(i, math.pi / 2)
+            d1 = p.animator.objs[bid["M1"]].Placement.Base.x - x0["M1"]
+            d2 = p.animator.objs[bid["M2"]].Placement.Base.x - x0["M2"]
+            ok &= abs(abs(d1) - 4) < 1e-6 and abs(d2 - sign * d1) < 1e-6
+            notes.append(f"第 {k + 1} 阶相位 π/2：M1 {d1:+.6f} mm、M2 {d2:+.6f} mm（手算 ±4，{'同向' if sign > 0 else '反向'}）")
+            shots.append(grab(f"mode_shape_{k + 1}"))
+        p.stop_mode()
+        record("mode_shape", ok, "；".join(notes), shots)
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -946,7 +1000,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
