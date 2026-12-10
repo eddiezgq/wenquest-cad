@@ -904,6 +904,69 @@ def check_mode_shape():
         App.closeDocument(e["doc"].Name)
 
 
+def check_curve_pages():
+    """曲线多页、多窗口（对标 Adams 3.7，细则-0.7.6 第十一节 ④）：两页各选曲线、另开一个曲线窗口；
+    窗口里画的数和结果逐点一致；存盘关掉、重开，页和窗口都还原"""
+    import tempfile
+
+    import numpy as np
+    from PySide import QtCore
+
+    p0 = open_panel()
+    has = hasattr(p0, "new_page")
+    p0.close()
+    if not has:
+        return
+    e = _asm_env("curve_pages")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, -40))
+    _ground(e, fr)
+    b1 = _abox(e, "M1", (10, 10, 10), (-35, -5, -5))
+    _ajoint(e, "S1", "Slider", fr, b1, (-30, 0, 0), z1=(1, 0, 0))
+    e["doc"].recompute()
+    path = os.path.join(tempfile.mkdtemp(), "pages.FCStd")
+    p = open_panel()
+    shots, ok, notes = [], True, []
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bid = _body_of(p, "M1")["id"]
+        assert p.add_element({"id": "k0", "type": "spring_damper", "body_i": "ground", "point_i_mm": [-90, 0, 0], "body_j": bid,
+                              "point_j_mm": [-35, 0, 0], "stiffness_n_per_mm": 2.0, "damping_n_s_per_mm": 0.0, "free_length_mm": 50.0,
+                              "preload_n": 0.0}), p.status.text()
+        _solve(p, "dynamic", 0.05, 50)
+        cv = p.all_curves()
+        a, b = f"{bid} 质心 x（mm）", f"{bid} 质心 y（mm）"
+        c = next(n for n in cv if n.startswith("运动副") and "反力大小" in n)
+        p.curve.setCurrentIndex(p.curve.findData(a))
+        p.new_page()
+        p.curve.setCurrentIndex(p.curve.findData(b))
+        for i in range(p.curve_more.count()):
+            it = p.curve_more.item(i)
+            if it.data(QtCore.Qt.UserRole) == c:
+                it.setCheckState(QtCore.Qt.Checked)
+        w = p.new_window([a, c])
+        ys = [ln.get_ydata() for ax in w.figure.axes for ln in ax.get_lines() if len(ln.get_ydata()) == len(cv[a][1])]
+        same = any(np.allclose(y, cv[a][1], rtol=0, atol=1e-12) for y in ys) and any(np.allclose(y, cv[c][1], rtol=0, atol=1e-12) for y in ys)
+        ok &= same and [pg["curves"] for pg in p.pages] == [[a], [b, c]]
+        notes.append(f"两页 {[pg['curves'] for pg in p.pages]}；窗口里 {len(ys)} 条曲线与结果逐点一致：{same}")
+        shots.append(grab("curve_pages"))
+        shots.append(grab("curve_window", w))
+        e["doc"].saveAs(path)
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+    doc = App.openDocument(path)
+    p = open_panel()
+    try:
+        assert p.load_document(doc) is True, p.status.text()
+        back = [pg["curves"] for pg in p.pages] == [[a], [b, c]] and len(p.windows) == 1 and set(p.windows[0].curves()) == {a, c}
+        ok &= back
+        notes.append(f"存盘重开：{p.page_bar.count()} 页、{len(p.windows)} 个窗口，还原：{back}")
+    finally:
+        p.close()
+        App.closeDocument(doc.Name)
+    record("curve_pages", ok, "；".join(notes), shots)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1000,7 +1063,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
