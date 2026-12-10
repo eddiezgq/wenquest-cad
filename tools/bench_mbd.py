@@ -1228,6 +1228,107 @@ def check_stages():
         App.closeDocument(e["doc"].Name)
 
 
+def check_field():
+    """场力（对标 Adams 1.12 FIELD，细则-0.7.6 第十二节 ④，ADR-0221）：100 mm 钢块只靠质心处一个场力挂在机架上，
+    刚度矩阵有耦合项 Fz–θx（30）；重力 −Z 静平衡，质心位移 = K⁻¹F 的平移部分（F = [0, 0, −m·g, 0, 0, 0]）"""
+    import numpy as np
+
+    try:
+        from freecad_addon.gui import mbd_elements as ME
+    except ImportError:
+        return
+    if not hasattr(ME, "FieldDialog"):
+        return
+    e = _asm_env("field")
+    fr = _abox(e, "Frame", (200, 200, 10), (-100, -100, -80))
+    _ground(e, fr)
+    _abox(e, "Block", (100, 100, 100), (-50, -50, -50))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bb = _body_of(p, "Block")
+        dlg = ME.FieldDialog(p, "field1", {"name": "Block", "body": bb["id"], "point_mm": list(bb["cm_mm"])}, [(bb["id"], "Block")])
+        K = np.diag([2000.0, 3000.0, 5000.0, 50.0, 60.0, 70.0])
+        K[2, 3] = K[3, 2] = 30.0
+        for r in range(6):
+            for c in range(6):
+                dlg.K.item(r, c).setText(f"{K[r, c]:g}")
+        dlg.show()
+        s1 = grab("field_dialog", dlg)
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        assert p.add_element(dlg.result_element), p.status.text()
+        d = _solve(p, "static", 1, 10, "-z")
+        m = bb["mass_kg"]
+        x = np.linalg.solve(K, [0, 0, -m * float(p.g.text()), 0, 0, 0])
+        cm = np.asarray(d["bodies"][bb["id"]]["cm_mm"][-1]) - np.asarray(bb["cm_mm"])
+        err = float(np.max(np.abs(cm - x[:3])))
+        ok = err < 1e-9 and abs(x[3]) > 1e-4
+        record("field", ok, f"耦合场力静变形 dz = {cm[2]:.9f} mm（K⁻¹F 手算 {x[2]:.9f}），转角 θx = {x[3]:.6f}°（耦合项带出来的），"
+               f"三向最大差 {err:.1e} mm", [s1])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
+def check_beam_stress():
+    """梁进界面 + 梁应力（对标 Adams 1.12 BEAM、3.6 梁应力云图，细则-0.7.6 第十二节 ④⑤）：机架伸出一根 10 × 10 mm、长 200 mm 的钢梁，
+    端部接 20 mm 钢块质心；重力 −Z 静平衡。端部挠度 P·L³/(3EI)、转角 P·L²/(2EI)；根部应力 P·L·c/I、中点一半、端部 0"""
+    import math
+
+    import numpy as np
+
+    try:
+        from freecad_addon.gui import mbd_elements as ME
+    except ImportError:
+        return
+    if not hasattr(ME, "BeamDialog"):
+        return
+    L = 200.0
+    e = _asm_env("beam")
+    fr = _abox(e, "Frame", (20, 40, 40), (-L - 20, -20, -20))
+    _ground(e, fr)
+    _abox(e, "Block", (20, 20, 20), (-10, -10, -10))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bb = _body_of(p, "Block")
+        dlg = ME.BeamDialog(p, "beam1", {"name": "Frame", "body": "ground", "point_mm": [-L, 0, 0]},
+                            {"name": "Block", "body": bb["id"], "point_mm": list(bb["cm_mm"])})
+        dlg.sec.setCurrentIndex(dlg.sec.findData("rect"))
+        dlg.dims["b"].setText("10")
+        dlg.dims["h"].setText("10")
+        dlg.show()
+        s1 = grab("beam_dialog", dlg)
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        assert p.add_element(dlg.result_element), p.status.text()
+        d = _solve(p, "static", 1, 10, "-z")
+        P = bb["mass_kg"] * float(p.g.text())
+        I = 10 * 10 ** 3 / 12
+        EI = 210000.0 * I
+        dz = bb["cm_mm"][2] - d["bodies"][bb["id"]]["cm_mm"][-1][2]
+        q = d["bodies"][bb["id"]]["euler_parameters"][-1]
+        ang = 2 * math.asin(min(1.0, math.sqrt(q[1] ** 2 + q[2] ** 2 + q[3] ** 2)))
+        ok = abs(dz / (P * L ** 3 / (3 * EI)) - 1) < 1e-6 and abs(ang / (P * L ** 2 / (2 * EI)) - 1) < 1e-6
+        record("beam_ui", ok, f"悬臂梁端部挠度 {dz:.9f} mm（手算 P·L³/3EI = {P * L ** 3 / (3 * EI):.9f}），"
+               f"转角 {math.degrees(ang):.7f}°（手算 P·L²/2EI = {math.degrees(P * L ** 2 / (2 * EI)):.7f}°）", [s1])
+        b = (d.get("beams") or {}).get("beam1")
+        if b is not None and "stress_mpa" in b:
+            sig = b["stress_mpa"][-1]
+            hand = P * L * 5 / I
+            ok2 = abs(sig[0] / hand - 1) < 1e-6 and abs(sig[5] / (hand / 2) - 1) < 1e-6 and abs(sig[-1]) < 1e-9
+            p.slider.setValue(p.slider.maximum())
+            s2 = grab("beam_stress")
+            record("beam_stress", ok2, f"梁应力：根部 {sig[0]:.6f} MPa（手算 P·L·c/I = {hand:.6f}），中点 {sig[5]:.6f}（手算一半 {hand / 2:.6f}），"
+                   f"端部 {sig[-1]:.1e}；三维里梁按应力上色", [s2])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1324,7 +1425,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
