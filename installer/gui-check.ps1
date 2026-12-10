@@ -10,6 +10,7 @@ param(
   [string]$Macro = "",     # 给了就跑这个宏，不跑默认的小宏
   [int]$MaxWait = 300,
   [string]$AddMod = "",
+  [string]$PipReq = "",    # 第 187 轮：装好后用装好的 Python 装这个 requirements（问渠电子、问渠轴承要的包）
   [string]$AiLib = "",     # 给了就把这个目录（freecad_addon.bundle 生成的 AI 工作台包）盖到装好的 Mod\FreeCADAIParts\lib 上：测待测提交，不重新打包
   [switch]$SoftGL          # GitHub 的 Windows 机器没有显卡驱动（只有 OpenGL 1.1）：检查时临时放 Mesa 软件渲染，查完删掉
 )
@@ -39,6 +40,13 @@ if ($AddMod) {
     Remove-Item -Recurse -Force (Join-Path $modDst "tests") -ErrorAction SilentlyContinue
     Write-Host "拷进模块：$modDst"
   }
+}
+if ($PipReq) {
+  $py = Join-Path (Split-Path $bin) "..\python.exe"
+  if (-not (Test-Path $py)) { $py = Join-Path (Split-Path (Split-Path $bin)) "python.exe" }
+  & $py -m pip install --disable-pip-version-check --no-warn-script-location -r $PipReq
+  if ($LASTEXITCODE -ne 0) { throw "pip install -r $PipReq" }
+  Write-Host "装好 Python 包：$PipReq（$py）"
 }
 Get-ChildItem $Dir -Recurse -Include qt.conf, qt6.conf, qt5.conf -ErrorAction SilentlyContinue | ForEach-Object {
   Write-Host "--- $($_.FullName)"; Get-Content $_.FullName | Select-Object -First 4 | ForEach-Object { Write-Host "  $_" }

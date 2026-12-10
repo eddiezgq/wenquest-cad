@@ -409,6 +409,15 @@ SELECTION_FILTER = ("下拉", "选择过滤器", "Selection Filter", "WQ_FilterF
 for _page in (FEATURES, SKETCH, SURFACE, EVALUATE):
     _page += ["|", SELECTION_FILTER]   # 第十九轮 1.11：零件的主要几页都有选择过滤器（只放 FreeCAD 自带命令的页：插件页没装插件时要整页藏起来）
 
+# 问渠工具（第 187 轮）：电子、贴片、轴承在本机运行（原来是服务器上的网页）
+TOOLS = [
+    "WQ_Eda",
+    "WQ_Pcba",
+    "|",
+    "WQ_BearingWeb",
+    "WQ_BearingForm",
+]
+
 PAGES = {
     "part": [
         ("features", "特征", "Features", FEATURES),
@@ -424,6 +433,7 @@ PAGES = {
         ("electrical", "电气", "Electrical", ELECTRICAL),
         ("piping", "管路", "Piping", PIPING),
         ("pdm", "PDM", "PDM", PDM),
+        ("tools", "问渠工具", "WenQuest Tools", TOOLS),
         ("ai", "问渠 AI", "WenQuest AI", AI),
     ],
     "assembly": [
@@ -435,6 +445,7 @@ PAGES = {
         ("electrical", "电气", "Electrical", ELECTRICAL),
         ("piping", "管路", "Piping", PIPING),
         ("pdm", "PDM", "PDM", PDM),
+        ("tools", "问渠工具", "WenQuest Tools", TOOLS),
         ("ai", "问渠 AI", "WenQuest AI", AI),
     ],
     "drawing": [

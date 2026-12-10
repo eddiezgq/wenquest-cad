@@ -59,8 +59,9 @@ def test_part_document_pages_and_buttons():
     import FreeCADGui as Gui
 
     # 焊件页：第六轮；曲面页：第七轮；渲染页：第九轮；PDM 页：第十轮；电气页：第十一轮；管路页：第十二轮；模具页：第十三轮；填充分析页：第十四轮
+    # 问渠工具页（电子、贴片、轴承本机运行）：第 187 轮
     tabs = ["features", "sketch", "weldment", "surface", "evaluate", "mold", "fill", "simulation", "render", "electrical",
-            "piping", "pdm", "ai"]
+            "piping", "pdm", "tools", "ai"]
     if Gui.Command.get("SheetMetal_AddBase") is not None:  # 带了钣金插件（细则-对标SW-5）：多一页“钣金”
         tabs.insert(2, "sheetmetal")
     assert [r.tabs.tabData(i) for i in range(r.tabs.count())] == tabs

@@ -90,7 +90,9 @@ def borrowed_icon(name):
 
 
 # ---------------------------------------------------------------- 按钮
-ICON_FROM = {"WQ_ComponentPattern": "PartDesign_LinearPattern", "WQ_MirrorComponent": "PartDesign_Mirrored",
+ICON_FROM = {"WQ_Eda": "Std_DlgMacroExecute", "WQ_Pcba": "Std_DlgMacroExecute", "WQ_BearingWeb": "Std_DlgMacroExecute",
+             "WQ_BearingForm": "PartDesign_Revolution",
+             "WQ_ComponentPattern": "PartDesign_LinearPattern", "WQ_MirrorComponent": "PartDesign_Mirrored",
              "WQ_ReplaceComponent": "Assembly_InsertLink", "WQ_AsmHole": "PartDesign_Hole",
              "WQ_AsmCut": "PartDesign_Pocket", "WQ_SelectiveOpen": "Std_Open", "WQ_ResolveAll": "Std_Refresh",
              "WQ_Simplify": "Part_Box", "WQ_HoleTable": "TechDraw_SpreadsheetView",

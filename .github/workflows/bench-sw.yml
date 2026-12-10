@@ -16,6 +16,13 @@ on:
         description: 也测填充分析（10.12）：先在 WSL 里装 OpenFOAM 7 + openInjMoldSim（多 30–60 分钟）
         type: boolean
         default: false
+      wenquest_apps:
+        description: 第 187 轮：把问渠电子、问渠轴承（WenQuest 仓库 apps_commit）叠进装好的问渠 CAD 再测
+        type: boolean
+        default: false
+      apps_commit:
+        description: WenQuest 仓库的提交（完整 40 位；同 installer.yml 的 apps_commit）
+        default: "682eb506c480d9f867b521c3b3eced8e445f7a86"
 permissions:
   contents: read
 jobs:
@@ -51,6 +58,26 @@ jobs:
           wsl.exe -d Ubuntu -u root -- bash -c "tr -d '\r' < '$w' > /tmp/s.sh && bash /tmp/s.sh"
           if ($LASTEXITCODE -ne 0) { throw "setup-moldflow.sh 失败 $LASTEXITCODE" }
           wsl.exe -d Ubuntu -- bash -c "source /opt/openfoam7/etc/bashrc; which openInjMoldSim"
+      - name: 第 187 轮：取 WenQuest 仓库（问渠电子、问渠轴承的程序）
+        if: inputs.wenquest_apps
+        uses: actions/checkout@v4
+        with:
+          repository: eddiezgq/WenQuest
+          ref: ${{ inputs.apps_commit }}
+          path: wqsrc
+      - uses: actions/setup-node@v4
+        if: inputs.wenquest_apps
+        with: { node-version: "22" }
+      - name: 第 187 轮：编轴承网页、照清单打包成 WenQuestApps
+        if: inputs.wenquest_apps
+        shell: pwsh
+        run: |
+          Push-Location wqsrc\apps\bearing
+          npm ci --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw "npm ci" }
+          npm run build; if ($LASTEXITCODE -ne 0) { throw "npm run build" }
+          Pop-Location
+          python wqsrc\services\localapps\pack.py wqsrc apps\WenQuestApps --web wqsrc\apps\bearing\dist
+          if ($LASTEXITCODE -ne 0) { throw "pack.py" }
       - name: 第十五轮的界面测试要用 pytest（装到单独目录，宏里加进 sys.path）
         if: inputs.wenquest_mod
         shell: pwsh
@@ -71,6 +98,10 @@ jobs:
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $extra = @{}   # 数组展开会把 "-AddMod" 当成位置参数，要用哈希表
           if ("${{ inputs.wenquest_mod }}" -eq "true") { $extra = @{ AddMod = (Resolve-Path kit\mod\WenQuest).Path + ";" + (Resolve-Path kit\mod\WenQuestSheetMetal).Path } }
+          if ("${{ inputs.wenquest_apps }}" -eq "true") {   # 第 187 轮：WenQuestApps 拷进 Library\Mod，Python 包装进装好的环境
+            $extra.AddMod = ($extra.AddMod, (Resolve-Path apps\WenQuestApps).Path | Where-Object { $_ }) -join ";"
+            $extra.PipReq = (Resolve-Path wqsrc\services\localapps\requirements.txt).Path
+          }
           & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_sw.py -MaxWait ${{ inputs.moldflow && 9000 || 3000 }} @extra
           Get-Content "$env:WQ_BENCH_OUT\log.txt" -Tail 60 -ErrorAction SilentlyContinue
       - name: 结果与截图

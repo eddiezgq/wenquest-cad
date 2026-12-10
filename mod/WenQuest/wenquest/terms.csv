@@ -312,3 +312,7 @@ WQ_Simplify,,简化,Simplify,简化表示,Simplify,大装配;简化;包围盒,�
 WQ_HoleTable,,孔表,Hole Table,孔表,Hole Table,表格;孔,待核
 WQ_RevisionTable,,修订表,Revision Table,修订表,Revision Table,表格;修订;版本,待核
 WQ_AutoDrawing,,自动生成工程图,Auto-Generate Drawing,自动出图,Auto Drawing,工程图;自动,待核
+WQ_Eda,,,,问渠电子,WenQuest Electronics,电路板;EDA;起草,待核
+WQ_Pcba,,,,问渠贴片,WenQuest PCBA,贴片;SMT;工厂,待核
+WQ_BearingWeb,,,,问渠轴承,WenQuest Bearing,轴承;校核,待核
+WQ_BearingForm,,,,轴承表单,Bearing Form,轴承;建模;出图,待核

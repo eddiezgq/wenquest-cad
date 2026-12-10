@@ -3148,6 +3148,11 @@ WQ21_ROWS = {
 }
 
 
+def part_187():
+    """第 187 轮：问渠电子、问渠贴片、问渠轴承在问渠 CAD 里本机运行（不改对标表，只记测试结果）。"""
+    _round_tests("187", ["test_round187_gui.py"], {}, "")
+
+
 def part_rows_wq21():
     """第二十一轮（细则-对标SW-21）：装配与工程图 5 行。"""
     _round_tests("21 wq", ["test_round21_gui.py"], WQ21_ROWS,
@@ -3375,6 +3380,10 @@ def main():
             part_rows_wq21()
         except Exception:                            # noqa: BLE001
             log("21 wq", "ERROR", traceback.format_exc())
+        try:
+            part_187()
+        except Exception:                            # noqa: BLE001
+            log("187", "ERROR", traceback.format_exc())
         try:
             import wenquest.moldflowgui  # noqa: F401 — 第十四轮在才测
         except ImportError:
