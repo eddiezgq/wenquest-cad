@@ -16,6 +16,7 @@
 ## 卡点
 - 本周安装包失败原因（全部已修，最新构建成功）：补丁对不上 FreeCAD 源码（11-19）；Inno Setup 缺中文语言文件（11-19）；打包内存不够（11-19，后来瘦身）；取 freecad-ai-parts 要登录（11-20，当时仓库私有，现已公开）；冒烟测试脚本报错（11-22）；help_offline.py 路径少了 kit\（11-24）。重打包：界面检查 2 次（GitHub 机器没显卡，改用软件渲染）、发布说明引号问题 1 次（11-22）
 ## 跨仓库需求
+- ← freecad-ai-parts M51（12-09）：**安装包自带的 CalculiX 2.22 面—面接触力不平衡**（同一输入 2.21 平衡、2.22 差 1049 N，见 freecad-ai-parts docs/wenquest-fea/调查-CalculiX-2.22-接触.md）；建议下一次出包时改带 2.21（不单独为此出包），待 Eddie 定
 - ← freecad-ai-parts M51（12-09）：新加 `.github/workflows/bench-fea.yml`（问渠有限元服务器实测：发布版安装包 + 待测 AI 提交，用安装包自带的 Python、CalculiX、Gmsh 跑 F1 安全底线回归题），手动运行，不改安装包
 - ← freecad-ai-parts M49（ADR-0163 决定 5；总控 12-06 代登记）：打包时把问渠CAM 提交号写进安装包（版本信息里可查）；另：**补丁 31–41 已放进 patches/ 并登记 series.txt**（M49，12-06；CAM 书 13、14 章查出的 FreeCAD 加工模块问题，12 条里做了 11 个补丁：FANUC 后处理圆弧 I/J 与暂停 P、螺旋铣孔顺逆、标签高度、作业时间、路径长度与钻孔循环、自适应可重复、边界提示、V 形刀弧度、锥度球头、采样说明）。**请下一个测试版带上**：两个 C++ 补丁（36 Path.cpp、37 Adaptive.cpp）本机只做了语法检查和替换库实测，没整包编译，编译报错找 M49；CAM 测试在 FreeCAD 1.1.3 上 749 个只多出补丁 21 的两个（要 C++ 21）。第 16 章残料整片铣不做补丁（书里说是设计代价，改要动 Area.cpp，见 cam-ai-textbook 问题处理方案）；12-07（Eddie“按建议”）：问渠CAD 补丁 42（Area.cpp 残料只交真正的残料环、Accuracy 按刀径收紧）、43、44（自带 OpenCamLib：ConeCutter 面测试补“外缘碰面内”、setCutter 持有刀具引用）交打包窗口做，整包编译、实机验证后随测试版出；诊断见 cam-ai-textbook docs/问渠CAD补丁候选.md 第 14、16 章；43、44 两条 12-08 已报 OpenCamLib 上游（aewallin/opencamlib#187、#188），上游若修了可改用上游版
 - → wenquest-cad（M44 窗口，11-26）：读回 STEP 后 B 样条实体体积偏小——**已结案（12-08，69059c5，`docs/诊断/OCCT读回STEP体积.md` 末节）**：原文件 j1 舵盘法兰读回实体合法，自适应 / GK 都是 18120.3 = 问渠 CAD 读回值，准的；写出前 18268.7 是原版 FreeCAD 固定阶数偏大 0.81 %。问渠 CAD 不用改；freecad-ai-parts 零件表要不要改用精确算法写进那边待议
