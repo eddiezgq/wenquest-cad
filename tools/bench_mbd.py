@@ -1058,6 +1058,77 @@ def check_model_tree():
         App.closeDocument(e["doc"].Name)
 
 
+def check_param_study():
+    """参数研究窗口（对标 Adams 4.1、4.2、4.3，细则-0.7.6 第十二节 ①）：钢块在沿 x 的移动副上，一根弹簧连机架；线性化求频率。
+    手算 f = √(k/m)/2π：扫描 k = 1、2、4 N/mm；拉丁超立方 6 点每点对公式；优化“频率最小、不低于 10 Hz”→ k = m(2π·10)²"""
+    import math
+
+    p0 = open_panel()
+    has = hasattr(p0, "open_param_study")
+    p0.close()
+    if not has:
+        return
+    from PySide import QtCore
+
+    e = _asm_env("param_study")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, -40))
+    _ground(e, fr)
+    b = _abox(e, "Block", (20, 20, 20), (40, -10, -10))
+    _ajoint(e, "S", "Slider", fr, b, (50, 0, 0), z1=(1, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bb = _body_of(p, "Block")
+        m = bb["mass_kg"]
+        assert p.add_element({"id": "k0", "type": "spring_damper", "body_i": "ground", "point_i_mm": [0, 0, 0], "body_j": bb["id"],
+                              "point_j_mm": [40, 0, 0], "stiffness_n_per_mm": 1.0, "damping_n_s_per_mm": 0.0, "free_length_mm": 40.0,
+                              "preload_n": 0.0}), p.status.text()
+        _solve(p, "linear", 1.0, 10)
+        f = lambda k: math.sqrt(k * 1000 / m) / (2 * math.pi)       # noqa: E731
+        dlg = p.open_param_study()
+
+        def go(timeout):
+            assert dlg.start() is True, dlg.status.text()
+            pump(lambda: not dlg.busy, timeout=timeout)
+            dlg._poll()
+            return dlg.result
+
+        path = next(q for lab, q in dlg._cands if q.endswith("/stiffness_n_per_mm"))
+        dlg.add_variable(path, 1.0, 4.0, 3, log=True)
+        dlg.add_metric("f", None, "frequency", 1)
+        r1 = go(300)
+        scan = [(e_["variables"]["x1"], e_["metrics"]["f"]) for e_ in r1["evaluations"]]
+        ok1 = [round(k, 9) for k, _ in scan] == [1.0, 2.0, 4.0] and all(abs(v / f(k) - 1) < 1e-6 for k, v in scan)
+        s1 = grab("param_study_scan", dlg)
+        dlg.method.setCurrentIndex(dlg.method.findData("latin_hypercube"))
+        dlg.samples.setValue(6)
+        r2 = go(300)
+        doe = [(e_["variables"]["x1"], e_["metrics"]["f"]) for e_ in r2["evaluations"]]
+        ok2 = len(doe) == 6 and all(1 <= k <= 4 and abs(v / f(k) - 1) < 1e-6 for k, v in doe)
+        dlg.vars.item(0, 1).setText("0.05")
+        dlg.vars.item(0, 2).setText("2")
+        dlg.vars.item(0, 4).setCheckState(QtCore.Qt.Unchecked)
+        dlg.add_metric("kk", None, "frequency", 1)
+        dlg.method.setCurrentIndex(dlg.method.findData("optimize"))
+        dlg.algo.setCurrentIndex(dlg.algo.findData("slsqp"))
+        dlg._fill_metric_names()
+        dlg.obj_metric.setCurrentIndex(dlg.obj_metric.findData("kk"))
+        dlg.add_constraint("f", 10.0, None)
+        r3 = go(600)
+        best = r3["best"][0]
+        k_star = m * (2 * math.pi * 10) ** 2 / 1000
+        ok3 = abs(best["variables"]["x1"] / k_star - 1) < 1e-3 and abs(best["metrics"]["f"] / 10 - 1) < 1e-3
+        s3 = grab("param_study_opt", dlg)
+        record("param_study", ok1 and ok2 and ok3,
+               f"扫描 k = {[round(k, 6) for k, _ in scan]} N/mm：频率 {[round(v, 6) for _, v in scan]} Hz（手算 {[round(f(k), 6) for k, _ in scan]}）；"
+               f"试验设计 {len(doe)} 点全对公式：{ok2}；优化（SLSQP，{len(r3['evaluations'])} 次计算）：k = {best['variables']['x1']:.6f} N/mm、"
+               f"f = {best['metrics']['f']:.6f} Hz（手算 k = m(2π·10)² = {k_star:.6f}）", [s1, s3])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1154,7 +1225,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
