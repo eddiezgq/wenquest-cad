@@ -60,24 +60,18 @@ jobs:
           wsl.exe -d Ubuntu -- bash -c "source /opt/openfoam7/etc/bashrc; which openInjMoldSim"
       - name: 第 187 轮：取 WenQuest 仓库（问渠电子、问渠轴承的程序）
         if: inputs.wenquest_apps
-        uses: actions/checkout@v4
-        with:
-          repository: eddiezgq/WenQuest
-          ref: ${{ inputs.apps_commit }}
-          path: wqsrc
-          # 只取要用的几个文件夹：仓库里有 Windows 不认的文件名（ctrl-ls/kicad/aux.kicad_sch），整个取出来会失败
-          sparse-checkout: |
-            eda
-            factory/designs/drv-joint
-            factory/designs/drv-joint-b
-            factory/designs/ctrl-ls/out
-            factory/digital/cae
-            factory/digital/freecad/Mod/WenQuest
-            services/eda
-            services/bearing
-            services/gateway/app
-            services/localapps
-            apps/bearing
+        shell: pwsh
+        run: |
+          # 只取要用的几个文件夹。仓库里有 Windows 的保留文件名（ctrl-ls/kicad/aux.kicad_sch），Git for Windows 检出时整个拒绝，
+          # 哪怕不检出那个文件夹（检查的是整个索引）：关掉这项检查（不检出那个文件，不会真写出保留名）
+          git init -q wqsrc
+          git -C wqsrc config core.protectNTFS false
+          git -C wqsrc remote add origin https://github.com/eddiezgq/WenQuest.git
+          git -C wqsrc sparse-checkout set eda factory/designs/drv-joint factory/designs/drv-joint-b factory/designs/ctrl-ls/out factory/digital/cae factory/digital/freecad/Mod/WenQuest services/eda services/bearing services/gateway/app services/localapps apps/bearing
+          git -C wqsrc fetch -q --depth 1 --filter=blob:none origin "${{ inputs.apps_commit }}"
+          git -C wqsrc -c advice.detachedHead=false checkout -q FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "WenQuest 取不到 ${{ inputs.apps_commit }}" }
+          if (Test-Path wqsrc\factory\designs\ctrl-ls\kicad) { throw "多取了文件夹" }
       - uses: actions/setup-node@v4
         if: inputs.wenquest_apps
         with: { node-version: "22" }
