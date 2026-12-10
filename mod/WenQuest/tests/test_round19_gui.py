@@ -511,13 +511,16 @@ def _ccx():
 
     p = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/Fem/Ccx").GetString("ccxBinaryPath", "")
     if p and shutil.which(p):
+        print("CalculiX (preference):", p)
         return p
     import sys
 
-    cands = [shutil.which("ccx"), os.path.join(FreeCAD.getHomePath(), "bin", "ccx.exe"),
+    cands = [os.path.join(sys.prefix, "Library", "bin", "ccx.exe"), os.environ.get("FAP_CCX"),
+             shutil.which("ccx"), os.path.join(FreeCAD.getHomePath(), "bin", "ccx.exe"),
              os.path.join(FreeCAD.getHomePath(), "bin", "ccx"), os.path.join(sys.prefix, "bin", "ccx")]
     for c in cands:
-        if c and os.path.exists(c):
+        if c and os.path.isfile(c):
+            print("CalculiX:", c)
             FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/Fem/Ccx").SetString("ccxBinaryPath", c)
             return c
     return None
@@ -600,6 +603,17 @@ def _fem(kind):
 def test_fem_static_modal_thermal_against_textbook():
     """悬臂梁 10 × 10 × 100 钢：端部 100 N 挠度 PL³/3EI = 0.1905 mm（误差 ≤ 3%）；一阶弯曲频率
     (1.8751²/2π)·√(EI/ρAL⁴) = 835.5 Hz（≤ 3%）；两端 100 °C / 0 °C 稳态中点 50 °C（≤ 0.5 °C）。"""
+    import sys
+
+    import FreeCAD
+
+    bundled = os.path.join(sys.prefix, "Library", "bin", "ccx.exe")
+    if os.path.isfile(bundled):  # 安装包自带的 ccx：问渠启动时已把 FEM 首选项指向它
+        from wenquest import workbench
+
+        workbench.point_fem_to_bundled_ccx()
+        got = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/Fem/Ccx").GetString("ccxBinaryPath", "")
+        assert shutil.which(got), got
     if _ccx() is None:
         pytest.skip("没有 CalculiX（ccx）")
     E, I, L, P = 210000.0, 1e4 / 12, 100.0, 100.0

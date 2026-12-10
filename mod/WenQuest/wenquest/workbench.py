@@ -154,8 +154,32 @@ def setup():
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: GB hole tables not installed: {}\n".format(e))
     try:
+        point_fem_to_bundled_ccx()
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: CalculiX path not set: {}\n".format(e))
+    try:
         done = commands.first_run()
         if done:
             FreeCAD.Console.PrintLog("WenQuest: first-run defaults " + ", ".join(done) + "\n")
     except Exception as e:  # 缺省写不进去不影响启动
         FreeCAD.Console.PrintWarning("WenQuest: defaults not applied: {}\n".format(e))
+
+
+def point_fem_to_bundled_ccx():
+    """有限元（FEM）求解器 CalculiX：安装包自带 env\\Library\\bin\\ccx.exe，但不在 PATH 上，
+    FreeCAD 默认只按名字 "ccx" 找，找不到就跑不起来（第十九轮服务器实测 10.6）。
+    用户没设过路径、或设的路径已失效时，指向自带的那个。返回设好的路径或 None。"""
+    import os
+    import shutil
+    import sys
+
+    grp = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/Fem/Ccx")
+    cur = grp.GetString("ccxBinaryPath", "")
+    if cur and shutil.which(cur):
+        return None
+    for c in (os.path.join(sys.prefix, "Library", "bin", "ccx.exe"),
+              os.path.join(FreeCAD.getHomePath(), "bin", "ccx.exe")):
+        if os.path.isfile(c):
+            grp.SetString("ccxBinaryPath", c)
+            return c
+    return None
