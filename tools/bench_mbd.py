@@ -677,6 +677,119 @@ def check_planetary():
         App.closeDocument(e["doc"].Name)
 
 
+def _ground(e, o):
+    g = e["jg"].newObject("App::FeaturePython", "GroundedJoint")
+    e["JO"].GroundedJoint(g, o)
+
+
+def _body_of(p, name):
+    return next(b for b in p.model["bodies"] if f"FreeCAD {name}" in b.get("source", ""))
+
+
+def _joint_to(p, body_id):
+    return next(j["id"] for j in p.model["joints"] if j.get("body_j") == body_id or j.get("body_i") == body_id)
+
+
+def _solve(p, kind, end, steps, gravity="none"):
+    p.gravity.setCurrentIndex(p.gravity.findData(gravity))
+    p.kind.setCurrentIndex(p.kind.findData(kind))
+    p.end.setText(str(end))
+    p.steps.setText(str(steps))
+    assert p.compute() is True, p.status.text()
+    pump(lambda: not p.busy)
+    assert p.data is not None, p.status.text()
+    return p.data
+
+
+def check_interactive():
+    """交互仿真（对标 Adams 2.1，细则-0.7.6 第十一节 ①）：同在问渠 CAD 的面板里，分别做运动学、动力学、静平衡，各对一道手算。
+    运动学：曲柄 60 rpm 驱动，0.25 s 转 90°；动力学：复摆从 5° 放手，周期 4·√(J/(m·g·l))·K(sin²(θ₀/2))（大角度精确式）；
+    静平衡：移动副上的钢块挂在弹簧下，静伸长 m·g/k"""
+    import numpy as np
+    from scipy.special import ellipk
+
+    shots, notes, ok = [], [], True
+    # 运动学
+    e = _asm_env("interactive_kin")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, -30))
+    _ground(e, fr)
+    cr = _abox(e, "Crank", (40, 6, 6), (0, -3, -3))
+    _ajoint(e, "R", "Revolute", fr, cr, (0, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        b = _body_of(p, "Crank")["id"]
+        assert p.set_drive(_joint_to(p, b), "speed", 60), p.status.text()
+        d = _solve(p, "kinematic", 0.25, 25)
+        q = np.asarray(d["bodies"][b]["euler_parameters"][-1], float)
+        ang = 2 * np.degrees(np.arccos(min(1.0, abs(q[0]))))
+        w = float(np.asarray(d["bodies"][b]["w_deg_s"])[-1, 2])
+        k_ok = abs(ang - 90) < 1e-6 and abs(w - 360) < 1e-6
+        ok &= k_ok
+        notes.append(f"运动学：0.25 s 转 {ang:.9f}°（手算 90）、角速度 {w:.9f}°/s（手算 360）")
+        shots.append(grab("interactive_kin"))
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+    # 动力学：复摆，绕 x 轴的转动副在原点，块质心离轴 l = 50 mm、偏 5°
+    th0, ell = np.radians(5.0), 50.0
+    cy, cz = ell * np.sin(th0), -ell * np.cos(th0)
+    e = _asm_env("interactive_dyn")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, 20))
+    _ground(e, fr)
+    bob = _abox(e, "Bob", (10, 10, 10), (-5, cy - 5, cz - 5))
+    _ajoint(e, "R", "Revolute", fr, bob, (0, 0, 0), z1=(1, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bb = _body_of(p, "Bob")
+        m, ixx = bb["mass_kg"], bb["inertia_kg_m2"]["ixx"]
+        J = ixx + m * (ell * 1e-3) ** 2
+        g = float(p.g.text())
+        T = 4 * np.sqrt(J / (m * g * ell * 1e-3)) * ellipk(np.sin(th0 / 2) ** 2)
+        d = _solve(p, "dynamic", 2.2 * T, 4000, gravity="-z")
+        t = np.asarray(d["times_s"], float)
+        wx = np.asarray(d["bodies"][bb["id"]]["w_deg_s"], float)[:, 0]
+        zc = [t[i] - wx[i] * (t[i + 1] - t[i]) / (wx[i + 1] - wx[i]) for i in range(1, len(t) - 1)
+              if wx[i] != 0 and np.sign(wx[i]) != np.sign(wx[i + 1])]
+        Tm = 2 * float(np.mean(np.diff(zc)))
+        d_ok = len(zc) >= 3 and abs(Tm - T) / T < 1e-4
+        ok &= d_ok
+        notes.append(f"动力学：复摆 5° 放手，周期 {Tm:.6f} s（手算 4√(J/mgl)·K = {T:.6f} s，差 {abs(Tm - T) / T:.1e}）")
+        shots.append(grab("interactive_dyn"))
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+    # 静平衡：竖直移动副上的钢块，上面挂弹簧到机架
+    e = _asm_env("interactive_static")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, 100))
+    _ground(e, fr)
+    blk = _abox(e, "Block", (20, 20, 20), (-10, -10, -10))
+    _ajoint(e, "S", "Slider", fr, blk, (0, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bb = _body_of(p, "Block")
+        k = 2.0
+        assert p.add_element({"id": "spring1", "type": "spring_damper", "body_i": "ground", "point_i_mm": [0, 0, 100],
+                              "body_j": bb["id"], "point_j_mm": [0, 0, 10], "stiffness_n_per_mm": k, "damping_n_s_per_mm": 0.0,
+                              "free_length_mm": 90.0, "preload_n": 0.0}), p.status.text()
+        d = _solve(p, "static", 1.0, 10, gravity="-z")
+        dz = float(np.asarray(d["bodies"][bb["id"]]["cm_mm"])[-1, 2])
+        want = -bb["mass_kg"] * float(p.g.text()) / k
+        s_ok = abs(dz - want) < 1e-6 * abs(want)
+        ok &= s_ok
+        notes.append(f"静平衡：k = {k} N/mm、m = {bb['mass_kg']:.6f} kg：质心下移 {dz:.9f} mm（手算 −m·g/k = {want:.9f}）")
+        shots.append(grab("interactive_static"))
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+    record("interactive", ok, "；".join(notes), shots)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -773,7 +886,10 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_error_where, check_volume, check_arm_volumes):
+        only = os.environ.get("WQ_ONLY")
+        if only and f.__name__ not in only.split(","):
+            continue
         try:
             f()
         except Exception:                               # noqa: BLE001
