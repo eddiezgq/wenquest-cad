@@ -393,9 +393,8 @@ FILL = [
 # 每种文档的页：(键, 中文, 英文, 内容)
 SELECTION_FILTER = ("下拉", "选择过滤器", "Selection Filter", "WQ_FilterFaces",
                     ["WQ_FilterFaces", "WQ_FilterEdges", "WQ_FilterVertices", "WQ_FilterOff"])
-for _page in (FEATURES, SKETCH, EVALUATE, SIMULATION, SHEETMETAL, WELDMENT, SURFACE, ASSEMBLY, AI, RENDER, PDM,
-              ELECTRICAL, PIPING, MOLD, FILL):
-    _page += ["|", SELECTION_FILTER]   # 第十九轮 1.11：每页都有选择过滤器
+for _page in (FEATURES, SKETCH, SURFACE, EVALUATE):
+    _page += ["|", SELECTION_FILTER]   # 第十九轮 1.11：零件的主要几页都有选择过滤器（只放 FreeCAD 自带命令的页：插件页没装插件时要整页藏起来）
 
 PAGES = {
     "part": [
