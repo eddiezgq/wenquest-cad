@@ -1011,6 +1011,52 @@ def check_live_curves():
         App.closeDocument(e["doc"].Name)
 
 
+def check_model_tree():
+    """模型树里的零件、运动副（对标 Adams 1.19，细则-0.7.6 第十一节 ⑥）：四连杆（4 个零件、4 个转动副）。
+    树里“零件”4 项、“运动副”4 项；点一项选中它指的关节；树里停用摇杆—机架的转动副：检查模型自由度 1 → 3
+    （手算：开链 3 个构件、3 个转动副，6×3 − 5×3 = 3）；再启用回到 1"""
+    try:
+        from freecad_addon.fc import mbd_tree as MT
+    except ImportError:
+        return
+    e = _asm_env("model_tree")
+    fr = _abox(e, "Frame", (120, 10, 10), (-10, -5, -30))
+    _ground(e, fr)
+    cr = _abox(e, "Crank", (40, 6, 6), (0, -3, -3))
+    co = _abox(e, "Coupler", (100, 6, 6), (40, -3, 7))
+    ro = _abox(e, "Rocker", (6, 6, 40), (137, -3, -30))
+    y = (0, 1, 0)
+    _ajoint(e, "RA", "Revolute", fr, cr, (0, 0, 0), z1=y)
+    _ajoint(e, "RB", "Revolute", cr, co, (40, 0, 10), z1=y)
+    _ajoint(e, "RC", "Revolute", co, ro, (140, 0, 10), z1=y)
+    _ajoint(e, "RD", "Revolute", ro, fr, (140, 0, -25), z1=y)
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        parts, joints = MT.refs(p.study, "part"), MT.refs(p.study, "joint")
+        rd = next(o for o in joints if o.Target.Name == "RD")
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(rd)
+        picked = rd.Target in Gui.Selection.getSelection()
+        d0 = p.check_model(show=False)["dof"]
+        rd.Active = False
+        pump(lambda: not any(j["id"] == "RD" for j in p.model["joints"]), timeout=30)
+        d1 = p.check_model(show=False)["dof"]
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(rd)
+        s = grab("model_tree")
+        rd.Active = True
+        pump(lambda: any(j["id"] == "RD" for j in p.model["joints"]), timeout=30)
+        d2 = p.check_model(show=False)["dof"]
+        ok = len(parts) == 4 and len(joints) == 4 and picked and (d0, d1, d2) == (1, 3, 1)
+        record("model_tree", ok, f"树里零件 {len(parts)} 项 {sorted(o.Label for o in parts)}、运动副 {len(joints)} 项；"
+               f"点 “→ RD” 选中关节：{picked}；自由度 {d0} → 停用后 {d1} → 启用后 {d2}（手算 1、3、1）", [s])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1107,7 +1153,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
