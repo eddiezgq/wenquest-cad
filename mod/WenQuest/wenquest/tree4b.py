@@ -188,14 +188,15 @@ def _qt():
 
 def _items(tree):
     """树里所有条目（深度优先）。"""
-    # 不用递归闭包：闭包自己引用自己成环，收进来的 Qt 条目包装要等垃圾回收才释放；
-    # Windows 上回收时条目可能已被树删掉，回收器碰到它就访问违例（2026-12-09 服务器实测崩溃）。
+    # 用 QTreeWidgetItemIterator 逐个取：child() 取到的包装挂在父条目的包装下，父包装一释放，子包装就作废
+    # （"already deleted"）；原来的递归闭包自己成环，把整批包装拖到垃圾回收时才放，Windows 上回收时
+    # 条目可能早被树删掉，回收器碰到就访问违例（2026-12-09 服务器实测崩溃）。迭代器取的包装各自独立。
+    _QtCore, _QtGui, QtWidgets = _qt()
     out = []
-    stack = [tree.topLevelItem(i) for i in range(tree.topLevelItemCount() - 1, -1, -1)]
-    while stack:
-        it = stack.pop()
-        out.append(it)
-        stack.extend(it.child(i) for i in range(it.childCount() - 1, -1, -1))
+    itr = QtWidgets.QTreeWidgetItemIterator(tree)
+    while itr.value() is not None:
+        out.append(itr.value())
+        itr += 1
     return out
 
 
