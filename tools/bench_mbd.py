@@ -790,6 +790,66 @@ def check_interactive():
     record("interactive", ok, "；".join(notes), shots)
 
 
+def check_hht_alpha():
+    """求解器设置里 HHT 的 α（对标 Adams 2.3，细则-0.7.6 第十一节 ②）：1 kg、1 N/mm 弹簧振子（模型文件，面板里选 HHT、填 α），
+    步长上限取周期 1/4。手算：α = 0 不耗散，50 个周期振幅不变；α < 0 时每步振幅乘 HHT 放大矩阵的谱半径 ρ(α, ωh)
+    （Hilber–Hughes–Taylor 1977）"""
+    import json
+    import tempfile
+
+    import numpy as np
+
+    p0 = open_panel()
+    has = hasattr(p0, "alpha")
+    p0.close()
+    if not has:
+        return
+    W = np.sqrt(1000.0)
+    T = 2 * np.pi / W
+    h = T / 4
+
+    def rho(a, om):
+        g, b = 0.5 - a, (1 - a) ** 2 / 4
+        d = 1 + (1 + a) * b * om ** 2
+        ax, av, aa = -om ** 2 / d, -om ** 2 * (1 + a) / d, -om ** 2 * (1 + a) * (0.5 - b) / d
+        A = np.array([[1 + b * ax, 1 + b * av, 0.5 - b + b * aa], [g * ax, 1 + g * av, 1 - g + g * aa], [ax, av, aa]])
+        return max(abs(np.linalg.eigvals(A)))
+
+    m = {"format": "mbd-model/1", "name": "oscillator", "gravity_mm_s2": [0, 0, 0],
+         "bodies": [{"id": "b", "mass_kg": 1.0, "cm_mm": [0, 0, 0], "inertia_kg_m2": {"ixx": 1e-4, "iyy": 1e-4, "izz": 1e-4}}],
+         "joints": [{"id": "S", "type": "translational", "body_i": "ground", "body_j": "b", "point_mm": [0, 0, 0], "axis": [0, 0, 1]}],
+         "forces": [{"id": "k", "type": "spring_damper", "body_i": "ground", "point_i_mm": [0, 0, -100], "body_j": "b",
+                     "point_j_mm": [0, 0, 0], "stiffness_n_per_mm": 1.0, "damping_n_s_per_mm": 0, "free_length_mm": 99.9, "preload_n": 0}],
+         "analysis": {"type": "dynamic", "end_time_s": 200 * h, "output_steps": 200, "max_step_s": h, "rtol": 0.01, "atol": 0.01}}
+    path = os.path.join(tempfile.mkdtemp(), "oscillator.json")
+    json.dump(m, open(path, "w", encoding="utf-8"))
+    p = open_panel()
+    try:
+        assert p.load_model_file(path) is True, p.status.text()
+        p.integ.setCurrentIndex(p.integ.findData("HHT"))
+        notes, ok = [], True
+        for a in (0.0, -0.1, -0.3):
+            p.alpha.setText(f"{a:g}")
+            assert p.compute() is True, p.status.text()
+            pump(lambda: not p.busy)
+            d = p.data
+            z = np.asarray(d["bodies"]["b"]["cm_mm"])[:, 2] + 0.1
+            v = np.asarray(d["bodies"]["b"]["v_mm_s"])[:, 2]
+            amp = np.sqrt(z ** 2 + (v / W) ** 2)
+            if a == 0:
+                ok &= abs(amp[-1] / 0.1 - 1) < 1e-6
+                notes.append(f"α = 0：50 个周期后振幅 {amp[-1]:.9f} mm（手算 0.1，不耗散）")
+            else:
+                per = (amp[200] / amp[100]) ** (1 / 100)
+                want = rho(a, W * h)
+                ok &= abs(per / want - 1) < 2e-4
+                notes.append(f"α = {a:g}：每步振幅比 {per:.6f}（手算谱半径 ρ = {want:.6f}）")
+        grab("hht_alpha")
+        record("hht_alpha", ok, "；".join(notes), ["hht_alpha.png"])
+    finally:
+        p.close()
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -886,7 +946,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
