@@ -607,6 +607,11 @@ def test_fem_static_modal_thermal_against_textbook():
 
     import FreeCAD
 
+    from wenquest import workbench as _wb
+
+    # 方截面梁两阶弯曲频率相同：FreeCAD 的结果管线要求步值互不相同，问渠启动时包了一层去重（第二十轮实测）
+    assert _wb.unique_steps([833.4, 833.4, 4996.1]) == [833.4, 833.4 + 833.4e-6, 4996.1]
+    _wb.patch_fem_modal_pipeline()
     bundled = os.path.join(sys.prefix, "Library", "bin", "ccx.exe")
     if os.path.isfile(bundled):  # 安装包自带的 ccx：问渠启动时已把 FEM 首选项指向它
         from wenquest import workbench

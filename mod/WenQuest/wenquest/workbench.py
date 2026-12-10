@@ -158,6 +158,10 @@ def setup():
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: CalculiX path not set: {}\n".format(e))
     try:
+        patch_fem_modal_pipeline()
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: FEM modal result patch not applied: {}\n".format(e))
+    try:
         done = commands.first_run()
         if done:
             FreeCAD.Console.PrintLog("WenQuest: first-run defaults " + ", ".join(done) + "\n")
@@ -183,3 +187,38 @@ def point_fem_to_bundled_ccx():
             grp.SetString("ccxBinaryPath", c)
             return c
     return None
+
+
+def unique_steps(values):
+    """多步结果的步值（模态的各阶频率）去重：相同的往上挪一点点（相对 1e-6），保持顺序。
+    方截面梁两个方向的弯曲频率相同（833.4、833.4），FreeCAD 的结果管线要求步值互不相同，
+    否则整个结果读不进来（第二十轮服务器实测 10.6）。"""
+    out = []
+    for v in values:
+        v = float(v)
+        while any(abs(v - u) <= 1e-12 * max(1.0, abs(u)) for u in out):
+            v += 1e-6 * max(1.0, abs(v))
+        out.append(v)
+    return out
+
+
+def patch_fem_modal_pipeline():
+    """包一层 FreeCAD FEM 读 CalculiX 结果时建管线的函数：多步结果的步值先去重（见 unique_steps）。"""
+    import importlib
+
+    try:
+        mod = importlib.import_module("feminout.importCcxFrdResults")
+    except Exception:
+        return False
+    orig = getattr(mod, "setupPipeline", None)
+    if orig is None or getattr(orig, "_wq_unique", False):
+        return False
+
+    def setupPipeline(doc, analysis, results_name, result_data):  # noqa: N802
+        if isinstance(result_data, (list, tuple)) and len(result_data) == 4:
+            result_data = [result_data[0], unique_steps(result_data[1]), result_data[2], result_data[3]]
+        return orig(doc, analysis, results_name, result_data)
+
+    setupPipeline._wq_unique = True
+    mod.setupPipeline = setupPipeline
+    return True
