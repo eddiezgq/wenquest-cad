@@ -431,13 +431,23 @@ class _Updater:
             self._run(doc)
 
 
+class _RecomputeOnly(_Updater):
+    """打了 3b 补丁的求解器：宽度、对称在求解器里，拖动不用这边跟；只听“文档重算完”。
+    不挂“每个属性改动”的通知——那个通知每改一次属性就进一次 Python，服务器上三次崩在它里面
+    （垃圾回收时 GIL 不在：bench 48349656082、48442333314、48446027398 都崩在第四轮那段）。"""
+
+    slotChangedObject = None
+
+
 _UPDATER = None
 
 
 def install():
     global _UPDATER
     if _UPDATER is None:
-        _UPDATER = _Updater()
+        from . import nativemates
+
+        _UPDATER = _RecomputeOnly() if nativemates.supported() else _Updater()
         FreeCAD.addDocumentObserver(_UPDATER)
 
 
