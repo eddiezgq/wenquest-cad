@@ -322,6 +322,24 @@ def register():
     Gui.addCommand("WQ_CamMate", CamCommand())
     Gui.addCommand("WQ_HingeMate", HingeCommand())
     Gui.addCommand("WQ_SlotMate", SlotCommand())
+    # 第二十轮（细则-对标SW-20）：草图文字、草图块、3D 草图、边界凸台 / 切除、包覆、圆顶、弯曲、变形
+    from .boundary import BoundaryBossCommand, BoundaryCutCommand
+    from .deform import DeformCommand, DomeCommand, FlexCommand, WrapCommand
+    from .sketch3d import Sketch3DCommand
+    from .sketchblock import InsertBlockCommand, MakeBlockCommand, SaveBlockCommand
+    from .sketchtext import SketchTextCommand
+
+    Gui.addCommand("WQ_SketchText", SketchTextCommand())
+    Gui.addCommand("WQ_MakeBlock", MakeBlockCommand())
+    Gui.addCommand("WQ_InsertBlock", InsertBlockCommand())
+    Gui.addCommand("WQ_SaveBlock", SaveBlockCommand())
+    Gui.addCommand("WQ_Sketch3D", Sketch3DCommand())
+    Gui.addCommand("WQ_BoundaryBoss", BoundaryBossCommand())
+    Gui.addCommand("WQ_BoundaryCut", BoundaryCutCommand())
+    Gui.addCommand("WQ_Wrap", WrapCommand())
+    Gui.addCommand("WQ_Dome", DomeCommand())
+    Gui.addCommand("WQ_Flex", FlexCommand())
+    Gui.addCommand("WQ_Deform", DeformCommand())
     from .patterns import CurvePatternCommand, FillPatternCommand, SketchPatternCommand
 
     Gui.addCommand("WQ_CurvePattern", CurvePatternCommand())

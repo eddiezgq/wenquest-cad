@@ -90,7 +90,12 @@ def borrowed_icon(name):
 
 
 # ---------------------------------------------------------------- 按钮
-ICON_FROM = {"WQ_FilterFaces": "Part_SelectFilter", "WQ_FilterEdges": "Part_SelectFilter",
+ICON_FROM = {"WQ_SketchText": "Draft_ShapeString", "WQ_MakeBlock": "Sketcher_ConstrainBlock",
+             "WQ_InsertBlock": "Sketcher_ConstrainBlock", "WQ_SaveBlock": "Sketcher_ConstrainBlock",
+             "WQ_Sketch3D": "Sketcher_CreatePolyline", "WQ_BoundaryBoss": "PartDesign_AdditiveLoft",
+             "WQ_BoundaryCut": "PartDesign_SubtractiveLoft", "WQ_Wrap": "PartDesign_AdditiveCylinder",
+             "WQ_Dome": "PartDesign_AdditiveSphere", "WQ_Flex": "Draft_Stretch", "WQ_Deform": "Draft_Stretch",
+             "WQ_FilterFaces": "Part_SelectFilter", "WQ_FilterEdges": "Part_SelectFilter",
              "WQ_FilterVertices": "Part_SelectFilter", "WQ_FilterOff": "Part_SelectFilter",
              "WQ_MoveFace": "Part_Offset", "WQ_ReplaceFace": "Part_Offset", "WQ_SplitBody": "Part_BooleanFragments",
              "WQ_MoveCopyBody": "Std_TransformManip", "WQ_Instant3D": "Std_TransformManip",

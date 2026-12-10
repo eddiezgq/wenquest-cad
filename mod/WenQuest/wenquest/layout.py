@@ -46,6 +46,8 @@ FEATURES = [
     ("下拉", "多实体", "Bodies", "WQ_SplitBody", ["WQ_SplitBody", "WQ_MoveCopyBody"]),
     ("下拉", "直接编辑", "Direct Editing", "WQ_MoveFace", ["WQ_MoveFace", "WQ_ReplaceFace"]),
     "WQ_Instant3D",
+    ("下拉", "边界", "Boundary", "WQ_BoundaryBoss", ["WQ_BoundaryBoss", "WQ_BoundaryCut"]),
+    ("下拉", "变形", "Deform", "WQ_Wrap", ["WQ_Wrap", "WQ_Dome", "WQ_Flex", "WQ_Deform"]),
     "|",
     "PartDesign_Body",
     "WQ_ConfigurationManager",
@@ -98,6 +100,10 @@ SKETCH = [
     "Sketcher_ValidateSketch",
     "WQ_CheckSketch",
     "WQ_RepairSketch",
+    "|",
+    "WQ_SketchText",
+    ("下拉", "块", "Blocks", "WQ_MakeBlock", ["WQ_MakeBlock", "WQ_InsertBlock", "WQ_SaveBlock"]),
+    "WQ_Sketch3D",
 ]
 
 EVALUATE = [

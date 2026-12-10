@@ -3104,6 +3104,34 @@ WQ19_ROWS = {
 }
 
 
+WQ20_ROWS = {
+    "2.5": (["test_sketch_text_pads_and_follows_edits"],
+            "新加“文字”（草图页）：编辑草图时写 WQ、字高 10 → 两个轮廓（Q 带孔），拉伸 2 = 2 × 字形面积；撑满宽度 50 → 宽 50；"
+            "改成 WQ1 → 3 个轮廓、体积跟着变。和 SolidWorks 的差别：文字不能沿曲线排"),
+    "2.7": (["test_3d_sketch_path_fillets_sweep_and_spline"],
+            "新加“3D 草图”（草图页）：(0,0,0)→(100,0,0)→(100,80,0)→(100,80,60) 拐角 R10 → 路径长 231.416，沿它扫 Φ10 圆 → "
+            "18175.36；改成过点样条 4 点都在线上；改点扫描跟着变。和 SolidWorks 的差别：点用坐标或引用顶点定，不解空间约束"),
+    "2.8": (["test_sketch_block_moves_as_one_and_updates_everywhere"],
+            "新加“块”（草图页：制作块 / 插入块 / 保存块）：矩形 20×10 + Φ6 圆做成块，插两处（一处转 90°）；拖插入点整块平移 (10, 5)、"
+            "形状不变；拉伸 → 343.451；在一处把圆改 Φ8、保存块 → 两处都变，299.469。和 SolidWorks 的差别：块存在文档里，"
+            "不能嵌套，没有柔性块"),
+    "3.4": (["test_boundary_boss_and_cut"],
+            "新加“边界凸台 / 边界切除”（特征页）：两个 R10 圆 → 圆柱 9424.778；20×20 和 10×10 正方形 + 四根引导线（3D 草图）→ "
+            "棱台 7000，从 40³ 方块切掉 → 57000。和 SolidWorks 的差别：带引导线时只两个轮廓，没有曲率连续选项"),
+    "3.14": (["test_wrap_dome_flex_deform"],
+             "新加“变形”下拉（特征页）：包覆 R20 圆柱 弧向 30 × 轴向 20 凸起 2 → +1260、凹进 → −1140、划线体积不变；圆顶 h5 → "
+             "+3207.04；弯曲 100×10×10：伸展 1.2 → 12000，锥削 0.5 → 5833.33，扭转 90° → 10000，折弯 90° → 10000、末端法向转 90°；"
+             "点变形：板顶面中心拉高 10、半径 30 外不动。和 SolidWorks 的差别：包覆只在圆柱面上，圆顶只在圆 / 椭圆平面上，"
+             "弯曲、变形只支持由完整四边面围成的实体，变形只有点变形"),
+}
+
+
+def part_rows_wq20():
+    """第二十轮（细则-对标SW-20）：草图与特征 5 行。"""
+    _round_tests("20 wq", ["test_round20_gui.py"], WQ20_ROWS,
+                 "第二十轮服务器实测通过（细则-对标SW-20，装好的问渠 CAD 里跑界面测试，命令区点按钮）：")
+
+
 def part_rows_wq19():
     """第十九轮（细则-对标SW-19）：B 档 7 行。"""
     _round_tests("19 wq", ["test_round19_gui.py"], WQ19_ROWS,
@@ -3311,6 +3339,10 @@ def main():
             part_rows_wq19()
         except Exception:                            # noqa: BLE001
             log("19 wq", "ERROR", traceback.format_exc())
+        try:
+            part_rows_wq20()
+        except Exception:                            # noqa: BLE001
+            log("20 wq", "ERROR", traceback.format_exc())
         try:
             import wenquest.moldflowgui  # noqa: F401 — 第十四轮在才测
         except ImportError:

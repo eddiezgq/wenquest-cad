@@ -290,3 +290,14 @@ WQ_Instant3D,,Instant3D,Instant3D,拖动改尺寸,Instant3D,拖动;尺寸;箭头
 WQ_CamMate,,凸轮配合,Cam Mate,凸轮,Cam,配合;凸轮,待核
 WQ_HingeMate,,铰链配合,Hinge Mate,铰链,Hinge,配合;铰链,待核
 WQ_SlotMate,,槽口配合,Slot Mate,槽口,Slot,配合;槽口,待核
+WQ_SketchText,,文字,Text,文字,Text,草图;文字;字,待核
+WQ_MakeBlock,,制作块,Make Block,制作块,Make Block,块;草图块,待核
+WQ_InsertBlock,,插入块,Insert Block,插入块,Insert Block,块;草图块,待核
+WQ_SaveBlock,,保存块,Save Block,保存块,Save Block,块;草图块,待核
+WQ_Sketch3D,,3D 草图,3D Sketch,3D 草图,3D Sketch,草图;三维;空间,待核
+WQ_BoundaryBoss,,边界凸台/基体,Boundary Boss/Base,边界凸台,Boundary Boss,边界;凸台,待核
+WQ_BoundaryCut,,边界切除,Boundary Cut,边界切除,Boundary Cut,边界;切除,待核
+WQ_Wrap,,包覆,Wrap,包覆,Wrap,包覆;圆柱,待核
+WQ_Dome,,圆顶,Dome,圆顶,Dome,圆顶;球冠,待核
+WQ_Flex,,弯曲,Flex,弯曲,Flex,弯曲;扭转;锥削;伸展,待核
+WQ_Deform,,变形,Deform,变形,Deform,变形;点变形,待核
