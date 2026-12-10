@@ -967,6 +967,50 @@ def check_curve_pages():
     record("curve_pages", ok, "；".join(notes), shots)
 
 
+def check_live_curves():
+    """边算边画曲线、接触点（对标 Adams 1.17、2.2，细则-0.7.6 第十一节 ⑤）：钢滑块沿竖直导轨从砧块上方 1 mm 落下（带阻尼接触）。
+    计算中途曲线已画一部分（点数 > 1 且 < 总数）、算完和第一次结果逐点一致；落地后接触力边算边出现；静止时接触力 = m·g（手算）"""
+    import numpy as np
+
+    p0 = open_panel()
+    has = hasattr(p0, "live_counts") or hasattr(p0, "_live_record")
+    p0.close()
+    if not has:
+        return
+    e = _asm_env("live_curves")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, 200))
+    _ground(e, fr)
+    sl = _abox(e, "Slider", (20, 20, 10), (-10, -10, 0))
+    _ajoint(e, "Guide", "Slider", fr, sl, (0, 0, 5))
+    anvil = _abox(e, "Anvil", (60, 60, 20), (-30, -30, -21))
+    _ground(e, anvil)
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        assert p.add_element({"id": "contact1", "type": "contact", "part_i": anvil, "part_j": sl, "stiffness_n_per_mm": 200.0,
+                              "exponent": 1.0, "damping_n_s_per_mm": 2.0, "penetration_mm": 0.01}), p.status.text()
+        bb = _body_of(p, "Slider")
+        d = _solve(p, "dynamic", 0.3, 600, gravity="-z")
+        first = list(d["bodies"][bb["id"]]["cm_mm"])
+        p.curve.setCurrentIndex(p.curve.findData(f"{bb['id']} 质心 z（mm）"))
+        d = _solve(p, "dynamic", 0.3, 600, gravity="-z")
+        total = len(d["times_s"])
+        mid = [n for n in p.live_counts if 1 < n < total]
+        same = bool(np.allclose(d["bodies"][bb["id"]]["cm_mm"], first, rtol=0, atol=1e-9))
+        fz = d["contacts"]["contact1"]["normal_force_n"][-1]
+        want = bb["mass_kg"] * float(p.g.text())
+        live_f = max(p.live_contact_forces) if p.live_contact_forces else 0.0
+        ok = bool(mid) and same and live_f > 0 and abs(fz / want - 1) < 1e-3
+        p.arrows.setChecked(False)
+        s = grab("live_curves")
+        record("live_curves", ok, f"计算中途画了 {len(p.live_counts)} 次，中途点数 {mid[:5]}（总 {total}）；算完与第一次逐点一致：{same}；"
+               f"边算边画的接触力最大 {live_f:.4f} N；静止接触力 {fz:.6f} N（手算 m·g = {want:.6f}）", [s])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1063,7 +1107,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
