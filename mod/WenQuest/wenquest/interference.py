@@ -73,6 +73,7 @@ def items_of(asm):
             out.append(Item(o, label, shape, asm, sub))
 
     walk(asm, "")
+    walk = None  # 拆掉递归闭包的自引用环，收集到的零件和形体随函数返回即释放，不留给垃圾回收
     return out
 
 

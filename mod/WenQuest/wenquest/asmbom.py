@@ -91,6 +91,7 @@ def rows(asm, kind="indented"):
                     tot[k] += mult * n
 
         walk(asm, 1)
+        walk = None  # 拆掉递归闭包的自引用环，不把零件对象留给垃圾回收
         for i, k in enumerate(order):
             name, num = _info(tgt[k])
             out.append({"level": str(i + 1), "depth": 0, "name": name, "number": num, "qty": tot[k], "assembly": False})
@@ -105,6 +106,7 @@ def rows(asm, kind="indented"):
                 walk(_sub_container(inst, t), lv + ".", depth + 1)
 
     walk(asm, "", 0)
+    walk = None
     return out
 
 

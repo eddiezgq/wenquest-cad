@@ -59,7 +59,9 @@ def _comp_path(asm, comp):
                     return r
         return None
 
-    return walk(asm, "") or comp.Name + "."
+    r = walk(asm, "") or comp.Name + "."
+    walk = None  # 拆掉递归闭包的自引用环（同 interference.items_of）
+    return r
 
 
 def face_world(asm, path):
