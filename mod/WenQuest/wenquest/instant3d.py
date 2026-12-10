@@ -148,10 +148,18 @@ class Handle:
 
     def remove(self):
         try:
-            if self.widget is not None:
+            if self.widget is not None and self.filter is not None:
                 self.widget.removeEventFilter(self.filter)
         except Exception:
             pass
+        # 拆掉 手柄↔过滤器 的互相引用，否则这对对象（含一个 Qt 对象）要等垃圾回收器来收，
+        # Windows 上回收 Qt 对象会访问违例。过滤器可能正处在自己的事件处理里，先放进 _RETIRED，
+        # 下一次移除时再真正放掉。
+        f, self.filter = self.filter, None
+        if f is not None:
+            f.h = None
+            del _RETIRED[:-1]
+            _RETIRED.append(f)
         try:
             self.view.getSceneGraph().removeChild(self.root)
         except Exception:
@@ -185,6 +193,8 @@ def _make_filter_class():
             return p.x() * r, (w.height() - p.y()) * r
 
         def eventFilter(self, w, ev):
+            if self.h is None:
+                return False
             t = ev.type()
             try:
                 if t == QtCore.QEvent.MouseButtonPress and ev.button() == QtCore.Qt.LeftButton:
@@ -194,13 +204,15 @@ def _make_filter_class():
                 if t == QtCore.QEvent.MouseButtonRelease and ev.button() == QtCore.Qt.LeftButton:
                     return self.h.release(*self._coin(w, ev))
             except Exception:                  # noqa: BLE001 — 不让过滤器的错挡住鼠标
-                self.h.start = None
+                if self.h is not None:
+                    self.h.start = None
             return False
 
     return Filter
 
 
 _FILTER_CLS = []
+_RETIRED = []  # 已移除、等下一次再放掉的过滤器
 
 
 def _Filter(handle):
