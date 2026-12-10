@@ -1049,9 +1049,10 @@ def check_model_tree():
         rd.Active = True
         pump(lambda: any(j["id"] == "RD" for j in p.model["joints"]), timeout=30)
         d2 = p.check_model(show=False)["dof"]
+        props = {k: getattr(rd.Target, k) for k in ("Activated", "Suppressed") if hasattr(rd.Target, k)}
         ok = len(parts) == 4 and len(joints) == 4 and picked and (d0, d1, d2) == (1, 3, 1)
         record("model_tree", ok, f"树里零件 {len(parts)} 项 {sorted(o.Label for o in parts)}、运动副 {len(joints)} 项；"
-               f"点 “→ RD” 选中关节：{picked}；自由度 {d0} → 停用后 {d1} → 启用后 {d2}（手算 1、3、1）", [s])
+               f"点 “→ RD” 选中关节：{picked}；自由度 {d0} → 停用后 {d1} → 启用后 {d2}（手算 1、3、1）；关节属性 {props}", [s])
     finally:
         p.close()
         App.closeDocument(e["doc"].Name)
