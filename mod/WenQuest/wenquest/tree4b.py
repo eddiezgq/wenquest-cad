@@ -188,15 +188,14 @@ def _qt():
 
 def _items(tree):
     """树里所有条目（深度优先）。"""
+    # 不用递归闭包：闭包自己引用自己成环，收进来的 Qt 条目包装要等垃圾回收才释放；
+    # Windows 上回收时条目可能已被树删掉，回收器碰到它就访问违例（2026-12-09 服务器实测崩溃）。
     out = []
-
-    def walk(it):
+    stack = [tree.topLevelItem(i) for i in range(tree.topLevelItemCount() - 1, -1, -1)]
+    while stack:
+        it = stack.pop()
         out.append(it)
-        for i in range(it.childCount()):
-            walk(it.child(i))
-
-    for i in range(tree.topLevelItemCount()):
-        walk(tree.topLevelItem(i))
+        stack.extend(it.child(i) for i in range(it.childCount() - 1, -1, -1))
     return out
 
 
