@@ -1129,6 +1129,51 @@ def check_param_study():
         App.closeDocument(e["doc"].Name)
 
 
+def check_cad_variables():
+    """CAD 尺寸做设计变量（对标 Adams 1.20，细则-0.7.6 第十二节 ②，ADR-0216）：钢长方体杆（6×6 mm）绕一端转动副摆（重力 +Z）。
+    参数研究扫杆的 Height L = 100、200、400 mm，线性化频率；手算 J = m(L² + w²)/12 + m(L/2)²，f = √(m·g·L/2 / J)/2π；扫完恢复原值"""
+    import math
+
+    try:
+        from freecad_addon.gui import mbd_param_study as PS
+    except ImportError:
+        return
+    if not hasattr(PS, "cad_candidates"):
+        return
+    e = _asm_env("cad_variables")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -20, -10))
+    _ground(e, fr)
+    rod = _abox(e, "Rod", (6, 6, 100), (-3, -3, 0))
+    _ajoint(e, "R", "Revolute", fr, rod, (0, 0, 0), z1=(0, 1, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        _solve(p, "linear", 1.0, 10, gravity="+z")
+        g = float(p.g.text())
+        dlg = p.open_param_study()
+        dlg.add_variable(f"/cad:{rod.Name}/Height", 100.0, 400.0, 3, log=True)
+        dlg.add_metric("f", None, "frequency", 1)
+        assert dlg.start() is True, dlg.status.text()
+        pump(lambda: (not dlg.busy and dlg.result is not None) or bool(dlg.error), timeout=300)
+        pump(lambda: not dlg.timer.isActive(), timeout=10)
+
+        def hand(L):
+            Lm, w = L * 1e-3, 6e-3
+            return math.sqrt(g * Lm / 2 / ((Lm ** 2 + w ** 2) / 12 + (Lm / 2) ** 2)) / (2 * math.pi)
+
+        evs = (dlg.result or {}).get("evaluations", [])
+        rows = [(e_["variables"]["x1"], e_["metrics"]["f"] if e_["metrics"] else float("nan")) for e_ in evs]
+        ok = (dlg.error is None and [round(L, 6) for L, _ in rows] == [100.0, 200.0, 400.0]
+              and all(abs(f / hand(L) - 1) < 1e-4 for L, f in rows) and abs(rod.Height.Value - 100) < 1e-9)
+        s1 = grab("cad_variables", dlg)
+        record("cad_variables", ok, f"杆长 {[round(L, 3) for L, _ in rows]} mm：频率 {[round(f, 6) for _, f in rows]} Hz"
+               f"（手算 {[round(hand(L), 6) for L, _ in rows]}）；扫完杆长 {rod.Height.Value:g} mm（原值 100）；{dlg.error or ''}", [s1])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1225,7 +1270,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
