@@ -1174,6 +1174,60 @@ def check_cad_variables():
         App.closeDocument(e["doc"].Name)
 
 
+def check_stages():
+    """多段仿真脚本（对标 Adams 2.4，细则-0.7.6 第十二节 ③，ADR-0217）：钢块挂在 2 N/mm 弹簧下（竖直移动副，重力 −Z）。
+    第一步静平衡：伸长 m·g/k；第二步刚度改成 4k 做动力学 3 个周期：z = −m·g/(4k) − 3m·g/(4k)·cos(ω₂t)，ω₂ = √(4k/m)"""
+    import math
+
+    import numpy as np
+
+    p0 = open_panel()
+    has = hasattr(p0, "add_stage")
+    p0.close()
+    if not has:
+        return
+    K = 2.0
+    e = _asm_env("stages")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, 100))
+    _ground(e, fr)
+    b = _abox(e, "Block", (20, 20, 20), (-10, -10, -10))
+    _ajoint(e, "S", "Slider", fr, b, (0, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bb = _body_of(p, "Block")
+        m = bb["mass_kg"]
+        assert p.add_element({"id": "k0", "type": "spring_damper", "body_i": "ground", "point_i_mm": [0, 0, 100], "body_j": bb["id"],
+                              "point_j_mm": [0, 0, 10], "stiffness_n_per_mm": K, "damping_n_s_per_mm": 0.0, "free_length_mm": 90.0,
+                              "preload_n": 0.0}), p.status.text()
+        p.gravity.setCurrentIndex(p.gravity.findData("-z"))
+        p.kind.setCurrentIndex(p.kind.findData("stages"))
+        g = float(p.g.text())
+        w2 = math.sqrt(4 * K * 1000 / m)
+        T2 = 2 * math.pi / w2
+        p.add_stage("static")
+        r = p.add_stage("dynamic", 3 * T2, 600)
+        pc = p.stages.cellWidget(r, 3)
+        pc.setCurrentIndex(pc.findData("/forces/0/stiffness_n_per_mm"))
+        p.stages.item(r, 4).setText(f"{4 * K:g}")
+        assert p.compute() is True, p.status.text()
+        pump(lambda: not p.busy, timeout=300)
+        d = p.data
+        z = np.asarray(d["bodies"][bb["id"]]["cm_mm"])[:, 2]
+        t = np.asarray(d["times_s"])
+        d1 = m * g / K
+        err = float(np.max(np.abs(z - (-d1 / 4 - 3 * d1 / 4 * np.cos(w2 * t)))))
+        ok = abs(z[0] / -d1 - 1) < 1e-6 and err < 1e-5 * d1 and [s_["type"] for s_ in d["stages"]] == ["static", "dynamic"]
+        p.curve.setCurrentIndex(p.curve.findData(f"{bb['id']} 质心 z（mm）"))
+        s = grab("stages")
+        record("stages", ok, f"第一步静伸长 {-z[0]:.9f} mm（手算 m·g/k = {d1:.9f}）；第二步 k → 4k 动力学 3 个周期，"
+               f"与 −m·g/(4k) − 3m·g/(4k)·cos(ω₂t) 最大差 {err:.2e} mm（周期 {T2:.6f} s）", [s])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1270,7 +1324,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
