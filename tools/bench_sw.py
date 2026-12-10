@@ -3126,6 +3126,34 @@ WQ20_ROWS = {
 }
 
 
+WQ21_ROWS = {
+    "5.10": (["test_component_pattern_mirror_and_replace"],
+             "新加“零部件”下拉（装配体页：零部件阵列 / 镜像零部件 / 替换零部件）：线性 4 个间距 30 → x = 30、60、90，源挪 5 全跟着挪；"
+             "圆周 6 个 → 半径 50、每隔 60°；L 形件对 YZ 平面镜像 → 体积相同、孔在 x = −25（反手）；坐在底座上的方块换成高 20 的 → "
+             "配合保留、底面仍贴底座。和 SolidWorks 的差别：没有按特征 / 草图驱动的阵列、链阵列"),
+    "5.12": (["test_large_assembly_light_selective_and_simplified"],
+             "轻化：零件文件各 5 个实体、装配体各用 1 个 → 打开后 3 个零件文件都轻化、各只读进 1 个对象，还原后 5 个；新加“大装配”下拉："
+             "选择性打开勾 1 个 → 1 个完整、2 个轻化且藏起来；简化表示：换包围盒 → 体积 = 包围盒之和，板去掉 Φ5 孔 → 120000，关掉复原。"
+             "和 SolidWorks 的差别：没勾的零件不是完全不读（FreeCAD 打开装配体一定读外部零件，问渠让它们停在轻化）"),
+    "5.15": (["test_assembly_hole_and_cut_only_in_assembly"],
+             "新加“装配特征”下拉（装配体孔 / 装配体切除）：两块 50×50×10 叠起来打 Φ10 通孔 → 每块 24214.602、零件仍 25000；"
+             "传到零件 → 零件也 24214.602；切除 20×20 深 15 → 上板 −4000、下板 −2000。和 SolidWorks 的差别：只有孔和拉伸切除"),
+    "6.11": (["test_hole_table_revision_table_and_cut_list"],
+             "新加“表格”下拉（工程图注解页：孔表 / 修订表 / 切割清单表）：孔表 Φ10 (20, 15)、(80, 15)、(50, 45)，Φ6 (50, 15) → "
+             "A1–A3、B1，坐标对；PDM 修订 A → B → C → 修订表 3 行、标题栏版本 C；矩形框切割清单 → 2 组各 2 根。"
+             "和 SolidWorks 的差别：孔表只按直径分组（不分沉头、螺纹）"),
+    "6.12": (["test_auto_drawing_views_dimensions_callout_title"],
+             "新加“自动出图”（特征页、工程图页）：100×60×20 板 + 两个 Φ10 通孔 → 国标 A3、前 / 俯 / 左 + 轴测 4 个视图，"
+             "尺寸 100、60、20，孔标注 2× ⌀10 THRU，标题栏名称来自自定义属性。按固定规则出，不调 AI；不出剖视图、不标形位公差"),
+}
+
+
+def part_rows_wq21():
+    """第二十一轮（细则-对标SW-21）：装配与工程图 5 行。"""
+    _round_tests("21 wq", ["test_round21_gui.py"], WQ21_ROWS,
+                 "第二十一轮服务器实测通过（细则-对标SW-21，装好的问渠 CAD 里跑界面测试，命令区点按钮）：")
+
+
 def part_rows_wq20():
     """第二十轮（细则-对标SW-20）：草图与特征 5 行。"""
     _round_tests("20 wq", ["test_round20_gui.py"], WQ20_ROWS,
@@ -3343,6 +3371,10 @@ def main():
             part_rows_wq20()
         except Exception:                            # noqa: BLE001
             log("20 wq", "ERROR", traceback.format_exc())
+        try:
+            part_rows_wq21()
+        except Exception:                            # noqa: BLE001
+            log("21 wq", "ERROR", traceback.format_exc())
         try:
             import wenquest.moldflowgui  # noqa: F401 — 第十四轮在才测
         except ImportError:

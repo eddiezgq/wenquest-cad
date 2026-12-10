@@ -90,7 +90,12 @@ def borrowed_icon(name):
 
 
 # ---------------------------------------------------------------- 按钮
-ICON_FROM = {"WQ_SketchText": "Draft_ShapeString", "WQ_MakeBlock": "Sketcher_ConstrainBlock",
+ICON_FROM = {"WQ_ComponentPattern": "PartDesign_LinearPattern", "WQ_MirrorComponent": "PartDesign_Mirrored",
+             "WQ_ReplaceComponent": "Assembly_InsertLink", "WQ_AsmHole": "PartDesign_Hole",
+             "WQ_AsmCut": "PartDesign_Pocket", "WQ_SelectiveOpen": "Std_Open", "WQ_ResolveAll": "Std_Refresh",
+             "WQ_Simplify": "Part_Box", "WQ_HoleTable": "TechDraw_SpreadsheetView",
+             "WQ_RevisionTable": "TechDraw_SpreadsheetView", "WQ_AutoDrawing": "TechDraw_ProjectionGroup",
+             "WQ_SketchText": "Draft_ShapeString", "WQ_MakeBlock": "Sketcher_ConstrainBlock",
              "WQ_InsertBlock": "Sketcher_ConstrainBlock", "WQ_SaveBlock": "Sketcher_ConstrainBlock",
              "WQ_Sketch3D": "Sketcher_CreatePolyline", "WQ_BoundaryBoss": "PartDesign_AdditiveLoft",
              "WQ_BoundaryCut": "PartDesign_SubtractiveLoft", "WQ_Wrap": "PartDesign_AdditiveCylinder",

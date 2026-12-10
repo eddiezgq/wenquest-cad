@@ -301,3 +301,14 @@ WQ_Wrap,,包覆,Wrap,包覆,Wrap,包覆;圆柱,待核
 WQ_Dome,,圆顶,Dome,圆顶,Dome,圆顶;球冠,待核
 WQ_Flex,,弯曲,Flex,弯曲,Flex,弯曲;扭转;锥削;伸展,待核
 WQ_Deform,,变形,Deform,变形,Deform,变形;点变形,待核
+WQ_ComponentPattern,,线性零部件阵列,Linear Component Pattern,零部件阵列,Component Pattern,阵列;零部件,待核
+WQ_MirrorComponent,,镜像零部件,Mirror Components,镜像零部件,Mirror Components,镜像;零部件;反手,待核
+WQ_ReplaceComponent,,替换零部件,Replace Components,替换零部件,Replace Components,替换;零部件,待核
+WQ_AsmHole,,孔系列,Hole Series,装配体孔,Assembly Hole,装配特征;孔,待核
+WQ_AsmCut,,拉伸切除,Extruded Cut,装配体切除,Assembly Cut,装配特征;切除,待核
+WQ_SelectiveOpen,,选择性打开,Selective Open,选择性打开,Selective Open,大装配;打开,待核
+WQ_ResolveAll,,设定为还原,Set to Resolved,还原轻化零部件,Resolve Lightweight,大装配;轻化;还原,待核
+WQ_Simplify,,简化,Simplify,简化表示,Simplify,大装配;简化;包围盒,待核
+WQ_HoleTable,,孔表,Hole Table,孔表,Hole Table,表格;孔,待核
+WQ_RevisionTable,,修订表,Revision Table,修订表,Revision Table,表格;修订;版本,待核
+WQ_AutoDrawing,,自动生成工程图,Auto-Generate Drawing,自动出图,Auto Drawing,工程图;自动,待核

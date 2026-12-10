@@ -811,6 +811,12 @@ class CutListDrawingCommand:
         doc = FreeCAD.ActiveDocument
         cl = make_cut_list(doc)
         pages = [o for o in Gui.Selection.getSelection() if o.TypeId == "TechDraw::DrawPage"]
+        if not pages:  # 在工程图窗口里点（第二十一轮：工程图页“表格”下拉）：放在当前图纸上
+            from . import drawing
+
+            p = drawing.active_page()
+            if p is not None and p.Document is doc:
+                pages = [p]
         if pages:
             page = pages[0]
         else:

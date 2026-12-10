@@ -56,6 +56,7 @@ FEATURES = [
     "WQ_CustomProperties",
     "WQ_NewFolder",
     "Std_SetMaterial",  # 编辑材料：工程图标题栏的材料、重量从这里来（第二轮 6.10）
+    "WQ_AutoDrawing",  # 选零件直接出图（第二十一轮 6.12）
 ]
 
 SKETCH = [
@@ -214,6 +215,10 @@ ASSEMBLY = [
      ["WQ_LimitDistance", "WQ_LimitAngle", "WQ_WidthMate", "WQ_SymmetricMate", "WQ_PathMate",
       "WQ_LinearCoupler"]),
     "WQ_ComponentConfiguration",
+    ("下拉", "零部件", "Components", "WQ_ComponentPattern",
+     ["WQ_ComponentPattern", "WQ_MirrorComponent", "WQ_ReplaceComponent"]),
+    ("下拉", "装配特征", "Assembly Features", "WQ_AsmHole", ["WQ_AsmHole", "WQ_AsmCut"]),
+    ("下拉", "大装配", "Large Assembly", "WQ_SelectiveOpen", ["WQ_SelectiveOpen", "WQ_ResolveAll", "WQ_Simplify"]),
     "Assembly_ToggleGrounded",
     "Assembly_SolveAssembly",
     "|",
@@ -237,6 +242,7 @@ DRAWING_LAYOUT = [
     "|",
     "TechDraw_View",
     "WQ_Standard3View",
+    "WQ_AutoDrawing",
     "WQ_ProjectionAngle",
     "TechDraw_ProjectionGroup",
     "TechDraw_SectionView",
@@ -271,6 +277,7 @@ DRAWING_ANNOTATE = [
     "TechDraw_Balloon",
     "WQ_AutoBalloon",
     "WQ_BOM",
+    ("下拉", "表格", "Tables", "WQ_HoleTable", ["WQ_HoleTable", "WQ_RevisionTable", "WQ_CutListDrawing"]),
     "|",
     "TechDraw_SurfaceFinishSymbols",
     "TechDraw_WeldSymbol",

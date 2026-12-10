@@ -340,6 +340,23 @@ def register():
     Gui.addCommand("WQ_Dome", DomeCommand())
     Gui.addCommand("WQ_Flex", FlexCommand())
     Gui.addCommand("WQ_Deform", DeformCommand())
+    # 第二十一轮（细则-对标SW-21）：零部件阵列 / 镜像 / 替换、装配特征、大装配、孔表 / 修订表、自动出图
+    from .asmtools import (AsmCutCommand, AsmHoleCommand, ComponentPatternCommand, MirrorComponentCommand,
+                           ReplaceComponentCommand)
+    from .bigasm import ResolveAllCommand, SelectiveOpenCommand, SimplifyCommand
+    from .drawtables import AutoDrawingCommand, HoleTableCommand, RevisionTableCommand
+
+    Gui.addCommand("WQ_ComponentPattern", ComponentPatternCommand())
+    Gui.addCommand("WQ_MirrorComponent", MirrorComponentCommand())
+    Gui.addCommand("WQ_ReplaceComponent", ReplaceComponentCommand())
+    Gui.addCommand("WQ_AsmHole", AsmHoleCommand())
+    Gui.addCommand("WQ_AsmCut", AsmCutCommand())
+    Gui.addCommand("WQ_SelectiveOpen", SelectiveOpenCommand())
+    Gui.addCommand("WQ_ResolveAll", ResolveAllCommand())
+    Gui.addCommand("WQ_Simplify", SimplifyCommand())
+    Gui.addCommand("WQ_HoleTable", HoleTableCommand())
+    Gui.addCommand("WQ_RevisionTable", RevisionTableCommand())
+    Gui.addCommand("WQ_AutoDrawing", AutoDrawingCommand())
     from .patterns import CurvePatternCommand, FillPatternCommand, SketchPatternCommand
 
     Gui.addCommand("WQ_CurvePattern", CurvePatternCommand())
