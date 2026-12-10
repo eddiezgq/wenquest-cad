@@ -278,3 +278,15 @@ TechDraw_ExtensionCreateVertCoordDimension,,坐标尺寸,Ordinate Dimension,竖�
 TechDraw_ExtensionCreateHorizChamferDimension,,倒角尺寸,Chamfer Dimension,水平倒角尺寸,Horizontal Chamfer Dimension,尺寸;倒角,待核
 TechDraw_ExtensionCreateVertChamferDimension,,倒角尺寸,Chamfer Dimension,竖直倒角尺寸,Vertical Chamfer Dimension,尺寸;倒角,待核
 WQ_SheetMetalMiterFlange,,斜接法兰,Miter Flange,斜接法兰,Miter Flange,法兰;斜接,待核
+WQ_FilterFaces,,过滤面,Filter Faces,只选面,Select Faces Only,选择过滤器;面,待核
+WQ_FilterEdges,,过滤边线,Filter Edges,只选边,Select Edges Only,选择过滤器;边,待核
+WQ_FilterVertices,,过滤顶点,Filter Vertices,只选点,Select Vertices Only,选择过滤器;点;顶点,待核
+WQ_FilterOff,,清除所有过滤器,Clear All Filters,关闭选择过滤器,Clear Selection Filter,选择过滤器,待核
+WQ_MoveFace,,移动面,Move Face,移动面,Move Face,直接编辑;面,待核
+WQ_ReplaceFace,,替换面,Replace Face,替换面,Replace Face,直接编辑;面,待核
+WQ_SplitBody,,分割,Split,分割实体,Split Body,多实体;分割,待核
+WQ_MoveCopyBody,,移动/复制实体,Move/Copy Bodies,移动 / 复制实体,Move / Copy Body,多实体;移动;复制,待核
+WQ_Instant3D,,Instant3D,Instant3D,拖动改尺寸,Instant3D,拖动;尺寸;箭头,待核
+WQ_CamMate,,凸轮配合,Cam Mate,凸轮,Cam,配合;凸轮,待核
+WQ_HingeMate,,铰链配合,Hinge Mate,铰链,Hinge,配合;铰链,待核
+WQ_SlotMate,,槽口配合,Slot Mate,槽口,Slot,配合;槽口,待核

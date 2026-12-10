@@ -90,7 +90,13 @@ def borrowed_icon(name):
 
 
 # ---------------------------------------------------------------- 按钮
-ICON_FROM = {"WQ_ProjectionAngle": "TechDraw_ProjectionGroup", "WQ_HalfSection": "TechDraw_SectionView",
+ICON_FROM = {"WQ_FilterFaces": "Part_SelectFilter", "WQ_FilterEdges": "Part_SelectFilter",
+             "WQ_FilterVertices": "Part_SelectFilter", "WQ_FilterOff": "Part_SelectFilter",
+             "WQ_MoveFace": "Part_Offset", "WQ_ReplaceFace": "Part_Offset", "WQ_SplitBody": "Part_BooleanFragments",
+             "WQ_MoveCopyBody": "Std_TransformManip", "WQ_Instant3D": "Std_TransformManip",
+             "WQ_CamMate": "Assembly_CreateJointRevolute", "WQ_HingeMate": "Assembly_CreateJointRevolute",
+             "WQ_SlotMate": "Assembly_CreateJointSlider",
+             "WQ_ProjectionAngle": "TechDraw_ProjectionGroup", "WQ_HalfSection": "TechDraw_SectionView",
              "WQ_BrokenOutSection": "TechDraw_ComplexSection", "WQ_HoleCallout": "TechDraw_DiameterDimension",
              "WQ_GuideLoft": "PartDesign_AdditiveLoft", "WQ_CenterlineLoft": "PartDesign_AdditiveLoft",
              "WQ_DesignTable": "Spreadsheet_CreateSheet", "WQ_Equations": "Std_VarSet",

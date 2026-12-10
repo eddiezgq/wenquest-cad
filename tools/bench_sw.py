@@ -3081,6 +3081,35 @@ def part_rows_wq18():
                  "第十八轮服务器实测通过（细则-对标SW-18，装好的问渠 CAD + 新的问渠钣金扩展里跑钣金界面测试）：")
 
 
+WQ19_ROWS = {
+    "1.6": (["test_instant3d_drag_extrude_depth_and_fillet_radius"],
+            "新加“拖动改尺寸”（特征页）：选中凸台，真鼠标拖顶面箭头约 10 mm → 深度 10 → 20（吸附 0.5），体积 200 × 深度，视图不跟着转；"
+            "选中圆角拖箭头 → R 2 → 4"),
+    "1.11": (["test_selection_filter_faces_edges_from_ribbon"],
+             "命令区每页都有“选择过滤器”：只选面时真鼠标点棱边选不上、点面选上；只选边反过来；关掉恢复"),
+    "3.15": (["test_split_and_move_copy_body_from_ribbon"],
+             "新加“分割实体”：40×20×10 在 x = 15 处 → 3000 + 5000，源零件改长跟着变；“移动 / 复制实体”：复制平移 (50, 0, 0) 转 90° → "
+             "副本 8000、中心 (70, 10, 5)、长宽对调，原件不动"),
+    "3.16": (["test_move_face_and_replace_face_from_ribbon"],
+             "新加“移动面”：顶面 +5 → 12000、−3 → 5600；“替换面”：顶面换到 z = 13 的基准面 → 10400"),
+    "3.18": (["test_gear_sprocket_shaft_dimensions"],
+             "渐开线齿轮 m2 z20：齿顶圆 44（样条拟合多 0.004）、齿根圆 35；链轮 08B z20：20 个滚子座圆心都在节圆 81.184 上；"
+             "轴向导 Φ20×50 + Φ30×20 → 9500π"),
+    "5.4": (["test_cam_mate_follower_lift", "test_hinge_mate_limits_in_a_real_drag", "test_slot_mate_in_a_real_drag"],
+            "新加“凸轮”：偏心圆凸轮 R20 e5，转 0° / 45° / 90° / 180° → 从动件尖端 25 / … / 19.365 / 15；“铰链”：限 0–90°，"
+            "真鼠标推到 150° 停在 90°；“槽口”：销沿槽拖过头停在槽端（x = 17），斜着拖只沿槽走"),
+    "10.6": (["test_fem_static_modal_thermal_against_textbook"],
+             "装好的问渠 CAD 里跑 CalculiX（二阶四面体）：悬臂梁端部挠度对 PL³/3EI = 0.1905 mm、一阶频率对 835.5 Hz（都 ≤ 3%）、"
+             "稳态热中点 50 °C（≤ 0.5）"),
+}
+
+
+def part_rows_wq19():
+    """第十九轮（细则-对标SW-19）：B 档 7 行。"""
+    _round_tests("19 wq", ["test_round19_gui.py"], WQ19_ROWS,
+                 "第十九轮服务器实测通过（细则-对标SW-19，装好的问渠 CAD 里跑界面测试，命令区点按钮、真鼠标拖）：")
+
+
 def part_rows_wq16():
     """第十六轮（细则-对标SW-16）：放样引导线、配置与属性、装配基础 9 行。"""
     _round_tests("16 wq", ["test_round16_gui.py", "test_round16b_gui.py"], WQ16_ROWS,
@@ -3278,6 +3307,10 @@ def main():
             part_rows_wq18()
         except Exception:                            # noqa: BLE001
             log("18 wq", "ERROR", traceback.format_exc())
+        try:
+            part_rows_wq19()
+        except Exception:                            # noqa: BLE001
+            log("19 wq", "ERROR", traceback.format_exc())
         try:
             import wenquest.moldflowgui  # noqa: F401 — 第十四轮在才测
         except ImportError:

@@ -303,6 +303,25 @@ def register():
     Gui.addCommand("WQ_HalfSection", HalfSectionCommand())
     Gui.addCommand("WQ_BrokenOutSection", BrokenOutCommand())
     Gui.addCommand("WQ_HoleCallout", HoleCalloutCommand())
+    # 第十九轮（细则-对标SW-19）：选择过滤器、移动 / 替换面、分割 / 移动复制实体、拖动改尺寸、凸轮 / 铰链 / 槽口
+    from .directedit import MoveFaceCommand, ReplaceFaceCommand
+    from .instant3d import Instant3DCommand
+    from .mechmates import CamCommand, HingeCommand, SlotCommand
+    from .multibody import MoveCopyCommand, SplitCommand
+    from .selfilter import EdgeFilter, FaceFilter, OffFilter, VertexFilter
+
+    Gui.addCommand("WQ_FilterFaces", FaceFilter())
+    Gui.addCommand("WQ_FilterEdges", EdgeFilter())
+    Gui.addCommand("WQ_FilterVertices", VertexFilter())
+    Gui.addCommand("WQ_FilterOff", OffFilter())
+    Gui.addCommand("WQ_MoveFace", MoveFaceCommand())
+    Gui.addCommand("WQ_ReplaceFace", ReplaceFaceCommand())
+    Gui.addCommand("WQ_SplitBody", SplitCommand())
+    Gui.addCommand("WQ_MoveCopyBody", MoveCopyCommand())
+    Gui.addCommand("WQ_Instant3D", Instant3DCommand())
+    Gui.addCommand("WQ_CamMate", CamCommand())
+    Gui.addCommand("WQ_HingeMate", HingeCommand())
+    Gui.addCommand("WQ_SlotMate", SlotCommand())
     from .patterns import CurvePatternCommand, FillPatternCommand, SketchPatternCommand
 
     Gui.addCommand("WQ_CurvePattern", CurvePatternCommand())

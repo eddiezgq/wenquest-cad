@@ -43,6 +43,9 @@ FEATURES = [
     ("下拉", "参考几何体", "Reference Geometry", "PartDesign_Plane",
      ["PartDesign_Plane", "PartDesign_Line", "PartDesign_Point", "PartDesign_CoordinateSystem"]),
     "PartDesign_Boolean",
+    ("下拉", "多实体", "Bodies", "WQ_SplitBody", ["WQ_SplitBody", "WQ_MoveCopyBody"]),
+    ("下拉", "直接编辑", "Direct Editing", "WQ_MoveFace", ["WQ_MoveFace", "WQ_ReplaceFace"]),
+    "WQ_Instant3D",
     "|",
     "PartDesign_Body",
     "WQ_ConfigurationManager",
@@ -200,6 +203,7 @@ ASSEMBLY = [
       "WQ_TangentMate", "Assembly_CreateJointParallel", "Assembly_CreateJointPerpendicular", "Assembly_CreateJointAngle",
       "Assembly_CreateJointRackPinion", "Assembly_CreateJointScrew", "Assembly_CreateJointGears",
       "Assembly_CreateJointBelt"]),
+    ("下拉", "机械配合", "Mechanical Mates", "WQ_CamMate", ["WQ_CamMate", "WQ_HingeMate", "WQ_SlotMate"]),
     ("下拉", "高级配合", "Advanced Mates", "WQ_LimitDistance",
      ["WQ_LimitDistance", "WQ_LimitAngle", "WQ_WidthMate", "WQ_SymmetricMate", "WQ_PathMate",
       "WQ_LinearCoupler"]),
@@ -387,6 +391,12 @@ FILL = [
 ]
 
 # 每种文档的页：(键, 中文, 英文, 内容)
+SELECTION_FILTER = ("下拉", "选择过滤器", "Selection Filter", "WQ_FilterFaces",
+                    ["WQ_FilterFaces", "WQ_FilterEdges", "WQ_FilterVertices", "WQ_FilterOff"])
+for _page in (FEATURES, SKETCH, EVALUATE, SIMULATION, SHEETMETAL, WELDMENT, SURFACE, ASSEMBLY, AI, RENDER, PDM,
+              ELECTRICAL, PIPING, MOLD, FILL):
+    _page += ["|", SELECTION_FILTER]   # 第十九轮 1.11：每页都有选择过滤器
+
 PAGES = {
     "part": [
         ("features", "特征", "Features", FEATURES),
