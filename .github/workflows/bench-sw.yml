@@ -65,6 +65,19 @@ jobs:
           repository: eddiezgq/WenQuest
           ref: ${{ inputs.apps_commit }}
           path: wqsrc
+          # 只取要用的几个文件夹：仓库里有 Windows 不认的文件名（ctrl-ls/kicad/aux.kicad_sch），整个取出来会失败
+          sparse-checkout: |
+            eda
+            factory/designs/drv-joint
+            factory/designs/drv-joint-b
+            factory/designs/ctrl-ls/out
+            factory/digital/cae
+            factory/digital/freecad/Mod/WenQuest
+            services/eda
+            services/bearing
+            services/gateway/app
+            services/localapps
+            apps/bearing
       - uses: actions/setup-node@v4
         if: inputs.wenquest_apps
         with: { node-version: "22" }

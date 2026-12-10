@@ -280,7 +280,9 @@ jobs:
           # 按固定提交取、照 services/localapps/manifest.txt 打包进 Library\Mod\WenQuestApps；轴承网页先编好；装它们要的 Python 包
           $Wq = "$env:ROOT\wenquest-src"
           if (Test-Path $Wq) { Remove-Item -Recurse -Force $Wq }
-          git clone --quiet https://github.com/eddiezgq/WenQuest.git $Wq
+          # 只取要用的几个文件夹：仓库里有 Windows 不认的文件名（ctrl-ls/kicad/aux.kicad_sch），整个取出来会失败
+          git clone --quiet --no-checkout --filter=blob:none https://github.com/eddiezgq/WenQuest.git $Wq
+          git -C $Wq sparse-checkout set eda factory/designs/drv-joint factory/designs/drv-joint-b factory/designs/ctrl-ls/out factory/digital/cae factory/digital/freecad/Mod/WenQuest services/eda services/bearing services/gateway/app services/localapps apps/bearing
           git -C $Wq -c advice.detachedHead=false checkout --quiet "${{ inputs.apps_commit }}"
           if ($LASTEXITCODE -ne 0) { throw "WenQuest 取不到 ${{ inputs.apps_commit }}" }
           Push-Location "$Wq\apps\bearing"
