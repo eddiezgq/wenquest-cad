@@ -1542,6 +1542,53 @@ def check_adams_tutorial():
            + f" in/s²；例 7 弹簧力 {F7:.4f} N（手算 mg = {187.224 * 9.80665:.4f}，Adams 1836.04）", shots)
 
 
+def check_flex_beam():
+    """柔性体对解析解（对标 Adams 5.1，细则-0.7.6 第十三节 5）：6061-T6 铝杆 400 × 10 × 10 mm，一端用固定副焊在机架上，
+    界面“按柔性体算”选 6061-T6（CalculiX 模态缩减），先静平衡再线性化：前三阶弯曲频率对欧拉–伯努利悬臂梁
+    f = (βL)²/(2πL²)·√(EI/(ρA))，βL = 1.8751、4.6941、7.8548（两个弯曲方向各一组，取每组）"""
+    import math
+
+    try:
+        from analysis.common.solvers import find_ccx
+    except ImportError:
+        return
+    if find_ccx() is None:
+        record("flex_beam", False, "没有 CalculiX，不能算柔性体", [])
+        return
+    L, a = 400.0, 10.0
+    e = _asm_env("flexbeam")
+    fr = _abox(e, "Frame", (20, 60, 60), (-20, -30, -30))
+    _ground(e, fr)
+    bar = _abox(e, "Bar", (L, a, a), (0, -a / 2, -a / 2))
+    _ajoint(e, "Weld", "Fixed", fr, bar, (0, 0, 0), (1, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bid = _body_of(p, "Bar")["id"]
+        assert p.set_flex(bid, "6061-T6"), "柔性零件表里没有 6061-T6"
+        p.kind.setCurrentIndex(p.kind.findData("static_then_linear"))
+        p.gravity.setCurrentIndex(p.gravity.findData("none"))
+        assert p.compute() is True, p.status.text()
+        pump(lambda: not p.busy, 900)
+        assert p.data is not None, p.status.text()
+        freqs = sorted(m["frequency_hz"] for m in p.data["linear"]["modes"] if m["frequency_hz"] > 1e-3)
+        E, rho = 68900e6, 2700.0
+        I, A = (a * 1e-3) ** 4 / 12, (a * 1e-3) ** 2
+        base = math.sqrt(E * I / (rho * A)) / (2 * math.pi * (L * 1e-3) ** 2)
+        hand = [bl * bl * base for bl in (1.8751, 4.6941, 7.8548)]
+        got = [freqs[0], freqs[2], freqs[4]] if len(freqs) >= 6 else freqs[:3]
+        errs = [g / h - 1 for g, h in zip(got, hand, strict=False)]
+        shot = grab("flex_beam_modes")
+        ok = len(errs) == 3 and all(abs(x) < 0.01 for x in errs)
+        record("flex_beam", ok, "悬臂梁前三阶（每阶两个方向取一个）"
+               + "、".join(f"{g:.2f} Hz（欧拉–伯努利 {h:.2f}，差 {100 * x:+.2f} %）" for g, h, x in zip(got, hand, errs, strict=False))
+               + f"；全部频率 {[round(f, 2) for f in freqs[:8]]}", [shot])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1638,7 +1685,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
