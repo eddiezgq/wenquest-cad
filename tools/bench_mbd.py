@@ -1589,6 +1589,61 @@ def check_flex_beam():
         App.closeDocument(e["doc"].Name)
 
 
+def check_report_adams():
+    """报告对齐 Adams 后处理报告（对标 Adams 3.12，细则-0.7.6 第十三节 3）：钢块摆（转动副 + 弹簧）算完点“写计算报告”：
+    有模型摘要、构件惯量、力元、测量量统计、动画截图三张；统计表“运动副反力”的最大 / 最小 / 均方根逐个对结果文件重算"""
+    import json
+    import tempfile
+    from pathlib import Path
+
+    import numpy as np
+
+    try:
+        from assist.mbd_report import stat_rows  # noqa: F401
+        from docx import Document
+    except ImportError:
+        return
+    e = _asm_env("report")
+    fr = _abox(e, "Frame", (100, 20, 100), (-50, -40, -50))
+    _ground(e, fr)
+    _abox(e, "Block", (40, 40, 40), (-20, -20, -20))
+    _ajoint(e, "Pin", "Revolute", fr, e["asm"].getObject("Block"), (0, 0, 0), (0, 1, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bid = _body_of(p, "Block")["id"]
+        jid = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute")
+        assert p.add_element({"id": "k1", "type": "spring_damper", "body_i": "ground", "point_i_mm": [100, 0, 20], "body_j": bid,
+                              "point_j_mm": [20, 0, 20], "stiffness_n_per_mm": 0.5, "damping_n_s_per_mm": 0.0,
+                              "free_length_mm": 60.0, "preload_n": 0.0}), p.status.text()
+        _solve(p, "dynamic", 0.2, 40, "none")
+        out = Path(tempfile.mkdtemp(prefix="wq_rep_"))
+        got = p.write_report(out, use_ai=False)
+        assert got is not None, p.status.text()
+        dx = Document(str(got["docx"]))
+        text = "\n".join(x.text for x in dx.paragraphs)
+        tables = [[[c.text for c in r.cells] for r in t.rows] for t in dx.tables]
+        heads = ("Model summary", "Part inertia", "Force elements", "Measure statistics", "Animation snapshots") \
+            if "Model summary" in text else ("模型摘要", "构件惯量", "力元", "测量量统计", "动画截图")
+        have = [h for h in heads if h.lower() in text.lower()]
+        data = json.loads((out / "result.json").read_text(encoding="utf-8"))
+        f = np.linalg.norm(np.asarray(data["joints"][jid]["force_n"]), axis=1)
+        stat = next(t for t in tables if len(t[0]) == 5 and t[0][0] in ("量", "Quantity"))
+        row = next(r for r in stat if jid in r[0] and ("反力" in r[0] or "reaction force" in r[0]) and "矩" not in r[0]
+                   and "torque" not in r[0])
+        vals = [float(c.split()[0]) for c in row[1:4]]
+        hand = [float(f.max()), float(f.min()), float(np.sqrt(np.mean(f * f)))]
+        shots = sorted((out / "snapshots").glob("*.png"))
+        ok = len(have) == 5 and len(shots) == 3 and all(abs(a - b) <= 1e-3 * max(abs(b), 1e-9) for a, b in zip(vals, hand, strict=True))
+        record("report_adams", ok, f"报告栏目 {len(have)}/5（{'、'.join(have)}），动画截图 {len(shots)} 张；运动副反力 最大 / 最小 / 均方根 "
+               + " / ".join(f"{a:g}" for a in vals) + "（按结果文件重算 " + " / ".join(f"{b:.6g}" for b in hand) + "）",
+               [grab("report_view")])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1685,7 +1740,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
