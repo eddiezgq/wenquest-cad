@@ -316,3 +316,5 @@ WQ_Eda,,,,问渠电子,WenQuest Electronics,电路板;EDA;起草,待核
 WQ_Pcba,,,,问渠贴片,WenQuest PCBA,贴片;SMT;工厂,待核
 WQ_BearingWeb,,,,问渠轴承,WenQuest Bearing,轴承;校核,待核
 WQ_BearingForm,,,,轴承表单,Bearing Form,轴承;建模;出图,待核
+WQ_CamWeb,,,,问渠凸轮,WenQuest Cam,凸轮;运动规律;廓线,待核
+WQ_CamModel,,,,凸轮建模,Cam Model,凸轮;建模;滚子,待核

@@ -358,12 +358,15 @@ def register():
     Gui.addCommand("WQ_RevisionTable", RevisionTableCommand())
     Gui.addCommand("WQ_AutoDrawing", AutoDrawingCommand())
     # 第 187 轮：问渠电子、问渠贴片、问渠轴承在问渠 CAD 里本机运行
-    from .localapps import BearingFormCommand, BearingWebCommand, EdaCommand, PcbaCommand
+    from .localapps import (BearingFormCommand, BearingWebCommand, CamModelCommand, CamWebCommand, EdaCommand,
+                            PcbaCommand)
 
     Gui.addCommand("WQ_Eda", EdaCommand())
     Gui.addCommand("WQ_Pcba", PcbaCommand())
     Gui.addCommand("WQ_BearingWeb", BearingWebCommand())
     Gui.addCommand("WQ_BearingForm", BearingFormCommand())
+    Gui.addCommand("WQ_CamWeb", CamWebCommand())
+    Gui.addCommand("WQ_CamModel", CamModelCommand())
     from .patterns import CurvePatternCommand, FillPatternCommand, SketchPatternCommand
 
     Gui.addCommand("WQ_CurvePattern", CurvePatternCommand())

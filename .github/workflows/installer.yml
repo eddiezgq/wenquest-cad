@@ -10,7 +10,7 @@ on:
         default: "a9dc263043f59179cc6baa155bbde265fa706db9"
       apps_commit:
         description: "第 187 轮：WenQuest 仓库固定提交（问渠电子、问渠轴承；完整 40 位）"
-        default: "682eb506c480d9f867b521c3b3eced8e445f7a86"
+        default: "3b0fec72d5b644a80182318f614362679af1ea3e"
       version:
         description: "测试版版本号"
         default: "0.3.8-beta"
@@ -276,25 +276,27 @@ jobs:
           & "$Env\python.exe" "$env:GITHUB_WORKSPACE\kit\tools\help_offline.py" "$M\help"
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$M\help\wqcad\en\index.html")) { throw "课程网页副本没做好" }
           "ccx:$(Test-Path "$Env\Library\bin\ccx.exe")"
-          # 第 187 轮（docs/细则-第187轮-电子与轴承进问渠CAD.md）：问渠电子、问渠轴承在本机运行。程序在 WenQuest 仓库，
+          # 第 187 轮（docs/细则-第187轮-电子与轴承进问渠CAD.md）：问渠电子、问渠轴承、问渠凸轮在本机运行。程序在 WenQuest 仓库，
           # 按固定提交取、照 services/localapps/manifest.txt 打包进 Library\Mod\WenQuestApps；轴承网页先编好；装它们要的 Python 包
           $Wq = "$env:ROOT\wenquest-src"
           if (Test-Path $Wq) { Remove-Item -Recurse -Force $Wq }
           # 只取要用的几个文件夹：仓库里有 Windows 的保留文件名（ctrl-ls/kicad/aux.kicad_sch），整个取出来会失败
           git -c core.protectNTFS=false clone --quiet --no-checkout --filter=blob:none https://github.com/eddiezgq/WenQuest.git $Wq
           git -C $Wq config core.protectNTFS false   # 不检出那个文件夹，但 Git for Windows 检查整个索引
-          git -C $Wq sparse-checkout set eda factory/designs/drv-joint factory/designs/drv-joint-b factory/designs/ctrl-ls/out factory/digital/cae factory/digital/freecad/Mod/WenQuest services/eda services/bearing services/gateway/app services/localapps apps/bearing
+          git -C $Wq sparse-checkout set eda factory/designs/drv-joint factory/designs/drv-joint-b factory/designs/ctrl-ls/out factory/digital/cae factory/digital/freecad/Mod/WenQuest services/eda services/bearing services/cam services/gateway/app services/localapps apps/bearing apps/cam
           git -C $Wq -c advice.detachedHead=false checkout --quiet "${{ inputs.apps_commit }}"
           if ($LASTEXITCODE -ne 0) { throw "WenQuest 取不到 ${{ inputs.apps_commit }}" }
-          Push-Location "$Wq\apps\bearing"
-          npm ci --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw "轴承网页 npm ci" }
-          npm run build; if ($LASTEXITCODE -ne 0) { throw "轴承网页 npm run build" }
-          Pop-Location
-          & "$Env\python.exe" "$Wq\services\localapps\pack.py" $Wq "$Env\Library\Mod\WenQuestApps" --web "$Wq\apps\bearing\dist"
+          foreach ($a in "bearing", "cam") {   # 轴承、凸轮的网页（第 187 轮补：凸轮）
+            Push-Location "$Wq\apps\$a"
+            npm ci --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw "$a 网页 npm ci" }
+            npm run build; if ($LASTEXITCODE -ne 0) { throw "$a 网页 npm run build" }
+            Pop-Location
+          }
+          & "$Env\python.exe" "$Wq\services\localapps\pack.py" $Wq "$Env\Library\Mod\WenQuestApps" --web "bearing=$Wq\apps\bearing\dist" --web "cam=$Wq\apps\cam\dist"
           if ($LASTEXITCODE -ne 0) { throw "WenQuestApps 打包" }
           pixi run python -m pip install --disable-pip-version-check --no-warn-script-location -r "$Wq\services\localapps\requirements.txt"
           if ($LASTEXITCODE -ne 0) { throw "WenQuestApps 的 Python 包" }
-          & "$Env\python.exe" -c "import fastapi, uvicorn, scipy, shapely, gerbonara; print('APPS-OK')"
+          & "$Env\python.exe" -c "import fastapi, uvicorn, scipy, shapely, gerbonara, manifold3d, ezdxf; print('APPS-OK')"
           if ($LASTEXITCODE -ne 0) { throw "WenQuestApps 的 Python 包导入失败" }
       - name: 换上打过补丁的 OCCT（0.3.7），换前换后各跑一次 TestPartApp
         if: steps.build.outputs.finished == 'true'

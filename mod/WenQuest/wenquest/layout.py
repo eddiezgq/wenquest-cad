@@ -416,6 +416,9 @@ TOOLS = [
     "|",
     "WQ_BearingWeb",
     "WQ_BearingForm",
+    "|",
+    "WQ_CamWeb",
+    "WQ_CamModel",
 ]
 
 PAGES = {

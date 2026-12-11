@@ -218,3 +218,49 @@ def test_services_listen_locally_and_stop():
     ports = [p for _proc, p in localapps.PROCS.values()]
     localapps.stop_all()
     assert not any(localapps._healthy(p, 0.5) for p in ports)
+
+
+# ---------------------------------------------------------------- 凸轮（第 187 轮补）
+def test_cam_runs_locally_and_builds_in_cad(_clean):
+    """“问渠凸轮”：本机服务（127.0.0.1）摆线规律 Cv = 2、Ca = 2π；示例 packaging-plate 的校核和直接调内核逐项相同；
+    “凸轮建模”打开示例 barrel-feed（圆柱凸轮）：凸轮实体有效，滚子在槽里不干涉。"""
+    root = _apps()
+    from wenquest import localapps
+
+    _click("tools", "WQ_CamWeb")
+    assert _clean, localapps.ERRORS
+    u = urllib.parse.urlparse(_clean[-1])
+    assert u.hostname == "127.0.0.1"
+    base = "{}://{}".format(u.scheme, u.netloc)
+    cyc = [x for x in _get(base + "/api/laws") if x["key"] == "cycloidal"][0]
+    assert abs(cyc["Cv"] - 2) < 1e-12 and abs(cyc["Ca"] - 2 * math.pi) < 1e-12
+    proj = _get(base + "/api/examples/packaging-plate")
+    st, res = _post(base + "/api/analyse", {"project": proj})
+    assert st == 200, res
+    p = os.path.join(root, "services", "cam")
+    if p not in sys.path:
+        sys.path.insert(0, p)
+    from camkit.analyze import analyse
+
+    def plain(x):
+        return json.loads(json.dumps(x, default=lambda o: o.tolist() if hasattr(o, "tolist") else float(o)))
+
+    _same(plain(analyse(proj)), res)
+
+    path = os.path.join(root, "services", "cam", "examples", "barrel-feed.json")  # 圆柱凸轮：凸轮 + 滚子
+    keep = dict(localapps.ASK)
+    localapps.ASK["cam_path"] = lambda: path
+    try:
+        _click("tools", "WQ_CamModel")
+    finally:
+        localapps.ASK.update(keep)
+    assert not localapps.ERRORS, localapps.ERRORS
+    import FreeCAD
+
+    doc = FreeCAD.getDocument("WenQuestCam")
+    cam = doc.getObject("Cam")
+    assert cam is not None and cam.Shape.isValid() and cam.Shape.Volume > 0
+    rollers = [o for o in doc.Objects if o.Name.startswith("Roller")]
+    assert rollers, [o.Name for o in doc.Objects]
+    for r in rollers:
+        assert cam.Shape.common(r.Shape).Volume < 1e-3 * r.Shape.Volume

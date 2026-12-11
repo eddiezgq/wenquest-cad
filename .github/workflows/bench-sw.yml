@@ -17,12 +17,12 @@ on:
         type: boolean
         default: false
       wenquest_apps:
-        description: 第 187 轮：把问渠电子、问渠轴承（WenQuest 仓库 apps_commit）叠进装好的问渠 CAD 再测
+        description: 第 187 轮：把问渠电子、问渠轴承、问渠凸轮（WenQuest 仓库 apps_commit）叠进装好的问渠 CAD 再测
         type: boolean
         default: false
       apps_commit:
         description: WenQuest 仓库的提交（完整 40 位；同 installer.yml 的 apps_commit）
-        default: "682eb506c480d9f867b521c3b3eced8e445f7a86"
+        default: "3b0fec72d5b644a80182318f614362679af1ea3e"
 permissions:
   contents: read
 jobs:
@@ -67,7 +67,7 @@ jobs:
           git init -q wqsrc
           git -C wqsrc config core.protectNTFS false
           git -C wqsrc remote add origin https://github.com/eddiezgq/WenQuest.git
-          git -C wqsrc sparse-checkout set eda factory/designs/drv-joint factory/designs/drv-joint-b factory/designs/ctrl-ls/out factory/digital/cae factory/digital/freecad/Mod/WenQuest services/eda services/bearing services/gateway/app services/localapps apps/bearing
+          git -C wqsrc sparse-checkout set eda factory/designs/drv-joint factory/designs/drv-joint-b factory/designs/ctrl-ls/out factory/digital/cae factory/digital/freecad/Mod/WenQuest services/eda services/bearing services/cam services/gateway/app services/localapps apps/bearing apps/cam
           git -C wqsrc fetch -q --depth 1 --filter=blob:none origin "${{ inputs.apps_commit }}"
           git -C wqsrc -c advice.detachedHead=false checkout -q FETCH_HEAD
           if ($LASTEXITCODE -ne 0) { throw "WenQuest 取不到 ${{ inputs.apps_commit }}" }
@@ -75,15 +75,17 @@ jobs:
       - uses: actions/setup-node@v4
         if: inputs.wenquest_apps
         with: { node-version: "22" }
-      - name: 第 187 轮：编轴承网页、照清单打包成 WenQuestApps
+      - name: 第 187 轮：编轴承、凸轮网页，照清单打包成 WenQuestApps
         if: inputs.wenquest_apps
         shell: pwsh
         run: |
-          Push-Location wqsrc\apps\bearing
-          npm ci --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw "npm ci" }
-          npm run build; if ($LASTEXITCODE -ne 0) { throw "npm run build" }
-          Pop-Location
-          python wqsrc\services\localapps\pack.py wqsrc apps\WenQuestApps --web wqsrc\apps\bearing\dist
+          foreach ($a in "bearing", "cam") {   # 轴承、凸轮的网页（第 187 轮补：凸轮）
+            Push-Location "wqsrc\apps\$a"
+            npm ci --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw "npm ci $a" }
+            npm run build; if ($LASTEXITCODE -ne 0) { throw "npm run build $a" }
+            Pop-Location
+          }
+          python wqsrc\services\localapps\pack.py wqsrc apps\WenQuestApps --web bearing=wqsrc\apps\bearing\dist --web cam=wqsrc\apps\cam\dist
           if ($LASTEXITCODE -ne 0) { throw "pack.py" }
       - name: 第十五轮的界面测试要用 pytest（装到单独目录，宏里加进 sys.path）
         if: inputs.wenquest_mod

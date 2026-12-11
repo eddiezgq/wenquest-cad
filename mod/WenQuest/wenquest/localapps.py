@@ -6,7 +6,8 @@ services/localapps/manifest.txt）。点按钮：在本机起服务（只听 127
 - 本机网关（gw）：AI 起草、轴承项目库用网关自己的代码，只认本次随机生成的口令；模型从环境变量读（和问渠 AI 工作台一样）。
 - 问渠电子（eda）：起草台、网页审图、贴片工厂端。
 - 问渠轴承（bearing）：网页版界面和计算内核。
-轴承还有 FreeCAD 表单（第 64 轮）：同一个内核、同一种项目文件，在问渠 CAD 里建模、出图。
+- 问渠凸轮（cam，第 39 轮；第 187 轮补：服务器上的 cam 是它，不是 AI 工作台里的问渠 CAM）：网页版界面和计算内核 camkit。
+轴承还有 FreeCAD 表单（第 64 轮）、凸轮有“凸轮建模”（第 39 轮的 FreeCAD 页）：同一个内核、同一种项目文件，在问渠 CAD 里建模。
 关掉问渠 CAD 时服务一起停。
 """
 
@@ -25,7 +26,7 @@ from .i18n import tr
 PROCS = {}  # kind → (Popen, port)
 TOKEN = []
 OPEN = []  # 测试替换：打开网址的函数（缺省系统浏览器）
-PAGES = {"eda": "/", "pcba": "/factory/", "bearing": "/"}
+PAGES = {"eda": "/", "pcba": "/factory/", "bearing": "/", "cam": "/"}
 
 
 def apps_root():
@@ -204,6 +205,48 @@ def bearing_form():
     return wq_bearing_form.show()
 
 
+def _cam_module():
+    root = apps_root()
+    if root is None:
+        raise RuntimeError(tr("没找到问渠工具（WenQuestApps）", "WenQuestApps not found"))
+    for p in (os.path.join(root, "services", "cam", "freecad"), os.path.join(root, "services", "cam")):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    import wq_cam
+
+    return wq_cam
+
+
+def cam_model(path, doc=None):
+    """打开问渠凸轮项目（.wqcam.json）：用同一个内核 camkit 重算校核，在问渠 CAD 里建凸轮、滚子 / 摆杆等实体。
+    返回 (文档, {名称: 对象}, 校核结果, 说明)。"""
+    import Part
+
+    wq_cam = _cam_module()
+    p = wq_cam.load(path)
+    res = wq_cam.analyse(p)
+    doc = doc or FreeCAD.newDocument("WenQuestCam")
+    objs, notes = wq_cam.build(doc, p, Part, FreeCAD.Vector, FreeCAD.Placement, FreeCAD.Rotation,
+                               log=lambda *a: None)
+    FreeCAD.Console.PrintMessage(wq_cam.summary_text(p, res) + "\n" + "\n".join(notes) + "\n")
+    return doc, objs, res, notes
+
+
+def ask_cam_path():
+    from PySide import QtGui
+
+    QtWidgets = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+    import FreeCADGui as Gui
+
+    fn = QtWidgets.QFileDialog.getOpenFileName(Gui.getMainWindow(), tr("打开问渠凸轮项目", "Open a WenQuest Cam project"),
+                                               os.path.expanduser("~"), "WenQuest Cam (*.wqcam.json *.json)")
+    fn = fn[0] if isinstance(fn, tuple) else fn
+    return fn or None
+
+
+ASK = {"cam_path": ask_cam_path}
+
+
 # ---------------------------------------------------------------- 命令
 ERRORS = []  # 最近的出错（测试看这里）
 _BOXES = []
@@ -281,6 +324,40 @@ class BearingFormCommand:
     def Activated(self):
         try:
             return bearing_form()
+        except Exception as e:
+            _warn(e)
+            return None
+
+
+class CamWebCommand(_AppCommand):
+    APP = "cam"
+    TEXT = ("问渠凸轮", "WenQuest Cam",
+            "凸轮设计与制造（网页界面）：运动规律、廓线、校核、加工；在本机运行，项目存在 文档\\问渠轴承",
+            "Cam design and manufacturing (web interface) running on this computer")
+
+
+class CamModelCommand:
+    def GetResources(self):
+        return {"MenuText": tr("凸轮建模", "Cam Model"),
+                "ToolTip": tr("打开问渠凸轮项目文件：重算校核，在问渠 CAD 里建凸轮、滚子、摆杆实体",
+                              "Open a WenQuest Cam project: check it and build the cam, roller and arm solids")}
+
+    def IsActive(self):
+        return apps_root() is not None
+
+    def Activated(self):
+        try:
+            path = ASK["cam_path"]()
+            if not path:
+                return None
+            out = cam_model(path)
+            try:
+                import FreeCADGui as Gui
+
+                Gui.SendMsgToActiveView("ViewFit")
+            except Exception:
+                pass
+            return out
         except Exception as e:
             _warn(e)
             return None
