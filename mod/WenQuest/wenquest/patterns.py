@@ -371,23 +371,34 @@ def fill_pattern(body, originals, face_obj, face_name, layout="Square", s1=10.0,
 
 # ---------------------------------------------------------------- 命令
 def _pick():
-    """选择里的：特征（被阵列的）、草图、面 (对象, 名字)。"""
+    """选择里的：特征（被阵列的）、草图、面 (对象, 名字)。
+
+    用未解析的选择（getSelectionEx("", 0)）逐条看：设计树里点了孔、再按 Ctrl 在三维里点同一个孔的上表面，
+    解析后的选择会并成一条“孔.Face5”，整特征那一条丢了（帮助第二版录屏时发现）；未解析的是两条：“孔.”和“孔.…Face5”。"""
     import FreeCADGui as Gui
 
     feats, sketches, faces = [], [], []
-    for s in Gui.Selection.getSelectionEx():  # 解析到实际对象（选实体里的特征时不是实体本身）
-        o = s.Object
-        subs = [x for x in (s.SubElementNames or []) if x]
-        if o.TypeId == "Sketcher::SketchObject":
-            sketches.append(o)
-        elif subs and subs[0].split(".")[-1].startswith("Face"):
-            faces.append((o, subs[0].split(".")[-1]))
-        else:
+    for s in Gui.Selection.getSelectionEx("", 0):
+        for sub in (s.SubElementNames or ("",)):
             try:
-                _kind(o)
-                feats.append(o)
-            except ValueError:
-                pass
+                o = s.Object.getSubObject(sub, 1) if sub else s.Object
+            except Exception:
+                o = None
+            if o is None:
+                continue
+            leaf = sub.split(".")[-1] if sub else ""
+            if o.TypeId == "Sketcher::SketchObject":
+                if o not in sketches:
+                    sketches.append(o)
+            elif leaf.startswith("Face"):
+                faces.append((o, leaf))
+            elif not leaf or leaf == o.Name:
+                try:
+                    _kind(o)
+                    if o not in feats:
+                        feats.append(o)
+                except ValueError:
+                    pass
     return feats, sketches, faces
 
 

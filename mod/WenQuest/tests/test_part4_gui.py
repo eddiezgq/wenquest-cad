@@ -811,3 +811,25 @@ def test_configuration_manager_panel():
     pump()
     assert cyl.Height.Value == 35.0
     m.dock.close()
+
+
+def test_fill_pattern_picks_feature_and_its_own_face():
+    """录屏时发现（帮助第二版）：设计树里选孔、再 Ctrl 点同一个孔特征的上表面，解析后的选择并成一条“Hole.Face”，
+    整特征那一条丢了，“填充阵列”一直灰着。按未解析的选择读：特征和面都要认出来。"""
+    import FreeCADGui as Gui
+
+    from fcutil import pump
+    from wenquest import patterns
+
+    doc = new_doc("FillPick")
+    body, box, hole = _plate_with_hole(doc, (100.0, 60.0, 10.0), (10.0, 10.0), 2.0)
+    top = _face_name(hole.Shape, 2, 10.0)
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, body.Name, hole.Name + ".")
+    Gui.Selection.addSelection(doc.Name, body.Name, hole.Name + "." + top)
+    pump(0.2)
+    feats, _sk, faces = patterns._pick()
+    assert feats == [hole]
+    assert [(o.Name, n) for o, n in faces] == [(hole.Name, top)]
+    assert Gui.Command.get("WQ_FillPattern").isActive()
+    Gui.Selection.clearSelection()
