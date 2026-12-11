@@ -1329,6 +1329,52 @@ def check_beam_stress():
         App.closeDocument(e["doc"].Name)
 
 
+def check_clearance():
+    """运动副间隙（对标 Adams 1.8，细则-0.7.6 第十三节 1）：40 mm 钢块挂在水平销（y 轴）上、销过质心，
+    驱动表选这个转动副点“间隙…”：间隙 0.05 mm、接触刚度 20000 N/mm；重力 −Z 静平衡：偏心 = 间隙 + W/k；力指数 1.5 时 = 间隙 + (W/k)^(1/1.5)"""
+    try:
+        from freecad_addon.gui import mbd_elements as ME
+    except ImportError:
+        return
+    if not hasattr(ME, "ClearanceDialog"):
+        return
+    e = _asm_env("clearance")
+    fr = _abox(e, "Frame", (100, 20, 100), (-50, -40, -50))
+    _ground(e, fr)
+    blk = _abox(e, "Block", (40, 40, 40), (-20, -20, -20))
+    _ajoint(e, "Pin", "Revolute", fr, blk, (0, 0, 0), (0, 1, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        jid = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute")
+        row = next(i for i in range(p.drives.rowCount()) if p.drives.item(i, 0).text() == jid)
+        bb = _body_of(p, "Block")
+        W = bb["mass_kg"] * 9.80665
+        res = []
+        shots = []
+        for ex in (1.0, 1.5):
+            dlg = p.clearance_dialog(row)
+            dlg.c.setText("0.05")
+            dlg.k.setText("20000")
+            dlg.e.setText(f"{ex:g}")
+            dlg.show()
+            if ex == 1.0:
+                shots.append(grab("clearance_dialog", dlg))
+            dlg._ok()
+            assert dlg.result_element, dlg.err.text()
+            assert p.set_friction(jid, dlg.result_element)
+            d = _solve(p, "static", 1, 10, "-z")
+            ecc = bb["cm_mm"][2] - d["bodies"][bb["id"]]["cm_mm"][-1][2]
+            res.append((ex, ecc, 0.05 + (W / 20000) ** (1 / ex)))
+        shots.append(grab("clearance_table"))
+        ok = all(abs(a - b) < 1e-9 for _e, a, b in res)
+        record("clearance", ok, "；".join(f"力指数 {ex:g}：偏心 {a:.9f} mm（手算 间隙 + (W/k)^(1/e) = {b:.9f}）" for ex, a, b in res), shots)
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1425,7 +1471,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
