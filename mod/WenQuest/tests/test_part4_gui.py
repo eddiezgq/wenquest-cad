@@ -833,3 +833,8 @@ def test_fill_pattern_picks_feature_and_its_own_face():
     assert [(o.Name, n) for o, n in faces] == [(hole.Name, top)]
     assert Gui.Command.get("WQ_FillPattern").isActive()
     Gui.Selection.clearSelection()
+    # 选的面是孔特征自己的面（带着种子孔）：边界只看外圈，照样 45 个
+    p = patterns.fill_pattern(body, [hole], hole, top, "Square", 10.0, 10.0, 5.0)
+    doc.recompute()
+    assert p.InstanceCount == 45
+    assert abs(p.Shape.Volume - (60000 - 45 * math.pi * 4 * 10)) < 1e-5

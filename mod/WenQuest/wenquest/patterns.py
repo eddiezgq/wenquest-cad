@@ -321,6 +321,10 @@ class FillPattern(_PatternBase):
         face = src.Shape.getElement(subs[0])
         if face.Surface.__class__.__name__ != "Plane":
             raise ValueError(tr("填充阵列要选平面", "the fill boundary must be planar"))
+        if len(face.Wires) > 1:
+            # 面上已经有孔（常见：选的就是种子孔所在特征的面，种子孔本身就在面上）：边界只看外圈
+            import Part
+            face = Part.Face(face.OuterWire)
         inner = face.makeOffset2D(-float(obj.Margin)) if float(obj.Margin) > 0 else face
         if inner.ShapeType != "Face":
             inner = inner.Faces[0]
