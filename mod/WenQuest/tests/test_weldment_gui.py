@@ -285,7 +285,13 @@ def test_weldment_commands_from_selection():
     m = [o for o in doc.Objects if getattr(o, "WQType", "") == "WQStructuralMember"][0]
     assert seen["n"] > 100 and m.Profile == RHS and abs(m.Shape.Volume - 2355200) < 1e-5
     Gui.Selection.clearSelection()
+    from wenquest import WORKBENCH
+
+    Gui.activateWorkbench(WORKBENCH)
     Gui.runCommand("WQ_CutList")
+    pump(0.3)
+    # 切割清单打开电子表格窗口，但不离开问渠（离开了命令区就没了，12-11 查出）
+    assert Gui.activeWorkbench().name() == WORKBENCH
     cl = [o for o in doc.Objects if getattr(o, "WQType", "") == "WQCutList"][0]
     assert weldment.cut_list_rows(cl.Table)[1][5] == "2"
     Gui.runCommand("WQ_CutListDrawing")

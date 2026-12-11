@@ -790,7 +790,16 @@ class CutListCommand:
     def Activated(self):
         cl = make_cut_list(FreeCAD.ActiveDocument)
         if FreeCAD.GuiUp:
+            import FreeCADGui as Gui
+
+            from . import WORKBENCH
+
+            before = Gui.activeWorkbench().name()
             cl.Table.ViewObject.doubleClicked()
+            # 打开电子表格窗口时 FreeCAD 会切到“电子表格”工作台，问渠命令区就没了，切回三维视图也回不来
+            # （12-11 录帮助第 23 课查出）：原来在问渠里就切回问渠
+            if before == WORKBENCH and Gui.activeWorkbench().name() != WORKBENCH:
+                Gui.activateWorkbench(WORKBENCH)
         return cl
 
 
