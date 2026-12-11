@@ -1753,6 +1753,83 @@ def check_iftomm():
            + "；双四杆点 1 x 与参考解差 " + "、".join(f"t={t:g} s {v:.1e} m" for t, v in errs2.items()), shots)
 
 
+def check_controller():
+    """控制器进界面（对标 Adams 5.2，细则-0.7.6 第十三节 7）：钢盘（R 60、厚 20 mm）绕竖轴，界面“加控制器…”：
+    PID 控到 30°（ωn = 2π·2 Hz、ζ = 0.3）：超调手算 exp(−ζπ/√(1 − ζ²)) = 37.23 %、峰值时刻 π/(ωn√(1 − ζ²))，整条曲线对二阶阶跃响应；
+    状态空间纯增益 D = −0.01 N·m/° + 外加 0.5 N·m：静平衡 50°"""
+    import math
+
+    import numpy as np
+    import Part
+
+    try:
+        from freecad_addon.gui import mbd_elements as ME
+    except ImportError:
+        return
+    if not hasattr(ME, "ControllerDialog"):
+        return
+    res = []
+    shots = []
+    for case in ("pid", "ss"):
+        e = _asm_env(f"ctrl_{case}")
+        fr = _abox(e, "Frame", (200, 200, 10), (-100, -100, -40))
+        _ground(e, fr)
+        disk = e["asm"].newObject("Part::Feature", "Disk")
+        disk.Shape = Part.makeCylinder(60, 20, App.Vector(0, 0, -10))
+        disk.ShapeMaterial = e["mat"]
+        _ajoint(e, "Spindle", "Revolute", fr, disk, (0, 0, 0), (0, 0, 1))
+        e["doc"].recompute()
+        p = open_panel()
+        try:
+            assert p.load_document(e["doc"]) is True, p.status.text()
+            jid = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute")
+            bb = _body_of(p, "Disk")
+            joints, measures = ME.controller_choices()
+            dlg = ME.ControllerDialog(p, f"c_{case}", joints, measures)
+            if case == "pid":
+                J = bb["inertia_kg_m2"]["izz"]
+                wn, z = 2 * math.pi * 2, 0.3
+                dlg.p_sp.setText("30")
+                dlg.p_k["kp"].setText(repr(wn * wn * J * math.pi / 180))
+                dlg.p_k["kd"].setText(repr(2 * z * wn * J * math.pi / 180))
+            else:
+                dlg.kind.setCurrentIndex(dlg.kind.findData("state_space"))
+                for lw, name in ((dlg.s_in, f"angle_{jid}"), (dlg.s_out, jid)):
+                    for i in range(lw.count()):
+                        if lw.item(i).text() == name:
+                            lw.item(i).setCheckState(ME.QtCore.Qt.Checked)
+                dlg.s_m["D"].setText("-0.01")
+            dlg.show()
+            shots.append(grab(f"controller_{case}_dialog", dlg))
+            dlg._ok()
+            assert dlg.result_element, dlg.err.text()
+            assert p.add_element(dlg.result_element), p.status.text()
+            if case == "pid":
+                d = _solve(p, "dynamic", 1.0, 4000, "none")
+                th = np.asarray(d["measures"][f"angle_{jid}"]["values"])
+                t = np.asarray(d["times_s"])
+                wd = wn * math.sqrt(1 - z * z)
+                ref = 30 * (1 - np.exp(-z * wn * t) * (np.cos(wd * t) + z / math.sqrt(1 - z * z) * np.sin(wd * t)))
+                k = int(np.argmax(th))
+                over = th[k] / 30 - 1
+                res.append(("pid", float(np.max(np.abs(th - ref))), over, float(t[k]), math.pi / wd))
+                p.slider.setValue(k)
+                shots.append(grab("controller_pid"))
+            else:
+                assert p.add_element({"id": "T1", "type": "torque", "body": bb["id"], "frame": "ground", "tx_n_m": 0.0, "ty_n_m": 0.0,
+                                      "tz_n_m": 0.5, "point_mm": [0, 0, 0]})
+                d = _solve(p, "static", 1, 1, "none")
+                res.append(("ss", float(d["measures"][f"angle_{jid}"]["values"][-1])))
+        finally:
+            p.close()
+            App.closeDocument(e["doc"].Name)
+    _c, dmax, over, tp, tp_hand = res[0]
+    over_hand = math.exp(-0.3 * math.pi / math.sqrt(1 - 0.09))
+    ok = dmax < 3e-3 and abs(over - over_hand) < 1e-4 and abs(tp - tp_hand) < 5e-4 and abs(res[1][1] - 50.0) < 50e-6
+    record("controller", ok, f"PID：超调 {100 * over:.3f} %（手算 {100 * over_hand:.3f} %），峰值时刻 {tp:.4f} s（手算 {tp_hand:.4f}），"
+           f"整条曲线与二阶阶跃响应最大差 {dmax:.1e}°；状态空间纯增益静平衡 {res[1][1]:.6f}°（手算 0.5 / 0.01 = 50）", shots)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1849,7 +1926,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_iftomm, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_iftomm, check_controller, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
