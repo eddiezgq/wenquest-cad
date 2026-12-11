@@ -44,3 +44,55 @@ def install():
     BD.from_face = staticmethod(from_face)
     setattr(BD, FLAG, True)
     return True
+
+
+# ---------------------------------------------------------------- 任务面板的数字框
+SPIN_FLAG = "_wq_spin_double_patched"
+
+
+def connect_value_double(formvar, fn):
+    """数字框的 valueChanged 接到 fn（参数是内部单位的浮点数：mm、°）。
+
+    问题（12-11 录帮助视频时查出）：钣金插件的任务面板用 formvar.valueChanged.connect(lambda value: …)；
+    Gui::QuantitySpinBox 有 valueChanged(Base::Quantity) 和 valueChanged(double) 两个重载，PySide6 6.12 只认得前一个，
+    调用时 Base::Quantity 转不成 Python（报 “Cannot call meta function slot(Base::Quantity)”），
+    在面板里填厚度、半径、长度都不生效。按签名接 valueChanged(double)，C++ 里一直有，各版本 PySide 都能用。
+    不是 QuantitySpinBox（例如 QDoubleSpinBox）就照原样接。"""
+    from PySide import QtCore
+
+    if formvar.metaObject().className() == "Gui::QuantitySpinBox":
+        return QtCore.QObject.connect(formvar, QtCore.SIGNAL("valueChanged(double)"), fn)
+    return formvar.valueChanged.connect(fn)
+
+
+def install_spin():
+    """把插件的 taskConnectSpin / taskConnectSpinSub 换成按 valueChanged(double) 接的版本（装一次）。"""
+    try:
+        import SheetMetalTools as T
+    except Exception:
+        return False
+    if getattr(T, SPIN_FLAG, False):
+        return True
+    if not all(hasattr(T, n) for n in ("taskConnectSpin", "taskConnectSpinSub", "_taskUpdateValue",
+                                       "_taskUpdateSubValue", "_getVarValue")):
+        return False
+    import FreeCADGui as Gui
+
+    def taskConnectSpin(obj, formvar, propName, callback=None, bindFunction=True):  # noqa: N802
+        formvar.setProperty("value", T._getVarValue(obj, propName))
+        if bindFunction:
+            Gui.ExpressionBinding(formvar).bind(obj, propName)
+        formvar.setProperty("keyboardTracking", False)
+        connect_value_double(formvar, lambda value: T._taskUpdateValue(value, obj, propName, callback))
+
+    def taskConnectSpinSub(obj, formvar, prop, subPropName, callback=None, bindFunction=True):  # noqa: N802
+        formvar.setProperty("value", getattr(prop, subPropName))
+        if bindFunction and subPropName == "x":
+            Gui.ExpressionBinding(formvar).bind(obj, "offset")
+        formvar.setProperty("keyboardTracking", False)
+        connect_value_double(formvar, lambda value: T._taskUpdateSubValue(value, obj, prop, subPropName, callback))
+
+    T.taskConnectSpin = taskConnectSpin
+    T.taskConnectSpinSub = taskConnectSpinSub
+    setattr(T, SPIN_FLAG, True)
+    return True

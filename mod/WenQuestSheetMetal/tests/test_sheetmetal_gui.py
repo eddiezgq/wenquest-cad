@@ -81,6 +81,41 @@ def test_commands_registered_at_startup_without_switching_workbench():
     assert commands.FAILED == {}
 
 
+def test_base_flange_task_panel_spin_boxes_take_effect(_doc):
+    """基体法兰的任务面板（钣金插件自己的）：在厚度、内半径、长度框里填数，零件跟着变（12-11 查出：PySide6 6.12 上
+    数字框的 valueChanged 接不上，填了不生效；问渠按 valueChanged(double) 重接）。L 形草图外边 50、30，厚 2、R 2、宽 20、里侧。"""
+    import FreeCADGui as Gui
+    from PySide import QtGui
+
+    W = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+    _commands_registered()
+    sk = _sketch(_doc, [(0, 30), (0, 0), (50, 0)])
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(_doc.Name, sk.Name)
+    Gui.runCommand("SheetMetal_AddBase")
+    pump(0.5)
+    try:
+        b = [o for o in _doc.Objects if hasattr(o, "BendSide")][0]
+
+        def box(name):
+            return [w for w in W.QApplication.allWidgets() if w.objectName() == name and w.isVisible()][0]
+
+        for name, v in (("spinThickness", 2.0), ("spinRadius", 2.0), ("spinLength", 20.0)):
+            sb = box(name)
+            assert sb.metaObject().className() == "Gui::QuantitySpinBox"
+            sb.setProperty("rawValue", v)
+            pump(0.1)
+        box("comboBendPlane").setCurrentIndex(1)  # 外部 / 里侧 / 居中
+        pump(0.2)
+        assert (b.Thickness.Value, b.Radius.Value, b.Length.Value, b.BendSide) == (T, R, 20.0, "Inside")
+        _doc.recompute()
+        bb = b.Shape.BoundBox
+        assert (round(bb.XLength, 6), round(bb.YLength, 6), round(bb.ZLength, 6)) == (50.0, 30.0, 20.0)
+    finally:
+        Gui.Control.closeDialog()
+        pump(0.2)
+
+
 def test_base_flange_inside_keeps_sketch_outer_size(_doc):
     """L 形基体法兰，折弯在里侧（Inside）：外形就是草图 50 × 30，厚 2，宽 20。"""
     import SheetMetalBaseCmd

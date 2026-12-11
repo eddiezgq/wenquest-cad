@@ -367,6 +367,7 @@ def register():
     from . import compat
 
     compat.install()  # 补丁版 FreeCAD 上折弯方向判反（见 compat.py）
+    compat.install_spin()  # 任务面板数字框在 PySide6 6.12 上不生效（见 compat.py）
     Gui.addIconPath(SheetMetalTools.icons_path)
     for m in SM_MODULES:
         try:
