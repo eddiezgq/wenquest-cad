@@ -1431,6 +1431,117 @@ def check_materials():
         App.closeDocument(e["doc"].Name)
 
 
+def _density_part(e, name, shape, mass_kg):
+    """零件按给定质量设自填密度（Adams 教程题给的是质量）"""
+    from freecad_addon.fc import mbd_assembly as MA
+
+    o = e["asm"].newObject("Part::Feature", name)
+    o.Shape = shape
+    o.ShapeMaterial = MA.material(density_kg_m3=mass_kg / (shape.Volume * 1e-9))
+    return o
+
+
+def check_adams_tutorial():
+    """Adams 教程三题在问渠 CAD 界面里重做（对标 Adams 6.3，细则-0.7.6 第十三节 4）：MSC《Adams Tutorial Kit》第二版
+    例 1 落石（1 kg 球、g 9810 mm/s²、1 s：手算 −4905 mm，Adams −4903）；例 2 斜面（100 lbm 木箱，μs 0.3、μd 0.25，g 32.2 ft/s²：
+    15° / 16.8° / 20° 加速度手算 0 / −19.205 / −41.382 in/s²，Adams 0 / −19.19 / −41.35）；例 7 弹簧（187.224 kg 方块挂在
+    K 5 N/mm 弹簧上，静平衡弹簧力手算 mg = 1836.0398 N，Adams 1836.04）"""
+    import math
+
+    import numpy as np
+    import Part
+
+    try:
+        from freecad_addon.fc import mbd_assembly as MA
+    except ImportError:
+        return
+    if not hasattr(MA, "material"):
+        return
+    shots = []
+    # 例 1 落石：机架 + 自由落体的球
+    e = _asm_env("adams1")
+    fr = _abox(e, "Frame", (100, 100, 10), (-50, -50, -6000))
+    _ground(e, fr)
+    _density_part(e, "Stone", Part.makeSphere(50), 1.0)
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        p.g.setText("9.81")
+        d = _solve(p, "dynamic", 1.0, 100, "-y")
+        sid = _body_of(p, "Stone")["id"]
+        y = d["bodies"][sid]["cm_mm"][-1][1] - d["bodies"][sid]["cm_mm"][0][1]
+        p.slider.setValue(p.slider.maximum())
+        shots.append(grab("adams_falling_stone"))
+        ok1 = abs(y + 4905.0) < 1e-6 and abs(y + 4903.0) <= 2.0 + 1e-6
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+    # 例 2 斜面：木箱沿斜面的移动副，带摩擦
+    res2 = []
+    g_ft = 32.2
+    for th in (15, 16.8, 20):
+        e = _asm_env("adams2")
+        fr = _abox(e, "Frame", (400, 400, 10), (-200, -300, -200))
+        _ground(e, fr)
+        a, b, c = 12 * 25.4, 8 * 25.4, 4 * 25.4
+        crate = _density_part(e, "Crate", Part.makeBox(a, b, c, App.Vector(-a / 2, -b / 2, -c / 2)), 100 * 0.45359237)
+        r = math.radians(th)
+        down = (-math.cos(r), -math.sin(r), 0.0)
+        _ajoint(e, "Slide", "Slider", fr, crate, (0, 0, 0), down)
+        e["doc"].recompute()
+        p = open_panel()
+        try:
+            assert p.load_document(e["doc"]) is True, p.status.text()
+            jid = next(j["id"] for j in p.model["joints"] if j["type"] == "translational")
+            assert p.set_friction(jid, {"mu_static": 0.3, "mu_dynamic": 0.25, "stiction_speed": 0.1, "transition_speed": 1.0})
+            p.g.setText(f"{g_ft * 0.3048:.10g}")
+            d = _solve(p, "dynamic", 1.0, 200, "-y")
+            cid = _body_of(p, "Crate")["id"]
+            t = np.asarray(d["times_s"])
+            P = np.asarray(d["bodies"][cid]["cm_mm"])
+            sv = (P - P[0]) @ np.asarray(down)
+            half = t >= 0.5
+            a_in = -2 * np.polyfit(t[half], sv[half], 2)[0] / 25.4
+            exact = 0.0 if math.tan(r) <= 0.3 else -g_ft * 12 * (math.sin(r) - 0.25 * math.cos(r))
+            adams = {15: 0.0, 16.8: -19.19, 20: -41.35}[th]
+            res2.append((th, float(a_in), exact, adams))
+            if th == 20:
+                p.slider.setValue(p.slider.maximum())
+                shots.append(grab("adams_incline_20"))
+        finally:
+            p.close()
+            App.closeDocument(e["doc"].Name)
+    ok2 = all(abs(a - ex) < 2e-3 and abs(a - ad) <= max(2e-3 * abs(ad), 1e-6) + 2e-3 for _t, a, ex, ad in res2)
+    # 例 7 弹簧静平衡：方块沿竖直导轨，弹簧挂在机架上
+    e = _asm_env("adams7")
+    fr = _abox(e, "Frame", (100, 100, 10), (-50, -50, 700))
+    _ground(e, fr)
+    blk = _density_part(e, "Block", Part.makeBox(400, 400, 400, App.Vector(-200, -200, -200)), 187.224)
+    _ajoint(e, "Guide", "Slider", fr, blk, (0, 0, 0), (0, 1, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bid = _body_of(p, "Block")["id"]
+        assert p.add_element({"id": "spring", "type": "spring_damper", "body_i": "ground", "point_i_mm": [0, 500, 0], "body_j": bid,
+                              "point_j_mm": [0, 0, 0], "stiffness_n_per_mm": 5.0, "damping_n_s_per_mm": 0.05,
+                              "free_length_mm": 500.0, "preload_n": 0.0}), p.status.text()
+        p.g.setText("9.80665")
+        d = _solve(p, "static", 1, 1, "-y")
+        f = d["force_elements"]["spring"]["force_n"][-1]
+        F7 = math.sqrt(sum(x * x for x in f))
+        shots.append(grab("adams_spring"))
+        ok3 = abs(F7 - 187.224 * 9.80665) < 1e-6 * F7 and abs(F7 - 1836.04) <= 0.005
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+    record("adams_tutorial", ok1 and ok2 and ok3,
+           f"例 1 落石 1 s 位移 {y:.6f} mm（手算 −4905，Adams −4903）；例 2 斜面 "
+           + "、".join(f"{t:g}° {a:.3f}（手算 {ex:.3f}，Adams {ad:g}）" for t, a, ex, ad in res2)
+           + f" in/s²；例 7 弹簧力 {F7:.4f} N（手算 mg = {187.224 * 9.80665:.4f}，Adams 1836.04）", shots)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1527,7 +1638,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
