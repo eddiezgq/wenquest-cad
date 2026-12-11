@@ -129,6 +129,18 @@ def test_pdm_page_full_flow_with_real_mouse(tmp_path, monkeypatch, _clean):
     _click("WQ_PdmPanel")
     p = pdmgui._STATE["panel"]
     assert p.dock.isVisible() and p.table.rowCount() == 1
+    # 浮着，但不盖命令区和设计树（12-11 查出浮在屏幕左上角，点“检出”点到了面板上）；挂在主窗口上，能停到右边
+    import FreeCADGui as Gui
+    from PySide import QtCore, QtGui
+
+    W = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+    mw = Gui.getMainWindow()
+    assert mw.dockWidgetArea(p.dock) == QtCore.Qt.RightDockWidgetArea
+    pr = QtCore.QRect(p.dock.mapToGlobal(QtCore.QPoint(0, 0)), p.dock.size())
+    for name in ("WQ_CommandManager", "Model"):
+        dk = mw.findChild(W.QDockWidget, name)
+        if dk is not None and dk.isVisible():
+            assert not pr.intersects(QtCore.QRect(dk.mapToGlobal(QtCore.QPoint(0, 0)), dk.size())), name
     texts = [p.table.item(0, j).text() for j in range(p.table.columnCount())]
     assert "A" in texts and "2" in texts and v.state_name("released") in texts
     # 右键菜单：乙（审核者，也是设计者）对已批准的能“变更”，没有“检出”

@@ -459,6 +459,9 @@ class Panel:
         W = _W()
         self.dock = W.QDockWidget(tr("库", "Vault"), _main())
         self.dock.setObjectName("WQ_PdmPanel")
+        # 挂到主窗口上（双击标题栏可以停到右边）；浮着时放在主窗口右下角（见 _place）。原来没挂、也没定位置，
+        # 浮在屏幕左上角、盖住命令区和设计树（12-11 录帮助第 25 课查出：点“检出”点到了面板上）
+        _main().addDockWidget(QtCore.Qt.RightDockWidgetArea, self.dock)
         w = W.QWidget()
         lay = W.QVBoxLayout(w)
         self.where = W.QLabel()
@@ -483,10 +486,21 @@ class Panel:
         self.dock.setWidget(w)
         self.dock.setFloating(True)
         self.dock.resize(760, 420)
+        self._place()
         self.paths = []
         self._QtGui = QtGui
 
+    def _place(self):
+        """浮着的面板放到主窗口的右下角（三维视图那一块里），不盖命令区、设计树。"""
+        mw = _main()
+        g = mw.geometry()
+        sb = mw.statusBar().height() if mw.statusBar() is not None else 0
+        w, h = self.dock.width(), self.dock.height()
+        self.dock.move(max(g.left(), g.right() - w - 24), max(g.top(), g.bottom() - sb - h - 24))
+
     def show(self):
+        if self.dock.isFloating() and not self.dock.isVisible():
+            self._place()
         self.dock.show()
         self.dock.raise_()
         self.refresh()
