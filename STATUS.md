@@ -11,6 +11,7 @@
 ## 卡点
 - 本周安装包失败原因（全部已修，最新构建成功）：补丁对不上 FreeCAD 源码（11-19）；Inno Setup 缺中文语言文件（11-19）；打包内存不够（11-19，后来瘦身）；取 freecad-ai-parts 要登录（11-20，当时仓库私有，现已公开）；冒烟测试脚本报错（11-22）；help_offline.py 路径少了 kit\（11-24）。重打包：界面检查 2 次（GitHub 机器没显卡，改用软件渲染）、发布说明引号问题 1 次（11-22）
 ## 跨仓库需求
+- ← wenquest-ops（ADR-0038、0043，Eddie 12-11 13:01 接受）：问渠 CAD 从工程图读出尺寸、公差、形位公差、粗糙度，自动编检验气泡（与明细表序号分开），导出特性清单（QIF 3.0 + JSON）与带气泡 PDF；填质量服务器地址与令牌后推送，回收检验结果给气泡着色。排在 wenquest-ops plan.md 第 2 项（38c），格式先由 wenquest-ops 38a 定。
 - → WenQuest：帮助第二版文字和录屏都已推（12-11），随定时上线；以后命令区改了按钮名，要在本仓库重跑 test_help_ribbon_gui.py 导出 ribbon-zh/en.json 给帮助。第 187 轮第 4 步——已办（12-10，WenQuest 8c63c386：国内 cam、bearing、eda 下线、旧网址跳下载页），随定时上线生效；上线后看 deploy.yml“三个旧网址跳下载页、容器不在”检查
 - ← freecad-ai-parts M51（12-09）：**安装包自带的 CalculiX 2.22 面—面接触力不平衡**（同一输入 2.21 平衡、2.22 差 1049 N，见 freecad-ai-parts docs/wenquest-fea/调查-CalculiX-2.22-接触.md）；**Eddie 12-09 定：下一次出包时改带 CalculiX 2.21**（不单独为此出包）；出包后请在 freecad-ai-parts 跑 bench-fea（含 test_fea_f3、test_fea_f4::test_hertz_sphere_on_flat）验证
 - ← freecad-ai-parts M51（12-09）：新加 `.github/workflows/bench-fea.yml`（问渠有限元服务器实测：发布版安装包 + 待测 AI 提交，用安装包自带的 Python、CalculiX、Gmsh 跑 F1 安全底线回归题），手动运行，不改安装包；12-11 又加 accept-fea.yml（有限元界面验收，手动运行）
