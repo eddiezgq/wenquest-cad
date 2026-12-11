@@ -69,7 +69,7 @@ def install_spin():
     """把插件的 taskConnectSpin / taskConnectSpinSub 换成按 valueChanged(double) 接的版本（装一次）。"""
     try:
         import SheetMetalTools as T
-    except Exception:
+    except ImportError:
         return False
     if getattr(T, SPIN_FLAG, False):
         return True
@@ -78,14 +78,14 @@ def install_spin():
         return False
     import FreeCADGui as Gui
 
-    def taskConnectSpin(obj, formvar, propName, callback=None, bindFunction=True):  # noqa: N802
+    def taskConnectSpin(obj, formvar, propName, callback=None, bindFunction=True):
         formvar.setProperty("value", T._getVarValue(obj, propName))
         if bindFunction:
             Gui.ExpressionBinding(formvar).bind(obj, propName)
         formvar.setProperty("keyboardTracking", False)
         connect_value_double(formvar, lambda value: T._taskUpdateValue(value, obj, propName, callback))
 
-    def taskConnectSpinSub(obj, formvar, prop, subPropName, callback=None, bindFunction=True):  # noqa: N802
+    def taskConnectSpinSub(obj, formvar, prop, subPropName, callback=None, bindFunction=True):
         formvar.setProperty("value", getattr(prop, subPropName))
         if bindFunction and subPropName == "x":
             Gui.ExpressionBinding(formvar).bind(obj, "offset")
