@@ -1644,6 +1644,115 @@ def check_report_adams():
         App.closeDocument(e["doc"].Name)
 
 
+def check_iftomm():
+    """IFToMM 多体基准库两题在界面里搭、算（对标 Adams 6.2，细则-0.7.6 第十三节 6），对库里公开的参考解（L. Tagliapietra 的 results.txt）：
+    矩形 Bricard 机构（6 杆 6 转动副，过约束，从静止落下 10 s，P2 坐标）；双四杆机构（10 s 内多次过奇异位形，点 1 的 x）"""
+    import math
+
+    import numpy as np
+    import Part
+
+    try:
+        from analysis.mbd.benchmarks import iftomm as B
+        from freecad_addon.fc import mbd_assembly as MA
+    except ImportError:
+        return
+    shots = []
+    # ---- Bricard：杆 k 从 P_k 到 P_{k+1}，P5 → P0 是机架
+    e = _asm_env("bricard")
+    P = [np.asarray(p, float) * 1000 for p in B.BRICARD_P]
+
+    def rod(name, a, b, half):
+        lo, hi = np.minimum(a, b) - half, np.maximum(a, b) + half
+        ax = int(np.argmax(np.abs(b - a)))
+        lo[ax], hi[ax] = min(a[ax], b[ax]), max(a[ax], b[ax])
+        o = e["asm"].newObject("Part::Feature", name)
+        o.Shape = Part.makeBox(*(hi - lo), App.Vector(*lo))
+        return o
+
+    links = []
+    for k in range(5):
+        o = rod(f"L{k}", P[k], P[k + 1], 50.0)
+        o.ShapeMaterial = MA.material(density_kg_m3=1.0 / (o.Shape.Volume * 1e-9))
+        links.append(o)
+    fr = rod("Frame", P[5], P[0], 50.0)
+    fr.ShapeMaterial = e["mat"]
+    _ground(e, fr)
+    chain = [fr] + links + [fr]
+    for k in range(6):
+        _ajoint(e, f"J{k}", "Revolute", chain[k], chain[k + 1], tuple(P[k]), B.BRICARD_AXES[k])
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        p.g.setText("9.81")
+        p.rtol.setText("1e-10")
+        p.atol.setText("1e-12")
+        d = _solve(p, "dynamic", 10, 1000, "-y")
+        bid = _body_of(p, "L1")["id"]
+        errs = {}
+        for t, ref in B.BRICARD_REF.items():
+            k = int(np.argmin(np.abs(np.asarray(d["times_s"]) - t)))
+            q = B.body_point(d, p.model, bid, P[2], k) / 1000
+            errs[t] = float(np.max(np.abs(q - np.asarray(ref))))
+        p.slider.setValue(p.slider.maximum() // 10)
+        shots.append(grab("iftomm_bricard"))
+        ok1 = max(errs.values()) < 1e-4 and p.data.get("dof") == 1
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+    # ---- 双四杆：细杆 1 × 1 mm 截面，转动轴 y，左曲柄初速 1 rad/s
+    e = _asm_env("dfourbar")
+    fr = _abox(e, "Frame", (2200, 50, 20), (-100, -25, -30))
+    _ground(e, fr)
+
+    def thin(name, a, b):
+        o = e["asm"].newObject("Part::Feature", name)
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        lo = np.minimum(a, b) - 0.5
+        hi = np.maximum(a, b) + 0.5
+        ax = int(np.argmax(np.abs(b - a)))
+        lo[ax], hi[ax] = min(a[ax], b[ax]), max(a[ax], b[ax])
+        o.Shape = Part.makeBox(*(hi - lo), App.Vector(*lo))
+        o.ShapeMaterial = MA.material(density_kg_m3=1.0 / (o.Shape.Volume * 1e-9))
+        return o
+
+    c1, c2, c3 = thin("C1", (0, 0, 0), (0, 0, 1000)), thin("C2", (1000, 0, 0), (1000, 0, 1000)), thin("C3", (2000, 0, 0), (2000, 0, 1000))
+    k1, k2 = thin("K1", (0, 0, 1000), (1000, 0, 1000)), thin("K2", (1000, 0, 1000), (2000, 0, 1000))
+    for name, a, b, at in (("A", fr, c1, (0, 0, 0)), ("B", fr, c2, (1000, 0, 0)), ("C", fr, c3, (2000, 0, 0)),
+                           ("P1", c1, k1, (0, 0, 1000)), ("P2a", k1, c2, (1000, 0, 1000)), ("P2b", c2, k2, (1000, 0, 1000)),
+                           ("P3", k2, c3, (2000, 0, 1000))):
+        _ajoint(e, name, "Revolute", a, b, at, (0, 1, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        ja = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute" and j["point_mm"] == [0.0, 0.0, 0.0]
+                  and "ground" in (j["body_i"], j["body_j"]))
+        jtype = next(j for j in p.model["joints"] if j["id"] == ja)
+        sign = 1.0 if jtype["body_i"] == "ground" else -1.0
+        ay = jtype["axis"][1]
+        assert p.set_drive(ja, "initial", f"{sign * ay * math.degrees(1.0):.12g}"), "驱动表里没有“给初速度”"
+        p.g.setText("9.81")
+        p.rtol.setText("1e-10")
+        p.atol.setText("1e-12")
+        d = _solve(p, "dynamic", 10, 1000, "-z")
+        bid = _body_of(p, "C1")["id"]
+        errs2 = {}
+        for t, ref in B.DOUBLE_FOUR_BAR_REF.items():
+            k = int(np.argmin(np.abs(np.asarray(d["times_s"]) - t)))
+            errs2[t] = abs(float(B.body_point(d, p.model, bid, [0, 0, 1000], k)[0]) / 1000 - ref)
+        p.slider.setValue(p.slider.maximum() // 10)
+        shots.append(grab("iftomm_double_four_bar"))
+        ok2 = max(errs2.values()) < 1e-4
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+    record("iftomm", ok1 and ok2, "Bricard（过约束，自由度 1）P2 与参考解最大差 "
+           + "、".join(f"t={t:g} s {v:.1e} m" for t, v in errs.items())
+           + "；双四杆点 1 x 与参考解差 " + "、".join(f"t={t:g} s {v:.1e} m" for t, v in errs2.items()), shots)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1740,7 +1849,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_iftomm, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
