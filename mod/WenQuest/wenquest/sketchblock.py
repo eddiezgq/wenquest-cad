@@ -258,7 +258,9 @@ def _selected_geos(sk):
     ids = set()
     for s in Gui.Selection.getSelectionEx("", 0):
         for sub in s.SubElementNames or []:
+            # 真鼠标在编辑中的草图里点出来的未解析名是 "Sketch.;g1.edge1"（小写），addSelection 给的是 "Edge1"：都认
             leaf = sub.split(".")[-1]
+            leaf = leaf[:1].upper() + leaf[1:]
             if leaf.startswith("Edge"):
                 ids.add(int(leaf[4:]) - 1)
             elif leaf.startswith("Vertex"):

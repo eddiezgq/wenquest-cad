@@ -404,3 +404,19 @@ def test_wrap_dome_flex_deform():
         assert dfm.Shape.Volume > v0
     finally:
         pdfeature.ASK["numbers"] = keep
+
+
+def test_sketch_block_reads_real_click_selection_names(monkeypatch):
+    """录屏时发现（帮助第二版）：真鼠标在编辑中的草图里点出来的未解析名是 "Sketch.;g1.edge1"（小写 edge），
+    原来只认 addSelection 给的 "Edge1"，“制作块”一直是灰的。两种写法都要认。"""
+    import FreeCADGui as Gui
+
+    from wenquest import sketchblock
+
+    class S:
+        def __init__(self, subs):
+            self.SubElementNames = subs
+
+    fake = [S(("Sketch.;g1.edge1", "Sketch.;g5.edge5")), S(("Edge3",))]
+    monkeypatch.setattr(Gui.Selection, "getSelectionEx", lambda *a, **k: fake)
+    assert sketchblock._selected_geos(None) == [0, 2, 4]
