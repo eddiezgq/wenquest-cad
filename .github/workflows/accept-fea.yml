@@ -67,6 +67,7 @@ jobs:
           path: |
             ${{ runner.temp }}\accept\*.json
             ${{ runner.temp }}\accept\*.png
+            ${{ runner.temp }}\accept\accept.log
             ${{ runner.temp }}\fc_err.txt
             ${{ runner.temp }}\fc_out.txt
             ${{ runner.temp }}\gui-fail.png
