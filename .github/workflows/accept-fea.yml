@@ -1,0 +1,73 @@
+# 问渠有限元界面验收（freecad-ai-parts docs/wenquest-fea/细则-F2.5.md；12-11 Eddie“开工”）。
+# 从本仓库发布版取问渠 CAD 安装包（不重新打包），静默安装，换上 freecad-ai-parts 待测提交的 AI 工作台、叠仓库里最新的问渠界面层，
+# 在真界面里（Mesa 软件渲染）跑验收宏 tools/fea_ui_accept.py：九行逐行点按钮、填面板、计算、截图、对标准题，记耗时与内存。手动运行。
+name: Accept FEA UI
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 发布版标签
+        default: v0.19.0-beta
+      ai_commit:
+        description: freecad-ai-parts 待测提交（完整 40 位）
+        required: true
+      rows:
+        description: 只跑这几行（逗号分开，空 = 九行全跑）
+        default: ""
+permissions:
+  contents: read
+jobs:
+  accept:
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - name: 取安装包
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ inputs.tag }}" --repo "${{ github.repository }}" --pattern "*.exe" --dir pkg && ls -l pkg
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+      - uses: actions/checkout@v4
+        with:
+          repository: eddiezgq/freecad-ai-parts
+          ref: ${{ inputs.ai_commit }}
+          path: ai
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 待测提交的 AI 工作台包
+        shell: pwsh
+        working-directory: ai
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python -m freecad_addon.bundle "$env:RUNNER_TEMP\ailib"
+          if ($LASTEXITCODE -ne 0) { throw "bundle" }
+      - name: 安装、在问渠 CAD 界面里逐行验收
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONUTF8: "1"
+          FAP_ACCEPT_OUT: ${{ runner.temp }}\accept
+          FAP_ACCEPT_ROWS: ${{ inputs.rows }}
+          FAP_LANG: zh            # 问渠的按钮、面板、提示用中文（截图给中文帮助用）
+        run: |
+          New-Item -ItemType Directory -Force $env:FAP_ACCEPT_OUT | Out-Null
+          $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
+          $mods = (Resolve-Path kit\mod\WenQuest).Path + ";" + (Resolve-Path kit\mod\WenQuestSheetMetal).Path
+          & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro ai\tools\fea_ui_accept.py -MaxWait 13000 -AddMod $mods -AiLib "$env:RUNNER_TEMP\ailib"
+          Get-Content "$env:FAP_ACCEPT_OUT\accept.json" -ErrorAction SilentlyContinue | Select-Object -First 400
+      - name: 结果与截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: accept-fea
+          path: |
+            ${{ runner.temp }}\accept\*.json
+            ${{ runner.temp }}\accept\*.png
+            ${{ runner.temp }}\fc_err.txt
+            ${{ runner.temp }}\fc_out.txt
+            ${{ runner.temp }}\gui-fail.png
+          if-no-files-found: warn
