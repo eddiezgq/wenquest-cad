@@ -1375,6 +1375,62 @@ def check_clearance():
         App.closeDocument(e["doc"].Name)
 
 
+def check_materials():
+    """导入零件选材料（对标 Adams 1.1，细则-0.7.6 第十三节 2）：一根空心圆柱（R 30、r 20、高 50 mm，像 STEP 读进来那样没有材料）
+    用转动副挂在机架上；面板“给零件选材料…”选钢（Steel-Generic 7900 kg/m³）：m = ρπ(R² − r²)h、I_z = m(R² + r²)/2、I_x = m(3(R² + r²) + h²)/12；
+    再改成自填密度 2700：质量按比例"""
+    import math
+
+    import Part
+
+    try:
+        from freecad_addon.fc import mbd_assembly as MA
+    except ImportError:
+        return
+    if not hasattr(MA, "missing_material"):
+        return
+    e = _asm_env("materials")
+    fr = _abox(e, "Frame", (100, 100, 10), (-50, -50, -20))
+    _ground(e, fr)
+    tube = e["asm"].newObject("Part::Feature", "Tube")
+    tube.Shape = Part.makeCylinder(30, 50).cut(Part.makeCylinder(20, 50))
+    _ajoint(e, "Axle", "Revolute", fr, tube, (0, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        first = p.load_document(e["doc"])
+        s0 = grab("materials_missing")
+        dlg = p.material_dialog()
+        assert first is False and dlg is not None, p.status.text()
+        dlg.all.setCurrentIndex(dlg.all.findData("Steel-Generic"))
+        dlg.show()
+        s1 = grab("materials_dialog", dlg)
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        assert p.apply_materials(dlg.result_element) is True, p.status.text()
+        bb = _body_of(p, "Tube")
+        R, r, h = 0.030, 0.020, 0.050
+        m = 7900 * math.pi * (R * R - r * r) * h
+        I = bb["inertia_kg_m2"]
+        ok = (abs(bb["mass_kg"] / m - 1) < 1e-6 and abs(I["izz"] / (m * (R * R + r * r) / 2) - 1) < 1e-6
+              and abs(I["ixx"] / (m * (3 * (R * R + r * r) + h * h) / 12) - 1) < 1e-6)
+        from freecad_addon.gui import mbd_elements as ME
+
+        dlg = ME.MaterialDialog(p, [tube])                     # 已有材料：直接开对话框改成自填密度
+        dlg.combos[0].setCurrentIndex(dlg.combos[0].findData("custom"))
+        dlg.dens[0].setText("2700")
+        dlg._ok()
+        assert p.apply_materials(dlg.result_element) is True, p.status.text()
+        m2 = _body_of(p, "Tube")["mass_kg"]
+        ok2 = abs(m2 / (m * 2700 / 7900) - 1) < 1e-6
+        record("materials", ok and ok2, f"选钢：质量 {bb['mass_kg']:.9f} kg（手算 ρπ(R² − r²)h = {m:.9f}），I_z {I['izz']:.6e}（手算 {m * (R * R + r * r) / 2:.6e}），"
+               f"I_x {I['ixx']:.6e}（手算 {m * (3 * (R * R + r * r) + h * h) / 12:.6e}）；自填 2700 kg/m³：{m2:.9f} kg（手算 {m * 2700 / 7900:.9f}）",
+               [s0, s1])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1471,7 +1527,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
