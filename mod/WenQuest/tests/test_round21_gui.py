@@ -420,7 +420,15 @@ def test_auto_drawing_views_dimensions_callout_title():
     _click("features", "WQ_AutoDrawing")
     page = [p for p in doc.Objects if p.TypeId == "TechDraw::DrawPage"][0]
     grp = [v for v in page.Views if v.TypeId == "TechDraw::DrawProjGroup"][0]
-    assert sorted(v.Type for v in grp.Views) == ["Front", "FrontTopRight", "Left", "Top"]
+    assert sorted(v.Type for v in grp.Views) == ["Front", "Left", "Top"]
+    iso = [v for v in page.Views if v.TypeId == "TechDraw::DrawViewPart" and v.Name.startswith("Isometric")]
+    assert len(iso) == 1 and (iso[0].Direction - FreeCAD.Vector(1, -1, 1)).Length < 1e-9
+    # 四个视图都在图纸里（帮助第二版录屏时发现：轴测图放进第一角投影组会跑到图纸外面）
+    W, H = float(page.Template.Width), float(page.Template.Height)
+    for v in list(grp.Views) + iso:
+        x = float(v.X) + (float(grp.X) if v in grp.Views else 0.0)
+        y = float(v.Y) + (float(grp.Y) if v in grp.Views else 0.0)
+        assert 0 < x < W and 0 < y < H, (v.Name, x, y)
     dims = [d for d in doc.Objects if d.TypeId == "TechDraw::DrawViewDimension"]
     vals = sorted(round(float(d.getRawValue()), 6) for d in dims if d.Type in ("DistanceX", "DistanceY"))
     assert vals == [20, 60, 100], vals

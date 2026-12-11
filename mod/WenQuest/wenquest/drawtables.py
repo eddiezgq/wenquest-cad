@@ -217,9 +217,25 @@ def auto_drawing(obj):
     grp = drawing.standard_3_view(page, [obj])
     if grp is None:
         raise ValueError(tr("放不了视图", "cannot place views"))
-    grp.addProjection("FrontTopRight")  # 轴测图
     doc.recompute()
     views = _views_of(grp)
+    # 轴测图单独放在图纸右上（标题栏上方）：放进投影组的话，国标第一角里“右上轴测”的位置在主视图左下，
+    # 常常出了图纸（帮助第二版录屏时发现）
+    iso = doc.addObject("TechDraw::DrawViewPart", "Isometric")
+    page.addView(iso)
+    iso.Source = [obj]
+    iso.Direction = FreeCAD.Vector(1, -1, 1)
+    iso.XDirection = FreeCAD.Vector(1, 1, 0)
+    iso.ScaleType = "Custom"
+    iso.Scale = grp.Scale
+    try:
+        w, h = float(page.Template.Width), float(page.Template.Height)
+    except Exception:
+        w, h = 420.0, 297.0
+    iso.X, iso.Y = 0.80 * w, 0.72 * h
+    iso.Label = tr("轴测图", "Isometric")
+    doc.recompute()
+    views["FrontTopRight"] = iso
     from . import cosmetic
 
     for v in views.values():  # 消隐线在后台算：等视图有了边再标尺寸
