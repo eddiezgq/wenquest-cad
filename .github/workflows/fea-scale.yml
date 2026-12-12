@@ -70,10 +70,14 @@ jobs:
           $ccx = (Get-ChildItem $dir -Recurse -Filter ccx.exe | Select-Object -First 1).FullName
           if (-not $ccx) { throw "安装目录里没有 ccx.exe" }
           "FAP_CCX=$ccx" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          # 安装包里的 ccx.exe 要同目录的 DLL（OpenBLAS、gfortran 运行库）：不在 PATH 上时不出声就退出（12-12 第一次运行）
-          Split-Path $ccx | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-          $env:PATH = (Split-Path $ccx) + ";" + $env:PATH
-          & $ccx -v | Select-Object -First 5   # ccx -v 退出码不是 0
+          # 安装包里的 ccx.exe 是 conda 环境里的：要像 conda 激活那样把环境的几个 DLL 目录放进 PATH，否则不出声就退出（12-12 头两次运行）
+          $envdir = Split-Path (Split-Path (Split-Path $ccx))
+          $dirs = @("$envdir\Library\mingw-w64\bin", "$envdir\Library\usr\bin", "$envdir\Library\bin", "$envdir\bin")   # 不放环境根目录与 Scripts：那里的 python.exe 会顶掉 setup-python 的 | Where-Object { Test-Path $_ }
+          foreach ($d in $dirs) { $d | Out-File -Append -Encoding utf8 $env:GITHUB_PATH }
+          $env:PATH = ($dirs -join ";") + ";" + $env:PATH
+          & $ccx -v | Select-Object -First 5
+          "ccx -v 退出码 $LASTEXITCODE（0xC0000135 = -1073741515 是缺 DLL）"
+          if (-not ((& $ccx -v) -match "Version")) { throw "ccx.exe 跑不起来" }
           exit 0
       - name: 查求解器与线程
         if: matrix.config == 'base'
