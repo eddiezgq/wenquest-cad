@@ -2353,7 +2353,7 @@ def main():
             log("ERROR", f.__name__, traceback.format_exc())
             RESULTS[f.__name__] = {"pass": False, "basis": traceback.format_exc()[-600:], "shots": []}
     json.dump(RESULTS, open(os.path.join(OUT, "results.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    allok = all(v["pass"] for v in RESULTS.values())
+    allok = all(v["pass"] for k, v in RESULTS.items() if not k.startswith("_"))   # “_”开头的是附带数据（平缝机耗时等）
     log("ALL", "PASS" if allok else "FAIL")
     flag = os.environ.get("WQ_FLAG")
     if flag:
