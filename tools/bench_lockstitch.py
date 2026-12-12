@@ -19,6 +19,7 @@ LS_DIR = os.environ.get("WQ_LS_DIR", "")
 ROTOR_X, ROTOR_R, ROTOR_L = 380.0, 18.0, 40.0          # 电机转子（几何只为显示；惯量在面板里按零件库改成 SGM7J-04A 的值）
 FLEX_MAT = "45-QT"                                      # 柔性体材料：45 钢调质（《机械设计》33.11 上轴同材料），7850 kg/m³
 RAMP = 0.02                                            # 柔体算例的升速时间 s
+FLEX_END = float(os.environ.get("WQ_LS_FLEXEND", "0.006"))   # 柔体整机只算升速前段
 X_FRONT, X_REAR = -8.0, 329.0                          # 上轴两个 6201 的位置：虚拟样机机壳上最外两个轴套的中点
 X = (1, 0, 0)
 Y = (0, 1, 0)
@@ -329,11 +330,17 @@ def setup_elastic(B, p, mp, end, steps, flex=None):
     for body, mat in (flex or {}).items():
         assert p.set_flex(B._body_of(p, body)["id"], mat), body
     p.gravity.setCurrentIndex(p.gravity.findData("none"))
-    # 积分器：有皮带时程序自动选 HHT；这里把 α 填 0（缺省 −0.1 对转得快、主惯量不等的零件有一阶误差，见细则十五“查出的问题”）
-    p.integ.setCurrentIndex(p.integ.findData("HHT"))
-    p.alpha.setText(os.environ.get("WQ_LS_ALPHA", "0"))
+    # 积分器：有皮带时程序自动选 HHT（α = −0.1），它对转得快、主惯量不等的零件有一阶误差（起动动能多 12 %，细则十五“查出的问题”1）；
+    # Eddie 12-12 15:49 定：这类模型在界面里选 DOP853
+    p.integ.setCurrentIndex(p.integ.findData(os.environ.get("WQ_LS_INTEG", "DOP853")))
     t0 = time.time()
-    d = B._solve(p, "dynamic", end, steps)
+    p.kind.setCurrentIndex(p.kind.findData("dynamic"))
+    p.end.setText(str(end))
+    p.steps.setText(str(steps))
+    assert p.compute() is True, p.status.text()
+    B.pump(lambda: not p.busy, 5400)
+    assert p.data is not None, p.status.text()
+    d = p.data
     return d, {"bearings": brg, "belt": belt, "motor": motor, "J_rotor": J_rotor, "secs": time.time() - t0, "shaft": bid}
 
 
@@ -373,7 +380,7 @@ def check_lockstitch_startup(B):
     shots, notes, ok = [], [], True
     try:
         assert p.load_document(e["doc"]) is True, p.status.text()
-        d, info = setup_elastic(B, p, mp, float(os.environ.get("WQ_LS_END", "0.22")), int(os.environ.get("WQ_LS_STEPS", "440")))
+        d, info = setup_elastic(B, p, mp, float(os.environ.get("WQ_LS_END", "0.11")), int(os.environ.get("WQ_LS_STEPS", "1100")))
         B.log("solver", d.get("solver"))
         if os.environ.get("WQ_LS_DUMP"):
             import pickle
@@ -403,7 +410,8 @@ def check_lockstitch_startup(B):
             wn = nn * math.pi / 30
             if w.max() < wn:
                 continue
-            t_m = float(np.interp(wn, w, t)) if np.all(np.diff(w) > 0) else float(t[np.argmax(w >= wn)])
+            k = int(np.argmax(w >= wn))                     # 第一次到达：前后两点线性插值
+            t_m = float(t[k - 1] + (wn - w[k - 1]) / (w[k] - w[k - 1]) * (t[k] - t[k - 1])) if k > 0 else float(t[0])
             t_h = float(np.interp(wn, wh, tt))
             res7[nn] = (t_m, t_h)
         B.log("startup times", res7)
@@ -454,7 +462,8 @@ def check_lockstitch_startup(B):
         wl = np.radians(np.asarray(d["measures"]["speed_R_lower"]["values"]))
         al_l = np.gradient(wl, t)
         need = Jl * al_l / (c["pulley_radius_mm"] / 1000)
-        mid = (t > 0.2 * t[-1]) & (t < 0.8 * t[-1])
+        nl = wl * 30 / math.pi
+        mid = (t > 0.01) & (nl < 4500)                     # 加速段（电机按峰值转矩加速）
         e6 = abs(float(np.mean(np.abs(dT[mid]))) - float(np.mean(np.abs(need[mid]))))
         ok &= e6 < 0.01 * float(np.mean(np.abs(need[mid]))) and not any(bm["slip"])
         notes.append(f"⑥ 同步带：起动时平均拉力差 {np.mean(np.abs(dT[mid])):.3f} N（手算 J_下轴·α/r = {np.mean(np.abs(need[mid])):.3f} N，"
@@ -465,7 +474,7 @@ def check_lockstitch_startup(B):
     B.record("lockstitch_startup", ok, "；".join(notes), shots)
 
 
-def setup_flex(B, p, flex_bodies, n_rpm, revs, steps_per_rev, alpha="0", rear=True):
+def setup_flex(B, p, flex_bodies, n_rpm, revs, steps_per_rev, alpha=None, rear=True, end=None):
     """柔体整机（细则十五 ⑨–⑬）：上轴前轴承处转动副（驱动 5000 r/min）、后轴承处“点在线上”（面板“加运动副…”）；
     力元还不能挂在柔性零件上（D6a），所以这一算例不加皮带，下轴、旋梭不转"""
     c = _case()
@@ -482,11 +491,12 @@ def setup_flex(B, p, flex_bodies, n_rpm, revs, steps_per_rev, alpha="0", rear=Tr
          f"{w / 2 * RAMP:g} + {w:g}*(time - {RAMP}))")
     assert p.set_drive("R_upper", "function", f), p.status.text()
     p.gravity.setCurrentIndex(p.gravity.findData("none"))
-    p.integ.setCurrentIndex(p.integ.findData("HHT"))
-    p.alpha.setText(alpha)
+    if alpha is not None:
+        p.integ.setCurrentIndex(p.integ.findData("HHT"))
+        p.alpha.setText(alpha)
     t0 = time.time()
     p.kind.setCurrentIndex(p.kind.findData("dynamic"))
-    end = RAMP + revs * 60.0 / n_rpm
+    end = end if end is not None else RAMP + revs * 60.0 / n_rpm
     p.end.setText(str(round(end, 9)))
     p.steps.setText(str(max(1, int(round(end / (60.0 / n_rpm) * steps_per_rev)))))
     assert p.compute() is True, p.status.text()
@@ -536,7 +546,7 @@ def shaft_slabs(shape, x0, x1, dx):
         else:
             cm_ = sum((s.CenterOfMass * s.Volume for s in c.Solids), App.Vector()) * (1.0 / V)
             cyz.append((cm_.y - 165.5, cm_.z))
-            A = c.MatrixOfInertia.A if len(c.Solids) == 1 else None
+            A = c.Solids[0].MatrixOfInertia.A if len(c.Solids) == 1 else None
             if A is None:
                 A = [0.0] * 16
                 cm = sum((s.CenterOfMass * s.Volume for s in c.Solids), App.Vector()) * (1.0 / V)
@@ -566,7 +576,7 @@ def _hand_beam(H, slabs, E_pa=2.1e11, rho=7850.0):
 def check_lockstitch_flex(B):
     """整机柔体（细则十五 ⑨–⑬）：上轴按实体柔性体（45 钢），前轴承处转动副、后轴承处点在线上。
     ⑨ 上轴单独线性化：第一阶弯曲频率对梁单元手算（上轴按三维模型切片得质量、截面惯性矩，前端固定、后端铰支——与运动副一致）；
-    ⑪⑫⑬ 整机升速到 5000 / 5500 r/min：曲柄销处弹性变形、最大应力，与刚体整机对比，随转速平方增长"""
+    ⑫ 整机升速前段：刚体 / 柔性上轴对比（针杆位置、驱动力矩、应力）"""
     import numpy as np
 
     H = _hand()
@@ -613,41 +623,36 @@ def check_lockstitch_flex(B):
     finally:
         p.close()
         App.closeDocument(e["doc"].Name)
-    # ⑪⑫⑬ 整机：刚体、柔体（5000、5500）
+    # ⑫ 整机：升速前段（{FLEX_END} s），刚体 / 柔体对比。整段升速 + 一转单机要两个多小时（柔性上轴每步约 1 s），这一轮只算前段，
+    # 提速另议（Eddie 12-12 15:49 定）
     runs = {}
-    for tag, flex, n in (("rigid", [], 5000.0), ("flex", ["UpperShaft"], 5000.0), ("flex55", ["UpperShaft"], 5500.0)):
+    for tag, flex in (("rigid", []), ("flex", ["UpperShaft"])):
         e, o = build_doc(B, f"ls_{tag}", front_x=X_FRONT)
         p = B.open_panel()
         try:
             assert p.load_document(e["doc"]) is True, p.status.text()
-            d, secs, bid = setup_flex(B, p, flex, n, 1, 72, rear=bool(flex))
+            d, secs, bid = setup_flex(B, p, flex, 5000.0, 0, 0, rear=bool(flex), end=FLEX_END)
             t = np.asarray(d["times_s"])
             runs[tag] = {"t": t, "secs": secs, "tip": np.asarray(d["bodies"]["NeedleBar"]["cm_mm"])[:, 1],
-                         "eff": np.asarray(d["motions"]["drive_R_upper"]["effort"]), "flex": d.get("flex", {}).get("UpperShaft")}
+                         "eff": np.asarray(d["motions"]["drive_R_upper"]["effort"]), "flex": d.get("flex", {}).get("UpperShaft"),
+                         "integ": d["solver"].get("integrator")}
             if tag == "flex":
                 p.show_frame(len(t) - 1)
                 shots.append(B.grab("lockstitch_flex_stress"))
         finally:
             p.close()
             App.closeDocument(e["doc"].Name)
-    rg, fx, f55 = runs["rigid"], runs["flex"], runs["flex55"]
-    last = rg["t"] >= RAMP - 1e-12
-    dtip = float(np.max(np.abs(fx["tip"][last] - rg["tip"][last])) * 1000)
-    deff = float(np.max(np.abs(fx["eff"][last] - rg["eff"][last])))
-    effpk = float(np.max(np.abs(rg["eff"][last])))
+    rg, fx = runs["rigid"], runs["flex"]
+    n_end = 5000 * (1 - math.cos(math.pi * FLEX_END / RAMP)) / 2
+    dtip = float(np.max(np.abs(fx["tip"] - rg["tip"])) * 1000)
+    deff = float(np.max(np.abs(fx["eff"] - rg["eff"])))
+    effpk = float(np.max(np.abs(rg["eff"])))
     ok &= deff < 0.05 * effpk
-    notes.append(f"⑫ 刚体 / 柔体整机（5000 r/min 一转）：针杆位置最大差 {dtip:.2f} µm，驱动力矩最大差 {deff:.4f} N·m"
-                 f"（峰值 {effpk:.3f}，{100 * deff / effpk:.2f} %）——工作频率远低于上轴一阶，柔性影响很小")
     sm = fx["flex"]["stress"]
-    s55 = f55["flex"]["stress"]
-    v1 = np.asarray(sm["max_von_mises_mpa"])[last]
-    v2 = np.asarray(s55["max_von_mises_mpa"])[last]
-    r13 = float(v2.max() / v1.max())
-    ok &= abs(r13 / (5500 / 5000) ** 2 - 1) < 0.05
-    notes.append(f"⑩⑬ 上轴最大等效应力（一转内）5000 r/min {v1.max():.2f} MPa、5500 r/min {v2.max():.2f} MPa，"
-                 f"比值 {r13:.4f}（惯性载荷随转速平方：(5500/5000)² = 1.21，差 {100 * (r13 / 1.21 - 1):+.2f} %）；"
-                 f"最大应力在 {[round(x, 1) for x in (sm.get('peak_node_mm') or [])]} mm")
-    notes.append(f"耗时（界面里算）：刚体 {rg['secs']:.0f} s、柔体 5000 {fx['secs']:.0f} s、5500 {f55['secs']:.0f} s"
-                 f"（升速 {RAMP} s + 一转；柔性上轴 {fx['flex']['modes']} 个模态坐标）")
+    notes.append(f"⑫ 整机升速前 {FLEX_END * 1000:.0f} ms（到 {n_end:.0f} r/min）刚体 / 柔性上轴对比：针杆位置最大差 {dtip:.2f} µm，"
+                 f"驱动力矩最大差 {deff:.4f} N·m（峰值 {effpk:.4f}，{100 * deff / effpk:.2f} %）；柔性上轴最大等效应力 "
+                 f"{max(sm['max_von_mises_mpa']):.2f} MPa，位置 {[round(x, 1) for x in (sm.get('peak_node_mm') or [])]} mm")
+    notes.append(f"耗时（界面里算）：刚体 {rg['secs']:.0f} s、柔体 {fx['secs']:.0f} s（{fx['integ']}，柔性上轴 {fx['flex']['modes']} 个模态坐标）"
+                 "——整段升速到 5000 r/min 加一转按这个速度要两个多小时，整机柔体提速另议")
     B.RESULTS.setdefault("_lockstitch", {})["flex"] = {k: v["secs"] for k, v in runs.items()}
     B.record("lockstitch_flex", ok, "；".join(notes), shots)

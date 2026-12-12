@@ -2324,9 +2324,26 @@ def check_arm_volumes():
            f"j1 舵盘法兰零件表 {j1['volume_mm3']}、读回 {j1v:.2f} mm³")
 
 
+def _lockstitch(name):
+    """平缝机整机典型案例（细则-0.7.6 第十五节，tools/bench_lockstitch.py）：只在 WQ_ONLY 点名时跑（要一个小时左右）"""
+    def run():
+        try:
+            here = os.path.dirname(os.path.abspath(__file__))
+        except NameError:                                  # 当宏跑时可能没有 __file__
+            here = os.path.join(os.environ.get("GITHUB_WORKSPACE", ""), "kit", "tools")
+        sys.path.insert(0, here)
+        import bench_lockstitch
+
+        getattr(bench_lockstitch, name)(sys.modules[__name__])
+    run.__name__ = name
+    return run
+
+
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_iftomm, check_controller, check_gear_mesh, check_motor, check_bearing, check_belt, check_chain, check_cable, check_error_where, check_volume, check_arm_volumes):
+    lockstitch = [_lockstitch(n) for n in ("check_lockstitch_rigid", "check_lockstitch_startup", "check_lockstitch_flex")
+                  if n in os.environ.get("WQ_ONLY", "")]
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_iftomm, check_controller, check_gear_mesh, check_motor, check_bearing, check_belt, check_chain, check_cable, check_error_where, check_volume, check_arm_volumes, *lockstitch):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
