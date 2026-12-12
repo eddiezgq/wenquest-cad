@@ -12,14 +12,17 @@ on:
         description: freecad-ai-parts 待测提交（完整 40 位）
         required: true
       rows:
-        description: 只跑这几行（逗号分开，空 = 九行全跑）
+        description: 只跑这几行（逗号分开，空 = 九行全跑；F3 另有 8.1、2.6）
         default: ""
+      max_wait:
+        description: 宏最多跑几秒（F3 的 2.6 百万单元要 5 小时左右）
+        default: "13000"
 permissions:
   contents: read
 jobs:
   accept:
     runs-on: windows-2022
-    timeout-minutes: 240
+    timeout-minutes: 350
     steps:
       - name: 取安装包
         shell: bash
@@ -57,7 +60,7 @@ jobs:
           New-Item -ItemType Directory -Force $env:FAP_ACCEPT_OUT | Out-Null
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $mods = (Resolve-Path kit\mod\WenQuest).Path + ";" + (Resolve-Path kit\mod\WenQuestSheetMetal).Path
-          & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro ai\tools\fea_ui_accept.py -MaxWait 13000 -AddMod $mods -AiLib "$env:RUNNER_TEMP\ailib"
+          & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro ai\tools\fea_ui_accept.py -MaxWait ${{ inputs.max_wait }} -AddMod $mods -AiLib "$env:RUNNER_TEMP\ailib"
           Get-Content "$env:FAP_ACCEPT_OUT\accept.json" -ErrorAction SilentlyContinue | Select-Object -First 400
       - name: 结果与截图
         if: always()
