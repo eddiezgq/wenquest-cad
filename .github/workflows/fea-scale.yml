@@ -72,7 +72,7 @@ jobs:
           "FAP_CCX=$ccx" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           # 安装包里的 ccx.exe 是 conda 环境里的：要像 conda 激活那样把环境的几个 DLL 目录放进 PATH，否则不出声就退出（12-12 头两次运行）
           $envdir = Split-Path (Split-Path (Split-Path $ccx))
-          $dirs = @("$envdir\Library\mingw-w64\bin", "$envdir\Library\usr\bin", "$envdir\Library\bin", "$envdir\bin")   # 不放环境根目录与 Scripts：那里的 python.exe 会顶掉 setup-python 的 | Where-Object { Test-Path $_ }
+          $dirs = @("$envdir\Library\mingw-w64\bin", "$envdir\Library\usr\bin", "$envdir\Library\bin", "$envdir\bin") | Where-Object { Test-Path $_ }   # 不放环境根目录与 Scripts：那里的 python.exe 会顶掉 setup-python 的
           foreach ($d in $dirs) { $d | Out-File -Append -Encoding utf8 $env:GITHUB_PATH }
           $env:PATH = ($dirs -join ";") + ";" + $env:PATH
           & $ccx -v | Select-Object -First 5
