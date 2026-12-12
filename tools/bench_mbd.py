@@ -1910,6 +1910,156 @@ def check_gear_mesh():
         App.closeDocument(e["doc"].Name)
 
 
+def check_motor():
+    """电机（对标 Adams 5.3 Machinery，细则-0.7.6 第十四节 5）：钢飞轮 100 × 100 × 20 mm 装在机架的转动副上，面板“加电机…”。
+    ① 直流电机堵转 0.5 N·m、空载 3000 rpm：ω(t) = ω0(1 − e^{−t/τ})，τ = J·ω0/Ts；
+    ② 零件库真实伺服电机（安川 SGM7J-01A：峰值 1.11 N·m、最高 6000 rpm）经 50:1、效率 0.8：恒加速度 N·η·T_peak/J"""
+    import numpy as np
+
+    try:
+        from analysis.mbd.dae import machinery as MACH
+    except ImportError:
+        return
+    e = _asm_env("motor")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, -30))
+    _ground(e, fr)
+    fly = _abox(e, "Fly", (100, 100, 20), (-50, -50, 0))
+    _ajoint(e, "R", "Revolute", fr, fly, (0, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        jid = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute")
+        J = _body_of(p, "Fly")["inertia_kg_m2"]["izz"]
+        dlg = p.motor_dialog()
+        dlg.law.setCurrentIndex(dlg.law.findData("dc"))
+        dlg.ts.setText("0.5")
+        dlg.n0.setText("3000")
+        dlg.show()
+        s1 = grab("motor_dialog", dlg)
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        assert p.add_element(dlg.result_element), p.status.text()
+        mid = dlg.result_element["id"]
+        w0 = 3000 * 2 * math.pi / 60
+        tau = J * w0 / 0.5
+        d = _solve(p, "dynamic", round(2 * tau, 6), 40)
+        t = np.asarray(d["times_s"])
+        w = np.abs(np.radians(d["measures"][f"speed_{jid}"]["values"]))
+        err1 = float(np.max(np.abs(w - w0 * (1 - np.exp(-t / tau)))) / w0)
+        # ② 零件库伺服电机（直流电机去掉“参加计算”）
+        for o in e["doc"].Objects:
+            if getattr(o, "ElementId", None) == mid:
+                o.Active = False
+        dlg = p.motor_dialog()
+        k = next((i for i in range(dlg.part.count()) if "SGM7J-01A" in dlg.part.itemText(i)), -1)
+        assert k > 0, [dlg.part.itemText(i) for i in range(dlg.part.count())]
+        dlg.part.setCurrentIndex(k)
+        dlg.ratio.setText("50")
+        dlg.eff.setText("0.8")
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        sv = dict(dlg.result_element, id="servo")
+        assert p.add_element(sv), p.status.text()
+        a = 50 * 0.8 * sv["peak_torque_n_m"] / J
+        t_lim = (1 - MACH.ENVELOPE_RAMP) * sv["max_speed_rpm"] * 2 * math.pi / 60 / 50 / a
+        d = _solve(p, "dynamic", round(0.5 * t_lim, 6), 20)
+        t = np.asarray(d["times_s"])
+        w = np.abs(np.radians(d["measures"][f"speed_{jid}"]["values"]))
+        err2 = float(np.max(np.abs(w - a * t)) / (a * t[-1]))
+        s2 = grab("motor_curves")
+        ok = err1 < 1e-6 and err2 < 1e-6 and "sgm7j-01a" in sv.get("part", "") and sv["peak_torque_n_m"] == 1.11
+        record("motor", ok, f"直流电机起动：转速与 ω0(1 − e^(−t/τ)) 最大相对差 {err1:.2e}（τ = Jω0/Ts = {tau:.6g} s）；"
+               f"零件库 {sv.get('part')}（峰值 {sv['peak_torque_n_m']:g} N·m、最高 {sv['max_speed_rpm']:g} rpm）经 50:1、效率 0.8："
+               f"转速与恒加速度 N·η·T_peak/J = {a:.6g} rad/s² 最大相对差 {err2:.2e}", [s1, s2])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
+def check_bearing():
+    """滚动轴承（对标 Adams 5.3 Machinery，细则-0.7.6 第十四节 4）：面板“加轴承…”。
+    ① 零件库真实轴承 NSK 6000（C = 5050 N）装在飞轮的转动副上，1000 rpm、径向 1000 N：L10 = (C/P)³ × 10⁶ 转、L10h = L10/60000；
+    ② 弹性支承（选轴上一点）：径向 F = k·δ^1.5，k = 30000 N/mm^1.5，静载 500 N：δ = (W/k)^(1/1.5)"""
+    try:
+        from freecad_addon.gui import mbd_elements as ME
+    except ImportError:
+        return
+    if not hasattr(ME, "BearingDialog"):
+        return
+    shots, notes, ok = [], [], True
+    e = _asm_env("bearing_joint")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, -30))
+    _ground(e, fr)
+    fly = _abox(e, "Fly", (100, 100, 20), (-50, -50, 0))
+    _ajoint(e, "R", "Revolute", fr, fly, (0, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        jid = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute")
+        bid = _body_of(p, "Fly")["id"]
+        dlg = p.bearing_dialog()
+        k = next((i for i in range(dlg.part.count()) if "6000" in dlg.part.itemText(i) and "NSK" in dlg.part.itemText(i)), -1)
+        assert k > 0, [dlg.part.itemText(i) for i in range(dlg.part.count())]
+        dlg.part.setCurrentIndex(k)
+        dlg.show()
+        shots.append(grab("bearing_dialog", dlg))
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        b = dlg.result_element
+        assert p.add_element(b), p.status.text()
+        assert p.add_element({"id": "W", "type": "force", "body": bid, "point_mm": [0, 0, 0], "frame": "ground",
+                              "fx_n": 0.0, "fy_n": 1000.0, "fz_n": 0.0}), p.status.text()
+        assert p.set_drive(jid, "speed", 1000), p.status.text()
+        d = _solve(p, "kinematic", 0.06, 60)
+        life = d["machinery"][b["id"]]["life"]
+        want = (b["dynamic_load_rating_n"] / 1000.0) ** 3 * 1e6
+        ok &= b["dynamic_load_rating_n"] == 5050 and life["status"] == "ok" and abs(life["l10_rev"] - want) < 1e-9 * want \
+            and abs(life["l10_h"] - want / 60000) < 1e-9 * want / 60000 and "L10" in p.status.text()
+        notes.append(f"{b.get('part')}（C = {b['dynamic_load_rating_n']:g} N）1000 rpm、径向 1000 N：L10 {life.get('l10_rev', 0):.6g} 转"
+                     f"（手算 (C/P)³×10⁶ = {want:.6g}），{life.get('l10_h', 0):.6g} h（手算 {want / 60000:.6g}）")
+        shots.append(grab("bearing_life"))
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+    # ② 弹性支承
+    e = _asm_env("bearing_elastic")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -5, -60))
+    _ground(e, fr)
+    sh = _abox(e, "Shaft", (20, 20, 100), (-10, -10, -50))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bid = _body_of(p, "Shaft")["id"]
+        c = _body_of(p, "Shaft")["cm_mm"]
+        dlg = p.bearing_dialog({"name": "Shaft", "body": bid, "point_mm": list(c)})
+        dlg.mode.setCurrentIndex(dlg.mode.findData("elastic"))
+        dlg.C.setText("5050")
+        dlg.kr.setText("30000")
+        dlg.n.setText("1.5")
+        dlg.ka.setText("10000")
+        dlg.kt.setText("100")
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        assert p.add_element(dlg.result_element), p.status.text()
+        assert p.add_element({"id": "stop", "type": "rotational_spring_damper", "body_i": "ground", "body_j": bid, "axis": [0, 0, 1],
+                              "point_mm": list(c), "stiffness_n_m_per_deg": 1.0}), p.status.text()
+        assert p.add_element({"id": "W", "type": "force", "body": bid, "point_mm": list(c), "frame": "ground",
+                              "fx_n": 500.0, "fy_n": 0.0, "fz_n": 0.0}), p.status.text()
+        d = _solve(p, "static", 1, 10)
+        dx = d["bodies"][bid]["cm_mm"][-1][0] - c[0]
+        want = (500 / 30000) ** (1 / 1.5)
+        ok &= abs(dx - want) < 1e-6 * want
+        notes.append(f"弹性支承 k = 30000 N/mm^1.5、静载 500 N：径向变形 {dx:.9f} mm（手算 (W/k)^(1/1.5) = {want:.9f}）")
+        shots.append(grab("bearing_elastic"))
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+    record("bearing", ok, "；".join(notes), shots)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -2006,7 +2156,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_iftomm, check_controller, check_gear_mesh, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_iftomm, check_controller, check_gear_mesh, check_motor, check_bearing, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
