@@ -22,7 +22,7 @@ on:
         description: 机器（JSON 数组）
         default: '["windows-2022","ubuntu-24.04"]'
       mode:
-        description: repro（查实：线程与可复现）或 calib（第 2 步标定：内存、耗时、3 层并排）
+        description: repro（查实：线程与可复现；基准一律顺序单线程）、calib（第 2 步标定）或 estimate（验收：试算外推与实测对比）
         default: repro
       parts:
         description: calib 用的零件（JSON 数组，freecad-ai-parts 里的 STEP 路径）
@@ -103,7 +103,7 @@ jobs:
           path: ${{ runner.temp }}/probe/*.json
           if-no-files-found: warn
   calib:
-    if: inputs.mode == 'calib'
+    if: inputs.mode == 'calib' || inputs.mode == 'estimate'
     strategy:
       fail-fast: false
       matrix:
@@ -166,10 +166,10 @@ jobs:
         run: |
           stem=$(basename "${{ matrix.part }}" .step)
           echo "stem=$stem" >> "$GITHUB_OUTPUT"
-          python tools/fea_scale_calib.py --part "${{ matrix.part }}" --timeout 2400 --out "$RUNNER_TEMP/calib/calib-${{ runner.os }}-$stem.json"
+          python tools/fea_scale_calib.py --part "${{ matrix.part }}" --timeout 2400 ${{ inputs.mode == 'estimate' && '--estimate' || '' }} --out "$RUNNER_TEMP/calib/calib-${{ runner.os }}-$stem.json"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: calib-${{ runner.os }}-${{ steps.name.outputs.stem }}
+          name: ${{ inputs.mode }}-${{ runner.os }}-${{ steps.name.outputs.stem }}
           path: ${{ runner.temp }}/calib/*.json
           if-no-files-found: warn
