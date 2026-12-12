@@ -70,7 +70,8 @@ jobs:
           $ccx = (Get-ChildItem $dir -Recurse -Filter ccx.exe | Select-Object -First 1).FullName
           if (-not $ccx) { throw "安装目录里没有 ccx.exe" }
           "FAP_CCX=$ccx" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          & $ccx -v
+          & $ccx -v | Select-Object -First 5   # ccx -v 退出码不是 0
+          exit 0
       - name: 查求解器与线程
         if: matrix.config == 'base'
         shell: bash
