@@ -1,5 +1,6 @@
 # 问渠有限元 F3 规模 查实（freecad-ai-parts docs/wenquest-fea/细则-F3.md 第五节第 1 步；12-11 Eddie“好，继续”）。
 # Windows：用发布版安装包里的 CalculiX；Linux：用系统包 calculix-ccx（#543 出事的那种机器）。
+# mode=calib：第 2 步标定，每个零件一台机器（tools/fea_scale_calib.py）。
 # 每台机器先查求解器（tools/fea_scale_probe.py solvers），再按一种线程配置把验证手册全部题目连算几遍、逐位比对单线程基准。手动运行。
 name: FEA scale probe
 on:
@@ -20,10 +21,17 @@ on:
       os:
         description: 机器（JSON 数组）
         default: '["windows-2022","ubuntu-24.04"]'
+      mode:
+        description: repro（查实：线程与可复现）或 calib（第 2 步标定：内存、耗时、3 层并排）
+        default: repro
+      parts:
+        description: calib 用的零件（JSON 数组，freecad-ai-parts 里的 STEP 路径）
+        default: '["examples/apps/out/cobot_joint/RJ-201.step","examples/apps/out/cobot_joint/J2-HSG.step","examples/apps/out/cobot_joint/upper-arm-plate.step"]'
 permissions:
   contents: read
 jobs:
   probe:
+    if: inputs.mode == 'repro'
     strategy:
       fail-fast: false
       matrix:
@@ -93,4 +101,75 @@ jobs:
         with:
           name: probe-${{ runner.os }}-${{ matrix.config }}
           path: ${{ runner.temp }}/probe/*.json
+          if-no-files-found: warn
+  calib:
+    if: inputs.mode == 'calib'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+        part: ${{ fromJSON(inputs.parts) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    env:
+      PYTHONUTF8: "1"
+      CI: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: eddiezgq/freecad-ai-parts
+          ref: ${{ inputs.ai_commit }}
+          path: ai
+          sparse-checkout: |
+            /*
+            !/factory/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Python 依赖
+        shell: bash
+        working-directory: ai
+        run: python -m pip install -q -e ".[dev,fea,report]" psutil
+      - name: CalculiX（Linux：系统包）
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends calculix-ccx libglu1-mesa libxcursor1 libxft2 libxinerama1 libgomp1
+          echo "FAP_CCX=$(command -v ccx)" >> "$GITHUB_ENV"
+      - name: CalculiX（Windows：安装包里的）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" --repo "${{ github.repository }}" --pattern "*.exe" --dir pkg
+          $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
+          $dir = "$env:RUNNER_TEMP\wqcad"
+          $p = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$dir") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "安装失败 $($p.ExitCode)" }
+          $ccx = (Get-ChildItem $dir -Recurse -Filter ccx.exe | Select-Object -First 1).FullName
+          if (-not $ccx) { throw "安装目录里没有 ccx.exe" }
+          "FAP_CCX=$ccx" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          # 安装包里的 ccx.exe 是 conda 环境里的：要像 conda 激活那样把环境的几个 DLL 目录放进 PATH，否则不出声就退出（12-12 头两次运行）
+          $envdir = Split-Path (Split-Path (Split-Path $ccx))
+          $dirs = @("$envdir\Library\mingw-w64\bin", "$envdir\Library\usr\bin", "$envdir\Library\bin", "$envdir\bin") | Where-Object { Test-Path $_ }   # 不放环境根目录与 Scripts：那里的 python.exe 会顶掉 setup-python 的
+          foreach ($d in $dirs) { $d | Out-File -Append -Encoding utf8 $env:GITHUB_PATH }
+          $env:PATH = ($dirs -join ";") + ";" + $env:PATH
+          & $ccx -v | Select-Object -First 5
+          "ccx -v 退出码 $LASTEXITCODE（0xC0000135 = -1073741515 是缺 DLL）"
+          if (-not ((& $ccx -v) -match "Version")) { throw "ccx.exe 跑不起来" }
+          exit 0
+      - name: 标定内存、耗时与 3 层并排
+        id: name
+        shell: bash
+        working-directory: ai
+        run: |
+          stem=$(basename "${{ matrix.part }}" .step)
+          echo "stem=$stem" >> "$GITHUB_OUTPUT"
+          python tools/fea_scale_calib.py --part "${{ matrix.part }}" --timeout 2400 --out "$RUNNER_TEMP/calib/calib-${{ runner.os }}-$stem.json"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calib-${{ runner.os }}-${{ steps.name.outputs.stem }}
+          path: ${{ runner.temp }}/calib/*.json
           if-no-files-found: warn
