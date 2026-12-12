@@ -1,0 +1,88 @@
+# 问渠有限元 F3 规模 查实（freecad-ai-parts docs/wenquest-fea/细则-F3.md 第五节第 1 步；12-11 Eddie“好，继续”）。
+# Windows：用发布版安装包里的 CalculiX；Linux：用系统包 calculix-ccx（#543 出事的那种机器）。
+# 每台机器先查求解器（tools/fea_scale_probe.py solvers），再按一种线程配置把验证手册全部题目连算几遍、逐位比对单线程基准。手动运行。
+name: FEA scale probe
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 发布版标签（Windows 取它的安装包）
+        default: v0.19.0-beta
+      ai_commit:
+        description: freecad-ai-parts 待测提交（完整 40 位）
+        required: true
+      configs:
+        description: 线程配置（JSON 数组：base eq stiff res all）
+        default: '["base","eq","stiff","res","all"]'
+      runs:
+        description: 每种配置连算几遍
+        default: "5"
+      os:
+        description: 机器（JSON 数组）
+        default: '["windows-2022","ubuntu-24.04"]'
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+        config: ${{ fromJSON(inputs.configs) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 340
+    env:
+      PYTHONUTF8: "1"
+      CI: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: eddiezgq/freecad-ai-parts
+          ref: ${{ inputs.ai_commit }}
+          path: ai
+          sparse-checkout: |
+            /*
+            !/factory/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Python 依赖
+        shell: bash
+        working-directory: ai
+        run: python -m pip install -q -e ".[dev]"
+      - name: CalculiX（Linux：系统包）
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends calculix-ccx libglu1-mesa libxcursor1 libxft2 libxinerama1 libgomp1
+          echo "FAP_CCX=$(command -v ccx)" >> "$GITHUB_ENV"
+      - name: CalculiX（Windows：安装包里的）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" --repo "${{ github.repository }}" --pattern "*.exe" --dir pkg
+          $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
+          $dir = "$env:RUNNER_TEMP\wqcad"
+          $p = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$dir") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "安装失败 $($p.ExitCode)" }
+          $ccx = (Get-ChildItem $dir -Recurse -Filter ccx.exe | Select-Object -First 1).FullName
+          if (-not $ccx) { throw "安装目录里没有 ccx.exe" }
+          "FAP_CCX=$ccx" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          & $ccx -v
+      - name: 查求解器与线程
+        if: matrix.config == 'base'
+        shell: bash
+        working-directory: ai
+        run: python tools/fea_scale_probe.py solvers --threads 4 --size 2 --out "$RUNNER_TEMP/probe/solvers-${{ runner.os }}.json"
+      - name: 连算验证手册、逐位比对
+        shell: bash
+        working-directory: ai
+        run: python tools/fea_scale_probe.py repro --config ${{ matrix.config }} --threads 4 --runs ${{ inputs.runs }} --out "$RUNNER_TEMP/probe/repro-${{ runner.os }}-${{ matrix.config }}.json"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ runner.os }}-${{ matrix.config }}
+          path: ${{ runner.temp }}/probe/*.json
+          if-no-files-found: warn
