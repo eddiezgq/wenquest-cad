@@ -1830,6 +1830,86 @@ def check_controller():
            f"整条曲线与二阶阶跃响应最大差 {dmax:.1e}°；状态空间纯增益静平衡 {res[1][1]:.6f}°（手算 0.5 / 0.01 = 50）", shots)
 
 
+def check_gear_mesh():
+    """齿轮啮合刚度（对标 Adams 5.3 Machinery，细则-0.7.6 第十四节 1）：A 节圆半径 50 mm、B 100 mm（模数 2，50 / 100 齿），
+    传动表“啮合…”。① 常值 k = 4e5 N/mm，A 锁住、B 加 20 N·m 静平衡：B 转角 Δθ = T/(k·r_b2²)、啮合法向力 = T/r_b2；
+    ② 时变刚度（齿宽 20 mm 按 ISO 6336 估 k₁ = 280000 N/mm），A 匀速 60 rpm：啮合刚度频谱主峰 = 齿数 × 转速 / 60 = 50 Hz"""
+    import numpy as np
+
+    from analysis.mbd import assembly as A
+
+    if not hasattr(A, "apply_gear_meshes"):
+        return
+    e = _asm_env("gear_mesh")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -60, -5))
+    _ground(e, fr)
+    a = _abox(e, "A", (60, 60, 20), (-30, -30, 0))
+    b = _abox(e, "B", (160, 160, 20), (70, -80, 0))
+    _ajoint(e, "RA", "Revolute", fr, a, (0, 0, 0))
+    _ajoint(e, "RB", "Revolute", fr, b, (150, 0, 0))
+    gj = _ajoint(e, "G1", "Gears", a, b, (0, 0, 0), at2=(150, 0, 0))
+    gj.Distance, gj.Distance2 = 50, 100
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bodies = {x["id"]: x.get("source", "") for x in p.model["bodies"]}
+        bid = next(k for k, v in bodies.items() if "FreeCAD B" in v)
+        ra = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute" and "FreeCAD A" in bodies.get(j["body_j"], ""))
+        rb = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute" and j["body_j"] == bid)
+        dlg = p.mesh_dialog("G1")
+        dlg.m.setText("2")
+        dlg.k.setText("400000")
+        dlg.show()
+        s1 = grab("gear_mesh_dialog", dlg)
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        assert p.set_gear_mesh("G1", dlg.result_element["mesh"])
+        assert p.add_element({"id": "load", "type": "torque", "body": bid, "point_mm": [150, 0, 20], "frame": "ground",
+                              "tx_n_m": 0.0, "ty_n_m": 0.0, "tz_n_m": 20.0}), p.status.text()
+        assert p.set_drive(ra, "function", "0"), p.status.text()
+        d = _solve(p, "static", 1, 10)
+        rb2 = 0.100 * math.cos(math.radians(20))
+        ang = abs(d["measures"][f"angle_{rb}"]["values"][-1])
+        want = math.degrees(20.0 / (4e8 * rb2 ** 2))
+        fn = d["contacts"]["G1"]["normal_force_n"][-1]
+        ok1 = abs(ang - want) < 1e-6 * want and abs(fn - 20.0 / rb2) < 1e-6 * 20.0 / rb2
+        # ② 时变刚度：先按 ISO 6336 估 k₁（齿宽 20 mm）对手算；动态题刚度改填 2000 N/mm（真实刚度下啮合固有频率几千 Hz，
+        #    1 s 仿真要算十来分钟），A 匀速 60 rpm：啮合刚度按单 / 双齿交替，频谱主峰 = 齿数 × 转速 / 60 = 50 Hz
+        dlg = p.mesh_dialog("G1")
+        dlg.m.setText("2")
+        dlg.law.setCurrentIndex(dlg.law.findData("time_varying"))
+        dlg.b.setText("20")
+        dlg._estimate()
+        k1 = float(dlg.k.text())
+        dlg.k.setText("2000")
+        dlg.cd.setText("1")
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        assert p.set_gear_mesh("G1", dlg.result_element["mesh"])
+        assert p.set_drive(ra, "speed", 60), p.status.text()
+        d = _solve(p, "dynamic", 0.5, 1000)
+        t = np.asarray(d["times_s"])
+        kk = np.asarray(d["contacts"]["G1"]["mesh_stiffness_n_per_mm"])
+        late = t >= 0.1
+        if late.sum() < 100:
+            raise AssertionError(f"时变刚度动力学没算完：到 {t[-1]:.4g} s，{p.status.text()}")
+        x = kk[late] - kk[late].mean()
+        spec = np.abs(np.fft.rfft(x))
+        freqs = np.fft.rfftfreq(len(x), t[1] - t[0])
+        peak = float(freqs[1:][np.argmax(spec[1:])])
+        pairs = sorted(set(d["contacts"]["G1"].get("teeth_in_contact", [])))      # 0 = 起步冲击时短暂脱开
+        ok2 = abs(peak - 50.0) <= (freqs[1] - freqs[0]) / 2 + 1e-9 and abs(k1 - 2.8e5) < 1e-6 * 2.8e5 and {1, 2} <= set(pairs)
+        s2 = grab("gear_mesh_dynamic")
+        record("gear_mesh", ok1 and ok2,
+               f"常值 4e5 N/mm 静载 20 N·m：B 转角 {ang:.9f}°（手算 T/(k·r_b2²) = {want:.9f}°），啮合法向力 {fn:.6f} N（手算 T/r_b2 = {20 / rb2:.6f}）；"
+               f"时变刚度：ISO 6336 估 k₁ = {k1:.6g} N/mm（手算 14 × 20 × 1000 = 280000）；A 60 rpm 时啮合刚度频谱主峰 {peak:.3f} Hz（手算 齿数 × 转速 / 60 = 50），接触齿对 {pairs}",
+               [s1, s2])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -1926,7 +2006,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_iftomm, check_controller, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_iftomm, check_controller, check_gear_mesh, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
