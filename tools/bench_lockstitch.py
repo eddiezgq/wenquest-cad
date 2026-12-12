@@ -465,14 +465,15 @@ def check_lockstitch_startup(B):
     B.record("lockstitch_startup", ok, "；".join(notes), shots)
 
 
-def setup_flex(B, p, flex_bodies, n_rpm, revs, steps_per_rev, alpha="0"):
+def setup_flex(B, p, flex_bodies, n_rpm, revs, steps_per_rev, alpha="0", rear=True):
     """柔体整机（细则十五 ⑨–⑬）：上轴前轴承处转动副（驱动 5000 r/min）、后轴承处“点在线上”（面板“加运动副…”）；
     力元还不能挂在柔性零件上（D6a），所以这一算例不加皮带，下轴、旋梭不转"""
     c = _case()
     bid = B._body_of(p, "UpperShaft")["id"]
-    assert p.add_element({"id": "rear_brg", "type": "joint", "joint_type": "point_on_line", "part_i": "Frame",
-                          "part_j": "UpperShaft", "point_mm": [X_REAR, c["HS"], 0.0], "axis": [1.0, 0.0, 0.0]}), p.status.text()
-    p._sync_elements()
+    if rear:                                          # 刚体上轴不加：后支承与前转动副冗余（冗余在升速结束处让 HHT 收不住）
+        assert p.add_element({"id": "rear_brg", "type": "joint", "joint_type": "point_on_line", "part_i": "Frame",
+                              "part_j": "UpperShaft", "point_mm": [X_REAR, c["HS"], 0.0], "axis": [1.0, 0.0, 0.0]}), p.status.text()
+        p._sync_elements()
     for body in flex_bodies:
         assert p.set_flex(B._body_of(p, body)["id"], FLEX_MAT), body
     # 驱动从静止平滑升速（转速按半个余弦在 RAMP s 内升到 n_rpm，再匀速）：柔性零件一下子拉到 5000 r/min 会激起几千 MPa 的假冲击
@@ -619,7 +620,7 @@ def check_lockstitch_flex(B):
         p = B.open_panel()
         try:
             assert p.load_document(e["doc"]) is True, p.status.text()
-            d, secs, bid = setup_flex(B, p, flex, n, 1, 72)
+            d, secs, bid = setup_flex(B, p, flex, n, 1, 72, rear=bool(flex))
             t = np.asarray(d["times_s"])
             runs[tag] = {"t": t, "secs": secs, "tip": np.asarray(d["bodies"]["NeedleBar"]["cm_mm"])[:, 1],
                          "eff": np.asarray(d["motions"]["drive_R_upper"]["effort"]), "flex": d.get("flex", {}).get("UpperShaft")}
