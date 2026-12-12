@@ -70,6 +70,9 @@ jobs:
           $ccx = (Get-ChildItem $dir -Recurse -Filter ccx.exe | Select-Object -First 1).FullName
           if (-not $ccx) { throw "安装目录里没有 ccx.exe" }
           "FAP_CCX=$ccx" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          # 安装包里的 ccx.exe 要同目录的 DLL（OpenBLAS、gfortran 运行库）：不在 PATH 上时不出声就退出（12-12 第一次运行）
+          Split-Path $ccx | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          $env:PATH = (Split-Path $ccx) + ";" + $env:PATH
           & $ccx -v | Select-Object -First 5   # ccx -v 退出码不是 0
           exit 0
       - name: 查求解器与线程
