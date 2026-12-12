@@ -2060,6 +2060,176 @@ def check_bearing():
     record("bearing", ok, "；".join(notes), shots)
 
 
+def check_belt():
+    """皮带（对标 Adams 5.3 Machinery，细则-0.7.6 第十四节 2）：两个带轮 r = 50 mm、中心距 300 mm，F0 = 200 N、每段 k = 500 N/mm、μ = 0.3，
+    面板“加皮带…”。① 主动轮锁住、从动轮负载 5 N·m 静平衡：紧边 − 松边 = T/r = 100 N、紧边 + 松边 = 2F0；
+    ② 负载 12 N·m 超过打滑极限 T_slip = 2F0(e^{μπ}−1)/(e^{μπ}+1)·r：从动轮以 α = (T − T_slip)/J 加速"""
+    import numpy as np
+
+    try:
+        from freecad_addon.gui import mbd_elements as ME
+    except ImportError:
+        return
+    if not hasattr(ME, "BeltDialog"):
+        return
+    e = _asm_env("belt")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -60, -30))
+    _ground(e, fr)
+    a = _abox(e, "A", (60, 60, 10), (-30, -30, 0))
+    b = _abox(e, "B", (160, 160, 20), (220, -80, 0))          # 从动轮重一些：打滑后转得慢，输出点够密
+    _ajoint(e, "RA", "Revolute", fr, a, (0, 0, 0))
+    _ajoint(e, "RB", "Revolute", fr, b, (300, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bodies = {x["id"]: x.get("source", "") for x in p.model["bodies"]}
+        bid = next(k for k, v in bodies.items() if "FreeCAD B" in v)
+        ra = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute" and "FreeCAD A" in bodies.get(j["body_j"], ""))
+        rb = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute" and j["body_j"] == bid)
+        J = _body_of(p, "B")["inertia_kg_m2"]["izz"]
+        dlg = p.belt_dialog()
+        dlg.ji.setCurrentIndex(dlg.ji.findData(ra))
+        dlg.jj.setCurrentIndex(dlg.jj.findData(rb))
+        dlg.ri.setText("50")
+        dlg.rj.setText("50")
+        dlg.cd.setText("0.05")
+        dlg.show()
+        s1 = grab("belt_dialog", dlg)
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        be = dlg.result_element
+        assert p.add_element(be), p.status.text()
+        assert p.add_element({"id": "load", "type": "torque", "body": bid, "point_mm": [300, 0, 10], "frame": "ground",
+                              "tx_n_m": 0.0, "ty_n_m": 0.0, "tz_n_m": 5.0}), p.status.text()
+        assert p.set_drive(ra, "function", "0"), p.status.text()
+        d = _solve(p, "static", 1, 10)
+        mc = d["machinery"][be["id"]]
+        diff, tot = mc["tight_n"][-1] - mc["slack_n"][-1], mc["tight_n"][-1] + mc["slack_n"][-1]
+        ok1 = abs(diff - 100) < 1e-6 * 100 and abs(tot - 400) < 1e-6 * 400
+        # ② 打滑
+        for o in e["doc"].Objects:
+            if getattr(o, "ElementId", None) == "load":
+                o.Active = False
+        assert p.add_element({"id": "load2", "type": "torque", "body": bid, "point_mm": [300, 0, 10], "frame": "ground",
+                              "tx_n_m": 0.0, "ty_n_m": 0.0, "tz_n_m": 12.0}), p.status.text()
+        d = _solve(p, "dynamic", 0.2, 40)
+        t = np.asarray(d["times_s"])
+        w = np.radians(d["measures"][f"speed_{rb}"]["values"])
+        late = t >= 0.1
+        if late.sum() < 5:
+            raise AssertionError(f"打滑动力学没算完：到 {t[-1]:.4g} s，{p.status.text()}")
+        alpha = abs(float(np.polyfit(t[late], w[late], 1)[0]))
+        ee = math.exp(0.3 * math.pi)
+        t_slip = 2 * 200 * (ee - 1) / (ee + 1) * 0.05
+        want = (12 - t_slip) / J
+        ok2 = abs(alpha - want) < 1e-3 * want and ("打滑" in p.status.text() or "slip" in p.status.text())
+        s2 = grab("belt_slip")
+        record("belt", ok1 and ok2, f"静载 5 N·m：紧边 − 松边 {diff:.6f} N（手算 T/r = 100），紧边 + 松边 {tot:.6f} N（手算 2F0 = 400）；"
+               f"负载 12 N·m（打滑极限 {t_slip:.6f} N·m）：从动轮角加速度 {alpha:.6g} rad/s²（手算 (T − T_slip)/J = {want:.6g}）", [s1, s2])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
+def check_chain():
+    """滚子链（对标 Adams 5.3 Machinery，细则-0.7.6 第十四节 3）：11 / 22 齿、节距 12.7 mm，面板“加链…”，主动链轮 60 rpm：
+    链速最大 ωR、最小 ωR·cos(π/11)，R = p / (2 sin(π/11))（多边形效应）"""
+    import numpy as np
+
+    try:
+        from freecad_addon.gui import mbd_elements as ME
+    except ImportError:
+        return
+    if not hasattr(ME, "ChainDialog"):
+        return
+    e = _asm_env("chain")
+    fr = _abox(e, "Frame", (10, 10, 10), (-5, -60, -30))
+    _ground(e, fr)
+    a = _abox(e, "A", (60, 60, 10), (-30, -30, 0))
+    b = _abox(e, "B", (160, 160, 20), (220, -80, 0))
+    _ajoint(e, "RA", "Revolute", fr, a, (0, 0, 0))
+    _ajoint(e, "RB", "Revolute", fr, b, (300, 0, 0))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bodies = {x["id"]: x.get("source", "") for x in p.model["bodies"]}
+        bid = next(k for k, v in bodies.items() if "FreeCAD B" in v)
+        ra = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute" and "FreeCAD A" in bodies.get(j["body_j"], ""))
+        rb = next(j["id"] for j in p.model["joints"] if j["type"] == "revolute" and j["body_j"] == bid)
+        dlg = p.chain_dialog()
+        dlg.ji.setCurrentIndex(dlg.ji.findData(ra))
+        dlg.jj.setCurrentIndex(dlg.jj.findData(rb))
+        dlg.zi.setText("11")
+        dlg.zj.setText("22")
+        dlg.show()
+        s1 = grab("chain_dialog", dlg)
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        ce = dlg.result_element
+        assert p.add_element(ce), p.status.text()
+        assert p.set_drive(ra, "speed", 60), p.status.text()
+        d = _solve(p, "dynamic", 1, 1000)
+        v = np.asarray(d["machinery"][ce["id"]]["chain_speed_mm_s"])
+        R1 = 12.7 / (2 * math.sin(math.pi / 11))
+        w = 2 * math.pi
+        vmax, vmin = w * R1, w * R1 * math.cos(math.pi / 11)
+        ok = abs(v.max() - vmax) < 1e-3 * vmax and abs(v.min() - vmin) < 1e-3 * vmax
+        s2 = grab("chain_speed")
+        record("chain", ok, f"11 齿主动链轮 60 rpm：链速最大 {v.max():.4f} mm/s（手算 ωR = {vmax:.4f}），最小 {v.min():.4f} mm/s"
+               f"（手算 ωR·cos(π/11) = {vmin:.4f}），波动 {1 - v.min() / v.max():.5f}（手算 1 − cos(π/11) = {1 - math.cos(math.pi / 11):.5f}）",
+               [s1, s2])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
+def check_cable():
+    """绳索与滑轮（对标 Adams 5.3 Machinery，细则-0.7.6 第十四节 6）：钢块沿竖直移动副，两股竖直绳吊着（n = 2），
+    面板“加绳索…”（按顺序选 4 个点），EA = 2e5 N：静平衡每股拉力 W/2，钢块下降 W·L0/(4EA)"""
+    try:
+        from freecad_addon.gui import mbd_elements as ME
+    except ImportError:
+        return
+    if not hasattr(ME, "CableDialog"):
+        return
+    e = _asm_env("cable")
+    fr = _abox(e, "Frame", (200, 20, 20), (-100, -10, 1000))
+    _ground(e, fr)
+    blk = _abox(e, "Block", (100, 40, 40), (-50, -20, -20))
+    _ajoint(e, "S", "Slider", fr, blk, (0, 0, 0), (0, 0, 1))
+    e["doc"].recompute()
+    p = open_panel()
+    try:
+        assert p.load_document(e["doc"]) is True, p.status.text()
+        bb = _body_of(p, "Block")
+        jid = next(j["id"] for j in p.model["joints"] if j["type"] == "translational")
+        pts = [{"name": "Frame", "body": "ground", "point_mm": [-50, 0, 1000]}, {"name": "Block", "body": bb["id"], "point_mm": [-50, 0, 0]},
+               {"name": "Block", "body": bb["id"], "point_mm": [50, 0, 0]}, {"name": "Frame", "body": "ground", "point_mm": [50, 0, 1000]}]
+        dlg = p.cable_dialog(pts)
+        dlg.ea.setText("200000")
+        dlg.show()
+        s1 = grab("cable_dialog", dlg)
+        dlg._ok()
+        assert dlg.result_element, dlg.err.text()
+        we = dlg.result_element
+        assert p.add_element(we), p.status.text()
+        d = _solve(p, "static", 1, 10, "-z")
+        W = bb["mass_kg"] * 9.80665
+        L0 = 2100.0
+        y = abs(d["measures"][f"disp_{jid}"]["values"][-1])
+        T = d["machinery"][we["id"]]["tension_n"][-1]
+        want = W * L0 / (4 * 2e5)
+        ok = abs(y - want) < 1e-6 * want and abs(T - W / 2) < 1e-6 * W
+        s2 = grab("cable_static")
+        record("cable", ok, f"两股绳吊 {bb['mass_kg']:.6g} kg：每股拉力 {T:.6f} N（手算 W/2 = {W / 2:.6f}），下降 {y:.9f} mm"
+               f"（手算 W·L0/(4EA) = {want:.9f}）", [s1, s2])
+    finally:
+        p.close()
+        App.closeDocument(e["doc"].Name)
+
+
 def check_error_where():
     """出错在模型上指出（对标 Adams 2.6，细则-0.7.6 第十节）：两轴各装转动副、夹角 30°，加“方向一致”连死，再加驱动——锁死。
     “计算出错”列表里点那一条，模型树选中的正是错误里说的运动副；英文界面列表里没有中文"""
@@ -2156,7 +2326,7 @@ def check_arm_volumes():
 
 def main():
     log("FreeCAD", ".".join(App.Version()[:3]))
-    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_iftomm, check_controller, check_gear_mesh, check_motor, check_bearing, check_error_where, check_volume, check_arm_volumes):
+    for f in (check_dialog, check_force, check_incline, check_cv, check_verify, check_ref_body, check_if_curve, check_gears, check_planetary, check_interactive, check_hht_alpha, check_mode_shape, check_curve_pages, check_live_curves, check_model_tree, check_param_study, check_cad_variables, check_stages, check_field, check_beam_stress, check_clearance, check_materials, check_adams_tutorial, check_flex_beam, check_report_adams, check_iftomm, check_controller, check_gear_mesh, check_motor, check_bearing, check_belt, check_chain, check_cable, check_error_where, check_volume, check_arm_volumes):
         only = os.environ.get("WQ_ONLY")
         if only and f.__name__ not in only.split(","):
             continue
