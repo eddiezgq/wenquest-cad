@@ -491,12 +491,24 @@ class Panel:
         self._QtGui = QtGui
 
     def _place(self):
-        """浮着的面板放到主窗口的右下角（三维视图那一块里），不盖命令区、设计树。"""
+        """浮着的面板放到三维视图那一块（主窗口中间区域）的右下角，不盖命令区、设计树。
+
+        小屏（1024×728）上 760×420 放不下，先缩到中间区域里（12-11 小屏界面测试查出盖住了设计树）。"""
+        from PySide import QtCore
+
         mw = _main()
-        g = mw.geometry()
-        sb = mw.statusBar().height() if mw.statusBar() is not None else 0
-        w, h = self.dock.width(), self.dock.height()
-        self.dock.move(max(g.left(), g.right() - w - 24), max(g.top(), g.bottom() - sb - h - 24))
+        cw = mw.centralWidget()
+        if cw is not None and cw.width() > 0 and cw.height() > 0:
+            r = QtCore.QRect(cw.mapToGlobal(QtCore.QPoint(0, 0)), cw.size())
+        else:
+            r = mw.geometry()
+        m = 12
+        fw = self.dock.frameGeometry().width() - self.dock.width()
+        fh = self.dock.frameGeometry().height() - self.dock.height()
+        w = max(200, min(self.dock.width(), r.width() - 2 * m - fw))
+        h = max(160, min(self.dock.height(), r.height() - 2 * m - fh))
+        self.dock.resize(w, h)
+        self.dock.move(max(r.left() + m, r.right() - w - fw - m), max(r.top() + m, r.bottom() - h - fh - m))
 
     def show(self):
         if self.dock.isFloating() and not self.dock.isVisible():
