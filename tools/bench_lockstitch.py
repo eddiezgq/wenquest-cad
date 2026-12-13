@@ -331,7 +331,7 @@ def setup_elastic(B, p, mp, end, steps, flex=None):
         assert p.set_flex(B._body_of(p, body)["id"], mat), body
     p.gravity.setCurrentIndex(p.gravity.findData("none"))
     # 积分器：有皮带时程序自动选 HHT（α = −0.1），它对转得快、主惯量不等的零件有一阶误差（起动动能多 12 %，细则十五“查出的问题”1）；
-    # Eddie 12-12 15:49 定：这类模型在界面里选 DOP853
+    # Eddie 12-12 15:49 定：这类模型在界面里选 DOP853。ADR-0238（12-13）已根治，bench-mbd 输入 ls_integ=HHT 时按自动选的 HHT 验
     p.integ.setCurrentIndex(p.integ.findData(os.environ.get("WQ_LS_INTEG", "DOP853")))
     t0 = time.time()
     p.kind.setCurrentIndex(p.kind.findData("dynamic"))

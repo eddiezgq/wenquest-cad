@@ -21,6 +21,9 @@ on:
       max_wait:
         description: 宏最长运行秒数（平缝机整机约 3600）
         default: "1800"
+      ls_integ:
+        description: 平缝机起动用的积分器（DOP853 / HHT；ADR-0238 后 HHT 也应过）
+        default: DOP853
 permissions:
   contents: read
 jobs:
@@ -73,6 +76,7 @@ jobs:
           WQ_ARM_OUT: ${{ runner.temp }}\arm
           WQ_DIAG_STEP: ${{ github.workspace }}\kit\docs\诊断\j1舵盘法兰-读回.step
           WQ_ONLY: ${{ inputs.only }}
+          WQ_LS_INTEG: ${{ inputs.ls_integ }}
           WQ_LS_DIR: ${{ github.workspace }}\ai\examples\wenquest-mbd\06-lockstitch
           WQ_LIB_DATA: ${{ github.workspace }}\ai\data\library
         run: |
