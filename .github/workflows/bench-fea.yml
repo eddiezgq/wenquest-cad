@@ -1,6 +1,7 @@
 # 问渠有限元服务器实测（freecad-ai-parts docs/wenquest-fea/细则-F1.md 第五节第 5 步；12-08 Eddie：“能在服务器验证的就不要本机验证”）。
 # 从本仓库发布版取问渠 CAD 安装包（不重新打包），静默安装，把 AI 工作台换成 freecad-ai-parts 待测提交，
 # 用安装包自带的 Python、CalculiX、Gmsh 跑 F1 安全底线的回归题（书例，逐条对手算 / 解析解）。手动运行。
+# ccx_from=freecad：求解器换成 FreeCAD 发布包里的 CalculiX（细则-F4：安装包下一版改带 2.21 之前，用它验接触题）。
 name: Benchmark FEA
 on:
   workflow_dispatch:
@@ -17,6 +18,12 @@ on:
           tests/test_fea_safety_floor_rigid.py tests/test_fea_safety_floor_buckling.py
           tests/test_fea_safety_floor_temp.py tests/test_fea_safety_floor_dynamics.py
           tests/test_fea_f5.py::test_sdof_harmonic_amplification tests/test_fea_f5.py::test_sdof_step_load
+      ccx_from:
+        description: 求解器来源：installer = 安装包自带；freecad = 换成 FreeCAD 发布包里的 CalculiX（细则-F4 决定 3：验 2.21）
+        default: installer
+      freecad_tag:
+        description: ccx_from=freecad 时用的 FreeCAD 发布版标签
+        default: "1.0.2"
 permissions:
   contents: read
 jobs:
@@ -55,6 +62,21 @@ jobs:
           "AILIB=$($lib.FullName)" >> $env:GITHUB_ENV
           "WQENV=$env_" >> $env:GITHUB_ENV
           Write-Host "装在 $dir；Python $py；AI 工作台 $($lib.FullName)"
+      - name: 换成 FreeCAD 发布包里的 CalculiX
+        if: inputs.ccx_from == 'freecad'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.freecad_tag }}" --repo FreeCAD/FreeCAD --pattern "*Windows*x86_64*.7z" --dir fc
+          if ($LASTEXITCODE -ne 0) { gh release view "${{ inputs.freecad_tag }}" --repo FreeCAD/FreeCAD --json assets --jq '.assets[].name'; throw "取不到 FreeCAD 发布包" }
+          Get-ChildItem fc | Format-Table Name, Length
+          $a = (Get-ChildItem fc -Filter *.7z | Select-Object -First 1).FullName
+          7z x -y -bso0 -ofcx $a
+          $ccx = Get-ChildItem fcx -Recurse -Filter ccx.exe | Select-Object -First 1
+          if (-not $ccx) { throw "FreeCAD 发布包里没有 ccx.exe" }
+          Write-Host "CalculiX: $($ccx.FullName)"
+          "FAP_CCX_SWAP=$($ccx.FullName)" >> $env:GITHUB_ENV
       - name: 用安装包的求解器跑回归题
         shell: pwsh
         working-directory: ai
@@ -65,6 +87,7 @@ jobs:
           $env:PYTHONPATH = "$env:AILIB"                   # 装进去的那份（与 tests 同一提交）；要验的是安装包的 Python、CalculiX、Gmsh
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\bench" | Out-Null
           Remove-Item Env:FAP_CCX -ErrorAction SilentlyContinue
+          if ($env:FAP_CCX_SWAP) { $env:FAP_CCX = $env:FAP_CCX_SWAP; $env:PATH = "$(Split-Path $env:FAP_CCX_SWAP);$env:PATH" }   # ccx_from=freecad
           & $env:PY -c "import analysis, sys; from analysis.common.solvers import find_ccx, ccx_version; c = find_ccx(); print('analysis from', analysis.__file__); print('ccx', c, ccx_version(c) if c else None); sys.exit(0 if c else 1)"
           if ($LASTEXITCODE -ne 0) { throw "安装包里找不到 CalculiX" }
           & $env:PY -m pip install -q pytest
