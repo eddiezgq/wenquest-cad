@@ -19,7 +19,7 @@ on:
           tests/test_fea_safety_floor_temp.py tests/test_fea_safety_floor_dynamics.py
           tests/test_fea_f5.py::test_sdof_harmonic_amplification tests/test_fea_f5.py::test_sdof_step_load
       ccx_from:
-        description: 求解器来源：installer = 安装包自带；freecad = 换成 FreeCAD 发布包里的 CalculiX（细则-F4 决定 3：验 2.21）
+        description: 求解器来源：installer = 安装包自带；freecad = 换成 FreeCAD 发布包里的 CalculiX；msys2 = MSYS2 的 CalculiX（细则-F4 偏差 1：找一份过接触自检的 Windows 编译）
         default: installer
       freecad_tag:
         description: ccx_from=freecad 时用的 FreeCAD 发布版标签
@@ -77,6 +77,20 @@ jobs:
           if (-not $ccx) { throw "FreeCAD 发布包里没有 ccx.exe" }
           Write-Host "CalculiX: $($ccx.FullName)"
           "FAP_CCX_SWAP=$($ccx.FullName)" >> $env:GITHUB_ENV
+      - uses: msys2/setup-msys2@v2
+        if: inputs.ccx_from == 'msys2'
+        with:
+          msystem: UCRT64
+          update: false
+      - name: 换成 MSYS2 的 CalculiX
+        if: inputs.ccx_from == 'msys2'
+        shell: msys2 {0}
+        run: |
+          pacman -Ss calculix || true
+          pacman -S --noconfirm mingw-w64-ucrt-x86_64-calculix-ccx || pacman -S --noconfirm mingw-w64-ucrt-x86_64-calculix
+          ls /ucrt64/bin | grep -i ccx
+          ccx=$(ls /ucrt64/bin/ccx*.exe | head -1)
+          echo "FAP_CCX_SWAP=$(cygpath -w "$ccx")" >> "$GITHUB_ENV"
       - name: 用安装包的求解器跑回归题
         shell: pwsh
         working-directory: ai
