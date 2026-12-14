@@ -303,6 +303,14 @@ def register():
     Gui.addCommand("WQ_HalfSection", HalfSectionCommand())
     Gui.addCommand("WQ_BrokenOutSection", BrokenOutCommand())
     Gui.addCommand("WQ_HoleCallout", HoleCalloutCommand())
+    # 质量 + CAD（细则-质量特性-38c）：检验气泡、特性清单、质量服务器
+    from .charballoons import BalloonsCommand, ExportCommand, PushCommand, ResultsCommand, ServerCommand
+
+    Gui.addCommand("WQ_InspectionBalloons", BalloonsCommand())
+    Gui.addCommand("WQ_ExportCharacteristics", ExportCommand())
+    Gui.addCommand("WQ_SendCharacteristics", PushCommand())
+    Gui.addCommand("WQ_InspectionResults", ResultsCommand())
+    Gui.addCommand("WQ_QualityServer", ServerCommand())
     # 第十九轮（细则-对标SW-19）：选择过滤器、移动 / 替换面、分割 / 移动复制实体、拖动改尺寸、凸轮 / 铰链 / 槽口
     from .directedit import MoveFaceCommand, ReplaceFaceCommand
     from .instant3d import Instant3DCommand
