@@ -139,7 +139,8 @@ def test_balloons_export_push_and_colours():
     req = fake.seen[0]
     assert req.full_url == "https://quality.example/api/integration/v1/characteristics"
     assert req.get_header("Authorization") == "Bearer wqo_test_token"
-    assert json.loads(req.data)["doc"]["characteristics"][0]["no"] == "2"
+    sent = json.loads(req.data)["doc"]["characteristics"]
+    assert [c["no"] for c in sent] == sorted(nos.values(), key=int)                       # 按气泡号排
     fake = _Fake({"report": "FAI-00001", "results": {nos["Hole"]: "fail", nos[flat.Name]: "pass"}})
     res = CB.pull_results(page, opener=fake)
     assert "drawing_no=" in fake.seen[0].full_url and res[nos["Hole"]] == "fail"
