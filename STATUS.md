@@ -9,13 +9,13 @@
 ## 下一步
 - 对标 SolidWorks：对标表现状 有 81、半 11、无 3，记录见 `docs/对标-SolidWorks.md` 和 `docs/细则-对标SW-*.md`；剩下的要国标原文（3.10、5.13）、DWG 许可（6.13、10.5）或定为 C 档，等 Eddie 定。
 - 第十四轮塑料填充（10.12）：Linux 服务器验收全过；Windows 服务器验不了（WSL1），等 Eddie 定怎么验。
-- 质量 + CAD 38c（`docs/细则-质量特性-38c.md`）：检验气泡、特性清单 JSON / QIF 导出、推送质量服务器、取回结果上色已做（分支 38c-quality-chars，等界面 CI）；服务器一侧 wenquest-ops PR #182。
+- 质量 + CAD 38c（`docs/细则-质量特性-38c.md`）：检验气泡、特性清单 JSON / QIF 导出、推送质量服务器、取回结果上色已完成，界面 CI 三遍全绿；服务器一侧 wenquest-ops #182 已合并。
 - 打包：两次至少隔一周、只在 Eddie 说要时出；下次出包要带：MSYS2 CalculiX 2.23（过接触自检）、问渠 CAM 补丁 31–44、AI 固定提交 ≥ 25d46c6、安装包写问渠 CAM 提交号。
 ## 卡点
 - 无（安装包历次失败原因已修，见历史记录）。
 ## 跨仓库需求
 - → WenQuest：缝纫机网页书旋梭相位与齿轮节圆半径（20.667 / 10.333）请改 proto_lockstitch.py、虚拟样机页与实验 5-1。
-- ← wenquest-ops 38c：已做，见上。
+- ← wenquest-ops 38c：已完成，见上。
 - ← freecad-ai-parts M51：出包带 MSYS2 CalculiX 2.23，出包前跑 `tests/test_fea_contact_f4.py::test_solver_selftest_runs_on_this_ccx`。
 - ← freecad-ai-parts M49：问渠 CAM 补丁 31–44 随下个测试版整包编译验证（36、37、42 是 C++）。
 - → freecad-ai-parts：AI 设计零件出图改用国标图框并自动填标题栏（对标表 T6）。
