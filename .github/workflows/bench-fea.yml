@@ -105,7 +105,7 @@ jobs:
           & $env:PY -c "import analysis, sys; from analysis.common.solvers import find_ccx, ccx_version; c = find_ccx(); print('analysis from', analysis.__file__); print('ccx', c, ccx_version(c) if c else None); sys.exit(0 if c else 1)"
           if ($LASTEXITCODE -ne 0) { throw "安装包里找不到 CalculiX" }
           & $env:PY -m pip install -q pytest
-          $t = "${{ inputs.tests }}" -split '\s+' | Where-Object { $_ }
+          $t = @("${{ inputs.tests }}" -split '\s+' | Where-Object { $_ })      # @()：只有一道题时也是数组（否则展开成一个个字符）
           & $env:PY -m pytest -v -p no:cacheprovider --junitxml "$env:RUNNER_TEMP\bench\junit.xml" @t 2>&1 | Tee-Object "$env:RUNNER_TEMP\bench\log.txt"
           if ($LASTEXITCODE -ne 0) { throw "有没过的题，见 log.txt" }
       - name: 结果
