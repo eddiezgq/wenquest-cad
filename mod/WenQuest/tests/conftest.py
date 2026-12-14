@@ -27,3 +27,12 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "gui" in item.keywords:
             item.add_marker(skip)
+
+
+def pytest_runtest_logreport(report):
+    """界面里跑时 FreeCAD 把 sys.stdout 接到了报告视图，CI 日志里看不到失败原因：失败的直接写到进程的 stderr（2 号描述符）。"""
+    if report.failed and _gui_up():
+        try:
+            os.write(2, ("\nFAILED {}\n{}\n".format(report.nodeid, report.longreprtext)).encode("utf-8", "replace"))
+        except Exception:
+            pass

@@ -32,15 +32,9 @@ def _plate(doc):
 
 
 def _page_with_view(doc, src):
-    import FreeCAD
+    from test_round17_gui import _page, _view
 
-    from test_round17_gui import _view
-
-    page = doc.addObject("TechDraw::DrawPage", "Page")
-    tmpl = doc.addObject("TechDraw::DrawSVGTemplate", "Template")
-    tmpl.Template = FreeCAD.getResourceDir() + "Mod/TechDraw/Templates/A3_Landscape_blank.svg"
-    page.Template = tmpl
-    doc.recompute()
+    page = _page(doc)
     return page, _view(page, src, (0, 0, 1), x=150, y=150, name="Top")
 
 
