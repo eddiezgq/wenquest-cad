@@ -6,7 +6,9 @@ REF=${1:-v7.1}
 W=$(pwd)
 echo "== uname: $(uname -a)"
 echo "== blueCFD 启动脚本"
-cat /c/PROGRA~1/blueCFD-Core-2020/blueCFD-Core_MSys2_mingw64.bat 2>&1 | head -60
+sed -n 60,200p /c/PROGRA~1/blueCFD-Core-2020/blueCFD-Core_MSys2_mingw64.bat 2>&1
+sed -n 40,112p /c/PROGRA~1/blueCFD-Core-2020/OpenFOAM-8/etc/config.sh/settings 2>&1
+grep -n "bashrc\|OpenFOAM\|WM_" /etc/profile /c/PROGRA~1/blueCFD-Core-2020/msys64/*.bat 2>/dev/null | head -40
 echo "== msys profile.d 里和 OpenFOAM 有关的"
 grep -l -i "openfoam\|bluecfd" /etc/profile.d/* /etc/bash.bashrc /etc/profile 2>/dev/null
 for f in $(grep -l -i "openfoam\|bluecfd" /etc/profile.d/* /etc/bash.bashrc 2>/dev/null); do echo "--- $f"; head -60 "$f"; done
@@ -18,7 +20,14 @@ for f in /etc/bashrc /home/*/OpenFOAM/*/etc/bashrc /*/OpenFOAM-*/etc/bashrc /c/P
 BRC=$(ls -d /c/PROGRA~1/blueCFD-Core-2020/OpenFOAM-*/etc/bashrc /*/OpenFOAM-*/etc/bashrc 2>/dev/null | head -1)
 echo "== 用 $BRC"
 [ -n "$BRC" ] || { echo "没找到 OpenFOAM 的 bashrc"; ls / /c/PROGRA~1/blueCFD-Core-2020 2>&1 | head -60; exit 2; }
-source "$BRC"
+# blueCFD 的 OpenFOAM 要 WM_OSTYPE=MSwindows 才认 MINGW64（默认 POSIX 时报“不支持的系统”）；MPI 用 MS-MPI
+for args in "WM_OSTYPE=MSwindows WM_MPLIB=MSMPI" "WM_OSTYPE=MSwindows WM_MPLIB=MSMPI WM_TARGET_ARCH=mingw_w64" "WM_OSTYPE=MSwindows WM_MPLIB=dummy WM_TARGET_ARCH=mingw_w64"; do
+  ( set +u; source "$BRC" $args >/dev/null 2>&1; echo "试 [$args] → WM_OPTIONS=$WM_OPTIONS" )
+done
+for args in "WM_OSTYPE=MSwindows WM_MPLIB=MSMPI" "WM_OSTYPE=MSwindows WM_MPLIB=MSMPI WM_TARGET_ARCH=mingw_w64"; do
+  set +u; source "$BRC" $args >/dev/null 2>&1
+  case "$WM_OPTIONS" in mingw*) echo "用 [$args]"; break;; esac
+done
 echo "WM_PROJECT_VERSION=$WM_PROJECT_VERSION WM_OPTIONS=$WM_OPTIONS FOAM_USER_APPBIN=$FOAM_USER_APPBIN"
 which wmake gcc g++ git 2>&1
 [ -d src ] || git clone -q --depth 1 --branch "$REF" https://github.com/krebeljk/openInjMoldSim.git src
