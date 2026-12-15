@@ -73,6 +73,7 @@ jobs:
             tail -15 $W/out/test$v.txt
             find $W/t$v -name "log.*" -newer $W/out/build$v.txt | head -3 | xargs -r tail -n 30 >> $W/out/test$v.txt
           done
+          python3 kit/tools/moldflow_compare.py $W/t7 $W/t8 > $W/out/compare.txt 2>&1; tail -60 $W/out/compare.txt
           true
       - uses: actions/upload-artifact@v4
         if: always()
