@@ -246,3 +246,13 @@ def test_windows_paths_to_wsl():
     if os.name != "nt":
         assert MF.default_base() is None
 
+
+
+def test_bluecfd_command(monkeypatch):
+    """细则-对标SW-22 第七节：Windows 原生（blueCFD-Core）的命令行：MSYS2 的 bash，算例路径换成 /c/… 的写法。"""
+    assert MF._win_to_msys("C:\\Users\\me\\WenQuestFill\\a b") == "/c/Users/me/WenQuestFill/a b"
+    monkeypatch.delenv("WQ_MOLDFLOW_RUN", raising=False)
+    monkeypatch.setattr(MF, "BACKEND", "bluecfd")
+    cmd = MF.command("D:\\work\\case1", "bash ./Allrun")
+    assert cmd[0].endswith("env.exe") and "MSYSTEM=MINGW64" in cmd and cmd[-3:-1] == ["-l", "-c"]
+    assert "cd /d/work/case1;" in cmd[-1] and cmd[-1].endswith("bash ./Allrun")

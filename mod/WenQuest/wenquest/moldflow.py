@@ -446,7 +446,7 @@ def default_base():
     r"""Windows 上算例默认放在 WSL 自己的文件系统里（\\wsl$\<发行版>\<家目录>\WenQuestFill）：
     放在 C 盘（/mnt/c）时求解器每一步都往 Windows 盘上写小文件，又慢又曾把 GitHub 的 Windows 服务器拖到失联（细则-14 偏差 11）。
     取不到 WSL 家目录（没装 WSL）时返回 None。不是 Windows 也返回 None。"""
-    if os.name != "nt":
+    if os.name != "nt" or BACKEND != "wsl":
         return None
     d = wsl_distro()
     if d not in _WSL_HOME:
@@ -461,11 +461,42 @@ def default_base():
     return None if h is None else "\\\\wsl$\\" + d + h.replace("/", "\\") + "\\WenQuestFill"
 
 
-# OpenFOAM 的环境脚本；默认 OpenFOAM 7。细则-对标SW-22：预研 OpenFOAM 8（blueCFD-Core 2020-1 的版本）时换掉
-OF_BASHRC = os.environ.get("WQ_OPENFOAM_BASHRC", "/opt/openfoam7/etc/bashrc")
+# 细则-对标SW-22 第七节：Windows 上不用 WSL、直接用 blueCFD-Core 2020-1（OpenFOAM 8 的 Windows 原生版，MSYS2 / MinGW）。
+# 装了 blueCFD（WQ_BLUECFD，默认 C:\PROGRA~1\blueCFD-Core-2020）就用它，没装才走 WSL；WQ_MOLDFLOW_BACKEND=wsl / bluecfd 可强制。
+BLUECFD = os.environ.get("WQ_BLUECFD", "C:\\PROGRA~1\\blueCFD-Core-2020")
+
+
+def _bluecfd_bin(name):
+    return os.path.join(BLUECFD, "msys64", "usr", "bin", name)
+
+
+def _backend():
+    b = os.environ.get("WQ_MOLDFLOW_BACKEND", "")
+    if b:
+        return b
+    if os.name != "nt":
+        return "posix"
+    return "bluecfd" if os.path.exists(_bluecfd_bin("bash.exe")) else "wsl"
+
+
+BACKEND = _backend()
+
+
+def _win_to_msys(p):
+    r"""Windows 路径 → MSYS2 里的路径：C:\a\b → /c/a/b。"""
+    p = os.path.abspath(p) if os.name == "nt" else p
+    if len(p) > 1 and p[1] == ":":
+        return "/" + p[0].lower() + p[2:].replace("\\", "/")
+    return p.replace("\\", "/")
+
+
+# OpenFOAM 的环境脚本；Linux / WSL 默认 OpenFOAM 7，blueCFD 是 OpenFOAM 8（要带上它的 Windows 设定）
+OF_BASHRC = os.environ.get("WQ_OPENFOAM_BASHRC") or (
+    _win_to_msys(os.path.join(BLUECFD, "OpenFOAM-8", "etc", "bashrc"))
+    + " WM_OSTYPE=MSwindows WM_MPLIB=MSMPI WM_TARGET_ARCH=mingw_w64" if BACKEND == "bluecfd" else "/opt/openfoam7/etc/bashrc")
 # OpenFOAM 8 版（tools/moldflow_of8.patch）把 OpenFOAM 7 的模具壁面换热边界条件原样带进求解器，改名
 # mojExternalWallHeatFluxTemperature（OpenFOAM 8 自带的同名条件不认 kappaMethod lookup）
-OF_MAJOR = int(os.environ.get("WQ_OPENFOAM_VERSION", "7"))
+OF_MAJOR = int(os.environ.get("WQ_OPENFOAM_VERSION", "8" if BACKEND == "bluecfd" else "7"))
 WALL_BC = "mojExternalWallHeatFluxTemperature" if OF_MAJOR >= 8 else "externalWallHeatFluxTemperature"
 
 
@@ -475,6 +506,10 @@ def command(case, cmd):
     inner = f"source {OF_BASHRC} >/dev/null 2>&1; cd {shlex.quote(case)}; {cmd}"
     if tmpl:
         return shlex.split(tmpl.format(case=case, cmd=shlex.quote(inner)))
+    if BACKEND == "bluecfd":
+        inner = f"source {OF_BASHRC} >/dev/null 2>&1; cd {shlex.quote(_win_to_msys(case))}; {cmd}"
+        # MSYS2 的登录 shell 要 MSYSTEM=MINGW64 才把 MinGW 的编译器和库放进 PATH
+        return [_bluecfd_bin("env.exe"), "MSYSTEM=MINGW64", "CHERE_INVOKING=1", "/usr/bin/bash", "-l", "-c", inner]
     if os.name == "nt":
         wcase = _win_to_wsl(case)
         inner = f"source {OF_BASHRC} >/dev/null 2>&1; cd {shlex.quote(wcase)}; {cmd}"
@@ -492,7 +527,7 @@ def available():
     except Exception as e:
         return False, str(e)
     out = (r.stdout or "").strip().splitlines()
-    if r.returncode == 0 and out and out[0].endswith("openInjMoldSim"):
+    if r.returncode == 0 and out and out[0].endswith(("openInjMoldSim", "openInjMoldSim.exe")):
         return True, "OpenFOAM " + (out[-1] if len(out) > 1 else "?")
     return False, (r.stderr or r.stdout or "").strip()[-400:] or f"rc={r.returncode}"
 

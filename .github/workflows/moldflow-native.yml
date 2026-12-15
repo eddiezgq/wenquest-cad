@@ -73,7 +73,8 @@ jobs:
             tail -15 $W/out/test$v.txt
             find $W/t$v -name "log.*" -newer $W/out/build$v.txt | head -3 | xargs -r tail -n 30 >> $W/out/test$v.txt
           done
-          python3 kit/tools/moldflow_compare.py $W/t7 $W/t8 > $W/out/compare.txt 2>&1; tail -60 $W/out/compare.txt
+          for v in 7 8; do python3 kit/tools/moldflow_compare.py --dump $W/t$v $W/out/linux-of$v.json > $W/out/dump$v.txt 2>&1; done
+          python3 kit/tools/moldflow_compare.py $W/out/linux-of7.json $W/out/linux-of8.json > $W/out/compare.txt 2>&1; tail -60 $W/out/compare.txt
           true
       - uses: actions/upload-artifact@v4
         if: always()
@@ -128,6 +129,24 @@ jobs:
           $env:CHERE_INVOKING = '1'; $env:MSYSTEM = 'MINGW64'
           & $bash.FullName -l -c "cd '$($env:GITHUB_WORKSPACE -replace '\\','/')' && bash kit/tools/moldflow_win_build.sh '${{ inputs.ref }}' > out/win-build.txt 2>&1; echo rc=\$? >> out/win-build.txt"
           Get-Content out/win-build.txt -Tail 120
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Windows 原生跑直条（问渠的 test_moldflow.py，走 blueCFD 后端，不用 WSL）
+        if: always()
+        shell: pwsh
+        timeout-minutes: 90
+        env:
+          WQ_MOLDFLOW_BACKEND: bluecfd
+        run: |
+          pip install -q numpy pytest
+          $t0 = Get-Date
+          python -m pytest -v -p no:cacheprovider --basetemp=tw -k "strip_ or bluecfd or case_files" kit/mod/WenQuest/tests/test_moldflow.py *> out/test-win.txt
+          "win strip tests rc=$LASTEXITCODE $([int]((Get-Date)-$t0).TotalSeconds)s" | Tee-Object -Append out/test-win.txt
+          Get-Content out/test-win.txt -Tail 30
+          Get-ChildItem tw -Recurse -Filter "log.*" -ErrorAction SilentlyContinue | Select-Object -First 4 | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName -Tail 25 } | Out-File -Append out/test-win.txt
+          python kit/tools/moldflow_compare.py --dump tw out/win-of8.json *> out/dump-win.txt
+          Get-Content out/dump-win.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
