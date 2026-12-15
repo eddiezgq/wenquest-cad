@@ -17,6 +17,12 @@ on:
       max_wait:
         description: 宏最多跑几秒（F3 的 2.6 百万单元要 5 小时左右）
         default: "13000"
+      lang:
+        description: 界面语言 zh / en（细则-F4：中英两种界面各验一次）
+        default: zh
+      ccx_from:
+        description: 求解器来源：installer = 安装包自带；msys2 = MSYS2 的 CalculiX 2.23（过了接触自检；细则-F4 的 6.2、6.4 行要用它）
+        default: installer
 permissions:
   contents: read
 jobs:
@@ -48,6 +54,19 @@ jobs:
         run: |
           python -m freecad_addon.bundle "$env:RUNNER_TEMP\ailib"
           if ($LASTEXITCODE -ne 0) { throw "bundle" }
+      - uses: msys2/setup-msys2@v2
+        if: inputs.ccx_from == 'msys2'
+        with:
+          msystem: UCRT64
+          update: false
+      - name: 换成 MSYS2 的 CalculiX
+        if: inputs.ccx_from == 'msys2'
+        shell: msys2 {0}
+        run: |
+          pacman -S --noconfirm mingw-w64-ucrt-x86_64-calculix-ccx || pacman -S --noconfirm mingw-w64-ucrt-x86_64-calculix
+          ccx=$(ls /ucrt64/bin/ccx*.exe | head -1)
+          echo "FAP_CCX=$(cygpath -w "$ccx")" >> "$GITHUB_ENV"
+          echo "FAP_CCX_DIR=$(cygpath -w /ucrt64/bin)" >> "$GITHUB_ENV"
       - name: 安装、在问渠 CAD 界面里逐行验收
         shell: pwsh
         env:
@@ -55,8 +74,9 @@ jobs:
           PYTHONUTF8: "1"
           FAP_ACCEPT_OUT: ${{ runner.temp }}\accept
           FAP_ACCEPT_ROWS: ${{ inputs.rows }}
-          FAP_LANG: zh            # 问渠的按钮、面板、提示用中文（截图给中文帮助用）
+          FAP_LANG: ${{ inputs.lang }}      # 问渠的按钮、面板、提示的语言（截图给中 / 英文帮助用）
         run: |
+          if ($env:FAP_CCX_DIR) { $env:PATH = "$env:FAP_CCX_DIR;$env:PATH" }      # ccx_from=msys2：FAP_CCX 指过去，DLL 在同一目录
           New-Item -ItemType Directory -Force $env:FAP_ACCEPT_OUT | Out-Null
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $mods = (Resolve-Path kit\mod\WenQuest).Path + ";" + (Resolve-Path kit\mod\WenQuestSheetMetal).Path

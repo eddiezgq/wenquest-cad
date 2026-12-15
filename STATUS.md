@@ -16,7 +16,7 @@
 ## 跨仓库需求
 - → WenQuest：缝纫机网页书旋梭相位与齿轮节圆半径（20.667 / 10.333）请改 proto_lockstitch.py、虚拟样机页与实验 5-1。
 - ← wenquest-ops 38c：已完成，见上。
-- ← freecad-ai-parts M51：出包带 MSYS2 CalculiX 2.23，出包前跑 `tests/test_fea_contact_f4.py::test_solver_selftest_runs_on_this_ccx`。
+- ← freecad-ai-parts M51：出包带 MSYS2 CalculiX 2.23，出包前跑 `tests/test_fea_contact_f4.py::test_solver_selftest_runs_on_this_ccx`；`accept-fea.yml` 加了 `lang`（zh / en）、`ccx_from=msys2`（12-15 M51，细则-F4 界面验收 6.2、6.4 行用）。
 - ← freecad-ai-parts M49：问渠 CAM 补丁 31–44 随下个测试版整包编译验证（36、37、42 是 C++）。
 - → freecad-ai-parts：AI 设计零件出图改用国标图框并自动填标题栏（对标表 T6）。
 - → cad-kernel-ai-textbook：补丁 03 说明加“兼容影响”（钣金插件 BendDirection.from_face）。
