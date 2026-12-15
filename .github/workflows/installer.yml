@@ -298,6 +298,38 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "WenQuestApps 的 Python 包" }
           & "$Env\python.exe" -c "import fastapi, uvicorn, scipy, shapely, gerbonara, manifold3d, ezdxf; print('APPS-OK')"
           if ($LASTEXITCODE -ne 0) { throw "WenQuestApps 的 Python 包导入失败" }
+      # 0.20（freecad-ai-parts M51 细则-F4）：conda 的 CalculiX 2.21 Windows 包接触算错，安装包另带 MSYS2 的 CalculiX 2.23，
+      # 放 env\Library\ccx（ccx.exe 连同它要的 DLL，同一目录先找，不和 conda 的 DLL 混）；问渠启动时优先指向它。出包前过接触自检。
+      - uses: msys2/setup-msys2@v2
+        if: steps.build.outputs.finished == 'true'
+        with:
+          msystem: UCRT64
+          update: false
+      - name: 带上 MSYS2 的 CalculiX 2.23（ccx 与它的 DLL）
+        if: steps.build.outputs.finished == 'true'
+        shell: msys2 {0}
+        run: |
+          set -e
+          pacman -S --noconfirm mingw-w64-ucrt-x86_64-calculix-ccx || pacman -S --noconfirm mingw-w64-ucrt-x86_64-calculix
+          ccx=$(ls /ucrt64/bin/ccx*.exe | head -1)
+          dst=$(cygpath -u 'D:\wqcad\FreeCAD\.pixi\envs\default\Library\ccx')
+          mkdir -p "$dst"
+          cp "$ccx" "$dst/ccx.exe"
+          ldd "$ccx" | awk '/\/ucrt64\// {print $3}' | sort -u | while read d; do cp "$d" "$dst/"; done
+          pacman -Qs calculix | tee "$dst/VERSION.txt"
+          ls "$dst"
+      - name: CalculiX 接触自检（freecad-ai-parts tests/test_fea_contact_f4.py 用的同一个自检）
+        if: steps.build.outputs.finished == 'true'
+        shell: pwsh
+        run: |
+          $Env = "$env:ROOT\FreeCAD\.pixi\envs\default"
+          $ccx = "$Env\Library\ccx\ccx.exe"
+          if (-not (Test-Path $ccx)) { throw "没有 $ccx" }
+          $env:PYTHONPATH = "$env:ROOT\freecad-ai-parts"; $env:PYTHONUTF8 = "1"
+          # 把打包机上的 MSYS2 从 PATH 拿掉，确认 ccx 只靠自己目录里的 DLL 就能跑
+          $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -notmatch 'msys64' }) -join ';'
+          & "$Env\python.exe" -c "import sys, json; from analysis.fea.ccx_selftest import contact_selftest; r = contact_selftest(sys.argv[1]); print(json.dumps(r, ensure_ascii=False, default=str)); sys.exit(0 if r.get('ok') is True else 1)" $ccx
+          if ($LASTEXITCODE -ne 0) { throw "CalculiX 2.23 接触自检没过" }
       - name: 换上打过补丁的 OCCT（0.3.7），换前换后各跑一次 TestPartApp
         if: steps.build.outputs.finished == 'true'
         shell: pwsh
@@ -425,4 +457,4 @@ jobs:
           $tag = "v${{ inputs.version }}"
           # 12-01：说明放在 .github/release-notes.md 用 --notes-file 传——写在命令行里时，弯引号会被 PowerShell 当成字符串的引号，把说明截断（0.7.0-beta 第二次出包就因此没发出去）
           (Get-Content -Raw -Encoding utf8 "$env:GITHUB_WORKSPACE\kit\.github\release-notes.md").Replace("{ai_commit}", "${{ inputs.ai_commit }}") | Set-Content -Encoding utf8 out\notes.md
-          gh release create $tag --repo ${{ github.repository }} --prerelease --title "问渠 CAD ${{ inputs.version }}（测试版）" --notes-file out\notes.md (Get-ChildItem out\*.exe, out\*.sha256, out\book-regress.json -ErrorAction SilentlyContinue | ForEach-Object FullName)
+          gh release create $tag --repo ${{ github.repository }} --target ${{ github.sha }} --prerelease --title "问渠 CAD ${{ inputs.version }}（测试版）" --notes-file out\notes.md (Get-ChildItem out\*.exe, out\*.sha256, out\book-regress.json -ErrorAction SilentlyContinue | ForEach-Object FullName)
