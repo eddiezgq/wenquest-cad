@@ -5,6 +5,13 @@ set +e
 REF=${1:-v7.1}
 W=$(pwd)
 echo "== uname: $(uname -a)"
+echo "== blueCFD 启动脚本"
+cat /c/PROGRA~1/blueCFD-Core-2020/blueCFD-Core_MSys2_mingw64.bat 2>&1 | head -60
+echo "== msys profile.d 里和 OpenFOAM 有关的"
+grep -l -i "openfoam\|bluecfd" /etc/profile.d/* /etc/bash.bashrc /etc/profile 2>/dev/null
+for f in $(grep -l -i "openfoam\|bluecfd" /etc/profile.d/* /etc/bash.bashrc 2>/dev/null); do echo "--- $f"; head -60 "$f"; done
+echo "== wmake/rules"; ls /c/PROGRA~1/blueCFD-Core-2020/OpenFOAM-8/wmake/rules
+echo "== bashrc 里 WM_ 设定"; grep -n "WM_OSTYPE\|WM_ARCH\|WM_COMPILER=\|MINGW\|MSwindows\|uname" /c/PROGRA~1/blueCFD-Core-2020/OpenFOAM-8/etc/bashrc /c/PROGRA~1/blueCFD-Core-2020/OpenFOAM-8/etc/config.sh/settings 2>/dev/null | head -60
 echo "== 找 OpenFOAM 环境脚本"
 ROOT=$(cd /; pwd -W 2>/dev/null)
 for f in /etc/bashrc /home/*/OpenFOAM/*/etc/bashrc /*/OpenFOAM-*/etc/bashrc /c/PROGRA~1/blueCFD-Core-2020/OpenFOAM-*/etc/bashrc; do [ -f "$f" ] && echo "  $f"; done

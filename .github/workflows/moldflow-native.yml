@@ -93,7 +93,19 @@ jobs:
           "download $((Get-Item bluecfd.exe).Length) bytes in $([int]((Get-Date)-$t0).TotalSeconds) s" | Out-File out/install.txt
           # 静默安装最多 40 分钟；卡住就收掉，把安装日志带出来看卡在哪
           $p = Start-Process .\bluecfd.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=C:\PROGRA~1\blueCFD-Core-2020','/LOG=out\install-log.txt' -PassThru
-          if (-not $p.WaitForExit(2400000)) { "installer timed out" | Add-Content out/install.txt; Get-Process | Sort-Object CPU -Descending | Select-Object -First 15 Name,Id,CPU | Out-String | Add-Content out/install.txt; $p.Kill() }
+          # 安装包最后会弹出 MS-MPI 的安装界面（静默安装也弹），等日志出现“Installation process succeeded”后收掉它，再静默装 MS-MPI
+          $done = $false
+          for ($i = 0; $i -lt 160 -and -not $p.HasExited; $i++) {
+            Start-Sleep 15
+            if ((Test-Path out\install-log.txt) -and (Select-String -Path out\install-log.txt -Pattern 'Installation process succeeded' -Quiet)) { $done = $true; break }
+          }
+          if ($done) {
+            Start-Sleep 20
+            Get-Process | Where-Object { $_.Name -like 'MSMpiSetup*' -or $_.Name -like 'bluecfd*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+            $m = Start-Process 'C:\PROGRA~1\blueCFD-Core-2020\AddOns\MSMPI71_MSMpiSetup.exe' -ArgumentList '-unattend' -PassThru
+            if (-not $m.WaitForExit(600000)) { $m.Kill(); "msmpi timed out" | Add-Content out/install.txt } else { "msmpi exit $($m.ExitCode)" | Add-Content out/install.txt }
+          }
+          if (-not $p.HasExited -and -not $p.WaitForExit(5000)) { "installer timed out" | Add-Content out/install.txt; Get-Process | Sort-Object CPU -Descending | Select-Object -First 15 Name,Id,CPU | Out-String | Add-Content out/install.txt; $p.Kill() }
           "exit $($p.ExitCode) after $([int]((Get-Date)-$t0).TotalSeconds) s" | Add-Content out/install.txt
           Get-ChildItem C:\PROGRA~1\blueCFD-Core-2020 -ErrorAction SilentlyContinue | Out-String | Add-Content out/install.txt
           Get-ChildItem C:\PROGRA~1\blueCFD-Core-2020 -Recurse -Depth 2 -Filter *.bat -ErrorAction SilentlyContinue | Select-Object -First 40 FullName | Out-String | Add-Content out/install.txt
