@@ -30,6 +30,13 @@ for args in "WM_OSTYPE=MSwindows WM_MPLIB=MSMPI" "WM_OSTYPE=MSwindows WM_MPLIB=M
 done
 echo "WM_PROJECT_VERSION=$WM_PROJECT_VERSION WM_OPTIONS=$WM_OPTIONS FOAM_USER_APPBIN=$FOAM_USER_APPBIN"
 which wmake gcc g++ git 2>&1
+echo "== lnInclude 情况"
+for d in OpenFOAM finiteVolume meshTools thermophysicalModels/basic thermophysicalModels/specie twoPhaseModels/interfaceProperties twoPhaseModels/twoPhaseMixture MomentumTransportModels/momentumTransportModels MomentumTransportModels/compressible OSspecific/MSwindows; do
+  n=$(ls "$FOAM_SRC/$d/lnInclude" 2>/dev/null | wc -l); echo "  $d: $n 个"
+  # blueCFD 二进制版可能不带（或不全）lnInclude：缺的就当场建（拷贝头文件，Windows 上没有符号链接）
+  if [ "$n" -lt 5 ]; then (cd "$FOAM_SRC/$d" && wmakeLnInclude -u . > /dev/null 2>&1; echo "    建好 $(ls lnInclude 2>/dev/null | wc -l) 个"); fi
+done
+ls -la "$FOAM_SRC/OpenFOAM/lnInclude/NamedEnum.H" 2>&1; find "$FOAM_SRC/OpenFOAM" -name NamedEnum.H 2>/dev/null | head -3
 [ -d src ] || git clone -q --depth 1 --branch "$REF" https://github.com/krebeljk/openInjMoldSim.git src
 [ -f kit/tools/moldflow_of8.patch ] && (cd src && patch -p1 < ../kit/tools/moldflow_of8.patch; echo "patch rc=$?")
 cd src/applications/solvers/multiphase/openInjMoldSim
