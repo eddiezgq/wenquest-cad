@@ -287,9 +287,10 @@ def wq_rows(lang_tag):
     # 零件页的顺序：特征、草图在最前，评估、仿真在后（中间可以有钣金、焊件、曲面这些后加的页）
     core_tabs = [t for t in part_tabs if t in ("features", "sketch", "evaluate", "simulation")]
     ok11 = part_tabs[:2] == ["features", "sketch"] and core_tabs == ["features", "sketch", "evaluate", "simulation"] \
-        and asm_ok and drw_ok and not lack
-    out["1.1"] = (ok11, "问渠命令区：零件 {} 页 {} 个命令（特征 / 草图 / 评估 / 仿真 / 问渠 AI），装配体页、工程图页（视图布局 / 注解）随文档切换；"
-                  "不用切工作台{}".format(len(part_tabs), n_part, "" if not lack else "；缺命令：" + "、".join(lack)), [s1, s2])
+        and asm_ok and drw_ok and not lack and "sheetmetal" in part_tabs  # 细则-对标SW-22：钣金页也要在
+    out["1.1"] = (ok11, "问渠命令区：零件 {} 页 {} 个命令（特征 / 草图 / 评估 / 仿真 / 钣金 / 问渠 AI；钣金页：{}），装配体页、工程图页（视图布局 / 注解）随文档切换；"
+                  "不用切工作台{}".format(len(part_tabs), n_part, "有" if "sheetmetal" in part_tabs else "没有",
+                                      "" if not lack else "；缺命令：" + "、".join(lack)), [s1, s2])
     _close_all()
     # 1.3 属性管理器：任务面板统一样式
     d = new_doc("wq13")
@@ -490,7 +491,7 @@ def ui_rows_wq():
         shots = [s for s in res["en"][rid][2] + res["zh"][rid][2] if s]
         status = "半" if ok else "错"
         row(rid, status, ("服务器实测通过（英文、中文界面各一遍；细则-对标SW-1）：" if ok else "服务器实测没通过：") + note
-            + ("；等 Eddie 本机录屏验过改“有”" if ok else ""), shots)
+            + ("；服务器实测即验收（12-11 Eddie），按对标表规矩④改表" if ok else ""), shots)
     d = new_doc("t12")
     body, pad = box_body(d)
     s = shot("1_2_tree")
