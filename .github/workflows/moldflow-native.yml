@@ -9,6 +9,10 @@ on:
       ref:
         description: openInjMoldSim 的版本
         default: v7.1
+      linux:
+        description: 跑 Linux（OpenFOAM 7 / 8 对数）
+        type: boolean
+        default: true
       windows:
         description: 也跑 Windows（blueCFD-Core 2020-1）
         type: boolean
@@ -18,6 +22,7 @@ on:
         default: https://github.com/blueCFD/Core/releases/download/blueCFD-Core-2020-1/blueCFD-Core-2020-1-win64-setup.exe
 jobs:
   linux-of8:
+    if: inputs.linux
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     container: ubuntu:20.04
