@@ -24,7 +24,7 @@ PartDesign_Point,基准点,点,Point,,,基准点,待核
 PartDesign_CoordinateSystem,局部坐标系,坐标系,Coordinate System,,,,SW2025新增功能(中文)
 PartDesign_Boolean,布尔运算,组合,Combine,,,布尔,SW2025新增功能(中文)
 PartDesign_Body,新建实体,,,新建实体,New Body,,
-PartDesign_NewSketch,新建草图,草图绘制,Sketch,,,草图;新建草图,待核
+PartDesign_NewSketch,新建草图,草图绘制,Sketch,,,草图;新建草图,SW2019新增功能(中文)p178「草图绘制」;SW2022新增功能(中文)p37「草图绘制」;SW2018新增功能(中文)p207「28 草图绘制」
 Sketcher_LeaveSketch,离开草图,退出草图,Exit Sketch,,,离开草图,SW2018新增功能(中文)
 Sketcher_Dimension,尺寸标注,智能尺寸,Smart Dimension,,,尺寸,SW2022新增功能(中文)
 Sketcher_ConstrainCoincidentUnified,重合约束,重合,Coincident,,,,SW2019新增功能(中文)
@@ -131,15 +131,15 @@ Std_ToggleVisibility,切换可见性,隐藏/显示,Hide/Show,,,隐藏;显示,SW2
 WQ_OpenPart,,打开零件,Open Part,,,,待核
 Std_TransformManip,,移动零部件,Move Component,,,移动,SW2018新增功能(中文);SW2019新增功能(中文)
 WQ_New,,新建,New,,,新建文档;新建零件;新建装配体;新建工程图,SW2025新增功能(中文)（新建 SOLIDWORKS 文档）
-Std_SetMaterial,,编辑材料,Edit Material,,,材料;设置材料,待核
+Std_SetMaterial,,编辑材料,Edit Material,,,材料;设置材料,SW2019新增功能(中文)p165「然后单击编辑材料。」
 WQ_ModelItems,,模型项目,Model Items,,,插入模型尺寸;模型尺寸,待核
-WQ_GeomTolerance,,形位公差,Geometric Tolerance,,,几何公差;公差框格,待核
+WQ_GeomTolerance,,形位公差,Geometric Tolerance,,,几何公差;公差框格,SW2019新增功能(中文)p63「形位公差」;SW2022新增功能(中文)p81「形位公差符号」
 WQ_Datum,,基准特征,Datum Feature,,,基准符号;基准,待核
 WQ_BOM,,材料明细表,Bill of Materials,,,明细表;明细栏;BOM,SW2019新增功能(中文);SW2025新增功能(中文)
 WQ_AutoBalloon,,自动零件序号,AutoBalloon,,,零件序号;序号,待核
-WQ_Interference,,干涉检查,Interference Detection,,,干涉;碰撞,待核
+WQ_Interference,,干涉检查,Interference Detection,,,干涉;碰撞,SW2019新增功能(中文)p132「对多实体零件使用干涉检查」;SW2021新增功能(中文)p48「导出干涉检查结果」
 WQ_Clearance,,间隙验证,Clearance Verification,,,间隙,待核
-WQ_CollisionDetection,,碰撞检查,Collision Detection,碰撞检测,Collision Detection,碰撞,待核
+WQ_CollisionDetection,,碰撞检查,Collision Detection,碰撞检测,Collision Detection,碰撞,SW2019新增功能(中文)p54「当您选择碰撞检查或物理动力学时可用」
 WQ_StopAtCollision,,碰撞时停止,Stop at collision,碰上就停,Stop at Collision,,待核
 WQ_LimitDistance,,距离（限制）,Limit Distance,限制距离,Limit Distance,距离限制;限位,待核
 WQ_LimitAngle,,角度（限制）,Limit Angle,限制角度,Limit Angle,角度限制;限位,待核
@@ -147,26 +147,26 @@ WQ_WidthMate,,宽度,Width,,,居中,待核
 WQ_SymmetricMate,,对称,Symmetric,,,,待核
 WQ_PathMate,,路径配合,Path Mate,,,路径,待核
 WQ_LinearCoupler,,线性/线性耦合,Linear/Linear Coupler,线性耦合,Linear Coupler,耦合,待核
-WQ_SmartMate,,智能配合,SmartMates,,,自动配合,待核
-WQ_MassProperties,,质量属性,Mass Properties,,,质量;惯量;质心,待核
+WQ_SmartMate,,智能配合,SmartMates,,,自动配合,SW2019新增功能(中文)p47「创建智能配合」
+WQ_MassProperties,,质量属性,Mass Properties,,,质量;惯量;质心,SW2019新增功能(中文)p53「用装配体的质量属性覆盖零件的质量属性」
 WQ_VariableFillet,,变半径圆角,Variable Size Fillet,,,变半径,待核
 WQ_FaceFillet,,面圆角,Face Fillet,,,面圆角,待核
 WQ_FullRoundFillet,,完整圆角,Full Round Fillet,,,完整圆角,待核
 WQ_FilletExpert,,FilletXpert,FilletXpert,圆角专家,FilletXpert,圆角专家,待核
 WQ_Rib,,筋,Rib,,,筋;加强筋,待核
-WQ_CurvePattern,,曲线驱动的阵列,Curve Driven Pattern,,,曲线阵列,待核
-WQ_SketchPattern,,草图驱动的阵列,Sketch Driven Pattern,,,草图阵列,待核
+WQ_CurvePattern,,曲线驱动的阵列,Curve Driven Pattern,,,曲线阵列,SW2018新增功能(中文)p61「曲线驱动的阵列」
+WQ_SketchPattern,,草图驱动的阵列,Sketch Driven Pattern,,,草图阵列,SW2019新增功能(中文)p43「草图驱动的阵列（特征）」;SW2018新增功能(中文)p61「草图驱动的阵列」
 WQ_FillPattern,,填充阵列,Fill Pattern,,,填充,待核
 WQ_Thread,,螺纹线,Thread,,,螺纹,待核
-WQ_CosmeticThread,,装饰螺纹线,Cosmetic Thread,,,装饰螺纹,待核
+WQ_CosmeticThread,,装饰螺纹线,Cosmetic Thread,,,装饰螺纹,SW2019新增功能(中文)p36「装饰螺纹线」;SW2021新增功能(中文)p15「装饰螺纹线如果位于模型背面则不再可见」
 WQ_ThreadsToDrawing,,,,装饰螺纹线进工程图,Cosmetic Threads to Drawing,螺纹线,待核
 WQ_ConfigurationManager,,ConfigurationManager,ConfigurationManager,配置管理器,ConfigurationManager,配置,待核
 WQ_ComponentConfiguration,,零部件属性（配置）,Component Properties (Configuration),零部件配置,Component Configuration,配置,待核
-WQ_NewFolder,,添加到新文件夹,Add to New Folder,加到新文件夹,Add to New Folder,文件夹,待核
+WQ_NewFolder,,添加到新文件夹,Add to New Folder,加到新文件夹,Add to New Folder,文件夹,SW2019新增功能(中文)p49「添加到新文件夹不可用于状态或紧固件文件夹中的配合」
 WQ_DissolveFolder,,解散文件夹,Dissolve Folder,,,文件夹,待核
 WQ_SuppressFolder,,压缩,Suppress,压缩 / 解除压缩文件夹,Suppress / Unsuppress Folder,文件夹,待核
 SheetMetal_AddBase,,基体法兰/薄片,Base Flange/Tab,,,基体法兰;钣金,待核
-SheetMetal_AddWall,,边线法兰,Edge Flange,,,法兰,待核
+SheetMetal_AddWall,,边线法兰,Edge Flange,,,法兰,SW2022新增功能(中文)p55「边线法兰」
 SheetMetal_AddHem,,褶边,Hem,,,褶边,待核
 SheetMetal_AddFoldWall,,绘制的折弯,Sketched Bend,,,折弯,待核
 WQ_SheetMetalJog,,转折,Jog,,,转折,待核
@@ -174,19 +174,19 @@ SheetMetal_FromSolid,,转换到钣金,Convert to Sheet Metal,,,转换,待核
 SheetMetal_AddBend,,插入折弯,Insert Bends,,,折弯,待核
 SheetMetal_AddJunction,,裂口,Rip,,,裂口,待核
 SheetMetal_Unfold,,展开,Unfold,,,展开;平板型式,待核
-SheetMetal_AddCornerRelief,,边角释放槽,Corner Relief,,,释放槽,待核
+SheetMetal_AddCornerRelief,,边角释放槽,Corner Relief,,,释放槽,SW2022新增功能(中文)p25「钣金基体法兰和边角释放槽特征」;SW2018新增功能(中文)p194「三个折弯边角释放槽」
 SheetMetal_Forming,,,,用实体冲形,Form with Solid Tool,成形,待核
-WQ_SheetMetalFlatPattern,,平板型式,Flat Pattern,,,展开;平板,待核
+WQ_SheetMetalFlatPattern,,平板型式,Flat Pattern,,,展开;平板,SW2022新增功能(中文)p56「展开平板型式」;SW2021新增功能(中文)p39「平板型式使用有效的算法」
 WQ_SheetMetalBendTable,,折弯表,Bend Table,,,K 因子;折弯扣除;折弯余量,待核
 WQ_SheetMetalFlatDrawing,,,,平板型式工程图,Flat Pattern Drawing,工程图;展开图,待核
 WQ_SheetMetalExportDXF,,,,导出 DXF,Export DXF,DXF,待核
-WQ_SheetMetalFormingTool,,成形工具,Forming Tool,,,成形;百叶窗;凸台;加强筋;翻边孔,待核
+WQ_SheetMetalFormingTool,,成形工具,Forming Tool,,,成形;百叶窗;凸台;加强筋;翻边孔,SW2019新增功能(中文)p150「成形工具 包括成形工具。」
 WQ_StandardParts,,,,标准件库,Standard Parts,Toolbox;螺栓;螺母;垫圈;销,待核
 WQ_SmartFasteners,,智能扣件,Smart Fasteners,,,扣件;螺栓,待核
-WQ_StructuralMember,,结构构件,Structural Member,,,焊件;型材;方管;工字钢,待核
-WQ_TrimExtend,,剪裁/延伸,Trim/Extend,,,剪裁;延伸,待核
-WQ_WeldBead,,焊缝,Weld Bead,,,焊缝;角焊缝,待核
-WQ_CutList,,切割清单,Cut List,,,下料;清单,待核
+WQ_StructuralMember,,结构构件,Structural Member,,,焊件;型材;方管;工字钢,SW2021新增功能(中文)p40「与结构构件的轮廓进行图形交互」;SW2019新增功能(中文)p205「在结构构件草图中定义穿透点」
+WQ_TrimExtend,,剪裁/延伸,Trim/Extend,,,剪裁;延伸,SW2021新增功能(中文)p42「单击剪裁/延伸（“焊件”工具栏）」
+WQ_WeldBead,,焊缝,Weld Bead,,,焊缝;角焊缝,SW2019新增功能(中文)p43「焊缝」
+WQ_CutList,,切割清单,Cut List,,,下料;清单,SW2019新增功能(中文)p204「配置切割清单」;SW2021新增功能(中文)p41「焊件构件的正确切割清单长度」
 WQ_CutListDrawing,,,,切割清单表,Cut List Table,工程图;切割清单,待核
 WQ_ExtrudedSurface,,拉伸曲面,Extruded Surface,,,曲面;拉伸,待核
 WQ_RevolvedSurface,,旋转曲面,Revolved Surface,,,曲面;旋转,待核
@@ -195,16 +195,16 @@ WQ_LoftedSurface,,放样曲面,Lofted Surface,,,曲面;放样,待核
 WQ_BoundarySurface,,边界曲面,Boundary Surface,,,曲面;边界,待核
 WQ_PlanarSurface,,平面区域,Planar Surface,,,曲面;平面,待核
 Surface_Filling,填充,填充曲面,Filled Surface,,,曲面;填充,待核
-WQ_OffsetSurface,,等距曲面,Offset Surface,,,曲面;偏移;等距,待核
-Surface_ExtendFace,延伸面,延伸曲面,Extend Surface,,,曲面;延伸,待核
-WQ_TrimSurface,,剪裁曲面,Trim Surface,,,曲面;剪裁;修剪,待核
+WQ_OffsetSurface,,等距曲面,Offset Surface,,,曲面;偏移;等距,SW2018新增功能(中文)p148「等距曲面 生成的曲面为网格化 BREP」
+Surface_ExtendFace,延伸面,延伸曲面,Extend Surface,,,曲面;延伸,SW2018新增功能(中文)p145「使用延伸曲面大小设置」
+WQ_TrimSurface,,剪裁曲面,Trim Surface,,,曲面;剪裁;修剪,SW2018新增功能(中文)p148「剪裁曲面 仅应用于曲面。」
 WQ_KnitSurface,,缝合曲面,Knit Surface,,,曲面;缝合,待核
 WQ_Thicken,,加厚,Thicken,,,曲面;加厚,待核
 WQ_Curvature,,曲率,Curvature,,,曲率;评估,待核
 WQ_Zebra,,斑马纹,Zebra Stripes,,,斑马纹;连续性;评估,待核
 WQ_Check,,检查,Check,,,检查;检查几何;评估,SW2018新增功能(中文)（工具 > 评估 > 检查）
 WQ_DraftAnalysis,,拔模分析,Draft Analysis,,,拔模;评估,待核
-WQ_ThicknessAnalysis,,厚度分析,Thickness Analysis,,,厚度;壁厚;评估,待核
+WQ_ThicknessAnalysis,,厚度分析,Thickness Analysis,,,厚度;壁厚;评估,SW2022新增功能(中文)p52「厚度分析分辨率」
 WQ_UndercutAnalysis,,底切分析,Undercut Analysis,,,底切;评估,待核
 WQ_SymmetryCheck,,对称检查,Symmetry Check,,,对称;评估,待核
 WQ_Appearance,,外观,Appearances,,,外观;材质;贴图;渲染,待核
@@ -216,12 +216,12 @@ WQ_PdmOpenVault,,,,打开库,Open Vault,PDM;库;打开库,
 WQ_PdmAdd,,添加文件,Add File,,,PDM;加入库;添加,待核
 WQ_PdmCheckOut,,检出,Check Out,,,PDM;检出;锁,待核
 WQ_PdmCheckIn,,检入,Check In,,,PDM;检入;版本,待核
-WQ_PdmUndoCheckOut,,撤销检出,Undo Check Out,,,PDM;撤销检出,待核
+WQ_PdmUndoCheckOut,,撤销检出,Undo Check Out,,,PDM;撤销检出,SW2018新增功能(中文)p177「允许用户撤销检出」
 WQ_PdmSubmit,,,,提交审核,Submit for Review,PDM;审批;提交,
 WQ_PdmApprove,,,,批准,Approve,PDM;审批;批准;修订版,
 WQ_PdmReject,,,,退回,Reject,PDM;审批;退回,
 WQ_PdmChange,,,,变更,Change,PDM;审批;变更;ECO,
-WQ_PdmCard,,数据卡,Data Card,,,PDM;数据卡;属性;标题栏,待核
+WQ_PdmCard,,数据卡,Data Card,,,PDM;数据卡;属性;标题栏,SW2019新增功能(中文)p144「通过数据卡编辑获取自动更新」
 WQ_PdmHistory,,历史记录,History,,,PDM;历史;版本,待核
 WQ_PdmWhereUsed,,在哪里使用,Where Used,,,PDM;用在哪里;反查,待核
 WQ_PdmVerify,,,,校验库,Verify Vault,PDM;校验;指纹,
@@ -230,7 +230,7 @@ WQ_HarnessRoute,,,,线束路径,Harness Route,电气;线束;路径;布线;route,
 WQ_WireLibrary,,,,导线库,Wire Library,电气;导线;电缆;线型;库,
 WQ_HarnessWireList,,,,导入接线表,Import Wire List,电气;接线表;from-to;布线,
 WQ_HarnessCheck,,,,布线检查,Route Check,电气;弯曲半径;干涉;检查,
-WQ_HarnessFlatten,,展平线路,Flatten Route,,,电气;线束;展平;线束图,待核
+WQ_HarnessFlatten,,展平线路,Flatten Route,,,电气;线束;展平;线束图,SW2022新增功能(中文)p179「展平线路改进」
 WQ_HarnessExport,,,,导出线表,Export Lists,电气;接线表;BOM;CSV;导出,
 WQ_PipeLibrary,,,,管路库,Piping Library,管路;管子;弯头;三通;法兰;库,
 WQ_PipeRoute,,,,管道路径,Pipe Route,管路;路径;中心线;布管,
@@ -240,13 +240,13 @@ WQ_PipeCheck,,,,管路检查,Piping Check,管路;干涉;弯曲半径;直段;检�
 WQ_PipeDrawing,,,,管段图,Spool Drawing,管路;管段图;轴测;切管表;spool,
 WQ_PipeExport,,,,导出管表,Export Tables,管路;切管表;BOM;YBC;CSV;导出,
 WQ_MoldScale,,比例缩放,Scale,,,模具;缩放;收缩率;shrink,待核
-WQ_PartingLine,,分型线,Parting Lines,,,模具;分型线;开模方向,待核
+WQ_PartingLine,,分型线,Parting Lines,,,模具;分型线;开模方向,SW2022新增功能(中文)p45「在分型线下，选择几何体」;SW2018新增功能(中文)p86「分型线」
 WQ_ShutOff,,关闭曲面,Shut-off Surfaces,,,模具;关闭曲面;补孔;shut-off,待核
 WQ_CoreCavity,,切削分割,Tooling Split,,,模具;型芯;型腔;分型面;core;cavity,待核
 WQ_SideCore,,型芯,Core,,,模具;侧抽;斜顶;侧型芯,待核
 WQ_MoldList,,,,模具清单,Mold List,模具;清单;尺寸;体积;CSV,
 WQ_FillSetup,,,,填充设置,Fill Setup,填充分析;模流;材料;熔体温度;模具温度;Plastics,
-WQ_FillGate,,注射位置,Injection Location,浇口,Injection Location,填充分析;浇口;注射位置;gate,待核
+WQ_FillGate,,注射位置,Injection Location,浇口,Injection Location,填充分析;浇口;注射位置;gate,SW2019新增功能(中文)p154「然后单击注射位置（基于几何体）」
 WQ_FillVent,,,,出气口,Vent,填充分析;出气口;排气;vent,
 WQ_FillRun,,,,计算,Run,填充分析;计算;网格;求解;openInjMoldSim,
 WQ_FillStop,,,,停止,Stop,填充分析;停止,
@@ -258,23 +258,23 @@ WQ_ThinPad,,薄壁特征,Thin Feature,薄壁拉伸,Thin Extrude,拉伸;薄壁;�
 WQ_MultiShell,,多厚度设定,Multi-thickness Settings,多厚度抽壳,Multi-thickness Shell,抽壳;壁厚;多厚度,待核
 WQ_CheckSketch,,检查草图合法性,Check Sketch for Feature,检查草图,Check Sketch for Feature,草图;检查;开口;自相交,待核
 WQ_RepairSketch,,修复草图,Repair Sketch,修复草图,Repair Sketch,草图;修复;缺口;重复,待核
-Sketcher_CreateBSplineByInterpolation,,样条曲线,Spline,样条曲线（过点）,Spline (through points),样条;过点;插值,待核
+Sketcher_CreateBSplineByInterpolation,,样条曲线,Spline,样条曲线（过点）,Spline (through points),样条;过点;插值,SW2019新增功能(中文)p178「编辑通用样条曲线」;SW2022新增功能(中文)p179「将样条曲线转换为直线」
 WQ_GuideLoft,,放样（引导线）,Loft (Guide Curves),放样（引导线）,Loft (Guide Curves),放样;引导线;截面,待核
 WQ_CenterlineLoft,,放样（中心线参数）,Loft (Centerline Parameters),放样（中心线）,Loft (Centerline),放样;中心线;截面,待核
-WQ_DesignTable,,设计表,Design Table,设计表,Design Table,配置;表格;Excel;CSV,待核
-WQ_Equations,,方程式,Equations,方程式,Equations,全局变量;公式;变量,待核
-WQ_CustomProperties,,自定义属性,Custom Properties,自定义属性,Custom Properties,属性;零件号;材料;重量,待核
+WQ_DesignTable,,设计表,Design Table,设计表,Design Table,配置;表格;Excel;CSV,SW2019新增功能(中文)p70「在设计表中配置公差的精度」
+WQ_Equations,,方程式,Equations,方程式,Equations,全局变量;公式;变量,SW2021新增功能(中文)p31「添加方程式并求值」
+WQ_CustomProperties,,自定义属性,Custom Properties,自定义属性,Custom Properties,属性;零件号;材料;重量,SW2019新增功能(中文)p55「要创建自定义属性」;SW2021新增功能(中文)p32「自定义属性」
 WQ_TangentMate,,相切,Tangent,相切,Tangent,配合;相切,待核
-WQ_AssemblyBom,,材料明细表,Bill of Materials,装配体 BOM,Assembly BOM,BOM;明细表;顶层;零件;缩进,待核
+WQ_AssemblyBom,,材料明细表,Bill of Materials,装配体 BOM,Assembly BOM,BOM;明细表;顶层;零件;缩进,SW2019新增功能(中文)p97「材料明细表性能」;SW2021新增功能(中文)p68「材料明细表增强功能」
 WQ_ExplodeLines,,爆炸直线草图,Explode Line Sketch,爆炸直线,Explode Lines,爆炸;直线;装配,待核
 WQ_ProjectionAngle,,第一视角 / 第三视角,First Angle / Third Angle,第一角 / 第三角,First / Third Angle,投影;第一角;第三角;三视图,待核
 WQ_HalfSection,,半剖视图,Half Section,半剖视图,Half Section,剖视;半剖,待核
-WQ_BrokenOutSection,,断开的剖视图,Broken-out Section,断裂剖视,Broken-out Section,剖视;局部剖;断裂剖视,待核
+WQ_BrokenOutSection,,断开的剖视图,Broken-out Section,断裂剖视,Broken-out Section,剖视;局部剖;断裂剖视,SW2019新增功能(中文)p125「断开的剖视图」
 WQ_HoleCallout,,异型孔标注,Hole Callout,孔标注,Hole Callout,孔;标注;尺寸;THRU,待核
-TechDraw_ExtensionCreateHorizChainDimension,,链尺寸,Chain Dimension,水平链式尺寸,Horizontal Chain Dimension,尺寸;链式,待核
-TechDraw_ExtensionCreateVertChainDimension,,链尺寸,Chain Dimension,竖直链式尺寸,Vertical Chain Dimension,尺寸;链式,待核
-TechDraw_ExtensionCreateHorizCoordDimension,,坐标尺寸,Ordinate Dimension,水平坐标尺寸,Horizontal Ordinate Dimension,尺寸;坐标;基准,待核
-TechDraw_ExtensionCreateVertCoordDimension,,坐标尺寸,Ordinate Dimension,竖直坐标尺寸,Vertical Ordinate Dimension,尺寸;坐标;基准,待核
+TechDraw_ExtensionCreateHorizChainDimension,,链尺寸,Chain Dimension,水平链式尺寸,Horizontal Chain Dimension,尺寸;链式,SW2021新增功能(中文)p24「在工程图文档中插入链尺寸」
+TechDraw_ExtensionCreateVertChainDimension,,链尺寸,Chain Dimension,竖直链式尺寸,Vertical Chain Dimension,尺寸;链式,SW2021新增功能(中文)p24「在工程图文档中插入链尺寸」
+TechDraw_ExtensionCreateHorizCoordDimension,,坐标尺寸,Ordinate Dimension,水平坐标尺寸,Horizontal Ordinate Dimension,尺寸;坐标;基准,SW2022新增功能(中文)p25「获取角度坐标尺寸信息」
+TechDraw_ExtensionCreateVertCoordDimension,,坐标尺寸,Ordinate Dimension,竖直坐标尺寸,Vertical Ordinate Dimension,尺寸;坐标;基准,SW2022新增功能(中文)p25「获取角度坐标尺寸信息」
 TechDraw_ExtensionCreateHorizChamferDimension,,倒角尺寸,Chamfer Dimension,水平倒角尺寸,Horizontal Chamfer Dimension,尺寸;倒角,待核
 TechDraw_ExtensionCreateVertChamferDimension,,倒角尺寸,Chamfer Dimension,竖直倒角尺寸,Vertical Chamfer Dimension,尺寸;倒角,待核
 WQ_SheetMetalMiterFlange,,斜接法兰,Miter Flange,斜接法兰,Miter Flange,法兰;斜接,待核
@@ -282,35 +282,35 @@ WQ_FilterFaces,,过滤面,Filter Faces,只选面,Select Faces Only,选择过滤�
 WQ_FilterEdges,,过滤边线,Filter Edges,只选边,Select Edges Only,选择过滤器;边,待核
 WQ_FilterVertices,,过滤顶点,Filter Vertices,只选点,Select Vertices Only,选择过滤器;点;顶点,待核
 WQ_FilterOff,,清除所有过滤器,Clear All Filters,关闭选择过滤器,Clear Selection Filter,选择过滤器,待核
-WQ_MoveFace,,移动面,Move Face,移动面,Move Face,直接编辑;面,待核
+WQ_MoveFace,,移动面,Move Face,移动面,Move Face,直接编辑;面,SW2021新增功能(中文)p41「使用移动面或移动/复制实体特征」
 WQ_ReplaceFace,,替换面,Replace Face,替换面,Replace Face,直接编辑;面,待核
 WQ_SplitBody,,分割,Split,分割实体,Split Body,多实体;分割,待核
-WQ_MoveCopyBody,,移动/复制实体,Move/Copy Bodies,移动 / 复制实体,Move / Copy Body,多实体;移动;复制,待核
+WQ_MoveCopyBody,,移动/复制实体,Move/Copy Bodies,移动 / 复制实体,Move / Copy Body,多实体;移动;复制,SW2021新增功能(中文)p41「使用移动面或移动/复制实体特征」
 WQ_Instant3D,,Instant3D,Instant3D,拖动改尺寸,Instant3D,拖动;尺寸;箭头,待核
 WQ_CamMate,,凸轮配合,Cam Mate,凸轮,Cam,配合;凸轮,待核
 WQ_HingeMate,,铰链配合,Hinge Mate,铰链,Hinge,配合;铰链,待核
-WQ_SlotMate,,槽口配合,Slot Mate,槽口,Slot,配合;槽口,待核
+WQ_SlotMate,,槽口配合,Slot Mate,槽口,Slot,配合;槽口,SW2021新增功能(中文)p49「槽口配合」
 WQ_SketchText,,文字,Text,文字,Text,草图;文字;字,待核
 WQ_MakeBlock,,制作块,Make Block,制作块,Make Block,块;草图块,待核
 WQ_InsertBlock,,插入块,Insert Block,插入块,Insert Block,块;草图块,待核
 WQ_SaveBlock,,保存块,Save Block,保存块,Save Block,块;草图块,待核
-WQ_Sketch3D,,3D 草图,3D Sketch,3D 草图,3D Sketch,草图;三维;空间,待核
+WQ_Sketch3D,,3D 草图,3D Sketch,3D 草图,3D Sketch,草图;三维;空间,SW2018新增功能(中文)p208「在 3D 草图中创建镜向实体」;SW2019新增功能(中文)p180「创建测地 3D 草图偏移实体」
 WQ_BoundaryBoss,,边界凸台/基体,Boundary Boss/Base,边界凸台,Boundary Boss,边界;凸台,待核
 WQ_BoundaryCut,,边界切除,Boundary Cut,边界切除,Boundary Cut,边界;切除,待核
 WQ_Wrap,,包覆,Wrap,包覆,Wrap,包覆;圆柱,待核
 WQ_Dome,,圆顶,Dome,圆顶,Dome,圆顶;球冠,待核
 WQ_Flex,,弯曲,Flex,弯曲,Flex,弯曲;扭转;锥削;伸展,待核
 WQ_Deform,,变形,Deform,变形,Deform,变形;点变形,待核
-WQ_ComponentPattern,,线性零部件阵列,Linear Component Pattern,零部件阵列,Component Pattern,阵列;零部件,待核
+WQ_ComponentPattern,,线性零部件阵列,Linear Component Pattern,零部件阵列,Component Pattern,阵列;零部件,SW2019新增功能(中文)p50「线性零部件阵列 > 圆周零部件阵列」;SW2018新增功能(中文)p47「单击线性零部件阵列（装配体工具栏）」
 WQ_MirrorComponent,,镜像零部件,Mirror Components,镜像零部件,Mirror Components,镜像;零部件;反手,待核
-WQ_ReplaceComponent,,替换零部件,Replace Components,替换零部件,Replace Components,替换;零部件,待核
-WQ_AsmHole,,孔系列,Hole Series,装配体孔,Assembly Hole,装配特征;孔,待核
-WQ_AsmCut,,拉伸切除,Extruded Cut,装配体切除,Assembly Cut,装配特征;切除,待核
+WQ_ReplaceComponent,,替换零部件,Replace Components,替换零部件,Replace Components,替换;零部件,SW2022新增功能(中文)p182「替换零部件以使用新接头」
+WQ_AsmHole,,孔系列,Hole Series,装配体孔,Assembly Hole,装配特征;孔,SW2019新增功能(中文)p43「孔系列」;SW2018新增功能(中文)p136「异型孔向导、孔系列和高级孔」
+WQ_AsmCut,,拉伸切除,Extruded Cut,装配体切除,Assembly Cut,装配特征;切除,SW2019新增功能(中文)p43「拉伸切除」;SW2021新增功能(中文)p53「孔、拉伸切除、扫描切除」
 WQ_SelectiveOpen,,选择性打开,Selective Open,选择性打开,Selective Open,大装配;打开,待核
 WQ_ResolveAll,,设定为还原,Set to Resolved,还原轻化零部件,Resolve Lightweight,大装配;轻化;还原,待核
 WQ_Simplify,,简化,Simplify,简化表示,Simplify,大装配;简化;包围盒,待核
-WQ_HoleTable,,孔表,Hole Table,孔表,Hole Table,表格;孔,待核
-WQ_RevisionTable,,修订表,Revision Table,修订表,Revision Table,表格;修订;版本,待核
+WQ_HoleTable,,孔表,Hole Table,孔表,Hole Table,表格;孔,SW2019新增功能(中文)p79「孔表标签 - 前缀、编号和顺序」;SW2022新增功能(中文)p80「创建孔表」
+WQ_RevisionTable,,修订表,Revision Table,修订表,Revision Table,表格;修订;版本,SW2018新增功能(中文)p95「修订表由 SOLIDWORKS PDM 驱动」
 WQ_AutoDrawing,,自动生成工程图,Auto-Generate Drawing,自动出图,Auto Drawing,工程图;自动,待核
 WQ_Eda,,,,问渠电子,WenQuest Electronics,电路板;EDA;起草,待核
 WQ_Pcba,,,,问渠贴片,WenQuest PCBA,贴片;SMT;工厂,待核
