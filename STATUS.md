@@ -14,6 +14,7 @@
 ## 卡点
 - 无（安装包历次失败原因已修，见历史记录）。
 ## 跨仓库需求
+- → WenQuest：问渠 CAD 网页帮助（docs/帮助/问渠CAD帮助）缺 38c 一课：检验气泡、导出特性清单（JSON / QIF / PDF）、推送质量服务器、取回结果上色；命令区 json 要重导（12-15 登记）。
 - → WenQuest：缝纫机网页书旋梭相位与齿轮节圆半径（20.667 / 10.333）请改 proto_lockstitch.py、虚拟样机页与实验 5-1。
 - ← wenquest-ops 38c：已完成，见上。
 - ← freecad-ai-parts M51：出包带 MSYS2 CalculiX 2.23，出包前跑 `tests/test_fea_contact_f4.py::test_solver_selftest_runs_on_this_ccx`。
