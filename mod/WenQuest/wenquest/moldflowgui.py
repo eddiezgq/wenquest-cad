@@ -16,7 +16,8 @@ from .i18n import tr
 V = FreeCAD.Vector
 ASK = {}       # 测试把对话框换掉
 RUNS = {}      # 对象名 → 正在跑的 (Popen, QTimer, 算完调的函数)
-SETUP_PS1 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "moldflow_setup", "setup-moldflow-wsl.ps1")
+# Windows 上装求解器的脚本：blueCFD（OpenFOAM 8 的 Windows 原生版，不用 WSL；细则-对标SW-22 第七节）。旧的 WSL 脚本还留着
+SETUP_PS1 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "moldflow_setup", "setup-moldflow-bluecfd.ps1")
 
 
 # ---------------------------------------------------------------- 对话框
@@ -583,8 +584,8 @@ def cmd_run():
         f = _the_fill()
         ok, why = MF.available()
         if not ok:
-            raise ValueError(tr("没找到填充分析的求解器（openInjMoldSim + OpenFOAM 7）。Windows 上运行一次\n{}\n装好（要几十分钟）。\n详情：{}",
-                                "Solver not found (openInjMoldSim + OpenFOAM 7). On Windows run once:\n{}\n{}").format(SETUP_PS1, why))
+            raise ValueError(tr("没找到填充分析的求解器（openInjMoldSim + OpenFOAM）。Windows 上运行一次\n{}\n装好（要半小时到一小时，要管理员权限）。\n详情：{}",
+                                "Solver not found (openInjMoldSim + OpenFOAM). On Windows run once (30–60 min, needs admin):\n{}\n{}").format(SETUP_PS1, why))
         cell = f.CellSize or MF.cell_size(min_wall(f.Part.Shape), f.MeshLevel)
         n, sec = MF.estimate(f.Part.Shape.Volume, cell)
         if not ASK["yes"](tr("填充分析", "Fill Analysis"),

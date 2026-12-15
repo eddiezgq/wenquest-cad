@@ -13,7 +13,7 @@ on:
         type: boolean
         default: true
       moldflow:
-        description: 也测填充分析（10.12）：先在 WSL 里装 OpenFOAM 7 + openInjMoldSim（多 30–60 分钟）
+        description: 也测填充分析（10.12）：先装 blueCFD（OpenFOAM 8 的 Windows 原生版）+ openInjMoldSim（多 30–60 分钟）
         type: boolean
         default: false
       wenquest_apps:
@@ -44,20 +44,12 @@ jobs:
           New-Item -ItemType Directory -Force C:\wqpdm | Out-Null
           New-SmbShare -Name wqpdm -Path C:\wqpdm -FullAccess Everyone | Out-Null
           Test-Path \\localhost\wqpdm
-      - name: 填充分析的求解器（WSL 里的 Ubuntu 20.04，细则-对标SW-14）
-        if: inputs.moldflow
-        uses: Vampire/setup-wsl@v3
-        with:
-          distribution: Ubuntu-20.04
-      - name: WSL 里装 OpenFOAM 7、编译 openInjMoldSim（问渠给用户的同一个脚本；setup-wsl 装的 20.04 注册名是 Ubuntu）
+      - name: 填充分析的求解器：blueCFD-Core（OpenFOAM 8 的 Windows 原生版）+ openInjMoldSim，问渠给用户的同一个脚本（细则-对标SW-22 第七节，不用 WSL）
         if: inputs.moldflow
         shell: pwsh
+        timeout-minutes: 90
         run: |
-          $sh = (Resolve-Path kit\mod\WenQuest\moldflow_setup\setup-moldflow.sh).Path
-          $w = "/mnt/" + $sh.Substring(0, 1).ToLower() + $sh.Substring(2).Replace("\", "/")
-          wsl.exe -d Ubuntu -u root -- bash -c "tr -d '\r' < '$w' > /tmp/s.sh && bash /tmp/s.sh"
-          if ($LASTEXITCODE -ne 0) { throw "setup-moldflow.sh 失败 $LASTEXITCODE" }
-          wsl.exe -d Ubuntu -- bash -c "source /opt/openfoam7/etc/bashrc; which openInjMoldSim"
+          & kit\mod\WenQuest\moldflow_setup\setup-moldflow-bluecfd.ps1
       - name: 第 187 轮：取 WenQuest 仓库（问渠电子、问渠轴承的程序）
         if: inputs.wenquest_apps
         shell: pwsh
@@ -98,11 +90,10 @@ jobs:
           WQ_BENCH_OUT: ${{ runner.temp }}\bench
           WQ_DELAY_MS: "15000"
           WQ_PDM_SHARE: \\localhost\wqpdm
-          WQ_MOLDFLOW_WSL: Ubuntu  # setup-wsl 装的 Ubuntu 20.04 注册名是 Ubuntu
           WQ_PYTEST_PATH: C:\wqpy
           WQ_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuest\tests
           WQ_SM_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuestSheetMetal\tests
-          WQ_MOLDFLOW_NPROC: "1"   # 12-08 第一次：WSL1 里 4 个进程并行，服务器失联
+          WQ_MOLDFLOW_NPROC: "1"   # 单核（12-08 WSL1 里 4 个进程并行把服务器压失联过；blueCFD 单核不用 MPI）
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $extra = @{}   # 数组展开会把 "-AddMod" 当成位置参数，要用哈希表

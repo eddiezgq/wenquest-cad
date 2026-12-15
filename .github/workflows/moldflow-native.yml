@@ -1,5 +1,5 @@
 # 填充分析（10.12）Windows 原生求解器预研（细则-对标SW-22 第七节）：
-#   linux-of8：openInjMoldSim 在 OpenFOAM 8 下编译（打 tools/moldflow_of8.patch，有就打），跑直条，和 OpenFOAM 7 对；
+#   linux-of8：openInjMoldSim 在 OpenFOAM 8 下编译（打 moldflow_setup/openInjMoldSim-of8.patch，有就打），跑直条，和 OpenFOAM 7 对；
 #   windows：GitHub Windows 服务器装 blueCFD-Core 2020-1（OpenFOAM 8 的 Windows 原生版，MSYS2 / MinGW），同样编译、跑直条。
 # 只手动跑。不装进问渠安装包。
 name: Moldflow native probe
@@ -51,7 +51,7 @@ jobs:
           W=$GITHUB_WORKSPACE; mkdir -p $W/out
           for v in 7 8; do
             git clone -q --depth 1 --branch "${{ inputs.ref }}" https://github.com/krebeljk/openInjMoldSim.git src$v
-            if [ $v = 8 ] && [ -f kit/tools/moldflow_of8.patch ]; then (cd src$v && patch -p1 < ../kit/tools/moldflow_of8.patch) > $W/out/patch.txt 2>&1; echo "patch rc=$?" >> $W/out/patch.txt; fi
+            if [ $v = 8 ] && [ -f kit/mod/WenQuest/moldflow_setup/openInjMoldSim-of8.patch ]; then (cd src$v && patch -p1 < ../kit/mod/WenQuest/moldflow_setup/openInjMoldSim-of8.patch) > $W/out/patch.txt 2>&1; echo "patch rc=$?" >> $W/out/patch.txt; fi
             ( source /opt/openfoam$v/etc/bashrc
               # OpenFOAM 8 版只编问渠用的主求解器（openInjMoldSimF 纤维版、mojLibForces 测试库没移植）
               cd src$v/applications/solvers/multiphase/openInjMoldSim && if [ $v = 7 ]; then ./Allwmake; else wmake; fi > $W/out/build$v.txt 2>&1; echo "build rc=$?" >> $W/out/build$v.txt
@@ -89,46 +89,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: kit
-      - name: 装 blueCFD-Core（静默）
+      - name: 装 blueCFD-Core、编译 openInjMoldSim（问渠给用户的同一个脚本 setup-moldflow-bluecfd.ps1）
         shell: pwsh
-        timeout-minutes: 50
+        timeout-minutes: 90
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
-          $ProgressPreference = 'SilentlyContinue'
           $t0 = Get-Date
-          curl.exe -sSL -o bluecfd.exe "${{ inputs.bluecfd_url }}"
-          "download $((Get-Item bluecfd.exe).Length) bytes in $([int]((Get-Date)-$t0).TotalSeconds) s" | Out-File out/install.txt
-          # 静默安装最多 40 分钟；卡住就收掉，把安装日志带出来看卡在哪
-          $p = Start-Process .\bluecfd.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=C:\PROGRA~1\blueCFD-Core-2020','/LOG=out\install-log.txt' -PassThru
-          # 安装包最后会弹出 MS-MPI 的安装界面（静默安装也弹），等日志出现“Installation process succeeded”后收掉它，再静默装 MS-MPI
-          $done = $false
-          for ($i = 0; $i -lt 160 -and -not $p.HasExited; $i++) {
-            Start-Sleep 15
-            if ((Test-Path out\install-log.txt) -and (Select-String -Path out\install-log.txt -Pattern 'Installation process succeeded' -Quiet)) { $done = $true; break }
-          }
-          if ($done) {
-            Start-Sleep 20
-            Get-Process | Where-Object { $_.Name -like 'MSMpiSetup*' -or $_.Name -like 'bluecfd*' } | Stop-Process -Force -ErrorAction SilentlyContinue
-            $m = Start-Process 'C:\PROGRA~1\blueCFD-Core-2020\AddOns\MSMPI71_MSMpiSetup.exe' -ArgumentList '-unattend' -PassThru
-            if (-not $m.WaitForExit(600000)) { $m.Kill(); "msmpi timed out" | Add-Content out/install.txt } else { "msmpi exit $($m.ExitCode)" | Add-Content out/install.txt }
-          }
-          if (-not $p.HasExited -and -not $p.WaitForExit(5000)) { "installer timed out" | Add-Content out/install.txt; Get-Process | Sort-Object CPU -Descending | Select-Object -First 15 Name,Id,CPU | Out-String | Add-Content out/install.txt; $p.Kill() }
-          "exit $($p.ExitCode) after $([int]((Get-Date)-$t0).TotalSeconds) s" | Add-Content out/install.txt
-          Get-ChildItem C:\PROGRA~1\blueCFD-Core-2020 -ErrorAction SilentlyContinue | Out-String | Add-Content out/install.txt
-          Get-ChildItem C:\PROGRA~1\blueCFD-Core-2020 -Recurse -Depth 2 -Filter *.bat -ErrorAction SilentlyContinue | Select-Object -First 40 FullName | Out-String | Add-Content out/install.txt
-          Get-Content out/install.txt
-      - name: 在 blueCFD 的 MSYS2 里编译、跑直条
-        if: always()
-        shell: pwsh
-        run: |
-          git clone -q --depth 1 --branch "${{ inputs.ref }}" https://github.com/krebeljk/openInjMoldSim.git src
-          $root = 'C:\PROGRA~1\blueCFD-Core-2020'
-          $bash = Get-ChildItem $root -Recurse -Filter bash.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          "bash: $($bash.FullName)" | Tee-Object -FilePath out/win.txt
-          if (-not $bash) { exit 0 }
-          $env:CHERE_INVOKING = '1'; $env:MSYSTEM = 'MINGW64'
-          & $bash.FullName -l -c "cd '$($env:GITHUB_WORKSPACE -replace '\\','/')' && bash kit/tools/moldflow_win_build.sh '${{ inputs.ref }}' > out/win-build.txt 2>&1; echo rc=\$? >> out/win-build.txt"
-          Get-Content out/win-build.txt -Tail 120
+          & kit\mod\WenQuest\moldflow_setup\setup-moldflow-bluecfd.ps1 -Url "${{ inputs.bluecfd_url }}" -Ref "${{ inputs.ref }}" *> out/setup-win.txt
+          "setup rc=$? $([int]((Get-Date)-$t0).TotalSeconds) s" | Tee-Object -Append out/setup-win.txt
+          Get-Content out/setup-win.txt -Tail 60
+          Copy-Item "$env:TEMP\wq-bluecfd\install.log" out/install-log.txt -ErrorAction SilentlyContinue
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'

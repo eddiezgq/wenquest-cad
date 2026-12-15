@@ -2844,7 +2844,7 @@ def part_rows_wq14():
 
     seen = []
     G.ASK.update(warn=seen.append, info=seen.append, yes=lambda *a: True)
-    # Windows 上算例放在 WSL 自己的文件系统里（和用户一样，见 moldflow.default_base）；Linux 上放临时目录
+    # 走 WSL 时算例放在 WSL 自己的文件系统里（见 moldflow.default_base）；blueCFD（Windows 原生）和 Linux 放临时目录
     os.environ["WQ_FILL_DIR"] = (MF.default_base() if os.name == "nt" else None) or tempfile.mkdtemp()
     os.makedirs(os.environ["WQ_FILL_DIR"], exist_ok=True)
     log("14 wq", "dir", os.environ["WQ_FILL_DIR"])
@@ -2898,8 +2898,8 @@ def part_rows_wq14():
         pass
     good = not bad
     row("10.12", "半" if good else "错",
-        (WQ14 if good else "【没过】" + "；".join(bad) + "。过了的：") + "“填充分析”页（openInjMoldSim + OpenFOAM 7，"
-        "Windows 上在 WSL 里跑）：" + "；".join(got) + "。只做充填（不做保压、冷却、翘曲），材料库只有一种真材料，按细则-14 填“半”",
+        (WQ14 if good else "【没过】" + "；".join(bad) + "。过了的：") + f"“填充分析”页（openInjMoldSim + OpenFOAM {MF.OF_MAJOR}，"
+        + ("Windows 上用 blueCFD 原生跑）：" if MF.BACKEND == "bluecfd" else "Windows 上在 WSL 里跑）：") + "；".join(got) + "。只做充填（不做保压、冷却、翘曲），材料库只有一种真材料，按细则-14 填“半”",
         shots, ["WQ_FillSetup", "WQ_FillGate", "WQ_FillRun", "WQ_FillResults", "WQ_FillReport"])
 
 

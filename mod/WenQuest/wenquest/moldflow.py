@@ -497,7 +497,7 @@ def _win_to_msys(p):
 OF_BASHRC = os.environ.get("WQ_OPENFOAM_BASHRC") or (
     _win_to_msys(os.path.join(BLUECFD, "OpenFOAM-8", "etc", "bashrc"))
     + " WM_OSTYPE=MSwindows WM_MPLIB=MSMPI WM_TARGET_ARCH=mingw_w64" if BACKEND == "bluecfd" else "/opt/openfoam7/etc/bashrc")
-# OpenFOAM 8 版（tools/moldflow_of8.patch）把 OpenFOAM 7 的模具壁面换热边界条件原样带进求解器，改名
+# OpenFOAM 8 版（moldflow_setup/openInjMoldSim-of8.patch）把 OpenFOAM 7 的模具壁面换热边界条件原样带进求解器，改名
 # mojExternalWallHeatFluxTemperature（OpenFOAM 8 自带的同名条件不认 kappaMethod lookup）
 OF_MAJOR = int(os.environ.get("WQ_OPENFOAM_VERSION", "8" if BACKEND == "bluecfd" else "7"))
 WALL_BC = "mojExternalWallHeatFluxTemperature" if OF_MAJOR >= 8 else "externalWallHeatFluxTemperature"
