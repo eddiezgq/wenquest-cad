@@ -1,0 +1,111 @@
+# 填充分析（10.12）Windows 原生求解器预研（细则-对标SW-22 第七节）：
+#   linux-of8：openInjMoldSim 在 OpenFOAM 8 下编译（打 tools/moldflow_of8.patch，有就打），跑直条，和 OpenFOAM 7 对；
+#   windows：GitHub Windows 服务器装 blueCFD-Core 2020-1（OpenFOAM 8 的 Windows 原生版，MSYS2 / MinGW），同样编译、跑直条。
+# 只手动跑。不装进问渠安装包。
+name: Moldflow native probe
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: openInjMoldSim 的版本
+        default: v7.1
+      windows:
+        description: 也跑 Windows（blueCFD-Core 2020-1）
+        type: boolean
+        default: true
+      bluecfd_url:
+        description: blueCFD-Core 安装包地址
+        default: https://github.com/blueCFD/Core/releases/download/blueCFD-Core-2020-1/blueCFD-Core-2020-1-win64-setup.exe
+jobs:
+  linux-of8:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container: ubuntu:20.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      OMPI_ALLOW_RUN_AS_ROOT: 1
+      OMPI_ALLOW_RUN_AS_ROOT_CONFIRM: 1
+    steps:
+      - name: 装 OpenFOAM 8 和 7（openfoam.org 的软件源）
+        shell: bash
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq wget gnupg software-properties-common ca-certificates git python3 bc patch > /dev/null
+          sh -c "wget -qO - https://dl.openfoam.org/gpg.key | apt-key add -"
+          add-apt-repository -y http://dl.openfoam.org/ubuntu
+          apt-get update -qq
+          apt-get install -y -qq openfoam8 openfoam7 > /dev/null
+          ls /opt
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+      - name: 取 openInjMoldSim，OpenFOAM 7 原样编、OpenFOAM 8 打补丁编（编到各自的用户目录 ~/OpenFOAM/root-7、root-8）
+        shell: bash
+        run: |
+          set +e +o pipefail
+          W=$GITHUB_WORKSPACE; mkdir -p $W/out
+          for v in 7 8; do
+            git clone -q --depth 1 --branch "${{ inputs.ref }}" https://github.com/krebeljk/openInjMoldSim.git src$v
+            if [ $v = 8 ] && [ -f kit/tools/moldflow_of8.patch ]; then (cd src$v && patch -p1 < ../kit/tools/moldflow_of8.patch) > $W/out/patch.txt 2>&1; echo "patch rc=$?" >> $W/out/patch.txt; fi
+            ( source /opt/openfoam$v/etc/bashrc
+              cd src$v/applications/solvers/multiphase/openInjMoldSim && ./Allwmake > $W/out/build$v.txt 2>&1; echo "Allwmake rc=$?" >> $W/out/build$v.txt
+              (cd mojLibForces && ./Allwmake) >> $W/out/build$v.txt 2>&1
+              echo "bin: $(ls $FOAM_USER_APPBIN 2>&1) lib: $(ls $FOAM_USER_LIBBIN 2>&1)" >> $W/out/build$v.txt )
+            grep -n -B2 -A6 "error" $W/out/build$v.txt | head -300 > $W/out/errors$v.txt
+          done
+          true
+      - name: 两个版本各跑直条（问渠的测试 test_moldflow.py 里的直条三条：充填时间、浇口压力与锁模力、气穴）
+        shell: bash
+        run: |
+          set +e +o pipefail
+          W=$GITHUB_WORKSPACE
+          apt-get install -y -qq python3-pip > /dev/null; pip3 install -q numpy pytest
+          for v in 7 8; do
+            t0=$(date +%s)
+            WQ_OPENFOAM_BASHRC=/opt/openfoam$v/etc/bashrc python3 -m pytest -v -p no:cacheprovider --basetemp=$W/t$v \
+              kit/mod/WenQuest/tests/test_moldflow.py -k "strip" > $W/out/test$v.txt 2>&1
+            echo "OF$v strip tests rc=$? $(( $(date +%s)-t0 ))s" | tee -a $W/out/run.txt
+            tail -15 $W/out/test$v.txt
+            find $W/t$v -name "log.*" -newer $W/out/build$v.txt | head -3 | xargs -r tail -n 30 >> $W/out/test$v.txt
+          done
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moldflow-linux-of8
+          path: out/
+  windows:
+    if: inputs.windows
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+      - name: 装 blueCFD-Core（静默）
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Invoke-WebRequest "${{ inputs.bluecfd_url }}" -OutFile bluecfd.exe
+          (Get-Item bluecfd.exe).Length | Out-File out/install.txt
+          $p = Start-Process .\bluecfd.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=C:\PROGRA~1\blueCFD-Core-2020','/LOG=out\install-log.txt' -Wait -PassThru
+          "exit $($p.ExitCode)" | Add-Content out/install.txt
+          Get-ChildItem C:\PROGRA~1\blueCFD-Core-2020 -ErrorAction SilentlyContinue | Out-String | Add-Content out/install.txt
+          Get-ChildItem C:\PROGRA~1\blueCFD-Core-2020 -Recurse -Depth 2 -Filter *.bat -ErrorAction SilentlyContinue | Select-Object -First 40 FullName | Out-String | Add-Content out/install.txt
+          Get-Content out/install.txt
+      - name: 在 blueCFD 的 MSYS2 里编译、跑直条
+        shell: pwsh
+        run: |
+          git clone -q --depth 1 --branch "${{ inputs.ref }}" https://github.com/krebeljk/openInjMoldSim.git src
+          $root = 'C:\PROGRA~1\blueCFD-Core-2020'
+          $bash = Get-ChildItem $root -Recurse -Filter bash.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          "bash: $($bash.FullName)" | Tee-Object -FilePath out/win.txt
+          if (-not $bash) { exit 0 }
+          $env:CHERE_INVOKING = '1'; $env:MSYSTEM = 'MINGW64'
+          & $bash.FullName -l -c "cd '$($env:GITHUB_WORKSPACE -replace '\\','/')' && bash kit/tools/moldflow_win_build.sh '${{ inputs.ref }}' > out/win-build.txt 2>&1; echo rc=\$? >> out/win-build.txt"
+          Get-Content out/win-build.txt -Tail 120
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moldflow-windows
+          path: out/

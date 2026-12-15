@@ -461,15 +461,19 @@ def default_base():
     return None if h is None else "\\\\wsl$\\" + d + h.replace("/", "\\") + "\\WenQuestFill"
 
 
+# OpenFOAM 的环境脚本；默认 OpenFOAM 7。细则-对标SW-22：预研 OpenFOAM 8（blueCFD-Core 2020-1 的版本）时换掉
+OF_BASHRC = os.environ.get("WQ_OPENFOAM_BASHRC", "/opt/openfoam7/etc/bashrc")
+
+
 def command(case, cmd):
     """在算例目录里跑一条 OpenFOAM 命令的完整命令行（列表）。"""
     tmpl = runner_prefix()
-    inner = f"source /opt/openfoam7/etc/bashrc >/dev/null 2>&1; cd {shlex.quote(case)}; {cmd}"
+    inner = f"source {OF_BASHRC} >/dev/null 2>&1; cd {shlex.quote(case)}; {cmd}"
     if tmpl:
         return shlex.split(tmpl.format(case=case, cmd=shlex.quote(inner)))
     if os.name == "nt":
         wcase = _win_to_wsl(case)
-        inner = f"source /opt/openfoam7/etc/bashrc >/dev/null 2>&1; cd {shlex.quote(wcase)}; {cmd}"
+        inner = f"source {OF_BASHRC} >/dev/null 2>&1; cd {shlex.quote(wcase)}; {cmd}"
         return ["wsl", "-d", wsl_distro(), "--exec", "bash", "-c", inner]
     return ["bash", "-c", inner]
 
