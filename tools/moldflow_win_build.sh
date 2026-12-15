@@ -40,6 +40,17 @@ ls -la "$FOAM_SRC/OpenFOAM/lnInclude/NamedEnum.H" 2>&1; find "$FOAM_SRC/OpenFOAM
 [ -d src ] || git clone -q --depth 1 --branch "$REF" https://github.com/krebeljk/openInjMoldSim.git src
 [ -f kit/tools/moldflow_of8.patch ] && (cd src && patch -p1 < ../kit/tools/moldflow_of8.patch; echo "patch rc=$?")
 cd src/applications/solvers/multiphase/openInjMoldSim
+export LC_ALL=C
+# blueCFD 把 OpenFOAM 的模板头文件改名成 X.T.H（如 NamedEnum.T.H、MULES.T.H、Stokes.T.H），它自己的源码也跟着改了 #include。
+# 我们的求解器照 Linux 写的是 X.H：凡本目录没有 X.H、而 OpenFOAM 的 lnInclude 里有 X.T.H 的，把 #include "X.H" 改成 "X.T.H"。
+for d in OpenFOAM finiteVolume meshTools thermophysicalModels/basic thermophysicalModels/specie twoPhaseModels/interfaceProperties twoPhaseModels/twoPhaseMixture MomentumTransportModels/momentumTransportModels MomentumTransportModels/compressible OSspecific/MSwindows; do
+  ls "$FOAM_SRC/$d/lnInclude" 2>/dev/null | grep '\.T\.H$'
+done | sed 's/\.T\.H$//' | sort -u > "$W/out/win-TH.txt"
+find . -name '*.[CH]' | sed 's#.*/##; s/\.[CH]$//' | sort -u > "$W/out/win-local.txt"
+comm -23 "$W/out/win-TH.txt" "$W/out/win-local.txt" | sed 's/[.[\*^$]/\\&/g; s#.*#s/\#include "&\\.H"/\#include "&.T.H"/#' > "$W/out/win-TH.sed"
+echo "== 改名模板头 $(wc -l < "$W/out/win-TH.txt") 个"
+find . -name '*.[CH]' -exec sed -i -f "$W/out/win-TH.sed" {} +
+grep -rhn '#include ".*\.T\.H"' . | sed 's/.*#include //' | sort | uniq -c | sort -rn | head -40
 wmake > "$W/out/win-allwmake.txt" 2>&1; echo "wmake rc=$?"
 grep -n -B2 -A6 "error" "$W/out/win-allwmake.txt" | head -200
 tail -30 "$W/out/win-allwmake.txt"
