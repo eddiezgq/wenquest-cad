@@ -99,6 +99,14 @@ def test_balloons_export_push_and_colours():
     doc.recompute()
     pump(0.5)
 
+    from wenquest import custprops
+
+    info = CB.part_info(page)
+    assert info["drawing_rev"] == "" and info["general_tolerance"] == ""          # 没填的不猜
+    custprops.set_text(plate, PartNumber="WQ-PLATE", Revision="B", GeneralTolerance="ISO 2768-m")
+    info = CB.part_info(page)
+    assert (info["code"], info["drawing_no"], info["drawing_rev"], info["general_tolerance"]) == \
+        ("WQ-PLATE", "WQ-PLATE", "B", "ISO 2768-m")
     nos = CB.place(page)
     assert set(nos) == {"Width", "Hole", flat.Name, "Finish"}                    # 理论正确尺寸不编
     balloons = CB._balloons(page)
@@ -149,3 +157,33 @@ def test_balloons_export_push_and_colours():
     assert tuple(round(x, 2) for x in b["Hole"].ViewObject.Color[:3]) == (0.85, 0.1, 0.1)
     assert tuple(round(x, 2) for x in b[flat.Name].ViewObject.Color[:3]) == (0.13, 0.55, 0.13)
     CB.set_server("", "")
+
+
+def test_balloons_follow_the_view_scale():
+    """视图 2:1 时气泡箭头仍指到标注上（气泡位置按视图比例画，要除掉比例）。"""
+    from test_round17_gui import _page, _view
+    from wenquest import charballoons as CB
+
+    doc = new_doc("Scaled")
+    plate = _plate(doc)
+    page = _page(doc)
+    top = _view(page, plate, (0, 0, 1), x=150, y=150, scale=2.0, name="Top")
+    pump(0.5)
+    names = {}
+    for i in range(64):                      # 视图顶点按毫米给（不乘比例）：板的左下、右下角是 (−40, −25)、(40, −25)
+        try:
+            p = top.getVertexBySelection("Vertex%d" % i)
+        except Exception:
+            p = None
+        if p is None:
+            break
+        names[(round(p.Point.x, 3), round(p.Point.y, 3))] = "Vertex%d" % i
+    w = _dim(doc, page, top, "Width", "DistanceX", [names[(-40.0, -25.0)], names[(40.0, -25.0)]],
+             FormatSpec="%.1f")
+    w.EqualTolerance = True
+    w.OverTolerance = 0.1
+    w.X, w.Y = 10.0, -60.0
+    doc.recompute()
+    CB.place(page)
+    b = CB._balloons(page)["Width"]
+    assert (round(b.OriginX * 2, 6), round(b.OriginY * 2, 6)) == (10.0, -60.0)

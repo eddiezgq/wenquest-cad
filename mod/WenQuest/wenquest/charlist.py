@@ -61,7 +61,8 @@ def from_dimension(r: dict) -> dict | None:
     nominal = _num(r.get("value"))
     if kind is None or nominal is None:
         return None
-    c = {"kind": kind, "nominal": abs(nominal), "unit": "deg" if kind == "angle" else "mm"}
+    # 读出的投影值带浮点误差（圆角 R0.5 读成 0.499999）：取到 0.0001，比任何图上的公差细两个数量级
+    c = {"kind": kind, "nominal": round(abs(nominal), 4), "unit": "deg" if kind == "angle" else "mm"}
     over, under = _num(r.get("over")), _num(r.get("under"))
     fit = fit_of(r.get("spec") or "") or fit_of(r.get("text") or "")
     if over is not None and (over != 0 or (under or 0) != 0):
