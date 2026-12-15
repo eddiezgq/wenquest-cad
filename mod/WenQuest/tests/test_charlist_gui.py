@@ -99,6 +99,14 @@ def test_balloons_export_push_and_colours():
     doc.recompute()
     pump(0.5)
 
+    from wenquest import custprops
+
+    info = CB.part_info(page)
+    assert info["drawing_rev"] == "" and info["general_tolerance"] == ""          # 没填的不猜
+    custprops.set_text(plate, PartNumber="WQ-PLATE", Revision="B", GeneralTolerance="ISO 2768-m")
+    info = CB.part_info(page)
+    assert (info["code"], info["drawing_no"], info["drawing_rev"], info["general_tolerance"]) == \
+        ("WQ-PLATE", "WQ-PLATE", "B", "ISO 2768-m")
     nos = CB.place(page)
     assert set(nos) == {"Width", "Hole", flat.Name, "Finish"}                    # 理论正确尺寸不编
     balloons = CB._balloons(page)

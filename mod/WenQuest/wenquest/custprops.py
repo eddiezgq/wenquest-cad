@@ -14,7 +14,9 @@ from .i18n import tr
 
 GROUP = "CustomProperties"
 TEXT = [("PartNumber", ("零件号", "Part Number")), ("Description", ("名称", "Description")),
-        ("DrawnBy", ("设计", "Drawn By")), ("Comment", ("备注", "Comment"))]
+        ("DrawnBy", ("设计", "Drawn By")), ("Comment", ("备注", "Comment")),
+        # 检验特性（细则-质量特性-38c）要的两项：图纸版次、没写公差的尺寸按哪个一般公差（如 ISO 2768-m）
+        ("Revision", ("版次", "Revision")), ("GeneralTolerance", ("一般公差", "General Tolerance"))]
 
 
 def owner(obj):
@@ -37,7 +39,7 @@ def ensure(obj):
 
 
 def get(obj):
-    """{PartNumber, Description, DrawnBy, Comment, Material, Weight}：没填的不给。"""
+    """{PartNumber, Description, DrawnBy, Comment, Revision, GeneralTolerance, Material, Weight}：没填的不给。"""
     from . import drawing
 
     o = owner(obj)
