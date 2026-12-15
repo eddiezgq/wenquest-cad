@@ -246,7 +246,8 @@ def add_tolerance(view, sub, key, value, diameter=False, modifier="", datums=(),
     page.addView(sym)
     # 框格左端中点 = 目标点 + (ox, oy)；符号的 X/Y 是整个符号包围盒的中心
     _own(sym, view, target.x + ox + cx, target.y + oy - cy)
-    _tag(sym, view, sub, key, value, diameter, modifier, list(datums))
+    _tag(sym, view, sub, key, value, diameter, modifier, list(datums),
+         frame={"w": w, "h": h, "dx": -cx, "dy": cy})   # 框格左端中点相对符号中心的位置（检验气泡指到框格上）
     doc.recompute()
     return sym
 
@@ -296,11 +297,14 @@ def page_xy(sym):
     return x, y
 
 
-def _tag(sym, view, sub, *data):
+def _tag(sym, view, sub, *data, frame=None):
     import json
 
     sym.addProperty("App::PropertyString", "WQGeomTol", "WenQuest", "问渠形位公差的参数（JSON）")
-    sym.WQGeomTol = json.dumps({"view": view.Name, "edge": sub, "data": list(data)}, ensure_ascii=False)
+    tag = {"view": view.Name, "edge": sub, "data": list(data)}
+    if frame:
+        tag["frame"] = frame
+    sym.WQGeomTol = json.dumps(tag, ensure_ascii=False)
 
 
 # ---------------------------------------------------------------- 命令
