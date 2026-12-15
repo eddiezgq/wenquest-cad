@@ -140,6 +140,9 @@ jobs:
           WQ_MOLDFLOW_BACKEND: bluecfd
         run: |
           pip install -q numpy pytest
+          # 先看环境：求解器找得到没有、blockMesh 能不能起来（起不来多半是 DLL 不在 PATH）
+          python kit/tools/moldflow_env_check.py *> out/env-win.txt
+          Get-Content out/env-win.txt
           $t0 = Get-Date
           python -m pytest -v -p no:cacheprovider --basetemp=tw -k "strip_ or bluecfd or case_files" kit/mod/WenQuest/tests/test_moldflow.py *> out/test-win.txt
           "win strip tests rc=$LASTEXITCODE $([int]((Get-Date)-$t0).TotalSeconds)s" | Tee-Object -Append out/test-win.txt

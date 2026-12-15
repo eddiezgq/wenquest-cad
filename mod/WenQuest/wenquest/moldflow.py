@@ -511,7 +511,9 @@ def command(case, cmd):
         return shlex.split(tmpl.format(case=case, cmd=shlex.quote(inner)))
     if BACKEND == "bluecfd":
         # blueCFD 的 MPI 库目录叫 MS-MPI-7.1，环境脚本按 MSMPI 设的目录对不上，Pstream 库找不到：两个目录都补进 PATH（单核用 dummy 就够）
-        libs = 'for d in "$FOAM_LIBBIN/MS-MPI-7.1" "$FOAM_LIBBIN/dummy"; do [ -d "$d" ] && PATH="$PATH:$d"; done; export PATH'
+        # Windows 找 DLL 看 PATH，不看 LD_LIBRARY_PATH：把 OpenFOAM 的库目录都补进 PATH
+        libs = ('PATH="$PATH:$FOAM_LIBBIN:$FOAM_USER_LIBBIN:$FOAM_SITE_LIBBIN:$LD_LIBRARY_PATH"; '
+                'for d in "$FOAM_LIBBIN/MS-MPI-7.1" "$FOAM_LIBBIN/dummy"; do [ -d "$d" ] && PATH="$PATH:$d"; done; export PATH')
         inner = f"source {OF_BASHRC} >/dev/null 2>&1; {libs}; cd {shlex.quote(_win_to_msys(case))}; {cmd}"
         # MSYS2 的登录 shell 要 MSYSTEM=MINGW64 才把 MinGW 的编译器和库放进 PATH
         return [_bluecfd_bin("env.exe"), "MSYSTEM=MINGW64", "CHERE_INVOKING=1", "/usr/bin/bash", "-l", "-c", inner]
