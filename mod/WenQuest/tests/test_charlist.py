@@ -69,6 +69,12 @@ def test_numbers_stay_when_the_drawing_changes():
     assert all(again[s] == first[s] for s in first if s != "Dimension")
 
 
+def test_measured_values_rounded():
+    r = {"source": "D", "kind": "dimension", "type": "Radius", "value": 0.499999, "spec": "R%.1f", "over": 0.2,
+         "equal": True}
+    assert CL.from_dimension(r)["nominal"] == 0.5
+
+
 def test_fit_and_roughness_parsing():
     assert CL.fit_of("⌀%.2f H7") == "H7" and CL.fit_of("%.1f js6") == "js6" and CL.fit_of("M%.0f") is None
     assert CL.fit_of("%.2f") is None and CL.fit_of("R%.1f") is None

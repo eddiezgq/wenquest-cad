@@ -43,6 +43,17 @@ def _page_xy(view):
     return x, y
 
 
+GAP = (12.0, 14.0)   # 气泡放在标注右上方多远（图纸毫米）：离开尺寸文字和形位公差框格，不压住
+
+
+def _scale(view):
+    try:
+        k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
+    except Exception:
+        k = 1.0
+    return k if k > 0 else 1.0
+
+
 def _q(v):
     try:
         return float(v.Value)
@@ -95,18 +106,24 @@ def collect(page):
                 px, py = ox, oy
             if "WQGeomTol" in o.PropertiesList:
                 try:
-                    data = json.loads(o.WQGeomTol)["data"]
+                    tag = json.loads(o.WQGeomTol)
+                    data = tag["data"]
                 except (ValueError, KeyError):
                     continue
                 if not data or data[0] == "datum":
                     continue
                 key, value, diameter, modifier, datums = (list(data) + [None] * 5)[:5]
-                view = owner or page.Document.getObject(json.loads(o.WQGeomTol).get("view", ""))
+                view = owner or page.Document.getObject(tag.get("view", ""))
                 rec = {"kind": "gdt", "key": key, "value": value, "diameter": bool(diameter),
                        "modifier": modifier or "", "datums": list(datums or [])}
+                fr = tag.get("frame")
+                if fr:   # 符号中心在框格和引线之间：气泡指到框格上沿中点，放在框格右上方
+                    px += float(fr["dx"]) + float(fr["w"]) / 2
+                    py += float(fr["dy"]) + float(fr["h"]) / 2
+                    rec["gap"] = (float(fr["w"]) / 2 + 6.0, 10.0)
             elif charlist.ra_of(o.Symbol) is not None:
                 view = owner or _nearest_view(page, px, py)
-                rec = {"kind": "roughness", "svg": o.Symbol}
+                rec = {"kind": "roughness", "svg": o.Symbol, "gap": (-GAP[0], GAP[1])}   # 粗糙度的字在右边：气泡放左上
             else:
                 continue
             if view is None:
@@ -139,8 +156,11 @@ def place(page):
             setattr(b, TAG, r["source"])
             b.SourceView = r["_view"]
             page.addView(b)
-            b.OriginX, b.OriginY = r["ox"], r["oy"]
-            b.X, b.Y = r["ox"] + 10.0, r["oy"] + 10.0
+            # 气泡的位置按所在视图的比例画（视图 2:1 时放大一倍），标注的位置是图纸上的毫米：除掉比例
+            k = _scale(r["_view"])
+            b.OriginX, b.OriginY = r["ox"] / k, r["oy"] / k
+            gx, gy = r.get("gap", GAP)
+            b.X, b.Y = (r["ox"] + gx) / k, (r["oy"] + gy) / k
             try:
                 b.BubbleShape = "Inspection"
             except Exception:
@@ -345,5 +365,6 @@ class ServerCommand:
         if not ok:
             return
         t, ok = QtGui.QInputDialog.getText(None, tr("质量服务器", "Quality Server"),
-                                           tr("接口令牌（不改就留空）", "Access token (blank: keep)"))
+                                           tr("接口令牌（不改就留空）", "Access token (blank: keep)"),
+                                           QtGui.QLineEdit.Password)        # 令牌不在屏幕上露出来
         set_server(u, t if ok and t else None)
