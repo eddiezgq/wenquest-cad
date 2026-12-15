@@ -22,7 +22,8 @@ def steps(case):
     log = os.path.join(case, "log.openInjMoldSim")
     if not os.path.exists(log):
         return None, None
-    txt = open(log, errors="replace").read()
+    with open(log, errors="replace") as f:
+        txt = f.read()
     n = len(re.findall(r"^Time = ", txt, re.MULTILINE))
     t = re.findall(r"ExecutionTime = ([0-9.eE+-]+) s", txt)
     return n, (float(t[-1]) if t else None)
