@@ -350,7 +350,7 @@ def _write_fields(s, case):
                                                 f"        type fixedValue;\n        value uniform {s['p_air']};\n", s)))
     _write(os.path.join(d, "p"), foam("volScalarField", "0", "p", f"dimensions [1 -1 -2 0 0 0 0];\ninternalField uniform {s['p_air']};\n"
                                       + _bc(*(f"        type calculated;\n        value uniform {s['p_air']};\n",) * 3, s)))
-    tw = f"""        type externalWallHeatFluxTemperature;
+    tw = f"""        type {WALL_BC};
         kappaMethod lookup;
         mode coefficient;
         Ta uniform {Tw};
@@ -463,6 +463,10 @@ def default_base():
 
 # OpenFOAM 的环境脚本；默认 OpenFOAM 7。细则-对标SW-22：预研 OpenFOAM 8（blueCFD-Core 2020-1 的版本）时换掉
 OF_BASHRC = os.environ.get("WQ_OPENFOAM_BASHRC", "/opt/openfoam7/etc/bashrc")
+# OpenFOAM 8 版（tools/moldflow_of8.patch）把 OpenFOAM 7 的模具壁面换热边界条件原样带进求解器，改名
+# mojExternalWallHeatFluxTemperature（OpenFOAM 8 自带的同名条件不认 kappaMethod lookup）
+OF_MAJOR = int(os.environ.get("WQ_OPENFOAM_VERSION", "7"))
+WALL_BC = "mojExternalWallHeatFluxTemperature" if OF_MAJOR >= 8 else "externalWallHeatFluxTemperature"
 
 
 def command(case, cmd):

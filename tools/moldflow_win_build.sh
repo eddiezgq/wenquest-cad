@@ -17,7 +17,7 @@ which wmake gcc g++ git 2>&1
 [ -d src ] || git clone -q --depth 1 --branch "$REF" https://github.com/krebeljk/openInjMoldSim.git src
 [ -f kit/tools/moldflow_of8.patch ] && (cd src && patch -p1 < ../kit/tools/moldflow_of8.patch; echo "patch rc=$?")
 cd src/applications/solvers/multiphase/openInjMoldSim
-./Allwmake > "$W/out/win-allwmake.txt" 2>&1; echo "Allwmake rc=$?"
+wmake > "$W/out/win-allwmake.txt" 2>&1; echo "wmake rc=$?"
 grep -n -B2 -A6 "error" "$W/out/win-allwmake.txt" | head -200
 tail -30 "$W/out/win-allwmake.txt"
 ls -la "$FOAM_USER_APPBIN" 2>&1

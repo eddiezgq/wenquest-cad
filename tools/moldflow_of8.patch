@@ -1,0 +1,1986 @@
+diff --git a/applications/solvers/multiphase/openInjMoldSim/CfdOL/hTabular/hTabularThermo.H b/applications/solvers/multiphase/openInjMoldSim/CfdOL/hTabular/hTabularThermo.H
+index 6023308..1f91518 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/CfdOL/hTabular/hTabularThermo.H
++++ b/applications/solvers/multiphase/openInjMoldSim/CfdOL/hTabular/hTabularThermo.H
+@@ -166,6 +166,8 @@ public:
+ 
+             //- Chemical enthalpy [J/kg]
+             inline scalar Hc() const;
++            //- Heat of formation [J/kg] (OpenFOAM 8 name of Hc)
++            inline scalar Hf() const { return Hc(); }
+ 	    
+             inline scalar s(const scalar p, const scalar T) const;
+ 
+diff --git a/applications/solvers/multiphase/openInjMoldSim/Make/files b/applications/solvers/multiphase/openInjMoldSim/Make/files
+index 3a1c4dc..dda2224 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/Make/files
++++ b/applications/solvers/multiphase/openInjMoldSim/Make/files
+@@ -1,3 +1,6 @@
++mojWallHeatFlux/mojTemperatureCoupledBase.C
++mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.C
++compressibleTransportModel/compressibleTransportModel.C
+ mojThermos.C
+ mojTwoPhaseMixtureThermo/mojTwoPhaseMixtureThermo.C
+ crossWlfInSorodno/mojRhoThermo.C
+diff --git a/applications/solvers/multiphase/openInjMoldSim/Make/options b/applications/solvers/multiphase/openInjMoldSim/Make/options
+index 64d207e..61d083e 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/Make/options
++++ b/applications/solvers/multiphase/openInjMoldSim/Make/options
+@@ -1,4 +1,6 @@
+ EXE_INC = \
++    -I./compressibleTransportModel \
++    -I./mojWallHeatFlux \
+     -I./mojTwoPhaseMixtureThermo \
+     -I./crossWlfInSorodno \
+     -I./mojConstTransport \
+@@ -6,24 +8,23 @@ EXE_INC = \
+     -I./polymerPVT \
+     -I./CfdOL/hTabular\
+     -I./mojThermo \
+-    -I$(LIB_SRC)/transportModels/compressible/lnInclude \
++    -I$(LIB_SRC)/finiteVolume/lnInclude \
+     -I$(LIB_SRC)/thermophysicalModels/basic/lnInclude \
+-    -I$(LIB_SRC)/transportModels/interfaceProperties/lnInclude \
+-    -I$(LIB_SRC)/TurbulenceModels/turbulenceModels/lnInclude \
+-    -I$(LIB_SRC)/TurbulenceModels/compressible/lnInclude \
++    -I$(LIB_SRC)/twoPhaseModels/interfaceProperties/lnInclude \
++    -I$(LIB_SRC)/twoPhaseModels/twoPhaseMixture/lnInclude \
++    -I$(LIB_SRC)/MomentumTransportModels/momentumTransportModels/lnInclude \
++    -I$(LIB_SRC)/MomentumTransportModels/compressible/lnInclude \
+     -I$(LIB_SRC)/finiteVolume/lnInclude \
+     -I$(LIB_SRC)/meshTools/lnInclude \
+-    -I$(LIB_SRC)/transportModels/twoPhaseMixture/lnInclude \
+     -I$(LIB_SRC)/thermophysicalModels/specie/lnInclude
+ 
+ EXE_LIBS = \
+-    -lcompressibleTransportModels \
+     -lfluidThermophysicalModels \
+     -lspecie \
+     -ltwoPhaseMixture \
+     -ltwoPhaseProperties \
+     -linterfaceProperties \
+-    -lturbulenceModels \
+-    -lcompressibleTurbulenceModels \
++    -lmomentumTransportModels \
++    -lfluidThermoMomentumTransportModels \
+     -lfiniteVolume \
+     -lmeshTools
+diff --git a/applications/solvers/multiphase/openInjMoldSim/UEqn.H b/applications/solvers/multiphase/openInjMoldSim/UEqn.H
+index d818249..5d15c49 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/UEqn.H
++++ b/applications/solvers/multiphase/openInjMoldSim/UEqn.H
+@@ -2,7 +2,7 @@
+     (
+         fvm::ddt(rho, U)
+       + fvm::div(rhoPhi, U)
+-      + turbulence->divDevRhoReff(U)
++      + turbulence->divDevTau(U)
+       - fvc::div(elSigDev)
+       + fvc::grad(pAux)//Kristjan: auxiliary pressure for pMin equilibrium
+     );
+diff --git a/applications/solvers/multiphase/openInjMoldSim/alphaControls.H b/applications/solvers/multiphase/openInjMoldSim/alphaControls.H
+index a99a0b3..b202e14 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/alphaControls.H
++++ b/applications/solvers/multiphase/openInjMoldSim/alphaControls.H
+@@ -3,3 +3,4 @@ const dictionary& alphaControls = mesh.solverDict(alpha1.name());
+ label nAlphaCorr(readLabel(alphaControls.lookup("nAlphaCorr")));
+ 
+ label nAlphaSubCycles(readLabel(alphaControls.lookup("nAlphaSubCycles")));
++scalar cAlpha(readScalar(alphaControls.lookup("cAlpha")));  // OpenFOAM 8 port: OpenFOAM 7 interfaceProperties read cAlpha here
+diff --git a/applications/solvers/multiphase/openInjMoldSim/alphaEqnsSubCycle.H b/applications/solvers/multiphase/openInjMoldSim/alphaEqnsSubCycle.H
+index 89e5619..c6193bb 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/alphaEqnsSubCycle.H
++++ b/applications/solvers/multiphase/openInjMoldSim/alphaEqnsSubCycle.H
+@@ -2,7 +2,7 @@
+     #include "alphaControls.H"
+ 
+     surfaceScalarField phic(mag(phi/mesh.magSf()));
+-    phic = min(interface.cAlpha()*phic, max(phic));
++    phic = min(cAlpha*phic, max(phic));
+ 
+     volScalarField divU(fvc::div(fvc::absolute(phi, U)));
+ 
+diff --git a/applications/solvers/multiphase/openInjMoldSim/compressibleTransportModel/compressibleTransportModel.C b/applications/solvers/multiphase/openInjMoldSim/compressibleTransportModel/compressibleTransportModel.C
+new file mode 100644
+index 0000000..59a09d2
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/compressibleTransportModel/compressibleTransportModel.C
+@@ -0,0 +1,48 @@
++/*---------------------------------------------------------------------------*\
++  =========                 |
++  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
++   \\    /   O peration     | Website:  https://openfoam.org
++    \\  /    A nd           | Copyright (C) 2014-2018 OpenFOAM Foundation
++     \\/     M anipulation  |
++-------------------------------------------------------------------------------
++License
++    This file is part of OpenFOAM.
++
++    OpenFOAM is free software: you can redistribute it and/or modify it
++    under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    OpenFOAM is distributed in the hope that it will be useful, but WITHOUT
++    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++    for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
++
++\*---------------------------------------------------------------------------*/
++
++#include "compressibleTransportModel.H"
++
++// * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
++
++namespace Foam
++{
++    defineTypeNameAndDebug(compressibleTransportModel, 0);
++}
++
++
++// * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
++
++Foam::compressibleTransportModel::compressibleTransportModel()
++{}
++
++
++// * * * * * * * * * * * * * * * * Destructor  * * * * * * * * * * * * * * * //
++
++Foam::compressibleTransportModel::~compressibleTransportModel()
++{}
++
++
++// ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/compressibleTransportModel/compressibleTransportModel.H b/applications/solvers/multiphase/openInjMoldSim/compressibleTransportModel/compressibleTransportModel.H
+new file mode 100644
+index 0000000..8a55383
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/compressibleTransportModel/compressibleTransportModel.H
+@@ -0,0 +1,104 @@
++/*---------------------------------------------------------------------------*\
++  =========                 |
++  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
++   \\    /   O peration     | Website:  https://openfoam.org
++    \\  /    A nd           | Copyright (C) 2014-2019 OpenFOAM Foundation
++     \\/     M anipulation  |
++-------------------------------------------------------------------------------
++License
++    This file is part of OpenFOAM.
++
++    OpenFOAM is free software: you can redistribute it and/or modify it
++    under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    OpenFOAM is distributed in the hope that it will be useful, but WITHOUT
++    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++    for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
++
++Class
++    Foam::compressibleTransportModel
++
++Description
++    Base-class for all transport models used by the compressible turbulence
++    models.
++
++SourceFiles
++    compressibleTransportModel.C
++
++\*---------------------------------------------------------------------------*/
++
++#ifndef compressibleTransportModel_H
++#define compressibleTransportModel_H
++
++#include "primitiveFieldsFwd.H"
++#include "volFieldsFwd.H"
++#include "surfaceFieldsFwd.H"
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++namespace Foam
++{
++
++/*---------------------------------------------------------------------------*\
++                Class compressibleTransportModel Declaration
++\*---------------------------------------------------------------------------*/
++
++class compressibleTransportModel
++{
++public:
++
++    //- Runtime type information
++    TypeName("compressibleTransportModel");
++
++
++    // Constructors
++
++        //- Construct from components
++        compressibleTransportModel
++        ();
++
++        //- Disallow default bitwise copy construction
++        compressibleTransportModel(const compressibleTransportModel&);
++
++
++    //- Destructor
++    virtual ~compressibleTransportModel();
++
++
++    // Member Functions
++
++        //- Return the dynamic laminar viscosity
++        virtual tmp<volScalarField> mu() const = 0;
++
++        //- Return the dynamic laminar viscosity for patch
++        virtual tmp<scalarField> mu(const label patchi) const = 0;
++
++        //- Return the laminar viscosity
++        virtual tmp<volScalarField> nu() const = 0;
++
++        //- Return the laminar viscosity for patch
++        virtual tmp<scalarField> nu(const label patchi) const = 0;
++
++
++    // Member Operators
++
++        //- Disallow default bitwise assignment
++        void operator=(const compressibleTransportModel&) = delete;
++};
++
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++} // End namespace Foam
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++#endif
++
++// ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/createFields.H b/applications/solvers/multiphase/openInjMoldSim/createFields.H
+index c2ee389..9666d80 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/createFields.H
++++ b/applications/solvers/multiphase/openInjMoldSim/createFields.H
+@@ -144,9 +144,9 @@ volScalarField dgdt
+ interfaceProperties interface(alpha1, U, mixture);
+ 
+ // Construct compressible turbulence model
+-autoPtr<compressible::turbulenceModel> turbulence
++autoPtr<compressible::momentumTransportModel> turbulence
+ (
+-    compressible::turbulenceModel::New(rho, U, rhoPhi, mixture)
++    compressible::momentumTransportModel::New(rho, U, rhoPhi, mixture)
+ );
+ 
+ Info<< "Creating field kinetic energy K\n" << endl;
+diff --git a/applications/solvers/multiphase/openInjMoldSim/crossWlfInSorodno/mojHeThermo.C b/applications/solvers/multiphase/openInjMoldSim/crossWlfInSorodno/mojHeThermo.C
+index 1427e4a..e46a750 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/crossWlfInSorodno/mojHeThermo.C
++++ b/applications/solvers/multiphase/openInjMoldSim/crossWlfInSorodno/mojHeThermo.C
+@@ -286,7 +286,7 @@ Foam::mojHeThermo<BasicThermo, MixtureType>::hc() const
+ 
+     forAll(hcCells, celli)
+     {
+-        hcCells[celli] = this->cellMixture(celli).Hc();
++        hcCells[celli] = this->cellMixture(celli).Hf();
+     }
+ 
+     volScalarField::Boundary& hcfBf = hcf.boundaryFieldRef();
+@@ -297,7 +297,7 @@ Foam::mojHeThermo<BasicThermo, MixtureType>::hc() const
+ 
+         forAll(hcp, facei)
+         {
+-            hcp[facei] = this->patchFaceMixture(patchi, facei).Hc();
++            hcp[facei] = this->patchFaceMixture(patchi, facei).Hf();
+         }
+     }
+ 
+diff --git a/applications/solvers/multiphase/openInjMoldSim/mojThermo/mojThermoI.H b/applications/solvers/multiphase/openInjMoldSim/mojThermo/mojThermoI.H
+index 05b366b..ddd11d7 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/mojThermo/mojThermoI.H
++++ b/applications/solvers/multiphase/openInjMoldSim/mojThermo/mojThermoI.H
+@@ -245,7 +245,7 @@ template<class Thermo, template<class> class Type>
+ inline Foam::scalar
+ Foam::species::mojThermo<Thermo, Type>::hc() const
+ {
+-    return this->Hc()*this->W();
++    return this->Hf()*this->W();
+ }
+ 
+ 
+diff --git a/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojMakeTurbulenceModel.H b/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojMakeMomentumTransportModel.H
+similarity index 82%
+rename from applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojMakeTurbulenceModel.H
+rename to applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojMakeMomentumTransportModel.H
+index d823244..1a31014 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojMakeTurbulenceModel.H
++++ b/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojMakeMomentumTransportModel.H
+@@ -1,8 +1,8 @@
+ /*---------------------------------------------------------------------------*\
+   =========                 |
+   \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+-   \\    /   O peration     |
+-    \\  /    A nd           | Copyright (C) 2015 OpenFOAM Foundation
++   \\    /   O peration     | Website:  https://openfoam.org
++    \\  /    A nd           | Copyright (C) 2015-2020 OpenFOAM Foundation
+      \\/     M anipulation  |
+ -------------------------------------------------------------------------------
+ License
+@@ -23,14 +23,30 @@ License
+ 
+ \*---------------------------------------------------------------------------*/
+ 
+-#include "EddyDiffusivity.H"
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+ 
+-#define mojMakeBaseTurbulenceModel(                                               \
+-    Alpha, Rho, baseModel, BaseModel, TDModel, Transport)                      \
++#define makeMomentumTransportModelTypes(                                       \
++    Alpha, Rho, baseModel, BaseModel, Transport)                               \
+                                                                                \
+     namespace Foam                                                             \
+     {                                                                          \
+-        typedef TurbulenceModel                                                \
++        typedef BaseModel<Transport>                                           \
++            Transport##BaseModel;                                              \
++        typedef laminarModel<Transport##BaseModel>                             \
++            laminar##Transport##BaseModel;                                     \
++        typedef RASModel<Transport##BaseModel>                                 \
++            RAS##Transport##BaseModel;                                         \
++        typedef LESModel<Transport##BaseModel>                                 \
++            LES##Transport##BaseModel;                                         \
++    }
++
++
++#define makeBaseMomentumTransportModel(                                        \
++    Alpha, Rho, baseModel, BaseModel, Transport)                               \
++                                                                               \
++    namespace Foam                                                             \
++    {                                                                          \
++        typedef MomentumTransportModel                                         \
+         <                                                                      \
+             Alpha,                                                             \
+             Rho,                                                               \
+@@ -44,7 +60,7 @@ License
+             dictionary                                                         \
+         );                                                                     \
+                                                                                \
+-        typedef TDModel<BaseModel<Transport> >                                 \
++        typedef BaseModel<Transport>                                           \
+             Transport##BaseModel;                                              \
+                                                                                \
+                                                                                \
+@@ -54,7 +70,7 @@ License
+         defineNamedTemplateTypeNameAndDebug(laminar##Transport##BaseModel, 0); \
+                                                                                \
+         defineTemplateRunTimeSelectionTable                                    \
+-        (laminar##Transport##BaseModel, dictionary);                            \
++        (laminar##Transport##BaseModel, dictionary);                           \
+                                                                                \
+         addToRunTimeSelectionTable                                             \
+         (                                                                      \
+@@ -64,7 +80,7 @@ License
+         );                                                                     \
+                                                                                \
+                                                                                \
+-        typedef RASModel<EddyDiffusivity<Transport##BaseModel> >               \
++        typedef RASModel<Transport##BaseModel>                                 \
+             RAS##Transport##BaseModel;                                         \
+                                                                                \
+         defineNamedTemplateTypeNameAndDebug(RAS##Transport##BaseModel, 0);     \
+@@ -80,7 +96,7 @@ License
+         );                                                                     \
+                                                                                \
+                                                                                \
+-        typedef LESModel<EddyDiffusivity<Transport##BaseModel> >               \
++        typedef LESModel<Transport##BaseModel>                                 \
+             LES##Transport##BaseModel;                                         \
+                                                                                \
+         defineNamedTemplateTypeNameAndDebug(LES##Transport##BaseModel, 0);     \
+@@ -96,7 +112,8 @@ License
+         );                                                                     \
+     }
+ 
+-#define mojMakeTemplatedLaminarModel(BaseModel, SType, Type)                      \
++
++#define makeTemplatedLaminarModel(BaseModel, SType, Type)                      \
+     typedef Foam::SType##Models::Type<Foam::BaseModel>                         \
+         Type##SType##BaseModel;                                                \
+     defineNamedTemplateTypeNameAndDebug(Type##SType##BaseModel, 0);            \
+@@ -117,8 +134,8 @@ License
+     }
+ 
+ 
+-#define mojMakeTemplatedTurbulenceModel(BaseModel, SType, Type)                   \
+-    typedef Foam::SType##Models::Type<Foam::EddyDiffusivity<Foam::BaseModel> > \
++#define makeTemplatedMomentumTransportModel(BaseModel, SType, Type)            \
++    typedef Foam::SType##Models::Type<Foam::BaseModel>                         \
+         Type##SType##BaseModel;                                                \
+     defineNamedTemplateTypeNameAndDebug(Type##SType##BaseModel, 0);            \
+                                                                                \
+@@ -126,7 +143,7 @@ License
+     {                                                                          \
+         namespace SType##Models                                                \
+         {                                                                      \
+-            typedef Type<EddyDiffusivity<BaseModel> > Type##SType##BaseModel;  \
++            typedef Type<BaseModel> Type##SType##BaseModel;                    \
+                                                                                \
+             addToRunTimeSelectionTable                                         \
+             (                                                                  \
+@@ -138,7 +155,7 @@ License
+     }
+ 
+ 
+-#define makeTurbulenceModel(BaseModel, SType, Type)                            \
++#define makeMomentumTransportModel(BaseModel, SType, Type)                     \
+     namespace Foam                                                             \
+     {                                                                          \
+         namespace SType##Models                                                \
+diff --git a/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModel.C b/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModel.C
+index 94ddd54..5d9ae3a 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModel.C
++++ b/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModel.C
+@@ -1,8 +1,8 @@
+ /*---------------------------------------------------------------------------*\
+   =========                 |
+   \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+-   \\    /   O peration     |
+-    \\  /    A nd           | Copyright (C) 2015 OpenFOAM Foundation
++   \\    /   O peration     | Website:  https://openfoam.org
++    \\  /    A nd           | Copyright (C) 2015-2020 OpenFOAM Foundation
+      \\/     M anipulation  |
+ -------------------------------------------------------------------------------
+ License
+@@ -31,26 +31,24 @@ namespace Foam
+ {
+     namespace compressible
+     {
+-        template<class BasicCompressibleTurbulenceModel>
+-        autoPtr<BasicCompressibleTurbulenceModel> New
++        template<class BasicCompressibleMomentumTransportModel>
++        autoPtr<BasicCompressibleMomentumTransportModel> New
+         (
+             const volScalarField& rho,
+             const volVectorField& U,
+             const surfaceScalarField& phi,
+-            const typename BasicCompressibleTurbulenceModel::transportModel&
+-                transport,
+-            const word& propertiesName
++            const typename BasicCompressibleMomentumTransportModel::
++                transportModel& transport
+         )
+         {
+-            return BasicCompressibleTurbulenceModel::New
++            return BasicCompressibleMomentumTransportModel::New
+             (
+                 geometricOneField(),
+                 rho,
+                 U,
+                 phi,
+                 phi,
+-                transport,
+-                propertiesName
++                transport
+             );
+         }
+     }
+diff --git a/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModel.H b/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModel.H
+index 13b031d..ab33983 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModel.H
++++ b/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModel.H
+@@ -1,9 +1,8 @@
+-
+ /*---------------------------------------------------------------------------*\
+   =========                 |
+   \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+-   \\    /   O peration     |
+-    \\  /    A nd           | Copyright (C) 2015 OpenFOAM Foundation
++   \\    /   O peration     | Website:  https://openfoam.org
++    \\  /    A nd           | Copyright (C) 2015-2020 OpenFOAM Foundation
+      \\/     M anipulation  |
+ -------------------------------------------------------------------------------
+ License
+@@ -23,7 +22,10 @@ License
+     along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ Typedef
+-    Foam::compressible::turbulenceModel
++    Foam::compressible::momentumTransportModel
++
++Typedef
++    Foam::compressible::laminarModel
+ 
+ Typedef
+     Foam::compressible::RASModel
+@@ -36,17 +38,15 @@ Description
+     based on the standard laminar transport package.
+ 
+ SourceFiles
+-    turbulentFluidThermoModel.C
+-    turbulentFluidThermoModels.C
++    mojTurbulentFluidThermoModel.C
++    fluidThermoMomentumTransportModels.C
+ 
+ \*---------------------------------------------------------------------------*/
+ 
+-#ifndef turbulentFluidThermoModel_H
+-#define turbulentFluidThermoModel_H
++#ifndef mojTurbulentFluidThermoModel_H
++#define mojTurbulentFluidThermoModel_H
+ 
+-#include "CompressibleTurbulenceModel.H"
+-#include "ThermalDiffusivity.H"
+-#include "EddyDiffusivity.H"
++#include "CompressibleMomentumTransportModel.H"
+ #include "laminarModel.H"
+ #include "RASModel.H"
+ #include "LESModel.H"
+@@ -58,22 +58,20 @@ namespace Foam
+ {
+     namespace compressible
+     {
+-        typedef ThermalDiffusivity<CompressibleTurbulenceModel<mojFluidThermo> >
+-            turbulenceModel;
+-
+-        typedef laminarModel<turbulenceModel> laminarModel;
+-        typedef RASModel<EddyDiffusivity<turbulenceModel> > RASModel;
+-        typedef LESModel<EddyDiffusivity<turbulenceModel> > LESModel;
+-
+-        template<class BasicCompressibleTurbulenceModel>
+-        autoPtr<BasicCompressibleTurbulenceModel> New
++        typedef CompressibleMomentumTransportModel<mojFluidThermo>
++            momentumTransportModel;
++        typedef laminarModel<momentumTransportModel> laminarModel;
++        typedef RASModel<momentumTransportModel> RASModel;
++        typedef LESModel<momentumTransportModel> LESModel;
++
++        template<class BasicCompressibleMomentumTransportModel>
++        autoPtr<BasicCompressibleMomentumTransportModel> New
+         (
+             const volScalarField& rho,
+             const volVectorField& U,
+             const surfaceScalarField& phi,
+-            const typename BasicCompressibleTurbulenceModel::transportModel&
+-                transport,
+-            const word& propertiesName = turbulenceModel::propertiesName
++            const typename BasicCompressibleMomentumTransportModel::
++                transportModel& transport
+         );
+     }
+ }
+@@ -82,7 +80,7 @@ namespace Foam
+ // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+ 
+ #ifdef NoRepository
+-#   include "mojTurbulentFluidThermoModel.C"
++    #include "mojTurbulentFluidThermoModel.C"
+ #endif
+ 
+ // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModels.C b/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModels.C
+index 5922bf2..aa5c3b5 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModels.C
++++ b/applications/solvers/multiphase/openInjMoldSim/mojTurbulentFluidThermoModel/mojTurbulentFluidThermoModels.C
+@@ -22,15 +22,14 @@ License
+     along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ \*---------------------------------------------------------------------------*/
++// OpenFOAM 8 port (WenQuest, docs/细则-对标SW-22): momentum transport for mojFluidThermo,
++// following OpenFOAM 8 fluidThermoMomentumTransportModels.{H,C}. Injection moulding is laminar,
++// so only the laminar models are instantiated.
+ 
+-#include "CompressibleTurbulenceModel.H"
+-#include "compressibleTransportModel.H"
++#include "CompressibleMomentumTransportModel.H"
+ #include "mojFluidThermo.H"
+ #include "addToRunTimeSelectionTable.H"
+-#include "mojMakeTurbulenceModel.H"
+-
+-#include "ThermalDiffusivity.H"
+-#include "EddyDiffusivity.H"
++#include "mojMakeMomentumTransportModel.H"
+ 
+ #include "laminarModel.H"
+ #include "RASModel.H"
+@@ -38,110 +37,32 @@ License
+ 
+ // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+ 
+-mojMakeBaseTurbulenceModel
++makeMomentumTransportModelTypes
+ (
+     geometricOneField,
+     volScalarField,
+-    compressibleTurbulenceModel,
+-    CompressibleTurbulenceModel,
+-    ThermalDiffusivity,
++    compressibleMomentumTransportModel,
++    CompressibleMomentumTransportModel,
+     mojFluidThermo
+ );
+ 
+-#define makeLaminarModel(Type)                                                 \
+-    mojMakeTemplatedLaminarModel                                               \
+-    (mojFluidThermoCompressibleTurbulenceModel, laminar, Type)
+-
+-#define makeRASModel(Type)                                                     \
+-    mojMakeTemplatedTurbulenceModel                                               \
+-    (mojFluidThermoCompressibleTurbulenceModel, RAS, Type)
+-
+-#define makeLESModel(Type)                                                     \
+-    mojMakeTemplatedTurbulenceModel                                               \
+-    (mojFluidThermoCompressibleTurbulenceModel, LES, Type)
+-
++makeBaseMomentumTransportModel
++(
++    geometricOneField,
++    volScalarField,
++    compressibleMomentumTransportModel,
++    CompressibleMomentumTransportModel,
++    mojFluidThermo
++);
+ 
+-// -------------------------------------------------------------------------- //
+-// Laminar models
+-// -------------------------------------------------------------------------- //
++#define makeLaminarModel(Type)                                                 \
++    makeTemplatedLaminarModel                                                  \
++    (mojFluidThermoCompressibleMomentumTransportModel, laminar, Type)
+ 
+ #include "Stokes.H"
+ makeLaminarModel(Stokes);
+ 
+-#include "Maxwell.H"
+-makeLaminarModel(Maxwell);
+-
+-// -------------------------------------------------------------------------- //
+-// RAS models
+-// -------------------------------------------------------------------------- //
+-
+-#include "SpalartAllmaras.H"
+-makeRASModel(SpalartAllmaras);
+-
+-#include "kEpsilon.H"
+-makeRASModel(kEpsilon);
+-
+-#include "RNGkEpsilon.H"
+-makeRASModel(RNGkEpsilon);
+-
+-#include "realizableKE.H"
+-makeRASModel(realizableKE);
+-
+-#include "buoyantKEpsilon.H"
+-makeRASModel(buoyantKEpsilon);
+-
+-#include "LaunderSharmaKE.H"
+-makeRASModel(LaunderSharmaKE);
+-
+-#include "kOmega.H"
+-makeRASModel(kOmega);
+-
+-#include "kOmegaSST.H"
+-makeRASModel(kOmegaSST);
+-
+-#include "kOmegaSSTSAS.H"
+-makeRASModel(kOmegaSSTSAS);
+-
+-#include "v2f.H"
+-makeRASModel(v2f);
+-
+-#include "LRR.H"
+-makeRASModel(LRR);
+-
+-#include "SSG.H"
+-makeRASModel(SSG);
+-
+-
+-// -------------------------------------------------------------------------- //
+-// LES models
+-// -------------------------------------------------------------------------- //
+-
+-#include "Smagorinsky.H"
+-makeLESModel(Smagorinsky);
+-
+-#include "WALE.H"
+-makeLESModel(WALE);
+-
+-#include "dynamicLagrangian.H"
+-makeLESModel(dynamicLagrangian);
+-
+-#include "kEqn.H"
+-makeLESModel(kEqn);
+-
+-#include "dynamicKEqn.H"
+-makeLESModel(dynamicKEqn);
+-
+-#include "SpalartAllmarasDES.H"
+-makeLESModel(SpalartAllmarasDES);
+-
+-#include "SpalartAllmarasDDES.H"
+-makeLESModel(SpalartAllmarasDDES);
+-
+-#include "SpalartAllmarasIDDES.H"
+-makeLESModel(SpalartAllmarasIDDES);
+-
+-#include "DeardorffDiffStress.H"
+-makeLESModel(DeardorffDiffStress);
+-
++#include "generalizedNewtonian.H"
++makeLaminarModel(generalizedNewtonian);
+ 
+ // ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.C b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.C
+new file mode 100644
+index 0000000..3915288
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.C
+@@ -0,0 +1,546 @@
++/*---------------------------------------------------------------------------*\
++  =========                 |
++  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
++   \\    /   O peration     | Website:  https://openfoam.org
++    \\  /    A nd           | Copyright (C) 2011-2019 OpenFOAM Foundation
++     \\/     M anipulation  |
++-------------------------------------------------------------------------------
++License
++    This file is part of OpenFOAM.
++
++    OpenFOAM is free software: you can redistribute it and/or modify it
++    under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    OpenFOAM is distributed in the hope that it will be useful, but WITHOUT
++    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++    for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
++
++\*---------------------------------------------------------------------------*/
++
++#include "mojExternalWallHeatFluxTemperatureFvPatchScalarField.H"
++#include "addToRunTimeSelectionTable.H"
++#include "fvPatchFieldMapper.H"
++#include "volFields.H"
++#include "physicoChemicalConstants.H"
++
++using Foam::constant::physicoChemical::sigma;
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++namespace Foam
++{
++    template<>
++    const char*
++    NamedEnum
++    <
++        mojExternalWallHeatFluxTemperatureFvPatchScalarField::operationMode,
++        3
++    >::names[] =
++    {
++        "power",
++        "flux",
++        "coefficient"
++    };
++}
++
++const Foam::NamedEnum
++<
++    Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField::operationMode,
++    3
++> Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField::operationModeNames;
++
++
++// * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
++
++Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField::
++mojExternalWallHeatFluxTemperatureFvPatchScalarField
++(
++    const fvPatch& p,
++    const DimensionedField<scalar, volMesh>& iF
++)
++:
++    mixedFvPatchScalarField(p, iF),
++    mojTemperatureCoupledBase(patch(), "undefined", "undefined", "undefined-K"),
++    mode_(fixedHeatFlux),
++    Q_(0),
++    Ta_(),
++    relaxation_(1),
++    emissivity_(0),
++    qrRelaxation_(1),
++    qrName_("undefined-qr"),
++    thicknessLayers_(),
++    kappaLayers_()
++{
++    refValue() = 0;
++    refGrad() = 0;
++    valueFraction() = 1;
++}
++
++
++Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField::
++mojExternalWallHeatFluxTemperatureFvPatchScalarField
++(
++    const fvPatch& p,
++    const DimensionedField<scalar, volMesh>& iF,
++    const dictionary& dict
++)
++:
++    mixedFvPatchScalarField(p, iF),
++    mojTemperatureCoupledBase(patch(), dict),
++    mode_(operationModeNames.read(dict.lookup("mode"))),
++    Q_(0),
++    Ta_(),
++    relaxation_(dict.lookupOrDefault<scalar>("relaxation", 1)),
++    emissivity_(dict.lookupOrDefault<scalar>("emissivity", 0)),
++    qrRelaxation_(dict.lookupOrDefault<scalar>("qrRelaxation", 1)),
++    qrName_(dict.lookupOrDefault<word>("qr", "none")),
++    thicknessLayers_(),
++    kappaLayers_()
++{
++    switch (mode_)
++    {
++        case fixedPower:
++        {
++            dict.lookup("Q") >> Q_;
++
++            break;
++        }
++        case fixedHeatFlux:
++        {
++            q_ = scalarField("q", dict, p.size());
++
++            break;
++        }
++        case fixedHeatTransferCoeff:
++        {
++            h_ = scalarField("h", dict, p.size());
++            Ta_ = Function1<scalar>::New("Ta", dict);
++
++            if (dict.found("thicknessLayers"))
++            {
++                dict.lookup("thicknessLayers") >> thicknessLayers_;
++                dict.lookup("kappaLayers") >> kappaLayers_;
++            }
++
++            break;
++        }
++    }
++
++    fvPatchScalarField::operator=(scalarField("value", dict, p.size()));
++
++    if (qrName_ != "none")
++    {
++        if (dict.found("qrPrevious"))
++        {
++            qrPrevious_ = scalarField("qrPrevious", dict, p.size());
++        }
++        else
++        {
++            qrPrevious_.setSize(p.size(), 0);
++        }
++    }
++
++    if (dict.found("refValue"))
++    {
++        // Full restart
++        refValue() = scalarField("refValue", dict, p.size());
++        refGrad() = scalarField("refGradient", dict, p.size());
++        valueFraction() = scalarField("valueFraction", dict, p.size());
++    }
++    else
++    {
++        // Start from user entered data. Assume fixedValue.
++        refValue() = *this;
++        refGrad() = 0;
++        valueFraction() = 1;
++    }
++}
++
++
++Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField::
++mojExternalWallHeatFluxTemperatureFvPatchScalarField
++(
++    const mojExternalWallHeatFluxTemperatureFvPatchScalarField& ptf,
++    const fvPatch& p,
++    const DimensionedField<scalar, volMesh>& iF,
++    const fvPatchFieldMapper& mapper
++)
++:
++    mixedFvPatchScalarField(ptf, p, iF, mapper),
++    mojTemperatureCoupledBase(patch(), ptf),
++    mode_(ptf.mode_),
++    Q_(ptf.Q_),
++    Ta_(ptf.Ta_, false),
++    relaxation_(ptf.relaxation_),
++    emissivity_(ptf.emissivity_),
++    qrRelaxation_(ptf.qrRelaxation_),
++    qrName_(ptf.qrName_),
++    thicknessLayers_(ptf.thicknessLayers_),
++    kappaLayers_(ptf.kappaLayers_)
++{
++    switch (mode_)
++    {
++        case fixedPower:
++        {
++            break;
++        }
++        case fixedHeatFlux:
++        {
++            mapper(q_, ptf.q_);
++            break;
++        }
++        case fixedHeatTransferCoeff:
++        {
++            mapper(h_, ptf.h_);
++            break;
++        }
++    }
++
++    if (qrName_ != "none")
++    {
++        mapper(qrPrevious_, ptf.qrPrevious_);
++    }
++}
++
++
++Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField::
++mojExternalWallHeatFluxTemperatureFvPatchScalarField
++(
++    const mojExternalWallHeatFluxTemperatureFvPatchScalarField& tppsf
++)
++:
++    mixedFvPatchScalarField(tppsf),
++    mojTemperatureCoupledBase(tppsf),
++    mode_(tppsf.mode_),
++    Q_(tppsf.Q_),
++    q_(tppsf.q_),
++    h_(tppsf.h_),
++    Ta_(tppsf.Ta_, false),
++    relaxation_(tppsf.relaxation_),
++    emissivity_(tppsf.emissivity_),
++    qrPrevious_(tppsf.qrPrevious_),
++    qrRelaxation_(tppsf.qrRelaxation_),
++    qrName_(tppsf.qrName_),
++    thicknessLayers_(tppsf.thicknessLayers_),
++    kappaLayers_(tppsf.kappaLayers_)
++{}
++
++
++Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField::
++mojExternalWallHeatFluxTemperatureFvPatchScalarField
++(
++    const mojExternalWallHeatFluxTemperatureFvPatchScalarField& tppsf,
++    const DimensionedField<scalar, volMesh>& iF
++)
++:
++    mixedFvPatchScalarField(tppsf, iF),
++    mojTemperatureCoupledBase(patch(), tppsf),
++    mode_(tppsf.mode_),
++    Q_(tppsf.Q_),
++    q_(tppsf.q_),
++    h_(tppsf.h_),
++    Ta_(tppsf.Ta_, false),
++    relaxation_(tppsf.relaxation_),
++    emissivity_(tppsf.emissivity_),
++    qrPrevious_(tppsf.qrPrevious_),
++    qrRelaxation_(tppsf.qrRelaxation_),
++    qrName_(tppsf.qrName_),
++    thicknessLayers_(tppsf.thicknessLayers_),
++    kappaLayers_(tppsf.kappaLayers_)
++{}
++
++
++// * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
++
++void Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField::autoMap
++(
++    const fvPatchFieldMapper& m
++)
++{
++    mixedFvPatchScalarField::autoMap(m);
++
++    switch (mode_)
++    {
++        case fixedPower:
++        {
++            break;
++        }
++        case fixedHeatFlux:
++        {
++            m(q_, q_);
++
++            break;
++        }
++        case fixedHeatTransferCoeff:
++        {
++            m(h_, h_);
++
++            break;
++        }
++    }
++
++    if (qrName_ != "none")
++    {
++        m(qrPrevious_, qrPrevious_);
++    }
++}
++
++
++void Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField::rmap
++(
++    const fvPatchScalarField& ptf,
++    const labelList& addr
++)
++{
++    mixedFvPatchScalarField::rmap(ptf, addr);
++
++    const mojExternalWallHeatFluxTemperatureFvPatchScalarField& tiptf =
++        refCast<const mojExternalWallHeatFluxTemperatureFvPatchScalarField>(ptf);
++
++    switch (mode_)
++    {
++        case fixedPower:
++        {
++            break;
++        }
++        case fixedHeatFlux:
++        {
++            q_.rmap(tiptf.q_, addr);
++
++            break;
++        }
++        case fixedHeatTransferCoeff:
++        {
++            h_.rmap(tiptf.h_, addr);
++
++            break;
++        }
++    }
++
++    if (qrName_ != "none")
++    {
++        qrPrevious_.rmap(tiptf.qrPrevious_, addr);
++    }
++}
++
++
++void Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField::updateCoeffs()
++{
++    if (updated())
++    {
++        return;
++    }
++
++    const scalarField& Tp(*this);
++
++    // Store current valueFraction and refValue for relaxation
++    const scalarField valueFraction0(valueFraction());
++    const scalarField refValue0(refValue());
++
++    scalarField qr(Tp.size(), 0);
++    if (qrName_ != "none")
++    {
++        qr =
++            qrRelaxation_
++           *patch().lookupPatchField<volScalarField, scalar>(qrName_)
++          + (1 - qrRelaxation_)*qrPrevious_;
++
++        qrPrevious_ = qr;
++    }
++
++    switch (mode_)
++    {
++        case fixedPower:
++        {
++            refGrad() = (Q_/gSum(patch().magSf()) + qr)/kappa(Tp);
++            refValue() = Tp;
++            valueFraction() = 0;
++
++            break;
++        }
++        case fixedHeatFlux:
++        {
++            refGrad() = (q_ + qr)/kappa(Tp);
++            refValue() = Tp;
++            valueFraction() = 0;
++
++            break;
++        }
++        case fixedHeatTransferCoeff:
++        {
++            scalar totalSolidRes = 0;
++            if (thicknessLayers_.size())
++            {
++                forAll(thicknessLayers_, iLayer)
++                {
++                    const scalar l = thicknessLayers_[iLayer];
++                    if (kappaLayers_[iLayer] > 0)
++                    {
++                        totalSolidRes += l/kappaLayers_[iLayer];
++                    }
++                }
++            }
++            scalarField hp(1/(1/h_ + totalSolidRes));
++
++            const scalar Ta = Ta_->value(this->db().time().timeOutputValue());
++            scalarField hpTa(hp*Ta);
++
++            if (emissivity_ > 0)
++            {
++                // Evaluate the radiative flux to the environment
++                // from the surface temperature ...
++                if (totalSolidRes > 0)
++                {
++                    // ... including the effect of the solid wall thermal
++                    // resistance
++                    scalarField TpLambda(h_/(h_ + 1/totalSolidRes));
++                    scalarField Ts(TpLambda*Tp + (1 - TpLambda)*Ta);
++                    scalarField lambdaTa4(pow4((1 - TpLambda)*Ta));
++
++                    hp += emissivity_*sigma.value()*(pow4(Ts) - lambdaTa4)/Tp;
++                    hpTa += emissivity_*sigma.value()*(lambdaTa4 + pow4(Ta));
++                }
++                else
++                {
++                    // ... if there is no solid wall thermal resistance use
++                    // the current wall temperature
++                    hp += emissivity_*sigma.value()*pow3(Tp);
++                    hpTa += emissivity_*sigma.value()*pow4(Ta);
++                }
++            }
++
++            const scalarField kappaDeltaCoeffs
++            (
++                this->kappa(Tp)*patch().deltaCoeffs()
++            );
++
++            refGrad() = 0;
++
++            forAll(Tp, i)
++            {
++                if (qr[i] < 0)
++                {
++                    const scalar hpmqr = hp[i] - qr[i]/Tp[i];
++
++                    refValue()[i] = hpTa[i]/hpmqr;
++                    valueFraction()[i] = hpmqr/(hpmqr + kappaDeltaCoeffs[i]);
++                }
++                else
++                {
++                    refValue()[i] = (hpTa[i] + qr[i])/hp[i];
++                    valueFraction()[i] = hp[i]/(hp[i] + kappaDeltaCoeffs[i]);
++                }
++            }
++
++            break;
++        }
++    }
++
++    valueFraction() =
++        relaxation_*valueFraction()
++      + (1 - relaxation_)*valueFraction0;
++
++    refValue() = relaxation_*refValue() + (1 - relaxation_)*refValue0;
++
++    mixedFvPatchScalarField::updateCoeffs();
++
++    if (debug)
++    {
++        const scalar Q = gSum(kappa(Tp)*patch().magSf()*snGrad());
++
++        Info<< patch().boundaryMesh().mesh().name() << ':'
++            << patch().name() << ':'
++            << this->internalField().name() << " :"
++            << " heat transfer rate:" << Q
++            << " walltemperature "
++            << " min:" << gMin(*this)
++            << " max:" << gMax(*this)
++            << " avg:" << gAverage(*this)
++            << endl;
++    }
++}
++
++
++void Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField::write
++(
++    Ostream& os
++) const
++{
++    fvPatchScalarField::write(os);
++
++    writeEntry(os, "mode", operationModeNames[mode_]);
++    mojTemperatureCoupledBase::write(os);
++
++    switch (mode_)
++    {
++        case fixedPower:
++        {
++            writeEntry(os, "Q", Q_);
++
++            break;
++        }
++        case fixedHeatFlux:
++        {
++            writeEntry(os, "q", q_);
++
++            break;
++        }
++        case fixedHeatTransferCoeff:
++        {
++            writeEntry(os, "h", h_);
++            writeEntry(os, Ta_());
++
++            if (relaxation_ < 1)
++            {
++                writeEntry(os, "relaxation", relaxation_);
++            }
++
++            if (emissivity_ > 0)
++            {
++                writeEntry(os, "emissivity", emissivity_);
++            }
++
++            if (thicknessLayers_.size())
++            {
++                writeEntry(os, "thicknessLayers", thicknessLayers_);
++                writeEntry(os, "kappaLayers", kappaLayers_);
++            }
++
++            break;
++        }
++    }
++
++    writeEntry(os, "qr", qrName_);
++
++    if (qrName_ != "none")
++    {
++        writeEntry(os, "qrRelaxation", qrRelaxation_);
++
++        writeEntry(os, "qrPrevious", qrPrevious_);
++    }
++
++    writeEntry(os, "refValue", refValue());
++    writeEntry(os, "refGradient", refGrad());
++    writeEntry(os, "valueFraction", valueFraction());
++    writeEntry(os, "value", *this);
++}
++
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++namespace Foam
++{
++    makePatchTypeField
++    (
++        fvPatchScalarField,
++        mojExternalWallHeatFluxTemperatureFvPatchScalarField
++    );
++}
++
++// ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.H b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.H
+new file mode 100644
+index 0000000..dbd58aa
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.H
+@@ -0,0 +1,287 @@
++/*---------------------------------------------------------------------------*\
++  =========                 |
++  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
++   \\    /   O peration     | Website:  https://openfoam.org
++    \\  /    A nd           | Copyright (C) 2011-2019 OpenFOAM Foundation
++     \\/     M anipulation  |
++-------------------------------------------------------------------------------
++License
++    This file is part of OpenFOAM.
++
++    OpenFOAM is free software: you can redistribute it and/or modify it
++    under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    OpenFOAM is distributed in the hope that it will be useful, but WITHOUT
++    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++    for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
++
++Class
++    Foam::mojExternalWallHeatFluxTemperatureFvPatchScalarField
++
++Description
++    This boundary condition applies a heat flux condition to temperature
++    on an external wall in one of three modes:
++
++      - fixed power: supply Q
++      - fixed heat flux: supply q
++      - fixed heat transfer coefficient: supply h and Ta
++
++    where:
++    \vartable
++        Q  | Power [W]
++        q  | Heat flux [W/m^2]
++        h  | Heat transfer coefficient [W/m^2/K]
++        Ta | Ambient temperature [K]
++    \endvartable
++
++    For heat transfer coefficient mode optional thin thermal layer resistances
++    can be specified through thicknessLayers and kappaLayers entries.
++
++    The thermal conductivity \c kappa can either be retrieved from various
++    possible sources, as detailed in the class mojTemperatureCoupledBase.
++
++    The ambient temperature Ta is specified as a Foam::Function1 of time but
++    uniform is space.
++
++Usage
++    \table
++    Property     | Description                 | Required | Default value
++    mode         | 'power', 'flux' or 'coefficient' | yes |
++    Q            | Power [W]                   | for mode 'power'     |
++    q            | Heat flux [W/m^2]           | for mode 'flux'     |
++    h            | Heat transfer coefficient [W/m^2/K] | for mode 'coefficent' |
++    Ta           | Ambient temperature [K]     | for mode 'coefficient' |
++    thicknessLayers | Layer thicknesses [m] | no |
++    kappaLayers  | Layer thermal conductivities [W/m/K] | no |
++    relaxation   | Relaxation for the wall temperature | no | 1
++    emissivity   | Surface emissivity for radiative flux to ambient | no | 0
++    qr           | Name of the radiative field | no | none
++    qrRelaxation | Relaxation factor for radiative field | no | 1
++    kappaMethod  | Inherited from mojTemperatureCoupledBase | inherited |
++    kappa        | Inherited from mojTemperatureCoupledBase | inherited |
++    \endtable
++
++    Example of the boundary condition specification:
++    \verbatim
++    <patchName>
++    {
++        type            externalWallHeatFluxTemperature;
++
++        mode            coefficient;
++
++        Ta              constant 300.0;
++        h               uniform 10.0;
++        thicknessLayers (0.1 0.2 0.3 0.4);
++        kappaLayers     (1 2 3 4);
++
++        kappaMethod     fluidThermo;
++
++        value           $internalField;
++    }
++    \endverbatim
++
++See also
++    Foam::mojTemperatureCoupledBase
++    Foam::mixedFvPatchScalarField
++
++SourceFiles
++    mojExternalWallHeatFluxTemperatureFvPatchScalarField.C
++
++\*---------------------------------------------------------------------------*/
++
++#ifndef mojExternalWallHeatFluxTemperatureFvPatchScalarField_H
++#define mojExternalWallHeatFluxTemperatureFvPatchScalarField_H
++
++#include "mixedFvPatchFields.H"
++#include "mojTemperatureCoupledBase.H"
++#include "Function1.H"
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++namespace Foam
++{
++
++/*---------------------------------------------------------------------------*\
++      Class mojExternalWallHeatFluxTemperatureFvPatchScalarField Declaration
++\*---------------------------------------------------------------------------*/
++
++class mojExternalWallHeatFluxTemperatureFvPatchScalarField
++:
++    public mixedFvPatchScalarField,
++    public mojTemperatureCoupledBase
++{
++public:
++
++    // Public data
++
++        //- Operation mode enumeration
++        enum operationMode
++        {
++            fixedPower,
++            fixedHeatFlux,
++            fixedHeatTransferCoeff
++        };
++
++        static const NamedEnum<operationMode, 3> operationModeNames;
++
++
++private:
++
++    // Private Data
++
++        //- Operation mode
++        operationMode mode_;
++
++        //- Heat power [W]
++        scalar Q_;
++
++        //- Heat flux [W/m^2]
++        scalarField q_;
++
++        //- Heat transfer coefficient [W/m^2K]
++        scalarField h_;
++
++        //- Ambient temperature [K]
++        autoPtr<Function1<scalar>> Ta_;
++
++        //- Relaxation for the wall temperature (thermal inertia)
++        scalar relaxation_;
++
++        //- Optional surface emissivity for radiative transfer to ambient
++        scalar emissivity_;
++
++        //- Cache qr for relaxation
++        scalarField qrPrevious_;
++
++        //- Relaxation for qr
++        scalar qrRelaxation_;
++
++        //- Name of the radiative heat flux
++        const word qrName_;
++
++        //- Thickness of layers
++        scalarList thicknessLayers_;
++
++        //- Conductivity of layers
++        scalarList kappaLayers_;
++
++
++public:
++
++    //- Runtime type information
++    TypeName("mojExternalWallHeatFluxTemperature");
++
++
++    // Constructors
++
++        //- Construct from patch and internal field
++        mojExternalWallHeatFluxTemperatureFvPatchScalarField
++        (
++            const fvPatch&,
++            const DimensionedField<scalar, volMesh>&
++        );
++
++        //- Construct from patch, internal field and dictionary
++        mojExternalWallHeatFluxTemperatureFvPatchScalarField
++        (
++            const fvPatch&,
++            const DimensionedField<scalar, volMesh>&,
++            const dictionary&
++        );
++
++        //- Construct by mapping given
++        //  mojExternalWallHeatFluxTemperatureFvPatchScalarField
++        //  onto a new patch
++        mojExternalWallHeatFluxTemperatureFvPatchScalarField
++        (
++            const mojExternalWallHeatFluxTemperatureFvPatchScalarField&,
++            const fvPatch&,
++            const DimensionedField<scalar, volMesh>&,
++            const fvPatchFieldMapper&
++        );
++
++        //- Copy constructor
++        mojExternalWallHeatFluxTemperatureFvPatchScalarField
++        (
++            const mojExternalWallHeatFluxTemperatureFvPatchScalarField&
++        );
++
++        //- Construct and return a clone
++        virtual tmp<fvPatchScalarField> clone() const
++        {
++            return tmp<fvPatchScalarField>
++            (
++                new mojExternalWallHeatFluxTemperatureFvPatchScalarField(*this)
++            );
++        }
++
++        //- Copy constructor setting internal field reference
++        mojExternalWallHeatFluxTemperatureFvPatchScalarField
++        (
++            const mojExternalWallHeatFluxTemperatureFvPatchScalarField&,
++            const DimensionedField<scalar, volMesh>&
++        );
++
++        //- Construct and return a clone setting internal field reference
++        virtual tmp<fvPatchScalarField> clone
++        (
++            const DimensionedField<scalar, volMesh>& iF
++        ) const
++        {
++            return tmp<fvPatchScalarField>
++            (
++                new mojExternalWallHeatFluxTemperatureFvPatchScalarField(*this, iF)
++            );
++        }
++
++
++    // Member Functions
++
++        // Access
++
++            //- Allow manipulation of the boundary values
++            virtual bool fixesValue() const
++            {
++                return false;
++            }
++
++
++        // Mapping functions
++
++            //- Map (and resize as needed) from self given a mapping object
++            //  Used to update fields following mesh topology change
++            virtual void autoMap(const fvPatchFieldMapper&);
++
++            //- Reverse map the given fvPatchField onto this fvPatchField
++            //  Used to reconstruct fields
++            virtual void rmap(const fvPatchScalarField&, const labelList&);
++
++
++        // Evaluation functions
++
++            //- Update the coefficients associated with the patch field
++            virtual void updateCoeffs();
++
++
++        // I-O
++
++            //- Write
++            void write(Ostream&) const;
++};
++
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++} // End namespace Foam
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++#endif
++
++// ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojTemperatureCoupledBase.C b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojTemperatureCoupledBase.C
+new file mode 100644
+index 0000000..a7bd5b4
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojTemperatureCoupledBase.C
+@@ -0,0 +1,204 @@
++/*---------------------------------------------------------------------------*\
++  =========                 |
++  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
++   \\    /   O peration     | Website:  https://openfoam.org
++    \\  /    A nd           | Copyright (C) 2011-2019 OpenFOAM Foundation
++     \\/     M anipulation  |
++-------------------------------------------------------------------------------
++License
++    This file is part of OpenFOAM.
++
++    OpenFOAM is free software: you can redistribute it and/or modify it
++    under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    OpenFOAM is distributed in the hope that it will be useful, but WITHOUT
++    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++    for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
++
++\*---------------------------------------------------------------------------*/
++
++#include "mojTemperatureCoupledBase.H"
++#include "volFields.H"
++
++// * * * * * * * * * * * * * Static Member Data  * * * * * * * * * * * * * * //
++
++namespace Foam
++{
++    template<>
++    const char* Foam::NamedEnum
++    <
++        Foam::mojTemperatureCoupledBase::KMethodType,
++        4
++    >::names[] =
++    {
++        "fluidThermo",
++        "solidThermo",
++        "directionalSolidThermo",
++        "lookup"
++    };
++}
++
++
++const Foam::NamedEnum<Foam::mojTemperatureCoupledBase::KMethodType, 4>
++    Foam::mojTemperatureCoupledBase::KMethodTypeNames_;
++
++
++// * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
++
++Foam::mojTemperatureCoupledBase::mojTemperatureCoupledBase
++(
++    const fvPatch& patch,
++    const word& calculationType,
++    const word& kappaName,
++    const word& alphaAniName
++)
++:
++    patch_(patch),
++    method_(KMethodTypeNames_[calculationType]),
++    kappaName_(kappaName),
++    alphaAniName_(alphaAniName)
++{}
++
++
++Foam::mojTemperatureCoupledBase::mojTemperatureCoupledBase
++(
++    const fvPatch& patch,
++    const dictionary& dict
++)
++:
++    patch_(patch),
++    method_(KMethodTypeNames_.read(dict.lookup("kappaMethod"))),
++    kappaName_(dict.lookupOrDefault<word>("kappa", "none")),
++    alphaAniName_(dict.lookupOrDefault<word>("alphaAni","Anialpha"))
++{
++    switch (method_)
++    {
++        case mtDirectionalSolidThermo:
++        {
++            if (!dict.found("alphaAni"))
++            {
++                FatalIOErrorInFunction(dict)
++                    << "Did not find entry 'alphaAni'"
++                       " required for 'kappaMethod' "
++                    << KMethodTypeNames_[method_]
++                    << exit(FatalIOError);
++            }
++
++            break;
++        }
++
++        case mtLookup:
++        {
++            if (!dict.found("kappa"))
++            {
++                FatalIOErrorInFunction(dict)
++                    << "Did not find entry 'kappa'"
++                       " required for 'kappaMethod' "
++                    <<  KMethodTypeNames_[method_] << nl
++                    << "    Please set 'kappa' to the name of a volScalarField"
++                       " or volSymmTensorField"
++                    << exit(FatalIOError);
++            }
++
++            break;
++        }
++
++        default:
++            break;
++    }
++}
++
++
++Foam::mojTemperatureCoupledBase::mojTemperatureCoupledBase
++(
++    const fvPatch& patch,
++    const mojTemperatureCoupledBase& base
++)
++:
++    patch_(patch),
++    method_(base.method_),
++    kappaName_(base.kappaName_),
++    alphaAniName_(base.alphaAniName_)
++{}
++
++
++// * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
++
++Foam::tmp<Foam::scalarField> Foam::mojTemperatureCoupledBase::kappa
++(
++    const scalarField& Tp
++) const
++{
++    const fvMesh& mesh = patch_.boundaryMesh().mesh();
++    const label patchi = patch_.index();
++
++    switch (method_)
++    {
++        // OpenFOAM 8 port (WenQuest): only "lookup" is used by openInjMoldSim cases;
++        // the fluidThermo / solidThermo branches needed OpenFOAM 7 classes and were removed.
++        case mtLookup:
++        {
++            if (mesh.foundObject<volScalarField>(kappaName_))
++            {
++                return patch_.lookupPatchField<volScalarField, scalar>
++                (
++                    kappaName_
++                );
++            }
++            else if (mesh.foundObject<volSymmTensorField>(kappaName_))
++            {
++                const symmTensorField& KWall =
++                    patch_.lookupPatchField<volSymmTensorField, scalar>
++                    (
++                        kappaName_
++                    );
++
++                const vectorField n(patch_.nf());
++
++                return n & KWall & n;
++            }
++            else
++            {
++                FatalErrorInFunction
++                    << "Did not find field " << kappaName_
++                    << " on mesh " << mesh.name() << " patch " << patch_.name()
++                    << nl
++                    << "    Please set 'kappa' to the name of a volScalarField"
++                       " or volSymmTensorField."
++                    << exit(FatalError);
++            }
++
++            break;
++        }
++
++        default:
++        {
++            FatalErrorInFunction
++                << "Unimplemented method " << KMethodTypeNames_[method_] << nl
++                << "    Please set 'kappaMethod' to one of "
++                << KMethodTypeNames_.toc()
++                << " and 'kappa' to the name of the volScalar"
++                << " or volSymmTensor field (if kappa=lookup)"
++                << exit(FatalError);
++        }
++    }
++
++    return scalarField(0);
++}
++
++
++void Foam::mojTemperatureCoupledBase::write(Ostream& os) const
++{
++    writeEntry(os, "kappaMethod", KMethodTypeNames_[method_]);
++    writeEntry(os, "kappa", kappaName_);
++    writeEntry(os, "alphaAni", alphaAniName_);
++}
++
++
++// ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojTemperatureCoupledBase.H b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojTemperatureCoupledBase.H
+new file mode 100644
+index 0000000..86b91e4
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojTemperatureCoupledBase.H
+@@ -0,0 +1,174 @@
++/*---------------------------------------------------------------------------*\
++  =========                 |
++  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
++   \\    /   O peration     | Website:  https://openfoam.org
++    \\  /    A nd           | Copyright (C) 2011-2019 OpenFOAM Foundation
++     \\/     M anipulation  |
++-------------------------------------------------------------------------------
++License
++    This file is part of OpenFOAM.
++
++    OpenFOAM is free software: you can redistribute it and/or modify it
++    under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    OpenFOAM is distributed in the hope that it will be useful, but WITHOUT
++    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++    for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
++
++Class
++    Foam::mojTemperatureCoupledBase
++
++Description
++    Common functions used in temperature coupled boundaries.
++
++    The thermal conductivity \c kappa may be obtained by the following methods:
++      - 'lookup' : lookup volScalarField (or volSymmTensorField) with name
++        defined by 'kappa'
++      - 'fluidThermo' : use fluidThermo and default
++        compressible::turbulenceModel to calculate kappa
++      - 'solidThermo' : use solidThermo kappa()
++      - 'directionalSolidThermo': uses look up for volSymmTensorField for
++        transformed kappa vector. Field name definable in 'alphaAni',
++        named 'Anialpha' in solid solver by default
++
++    \par Keywords provided by this class:
++      \table
++        Property     | Description                | Required    | Default value
++        kappaMethod  | Thermal conductivity method        | yes |
++        kappa        | Name of thermal conductivity field | no  | none
++        alphaAni     | Name of the non-isotropic alpha    | no  | Anialpha
++      \endtable
++
++Usage
++    \verbatim
++    nonIsotropicWall
++    {
++        ...
++        kappaMethod     directionalSolidThermo;
++        kappa           none;
++        alphaAni        Anialpha;
++        ...
++    }
++    \endverbatim
++
++SourceFiles
++    mojTemperatureCoupledBase.C
++
++\*---------------------------------------------------------------------------*/
++
++#ifndef mojTemperatureCoupledBase_H
++#define mojTemperatureCoupledBase_H
++
++#include "scalarField.H"
++#include "NamedEnum.H"
++#include "fvPatch.H"
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++namespace Foam
++{
++
++/*---------------------------------------------------------------------------*\
++                   Class mojTemperatureCoupledBase Declaration
++\*---------------------------------------------------------------------------*/
++
++class mojTemperatureCoupledBase
++{
++public:
++
++    // Public enumerations
++
++        //- Type of supplied Kappa
++        enum KMethodType
++        {
++            mtFluidThermo,
++            mtSolidThermo,
++            mtDirectionalSolidThermo,
++            mtLookup
++        };
++
++
++protected:
++
++    // Protected data
++
++        static const NamedEnum<KMethodType, 4> KMethodTypeNames_;
++
++        //- Underlying patch
++        const fvPatch& patch_;
++
++        //- How to get K
++        const KMethodType method_;
++
++        //- Name of thermal conductivity field (if looked up from database)
++        const word kappaName_;
++
++        //- Name of the non-Isotropic alpha (default: Anialpha)
++        const word alphaAniName_;
++
++
++public:
++
++    // Constructors
++
++        //- Construct from patch and K name
++        mojTemperatureCoupledBase
++        (
++            const fvPatch& patch,
++            const word& calculationMethod,
++            const word& kappaName,
++            const word& alphaAniName
++        );
++
++        //- Construct from patch and dictionary
++        mojTemperatureCoupledBase
++        (
++            const fvPatch& patch,
++            const dictionary& dict
++        );
++
++         //- Construct from patch and mojTemperatureCoupledBase
++        mojTemperatureCoupledBase
++        (
++            const fvPatch& patch,
++            const mojTemperatureCoupledBase& base
++        );
++
++
++    // Member Functions
++
++        //- Method to obtain K
++        word KMethod() const
++        {
++            return KMethodTypeNames_[method_];
++        }
++
++        //- Name of thermal conductivity field
++        const word& kappaName() const
++        {
++            return kappaName_;
++        }
++
++        //- Given patch temperature calculate corresponding K field
++        tmp<scalarField> kappa(const scalarField& Tp) const;
++
++        //- Write
++        void write(Ostream&) const;
++};
++
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++} // End namespace Foam
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++#endif
++
++// ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/openInjMoldSimF/UEqn.H b/applications/solvers/multiphase/openInjMoldSim/openInjMoldSimF/UEqn.H
+index e5f69a4..78ffe0b 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/openInjMoldSimF/UEqn.H
++++ b/applications/solvers/multiphase/openInjMoldSim/openInjMoldSimF/UEqn.H
+@@ -6,7 +6,7 @@
+     (
+         fvm::ddt(rho, U)
+       + fvm::div(rhoPhi, U)
+-      + turbulence->divDevRhoReff(U)
++      + turbulence->divDevTau(U)
+       - fvc::div(elSigDev)
+       - fvc::div(StressFiber)
+       + fvc::grad(pAux)//Kristjan: auxiliary pressure for pMin equilibrium
