@@ -59,7 +59,7 @@ def strip(tmp, name, N, L=40.0, H=2.0, Q=None, gates=None, **kw):
                       material="newtonian_test", mu=MU, T_melt=200, T_mold=200, Q=Q, n_writes=50,
                       symmetry=[(L / 2, 0, H / 2, 0, -1, 0, L), (L / 2, W, H / 2, 0, 1, 0, L)], **kw)
     case = MF.write_case(s, os.path.join(tmp, name))
-    assert MF.run(case, timeout=3 * 3600) == 0, open(os.path.join(case, "log.wq")).read()[-2000:]
+    assert MF.run(case, timeout=3 * 3600) == 0, open(os.path.join(case, "log.wq"), encoding="utf-8", errors="replace").read()[-2000:]
     return MF.results(case), dict(L=L, W=W, H=H, Q=Q, cell=cell, N=N)
 
 
@@ -224,9 +224,9 @@ def test_case_files(tmp_path):
                       cell=0.5, volume=400, material="ps_styron678e", Q=2.0, gate_share=[0.25, 0.75])
     assert abs(s["end_time"] - 1.3 * 0.4 / 2.0) < 1e-12
     case = MF.write_case(s, str(tmp_path / "c"))
-    u = open(os.path.join(case, "0.orig", "U")).read()
+    u = open(os.path.join(case, "0.orig", "U"), encoding="utf-8").read()
     assert "volumetricFlowRate constant 5e-07" in u and "volumetricFlowRate constant 1.5e-06" in u
-    ts = open(os.path.join(case, "system", "topoSetDict")).read()
+    ts = open(os.path.join(case, "system", "topoSetDict"), encoding="utf-8").read()
     assert ts.count("normalToFace") == 2
     assert "Vietri" in MF.materials()["ps_styron678e"]["source"]
     assert os.path.exists(os.path.join(case, "constant", "cpTable"))

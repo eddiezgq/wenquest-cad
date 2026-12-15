@@ -377,7 +377,7 @@ def _write_control(s, case):
 {
     wqStop
     {
-        type abort; libs ("libutilityFunctionObjects.so");
+        type {stop}; libs ("libutilityFunctionObjects.so");
         file "$FOAM_CASE/WQ_STOP"; action writeNow;
     }
     fill
@@ -394,6 +394,9 @@ def _write_control(s, case):
     }
 }
 """
+    # 收到 WQ_STOP 就写出当前结果后停：OpenFOAM 7 叫 abort，OpenFOAM 8 改名 stopAtFile（不认 abort，只警告、不停，
+    # 细则-对标SW-22 第七节：两版对数时 8 版的短射、充满都没按时停下，多算了一大截）
+    fns = fns.replace("{stop}", "stopAtFile" if OF_MAJOR >= 8 else "abort")
     _write(os.path.join(case, "system", "controlDict"), foam("dictionary", "system", "controlDict", f"""application     openInjMoldSim;
 startFrom       latestTime;
 startTime       0;
@@ -507,7 +510,9 @@ def command(case, cmd):
     if tmpl:
         return shlex.split(tmpl.format(case=case, cmd=shlex.quote(inner)))
     if BACKEND == "bluecfd":
-        inner = f"source {OF_BASHRC} >/dev/null 2>&1; cd {shlex.quote(_win_to_msys(case))}; {cmd}"
+        # blueCFD 的 MPI 库目录叫 MS-MPI-7.1，环境脚本按 MSMPI 设的目录对不上，Pstream 库找不到：两个目录都补进 PATH（单核用 dummy 就够）
+        libs = 'for d in "$FOAM_LIBBIN/MS-MPI-7.1" "$FOAM_LIBBIN/dummy"; do [ -d "$d" ] && PATH="$PATH:$d"; done; export PATH'
+        inner = f"source {OF_BASHRC} >/dev/null 2>&1; {libs}; cd {shlex.quote(_win_to_msys(case))}; {cmd}"
         # MSYS2 的登录 shell 要 MSYSTEM=MINGW64 才把 MinGW 的编译器和库放进 PATH
         return [_bluecfd_bin("env.exe"), "MSYSTEM=MINGW64", "CHERE_INVOKING=1", "/usr/bin/bash", "-l", "-c", inner]
     if os.name == "nt":
