@@ -24,9 +24,12 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASE_TEMPLATE = os.path.join(HERE, "moldflow_case")
 MAT_DIR = os.path.join(HERE, "moldflow_materials")
-# 型腔里空气的初始压力。取 1 kPa（相当于充分排气）：被熔体挤到角落的空气压缩到几 MPa 时只剩原体积的千分之几，
+# 型腔里空气的初始压力：1 个大气压。被熔体挤到角落的空气压缩到几 MPa 时只剩原体积的几十分之一，
 # 不用事先猜出气口在哪；没排出去的空气留在最后充满的地方，就是气穴。出气口另可手动加。
-P_AMB = 1e3
+# （第十四轮取 1 kPa；细则-对标SW-23 第七节：真材料、冷模时 1 kPa 的稀空气在三维网格上会让充填发散，改回真实的大气压）
+P_AMB = 1e5
+# 求解器的粘度上限（Pa·s），见 write_case
+ETA_MAX = 1e5
 
 HEADER = """FoamFile
 {{
@@ -300,6 +303,14 @@ mergeTolerance 1e-6;
     else:
         for k in ("thermophysicalProperties.poly", "cpTable", "kappaTable", "solidificationProperties"):
             shutil.copy(os.path.join(m["dir"], k), os.path.join(case, "constant", k))
+        # etaMax 不是材料数据，是求解器的粘度上限（固化后粘度封顶在这里；openInjMoldSim 原注释：取高了固化、保压时不稳）。
+        # 冷模时 1e7 Pa·s 在三维网格上会发散，封顶 ETA_MAX（细则-对标SW-23 第七节变体排查）
+        tp = os.path.join(case, "constant", "thermophysicalProperties.poly")
+        with open(tp, encoding="utf-8") as f:
+            txt = f.read()
+        txt = re.sub(r"^(\s*etaMax\s+)([-+0-9.eE]+)\s*;",
+                     lambda mm: f"{mm.group(1)}{min(float(mm.group(2)), ETA_MAX):.9g};", txt, flags=re.MULTILINE)
+        _write(tp, txt)
     _write_fields(s, case)
     _write_control(s, case)
     _write(os.path.join(case, "setup.json"), json.dumps(s, ensure_ascii=False, indent=1))
@@ -376,7 +387,7 @@ def _write_fields(s, case):
     u_in = [f"        type flowRateInletVelocity;\n        volumetricFlowRate constant {s['Q'] * 1e-6 * w:.9g};\n        value uniform (0 0 0);\n"
             for w in share]
     p_in = f"        type fixedFluxPressure;\n        value uniform {s['p_air']};\n"
-    vent_u = os.environ.get("WQ_VENT_U") or "        type pressureInletOutletVelocity;\n        value uniform (0 0 0);\n"
+    vent_u = "        type pressureInletOutletVelocity;\n        value uniform (0 0 0);\n"
     wall_u = "        type fixedValue;\n        value uniform (0 0 0);\n"
     _write(os.path.join(d, "U"), foam("volVectorField", "0", "U", "dimensions [0 1 -1 0 0 0 0];\ninternalField uniform (0 0 0);\n"
                                       + _bc(wall_u, u_in, vent_u, s)))
@@ -386,8 +397,9 @@ def _write_fields(s, case):
     _write(os.path.join(d, "p"), foam("volScalarField", "0", "p", f"dimensions [1 -1 -2 0 0 0 0];\ninternalField uniform {s['p_air']};\n"
                                       + _bc(*(f"        type calculated;\n        value uniform {s['p_air']};\n",) * 3, s)))
     tw = "".join(f"        {k} {v};\n" for k, v in _wall_T(s))
-    # 型腔里一开始的空气：缺省按熔体温度（openInjMoldSim 算例的写法）；WQ_AIR_T=mold 时按模温（试真材料稳定性用）
-    T_air = Tw if os.environ.get("WQ_AIR_T") == "mold" else T0
+    # 型腔里一开始的空气按模温（它本来就在模具里）。openInjMoldSim 的算例按熔体温度，冷模时空气贴着模壁急剧收缩、
+    # 带出上百 m/s 的乱流，充填发散（细则-对标SW-23 第七节）。WQ_AIR_T=melt 可退回原写法
+    T_air = T0 if os.environ.get("WQ_AIR_T") == "melt" else Tw
     _write(os.path.join(d, "T"), foam("volScalarField", "0", "T", f"dimensions [0 0 0 1 0 0 0];\ninternalField uniform {T_air};\n"
                                       + _bc(tw, f"        type fixedValue;\n        value uniform {T0};\n",
                                             f"        type inletOutlet;\n        inletValue uniform {T0};\n        value uniform {T0};\n", s)))

@@ -139,7 +139,7 @@ jobs:
           python kit/tools/moldflow_env_check.py *> out/env-win.txt
           Get-Content out/env-win.txt
           $t0 = Get-Date
-          python -m pytest -v -p no:cacheprovider --basetemp=tw -k "strip_ or bluecfd or case_files or spaces" kit/mod/WenQuest/tests/test_moldflow.py *> out/test-win.txt
+          python -m pytest -v -p no:cacheprovider --basetemp=tw -k "strip_ or bluecfd or case_files or spaces or real_material" kit/mod/WenQuest/tests/test_moldflow.py *> out/test-win.txt
           "win strip tests rc=$LASTEXITCODE $([int]((Get-Date)-$t0).TotalSeconds)s" | Tee-Object -Append out/test-win.txt
           Get-Content out/test-win.txt -Tail 30
           Get-ChildItem tw -Recurse -Filter "log.*" -ErrorAction SilentlyContinue | Select-Object -First 4 | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName -Tail 25 } | Out-File -Append out/test-win.txt
