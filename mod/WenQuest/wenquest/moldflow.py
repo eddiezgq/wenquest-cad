@@ -131,6 +131,10 @@ DEFAULTS = {
     "symmetry": [],       # 对称面（同上格式），算一半零件时用
     "n_writes": 80,
     "nproc": 1,
+    # 保压（细则-对标SW-23）：None = 只算充填。给了就充满后（同充填的停算点）切到保压：
+    # {"stages": [[秒, MPa 或 None]], "cool": 秒}；MPa 为 None = 切换时浇口压力的 80 %；保压完浇口关上，再冷却 cool 秒
+    "pack": None,
+    "T_room": 25.0,       # °C，算收缩率用的室温（脱模后最终温度）
 }
 
 
@@ -169,6 +173,12 @@ def make_setup(**kw):
         s["gate_r"] = 1.5 * s["cell"]
     if s["vents"] is None:
         s["vents"] = [auto_vent(s["stl"], s["gates"])]
+    if s.get("pack"):
+        pk = dict(s["pack"])
+        st = [[float(t), None if pm is None else float(pm)] for t, pm in pk.get("stages", [[2.0, None]])]
+        if not st or any(t <= 0 for t, _ in st):
+            raise ValueError("保压每段时间要 > 0")
+        s["pack"] = {"stages": st, "cool": float(pk.get("cool", 0.0))}
     return s
 
 
@@ -312,13 +322,31 @@ runApplication checkMesh
 mkdir -p 0 && cp 0.orig/* 0/
 runApplication -s C postProcess -func writeCellCentres -time 0
 runApplication -s V postProcess -func writeCellVolumes -time 0
+solver() {{
+  if [ {np} -gt 1 ]; then
+    rm -rf processor*
+    runApplication -s "$1" decomposePar -force || exit 16
+    runParallel -s "$1" openInjMoldSim || exit 17
+    runApplication -s "$1" reconstructPar -newTimes || exit 18
+  else
+    runApplication -s "$1" openInjMoldSim || exit 17
+  fi
+}}
 step solve
-if [ {np} -gt 1 ]; then
-  runApplication decomposePar -force || exit 16
-  runParallel openInjMoldSim || exit 17
-  runApplication reconstructPar || exit 18
-else
-  runApplication openInjMoldSim || exit 17
+solver fill
+# 保压、冷却（细则-对标SW-23）：充满时问渠写出 wqpack.sh / wqcool.sh（改边界条件和结束时间），这里接着算
+if [ -f wqpack.sh ]; then
+  foamListTimes -latestTime | tail -n 1 > WQ_SWITCH
+  rm -f WQ_STOP
+  step pack
+  bash ./wqpack.sh > log.wqpack 2>&1 || exit 21
+  solver pack
+  if [ -f wqcool.sh ]; then
+    rm -f WQ_STOP
+    step cool
+    bash ./wqcool.sh > log.wqcool 2>&1 || exit 23
+    solver cool
+  fi
 fi
 step done
 """
@@ -330,6 +358,13 @@ def _bc(walls, inlet, vent, s, extra=""):
     pats += [(f"vent{i}", vent) for i in range(len(s["vents"]))]
     pats += [(f"sym{i}", "        type symmetry;\n") for i in range(len(s.get("symmetry", [])))]
     return "boundaryField\n{\n" + "".join(f"    {n}\n    {{\n{b}    }}\n" for n, b in pats) + extra + "}\n"
+
+
+def _wall_T(s):
+    """模壁的温度边界：按换热系数 h_mold 向模温 T_mold 散热（openInjMoldSim 算例的写法）。"""
+    return [("type", WALL_BC), ("kappaMethod", "lookup"), ("mode", "coefficient"), ("Ta", f"uniform {s['T_mold'] + 273.15}"),
+            ("h", f"uniform {s['h_mold']}"), ("value", f"uniform {s['T_melt'] + 273.15}"), ("kappa", "mojKappaOut"),
+            ("Qr", "none"), ("relaxation", "1")]
 
 
 def _write_fields(s, case):
@@ -350,16 +385,7 @@ def _write_fields(s, case):
                                                 f"        type fixedValue;\n        value uniform {s['p_air']};\n", s)))
     _write(os.path.join(d, "p"), foam("volScalarField", "0", "p", f"dimensions [1 -1 -2 0 0 0 0];\ninternalField uniform {s['p_air']};\n"
                                       + _bc(*(f"        type calculated;\n        value uniform {s['p_air']};\n",) * 3, s)))
-    tw = f"""        type {WALL_BC};
-        kappaMethod lookup;
-        mode coefficient;
-        Ta uniform {Tw};
-        h uniform {s["h_mold"]};
-        value uniform {T0};
-        kappa mojKappaOut;
-        Qr none;
-        relaxation 1;
-"""
+    tw = "".join(f"        {k} {v};\n" for k, v in _wall_T(s))
     _write(os.path.join(d, "T"), foam("volScalarField", "0", "T", f"dimensions [0 0 0 1 0 0 0];\ninternalField uniform {T0};\n"
                                       + _bc(tw, f"        type fixedValue;\n        value uniform {T0};\n",
                                             f"        type inletOutlet;\n        inletValue uniform {T0};\n        value uniform {T0};\n", s)))
@@ -392,8 +418,22 @@ def _write_control(s, case):
         writeControl timeStep; writeInterval 1; writeFields false; log false;
         regionType patch; name inlet0; operation areaAverage; fields (p);
     }
-}
+    mass
+    {
+        type volFieldValue; libs ("libfieldFunctionObjects.so");
+        writeControl timeStep; writeInterval 10; writeFields false; log false;
+        regionType all; operation volIntegrate; fields (rho);
+    }
+{inletM}}
 """
+    # 每个浇口进来的质量流量（kg/s，进为负）：保压时看补了多少料、浇口什么时候冻住（细则-对标SW-23）
+    fns = fns.replace("{inletM}", "".join(f"""    inletM{i}
+    {{
+        type surfaceFieldValue; libs ("libfieldFunctionObjects.so");
+        writeControl timeStep; writeInterval 10; writeFields false; log false;
+        regionType patch; name inlet{i}; operation sum; fields (rhoPhi);
+    }}
+""" for i in range(len(s["gates"]))))
     # 收到 WQ_STOP 就写出当前结果后停：OpenFOAM 7 叫 abort，OpenFOAM 8 改名 stopAtFile（不认 abort，只警告、不停，
     # 细则-对标SW-22 第七节：两版对数时 8 版的短射、充满都没按时停下，多算了一大截）
     fns = fns.replace("{stop}", "stopAtFile" if OF_MAJOR >= 8 else "abort")
@@ -631,6 +671,8 @@ def watch(case):
     s = _setup(case)
     if os.path.exists(os.path.join(case, "WQ_STOP")):
         return "stopped"
+    if os.path.exists(os.path.join(case, "WQ_SWITCH")):
+        return None  # 已在保压 / 冷却：算到设定的时间自己停
     stage, t, frac = progress(case)
     why = None
     if frac >= STOP_AT:
@@ -642,8 +684,70 @@ def watch(case):
         if len(ip) and (ip[:, 1].max() - s['p_air']) / 1e6 > s["p_max"]:
             why = "over_pressure"
     if why:
+        if why == "full" and s.get("pack"):
+            write_pack_scripts(case, s, t)  # 先写保压脚本，再让求解器停：Allrun 看到脚本就接着算保压
         _write(os.path.join(case, "WQ_STOP"), why + "\n")
     return why
+
+
+def _bc_cmds(time_var, field, patch, entries):
+    """foamDictionary 改一个边界：先删掉旧的，再按 entries 一条条加（-set 只能改已有的键，换类型时旧键会留着打架）。"""
+    e = f"boundaryField.{patch}"
+    out = [f'foamDictionary "${time_var}/{field}" -entry {e} -remove > /dev/null']
+    out.append(f'foamDictionary "${time_var}/{field}" -entry {e} -add "{{}}" > /dev/null')
+    out += [f'foamDictionary "${time_var}/{field}" -entry {e}.{k} -add "{v}" > /dev/null' for k, v in entries]
+    return out
+
+
+def write_pack_scripts(case, s, t_switch):
+    """充满时写保压、冷却两段的脚本（Allrun 接着跑）：浇口改成给压力（分段表），出气口封上；保压完浇口也封上，再冷却。"""
+    ip = _all_dat(case, "inletP", "surfaceFieldValue.dat")
+    p_sw = float(ip[-1, 1] - s["p_air"]) if len(ip) else 0.0
+    t0 = float(t_switch)
+    tab, t = [], t0
+    for dt, pm in s["pack"]["stages"]:
+        pa = s["p_air"] + (0.8 * p_sw if pm is None else pm * 1e6)
+        tab.append((t, pa))
+        t += dt
+        tab.append((t, pa))
+    t_pack = t
+    table = "table (" + " ".join(f"({a:.9g} {b:.9g})" for a, b in [(0.0, tab[0][1])] + tab) + ")"
+    wall_T = _wall_T(s)
+    ng, nv = len(s["gates"]), len(s["vents"])
+    head = ["set -e", 'LT=$(foamListTimes -latestTime -withZero | tail -n 1)', 'echo "pack from $LT"']
+    pk = list(head)
+    pk += [f"foamDictionary system/controlDict -entry endTime -set {t_pack:.9g} > /dev/null",
+           f"foamDictionary system/controlDict -entry writeInterval -set {max((t_pack - t0) / 40, 1e-4):.9g} > /dev/null",
+           f"foamDictionary system/controlDict -entry maxDeltaT -set {max((t_pack - t0) / 400, 1e-5):.9g} > /dev/null",
+           'foamDictionary "$LT/uniform/time" -entry deltaT -set 1e-8 > /dev/null']
+    for i in range(ng):
+        pk += _bc_cmds("LT", "p_rgh", f"inlet{i}", [("type", "uniformFixedValue"), ("uniformValue", table),
+                                                    ("value", f"uniform {tab[0][1]:.9g}")])
+        pk += _bc_cmds("LT", "U", f"inlet{i}", [("type", "pressureInletOutletVelocity"), ("value", "uniform (0 0 0)")])
+    for i in range(nv):
+        pk += _close_patch("LT", f"vent{i}", wall_T, s)
+    _write(os.path.join(case, "wqpack.sh"), "\n".join(pk) + "\n")
+    if s["pack"]["cool"] > 0:
+        t_end = t_pack + s["pack"]["cool"]
+        cl = list(head)
+        cl += [f"foamDictionary system/controlDict -entry endTime -set {t_end:.9g} > /dev/null",
+               f"foamDictionary system/controlDict -entry writeInterval -set {max(s['pack']['cool'] / 20, 1e-4):.9g} > /dev/null",
+               f"foamDictionary system/controlDict -entry maxDeltaT -set {max(s['pack']['cool'] / 200, 1e-5):.9g} > /dev/null",
+               'foamDictionary "$LT/uniform/time" -entry deltaT -set 1e-8 > /dev/null']
+        for i in range(ng):
+            cl += _close_patch("LT", f"inlet{i}", wall_T, s)
+        _write(os.path.join(case, "wqcool.sh"), "\n".join(cl) + "\n")
+    _write(os.path.join(case, "pack.json"), json.dumps({"t_switch": t0, "p_switch_Pa": p_sw, "table": tab,
+                                                        "t_pack_end": t_pack, "cool": s["pack"]["cool"]}, indent=1))
+
+
+def _close_patch(tv, patch, wall_T, s):
+    """把浇口 / 出气口封成壁面：速度 0、压力零法向梯度、温度按模壁换热、熔体比例零梯度。"""
+    out = _bc_cmds(tv, "U", patch, [("type", "fixedValue"), ("value", "uniform (0 0 0)")])
+    out += _bc_cmds(tv, "p_rgh", patch, [("type", "fixedFluxPressure"), ("value", f"uniform {s['p_air']}")])
+    out += _bc_cmds(tv, "alpha.poly", patch, [("type", "zeroGradient")])
+    out += _bc_cmds(tv, "T", patch, wall_T)
+    return out
 
 
 def _plateau(case, s):

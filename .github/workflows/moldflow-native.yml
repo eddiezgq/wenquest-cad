@@ -13,6 +13,17 @@ on:
         description: 跑 Linux（OpenFOAM 7 / 8 对数）
         type: boolean
         default: true
+      strip:
+        description: Linux 上跑问渠的填充测试（两版对数）
+        type: boolean
+        default: true
+      fillpack:
+        description: Linux 上跑 fill_pack 充填 + 保压，和实测型腔压力比（细则-23）
+        type: boolean
+        default: false
+      fillpack_versions:
+        description: fill_pack 用哪几个 OpenFOAM 版本（空格分开，如 "8" 或 "7 8"）
+        default: "8"
       windows:
         description: 也跑 Windows（blueCFD-Core 2020-1）
         type: boolean
@@ -24,7 +35,7 @@ jobs:
   linux-of8:
     if: inputs.linux
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     container: ubuntu:20.04
     env:
       DEBIAN_FRONTEND: noninteractive
@@ -60,6 +71,7 @@ jobs:
           done
           true
       - name: 两个版本各跑直条（问渠的测试 test_moldflow.py 里的直条三条：充填时间、浇口压力与锁模力、气穴）
+        if: inputs.strip
         shell: bash
         run: |
           set +e +o pipefail
@@ -75,6 +87,19 @@ jobs:
           done
           for v in 7 8; do python3 kit/tools/moldflow_compare.py --dump $W/t$v $W/out/linux-of$v.json > $W/out/dump$v.txt 2>&1; done
           python3 kit/tools/moldflow_compare.py $W/out/linux-of7.json $W/out/linux-of8.json > $W/out/compare.txt 2>&1; tail -60 $W/out/compare.txt
+          true
+      - name: fill_pack 充填 + 保压到 6 s，和实测型腔压力比（细则-对标SW-23 第三节第 2 条）
+        if: inputs.fillpack
+        shell: bash
+        timeout-minutes: 90
+        run: |
+          set +e +o pipefail
+          W=$GITHUB_WORKSPACE
+          apt-get install -y -qq python3-pip > /dev/null; pip3 install -q numpy
+          for v in ${{ inputs.fillpack_versions }}; do
+            ( export HOME=/root; bash kit/tools/moldflow_fillpack.sh /opt/openfoam$v/etc/bashrc $v $W/src$v $W/out 4 )
+            python3 kit/tools/moldflow_fillpack_compare.py $W/out/fillpack-probes-of$v.txt $W/out/fillpack-exp.txt | tee $W/out/fillpack-compare-of$v.txt
+          done
           true
       - uses: actions/upload-artifact@v4
         if: always()

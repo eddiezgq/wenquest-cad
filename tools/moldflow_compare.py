@@ -21,7 +21,9 @@ def cases(base):
 
 
 def steps(case):
-    log = os.path.join(case, "log.openInjMoldSim")
+    log = os.path.join(case, "log.openInjMoldSim.fill")  # 第二十三轮起充填的日志带 .fill（后面还有 .pack、.cool）
+    if not os.path.exists(log):
+        log = os.path.join(case, "log.openInjMoldSim")
     if not os.path.exists(log):
         return None, None
     with open(log, errors="replace") as f:
