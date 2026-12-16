@@ -314,6 +314,15 @@ def finish(fill, rc=0):
                 tail = f.read()[-600:]
         except OSError:
             pass
+        # 出错那一步自己的日志（如 log.blockMesh）：最新的那个 log.*，末尾几行最能说明原因
+        try:
+            logs = [os.path.join(d, x) for x in os.listdir(d) if x.startswith("log.") and x != "log.wq"]
+            if logs:
+                last = max(logs, key=os.path.getmtime)
+                with open(last, encoding="utf-8", errors="ignore") as f:
+                    tail += "\n--- " + os.path.basename(last) + "\n" + f.read()[-800:]
+        except OSError:
+            pass
         fill.Status = tr("计算失败（退出码 {}）", "Failed (rc {})").format(rc)
         raise RuntimeError(fill.Status + "\n" + tail)
     res = MF.results(d)

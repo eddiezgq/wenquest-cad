@@ -2863,7 +2863,17 @@ def part_rows_wq14():
     G.wait(f, timeout=4 * 3600)
     s = _json.loads(f.Summary or "{}")
     if not s:
-        row("10.12", "错", "填充分析没算出结果：" + f.Status + "；" + "；".join(str(x) for x in seen)[-400:])
+        # 细则-对标SW-22：从问渠 CAD 进程里看求解器环境（PATH、blockMesh 起不起得来），和出错那一步的日志一起记下
+        try:
+            import subprocess as _sp
+
+            probe = _sp.run(MF.command(os.environ["WQ_FILL_DIR"], "echo PATH=$PATH; echo HOME=$HOME; blockMesh -help | head -3"),
+                            capture_output=True, text=True, timeout=120, check=False)
+            log("14 wq", "probe", (probe.stdout + probe.stderr)[-2500:])
+        except Exception as e:  # noqa: BLE001 — 只为记日志
+            log("14 wq", "probe", repr(e))
+        log("14 wq", "env", " ".join(k + "=" + os.environ.get(k, "") for k in ("HOME", "MSYSTEM", "MSYS2_PATH_TYPE", "WQ_MOLDFLOW_BACKEND")))
+        row("10.12", "错", "填充分析没算出结果：" + f.Status + "；" + "；".join(str(x) for x in seen)[-1500:])
         return
     log("14 wq", "time", "{:.0f} s，{} 格".format(_t.time() - t0, s.get("cells")))
     check(abs(s["volume_mm3"] - 160) / 160 < 1e-6, "网格体积 {:.4f} mm³（零件 160）".format(s["volume_mm3"]))
