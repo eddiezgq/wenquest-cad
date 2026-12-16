@@ -718,7 +718,7 @@ def write_pack_scripts(case, s, t_switch):
     pk = list(head)
     pk += [f"foamDictionary system/controlDict -entry endTime -set {t_pack:.9g} > /dev/null",
            f"foamDictionary system/controlDict -entry writeInterval -set {max((t_pack - t0) / 40, 1e-4):.9g} > /dev/null",
-           f"foamDictionary system/controlDict -entry maxDeltaT -set {min(1e-3, max((t_pack - t0) / 400, 1e-5)):.9g} > /dev/null",
+           f"foamDictionary system/controlDict -entry maxDeltaT -set {min(2e-4, max((t_pack - t0) / 400, 1e-5)):.9g} > /dev/null",
            # 保压时压力波一来一回、靠近浇口的料开始固化，时间步放开就发散（直条试算 0.5 s 处炸）：照 openInjMoldSim 的 fill_pack，Courant 数压到 0.01
            "foamDictionary system/controlDict -entry maxCo -set 0.01 > /dev/null",
            'foamDictionary "$LT/uniform/time" -entry deltaT -set 1e-8 > /dev/null']
@@ -734,7 +734,7 @@ def write_pack_scripts(case, s, t_switch):
         cl = list(head)
         cl += [f"foamDictionary system/controlDict -entry endTime -set {t_end:.9g} > /dev/null",
                f"foamDictionary system/controlDict -entry writeInterval -set {max(s['pack']['cool'] / 20, 1e-4):.9g} > /dev/null",
-               f"foamDictionary system/controlDict -entry maxDeltaT -set {min(1e-3, max(s['pack']['cool'] / 200, 1e-5)):.9g} > /dev/null",
+               f"foamDictionary system/controlDict -entry maxDeltaT -set {min(2e-4, max(s['pack']['cool'] / 200, 1e-5)):.9g} > /dev/null",
                'foamDictionary "$LT/uniform/time" -entry deltaT -set 1e-8 > /dev/null']
         for i in range(ng):
             cl += _close_patch("LT", f"inlet{i}", wall_T, s)
