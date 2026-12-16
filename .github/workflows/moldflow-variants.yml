@@ -1,0 +1,60 @@
+# 细则-对标SW-23：问渠填充流程用真材料、冷模时发散——每个变体一台服务器，逐项换设法找原因（只手动启动）
+name: Moldflow variants
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: 变体（JSON 数组，名字见 tools/moldflow_variant.py）
+        default: '["base","isothermal","hot_mold","low_h","big_gate","no_vent","air_atm","medium","elastic_off","eta_max_low","fast"]'
+      ref:
+        description: openInjMoldSim 版本
+        default: v7.1
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    container: ubuntu:20.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variants) }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: 装 OpenFOAM 8
+        shell: bash
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq wget gnupg software-properties-common ca-certificates git python3 python3-pip patch > /dev/null
+          sh -c "wget -qO - https://dl.openfoam.org/gpg.key | apt-key add -"
+          add-apt-repository -y http://dl.openfoam.org/ubuntu
+          apt-get update -qq
+          apt-get install -y -qq openfoam8 > /dev/null
+          pip3 install -q numpy pytest
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+      - name: 编 openInjMoldSim（OpenFOAM 8 补丁）
+        shell: bash
+        run: |
+          set +e
+          git clone -q --depth 1 --branch "${{ inputs.ref }}" https://github.com/krebeljk/openInjMoldSim.git src
+          (cd src && patch -p1 < ../kit/mod/WenQuest/moldflow_setup/openInjMoldSim-of8.patch) > /dev/null
+          source /opt/openfoam8/etc/bashrc
+          cd src/applications/solvers/multiphase/openInjMoldSim && wmake > $GITHUB_WORKSPACE/build.txt 2>&1; tail -3 $GITHUB_WORKSPACE/build.txt
+      - name: 跑变体 ${{ matrix.variant }}
+        shell: bash
+        run: |
+          set +e
+          mkdir -p out
+          WQ_OPENFOAM_VERSION=8 WQ_OPENFOAM_BASHRC=/opt/openfoam8/etc/bashrc python3 kit/tools/moldflow_variant.py ${{ matrix.variant }} $GITHUB_WORKSPACE/w > out/result.txt 2>&1
+          tail -3 out/result.txt
+          C=$GITHUB_WORKSPACE/w/c
+          cp $C/log.wq out/ 2>/dev/null
+          f=$(ls $C/log.openInjMoldSim.* 2>/dev/null | head -1); [ -n "$f" ] && { grep -c "^Time = " $f; tail -60 $f > out/solver-tail.txt; grep "max(U)\|min(T)\|Liquid phase" $f | tail -40 > out/trend.txt; }
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: variant-${{ matrix.variant }}
+          path: out/
