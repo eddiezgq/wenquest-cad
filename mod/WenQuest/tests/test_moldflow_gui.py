@@ -138,7 +138,7 @@ def test_fill_page_setup_and_gate(_clean):
     if not MF.available()[0]:
         _clean["warn"].clear()
         _click("WQ_FillRun")
-        assert any("setup-moldflow-wsl.ps1" in w for w in _clean["warn"]) and os.path.exists(G.SETUP_PS1)
+        assert any("setup-moldflow-bluecfd.ps1" in w for w in _clean["warn"]) and os.path.exists(G.SETUP_PS1)
 
 
 @pytest.mark.skipif(not __import__("wenquest.moldflow", fromlist=["x"]).available()[0], reason="没有 openInjMoldSim")
