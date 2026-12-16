@@ -929,6 +929,31 @@ def results(case, fill_level=0.5):
     air = gas >= max(AIR_MIN, 0.25 * float(gas[filled].max()) if filled.any() else 1.0)
     if full_t is None:
         air &= a_last >= 0.5
+    else:
+        # 气穴还得是“最后充满的地方”（Eddie 12-16 定；Moldflow 也这么定义：最后充满处、熔体汇合处）：
+        # 空气多的格子连成的每一片里，要有一格充填时间比所有相邻格都晚（局部最晚），或者是熔接线格，这一片才算气穴。
+        # 起因（细则-对标SW-22 第七节）：方管棱角处早已充满的格子，快结束时 VOF 又冒出 10 % 空气，OpenFOAM 7、8 都这样
+        latest = np.zeros(nc, bool)
+        for i in np.where(air & filled)[0]:
+            latest[i] = all(tfill[j] <= tfill[i] for j in nb[i])
+        seed = latest | weld
+        keep = np.zeros(nc, bool)
+        seen = np.zeros(nc, bool)
+        for i in np.where(air)[0]:
+            if seen[i]:
+                continue
+            comp, stack = [], [i]
+            seen[i] = True
+            while stack:
+                k = stack.pop()
+                comp.append(k)
+                for j in nb[k]:
+                    if air[j] and not seen[j]:
+                        seen[j] = True
+                        stack.append(j)
+            if seed[comp].any():
+                keep[comp] = True
+        air = keep
     vents = [np.array(v[:3]) * 1e-3 for v in s.get("vents", [])]
     for v in vents:
         air &= np.linalg.norm(C - v, axis=1) > 2 * s["cell"] * 1e-3
