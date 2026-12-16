@@ -933,8 +933,9 @@ def results(case, fill_level=0.5):
         # 气穴还得是“最后充满的地方”（Eddie 12-16 定；Moldflow 也这么定义：最后充满处、熔体汇合处）：
         # 空气多的格子连成的每一片里，要有一格充填时间比所有相邻格都晚（局部最晚），或者是熔接线格，这一片才算气穴。
         # 起因（细则-对标SW-22 第七节）：方管棱角处早已充满的格子，快结束时 VOF 又冒出 10 % 空气，OpenFOAM 7、8 都这样
+        # 一直没被熔体占过一半的格子（充满时剩下的空气）充填时间记作无穷大，自然算“最晚”
         latest = np.zeros(nc, bool)
-        for i in np.where(air & filled)[0]:
+        for i in np.where(air)[0]:
             latest[i] = all(tfill[j] <= tfill[i] for j in nb[i])
         seed = latest | weld
         keep = np.zeros(nc, bool)
