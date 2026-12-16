@@ -108,6 +108,21 @@ def test_strip_air_trap_at_far_end(strip8):
 
 
 @need_solver
+def test_square_duct_air_only_at_far_end(tmp_path):
+    """和 bench 界面验收同一个算例（细则-对标SW-22 第七节）：40 × 2 × 2 方管、四面是壁、中等网格（壁厚 6 格）、自动排气口，
+    浇口在一端。空气只该被赶到远端；OpenFOAM 8 版第一次在 x ≈ 10 mm 的棱角格子里报出气穴。"""
+    stl = box_stl(str(tmp_path / "duct.stl"), 40, 2, 2)
+    s = MF.make_setup(stl=stl, inside=(20.013, 1.011, 1.007), gates=[(0, 1, 1, -1, 0, 0)], vents=[],
+                      cell=MF.cell_size(2.0, "medium"), volume=160, material="newtonian_test", mu=MU,
+                      T_melt=200, T_mold=200, Q=0.16, nproc=1)
+    case = MF.write_case(s, str(tmp_path / "duct"))
+    assert MF.run(case, timeout=3 * 3600) == 0
+    r = MF.results(case)
+    A = r["C"][r["air_trap"]] * 1e3
+    assert len(A) > 0 and A[:, 0].min() > 38, (A[:, 0].min(), len(A))
+
+
+@need_solver
 @pytest.mark.parametrize("share", [0.5, 0.25])
 def test_weld_line_position(tmp_path, share):
     L, H, N = 40.0, 2.0, 4
