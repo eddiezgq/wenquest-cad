@@ -25,6 +25,15 @@ VARIANTS = {
     "elastic_off": {"_viscLimEl": "1e30"},
     "eta_max_low": {"_etaMax": "1e5"},
     "fast": {"Q": 1.6},                        # 0.1 s 充满
+    # 第二批（49911218931 之后）：空气初始按模温（_air_mold）为底，叠加其它改法
+    "airT": {"_air_mold": True},
+    "airT_atm": {"_air_mold": True, "p_air": 1e5},
+    "airT_atm_eta": {"_air_mold": True, "p_air": 1e5, "_etaMax": "1e5"},
+    "airT_atm_eta_medium": {"_air_mold": True, "p_air": 1e5, "_etaMax": "1e5", "level": "medium"},
+    "airT_atm_eta_fast": {"_air_mold": True, "p_air": 1e5, "_etaMax": "1e5", "Q": 1.6},
+    "airT_atm_eta_novent": {"_air_mold": True, "p_air": 1e5, "_etaMax": "1e5", "vents": []},
+    "airT_atm_eta_gate": {"_air_mold": True, "p_air": 1e5, "_etaMax": "1e5", "gate_r": 1.0},
+    "airT_medium": {"_air_mold": True, "level": "medium"},
 }
 
 
@@ -32,6 +41,8 @@ def main(name, work):
     v = dict(BASE)
     v.update(VARIANTS[name])
     os.makedirs(work, exist_ok=True)
+    if v.get("_air_mold"):
+        os.environ["WQ_AIR_T"] = "mold"
     stl = box_stl(os.path.join(work, "b.stl"), 40, 2, 2)
     kw = {k: v[k] for k in ("Q", "T_mold", "h_mold") if v.get(k) is not None}
     if v["gate_r"] is not None:
