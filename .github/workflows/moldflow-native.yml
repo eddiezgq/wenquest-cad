@@ -97,7 +97,7 @@ jobs:
           W=$GITHUB_WORKSPACE
           apt-get install -y -qq python3-pip > /dev/null; pip3 install -q numpy
           for v in ${{ inputs.fillpack_versions }}; do
-            ( export HOME=/root; bash kit/tools/moldflow_fillpack.sh /opt/openfoam$v/etc/bashrc $v $W/src$v $W/out 4 )
+            ( bash kit/tools/moldflow_fillpack.sh /opt/openfoam$v/etc/bashrc $v $W/src$v $W/out 4 )
             python3 kit/tools/moldflow_fillpack_compare.py $W/out/fillpack-probes-of$v.txt $W/out/fillpack-exp.txt | tee $W/out/fillpack-compare-of$v.txt
           done
           true
