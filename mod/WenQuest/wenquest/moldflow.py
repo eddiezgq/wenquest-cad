@@ -529,8 +529,9 @@ def available():
     try:
         import tempfile
 
-        r = subprocess.run(command(tempfile.gettempdir(), "which openInjMoldSim && echo $WM_PROJECT_VERSION"),
-                           capture_output=True, text=True, timeout=60, **_no_window())
+        with _plain_dll_search():
+            r = subprocess.run(command(tempfile.gettempdir(), "which openInjMoldSim && echo $WM_PROJECT_VERSION"),
+                               capture_output=True, text=True, timeout=60, **_no_window())
     except Exception as e:
         return False, str(e)
     out = (r.stdout or "").strip().splitlines()
@@ -545,11 +546,41 @@ def _no_window():
     return {}
 
 
+class _plain_dll_search:
+    """Windows：开子进程时暂时去掉本进程设的 DLL 目录（SetDllDirectory）。
+    子进程会继承这个设定：问渠 CAD（FreeCAD / Qt）把自己的 bin 设了进去，blueCFD 的 blockMesh 就先载到问渠 CAD 带的
+    同名 DLL，起不来、也不报错（细则-对标SW-22 第七节，bench-sw 49694889588：直接跑测试能算，在问渠 CAD 里退出码 11）。"""
+
+    def __enter__(self):
+        self.old = None
+        if os.name == "nt":
+            try:
+                import ctypes
+
+                k = ctypes.windll.kernel32
+                buf = ctypes.create_unicode_buffer(32768)
+                n = k.GetDllDirectoryW(32768, buf)
+                self.old = buf.value if n else None
+                k.SetDllDirectoryW(None)
+            except Exception:  # noqa: BLE001 — 拿不到就照旧
+                self.old = None
+        return self
+
+    def __exit__(self, *a):
+        if os.name == "nt" and self.old:
+            import contextlib
+            import ctypes
+
+            with contextlib.suppress(Exception):
+                ctypes.windll.kernel32.SetDllDirectoryW(self.old)
+
+
 def start(case):
     """后台开始跑 Allrun，返回 Popen（输出写 case/log.wq）。"""
     log = open(os.path.join(case, "log.wq"), "w", encoding="utf-8")
     # 降低优先级：算的时候问渠 CAD 界面还要响应
-    return subprocess.Popen(command(case, "nice -n 10 bash ./Allrun"), stdout=log, stderr=subprocess.STDOUT, **_no_window())
+    with _plain_dll_search():
+        return subprocess.Popen(command(case, "nice -n 10 bash ./Allrun"), stdout=log, stderr=subprocess.STDOUT, **_no_window())
 
 
 FULL = 0.995   # 充满比例到这个数算充满（剩下的是被压缩的空气）

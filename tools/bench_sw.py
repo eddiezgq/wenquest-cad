@@ -2867,8 +2867,11 @@ def part_rows_wq14():
         try:
             import subprocess as _sp
 
-            probe = _sp.run(MF.command(os.environ["WQ_FILL_DIR"], "echo PATH=$PATH; echo HOME=$HOME; blockMesh -help | head -3"),
-                            capture_output=True, text=True, timeout=120, check=False)
+            cmd = MF.command(os.environ["WQ_FILL_DIR"], "echo HOME=$HOME; blockMesh -help > bm.txt 2>&1; echo blockMesh rc=$?; head -3 bm.txt")
+            probe = _sp.run(cmd, capture_output=True, text=True, timeout=120, check=False)
+            with MF._plain_dll_search() as dd:
+                probe2 = _sp.run(cmd, capture_output=True, text=True, timeout=120, check=False)
+            log("14 wq", "probe-clean", f"DLL 目录原来是 {dd.old!r}；去掉后：{(probe2.stdout + probe2.stderr)[-800:]}")
             log("14 wq", "probe", (probe.stdout + probe.stderr)[-2500:])
         except Exception as e:  # noqa: BLE001 — 只为记日志
             log("14 wq", "probe", repr(e))
