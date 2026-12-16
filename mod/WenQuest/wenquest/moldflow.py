@@ -376,7 +376,7 @@ def _write_fields(s, case):
     u_in = [f"        type flowRateInletVelocity;\n        volumetricFlowRate constant {s['Q'] * 1e-6 * w:.9g};\n        value uniform (0 0 0);\n"
             for w in share]
     p_in = f"        type fixedFluxPressure;\n        value uniform {s['p_air']};\n"
-    vent_u = "        type pressureInletOutletVelocity;\n        value uniform (0 0 0);\n"
+    vent_u = os.environ.get("WQ_VENT_U") or "        type pressureInletOutletVelocity;\n        value uniform (0 0 0);\n"
     wall_u = "        type fixedValue;\n        value uniform (0 0 0);\n"
     _write(os.path.join(d, "U"), foam("volVectorField", "0", "U", "dimensions [0 1 -1 0 0 0 0];\ninternalField uniform (0 0 0);\n"
                                       + _bc(wall_u, u_in, vent_u, s)))
