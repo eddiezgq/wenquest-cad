@@ -1,6 +1,6 @@
 # STATUS — wenquest-cad
 
-最后更新：2026-12-15（对标 SW 第二十二轮；总控周巡检要求瘦身；原文挪到 `docs/STATUS-历史记录.md`，一字未删）
+最后更新：2026-12-16（0.20.0-beta 出包；对标 SW 第二十二轮；总控周巡检要求瘦身；原文挪到 `docs/STATUS-历史记录.md`，一字未删）
 ## 总控指令
 - [x] 12-07～12-09 的总控指令都已处理，记录见 git 历史和各细则。
 - [x] 2026-12-14 周巡检：STATUS 瘦身到 3000 字以内（12-14 问渠 CAD 窗口办，只改 STATUS 和新加的历史记录文件）。
@@ -10,14 +10,14 @@
 - 对标 SW 第二十二轮（细则-对标SW-22）：1.1/1.5/1.10 改“有”（有 84、半 8、无 3）；1.9 待核 169→123；10.12 求解器移植到 OpenFOAM 8：验收第 1、2 步过（OF7/8 差 0.105 %；Windows 原生对 Linux 差 0.21 %）；第 3 步接进问渠 CAD：装求解器改用 blueCFD 脚本，验脚本中（49688082710），然后 bench-sw 界面验收。
 - 第十四轮塑料填充（10.12）：Linux 服务器验收全过；Windows 服务器验不了（WSL1），等 Eddie 定怎么验。
 - 质量 + CAD 38c（`docs/细则-质量特性-38c.md`）：检验气泡、特性清单 JSON / QIF 导出、推送质量服务器、取回结果上色已完成，界面 CI 三遍全绿；服务器一侧 wenquest-ops #182 已合并。12-15 补丁（本 PR）：自定义属性加版次 / 一般公差、气泡跟视图比例且不压标注、名义值取整、令牌输入不明文——WenQuest 第 192 轮录帮助第 30 课时查出；那一课已完成（a971cab2）。
-- 打包：两次至少隔一周、只在 Eddie 说要时出；下次出包要带：MSYS2 CalculiX 2.23（过接触自检）、问渠 CAM 补丁 31–44、AI 固定提交 ≥ 25d46c6、安装包写问渠 CAM 提交号。
+- 打包：12-15 Eddie“软件都先打包上线美国服务器”→ **0.20.0-beta 已出包（12-16，Release v0.20.0-beta，1.63 GB，sha256 EB821B8D…；第三次编成：①补丁 36 M_PI → std::acos(-1.0)，②离线帮助拷第 22–30 课示例文件）**（41 个补丁含问渠 CAM 31–41；补丁 42–44 各仓库都没有，M49 写的号作废；MSYS2 CalculiX 2.23 带进 env\Library\ccx、出包前过接触自检、启动优先用它；AI / 问渠 CAM 提交 d038fae8，写进发布说明）。CalculiX 接触自检 ok（反力 ±1013.232 N）。登记美国站下载页并上线美国站；国内阿里云不传（Eddie 只说美国）。
 ## 卡点
 - 无（安装包历次失败原因已修，见历史记录）。
 ## 跨仓库需求
 - → WenQuest：缝纫机网页书旋梭相位与齿轮节圆半径（20.667 / 10.333）请改 proto_lockstitch.py、虚拟样机页与实验 5-1。 **12-15 WenQuest 第 191 轮 A 已改（b232b9cf）**：节圆 20.667 / 10.333、旋梭与上下轴反向、钩线时刻梭尖在最上面；计算核心不受影响。请用问渠 CAD 复验。
 - ← wenquest-ops 38c：已完成，见上。
 - ← freecad-ai-parts M51：出包带 MSYS2 CalculiX 2.23，出包前跑 `tests/test_fea_contact_f4.py::test_solver_selftest_runs_on_this_ccx`；`accept-fea.yml` 加了 `lang`（zh / en）、`ccx_from=msys2`（12-15 M51，细则-F4 界面验收 6.2、6.4 行用）。
-- ← freecad-ai-parts M49：问渠 CAM 补丁 31–44 随下个测试版整包编译验证（36、37、42 是 C++）。
+- ← freecad-ai-parts M49：问渠 CAM 补丁 31–41 已在 0.20.0-beta 整包编译通过；补丁 36 改了一处（M_PI → std::acos(-1.0)，MSVC 不认 M_PI）→ freecad-ai-parts：请把源头补丁同步这一处。
 - → freecad-ai-parts：AI 设计零件出图改用国标图框并自动填标题栏（对标表 T6）。
 - → cad-kernel-ai-textbook：补丁 03 说明加“兼容影响”（钣金插件 BendDirection.from_face）。
 - 多体书线索 89 条：第一组 14 条已进细则-0.3.8，其余分第二、三组。

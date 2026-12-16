@@ -612,13 +612,15 @@ def test_fem_static_modal_thermal_against_textbook():
     # 方截面梁两阶弯曲频率相同：FreeCAD 的结果管线要求步值互不相同，问渠启动时包了一层去重（第二十轮实测）
     assert _wb.unique_steps([833.4, 833.4, 4996.1]) == [833.4, 833.4 + 833.4e-6, 4996.1]
     _wb.patch_fem_modal_pipeline()
-    bundled = os.path.join(sys.prefix, "Library", "bin", "ccx.exe")
-    if os.path.isfile(bundled):  # 安装包自带的 ccx：问渠启动时已把 FEM 首选项指向它
+    bundled = [c for c in (os.path.join(sys.prefix, "Library", "ccx", "ccx.exe"),     # 0.20 起：MSYS2 CalculiX 2.23 优先
+                           os.path.join(sys.prefix, "Library", "bin", "ccx.exe")) if os.path.isfile(c)]
+    if bundled:  # 安装包自带的 ccx：问渠启动时已把 FEM 首选项指向首选的那个
         from wenquest import workbench
 
         workbench.point_fem_to_bundled_ccx()
         got = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/Fem/Ccx").GetString("ccxBinaryPath", "")
         assert shutil.which(got), got
+        assert os.path.normcase(got) == os.path.normcase(bundled[0]), (got, bundled)
     if _ccx() is None:
         pytest.skip("没有 CalculiX（ccx）")
     E, I, L, P = 210000.0, 1e4 / 12, 100.0, 100.0

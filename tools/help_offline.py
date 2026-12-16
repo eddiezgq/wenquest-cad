@@ -1,7 +1,7 @@
 """Local copy of the WenQuest CAD course pages for the installer (course plan section 13, item 2).
 
 Downloads the live help pages (Chinese and English) and makes them work from disk:
-- video posters (jpg) and three.js are copied next to the pages; subtitles (vtt) are inlined (file:// pages cannot read files beside them);
+- video posters (jpg), three.js and the lesson example files (FCStd, json, qif, pdf: a few hundred KB) are copied next to the pages; subtitles (vtt) are inlined (file:// pages cannot read files beside them);
 - the videos themselves stay online (about 120 MB): the US learning platform, or the China one when the computer's
   time zone is China;
 - the Chinese / English switch links point at index.html.
@@ -59,6 +59,7 @@ def localize(page: str, prefix: str, media_url: str, out_media: Path, cache: dic
 
     page = re.sub(r'src="%s([^"]+\.vtt)"' % p, vtt, page)
     page = re.sub(r'(poster|src)="%s([^"]+\.(?:jpg|png|webp))"' % p, jpg, page)
+    page = re.sub(r'(href)="%s([^"]+\.(?:FCStd|json|qif|pdf|step|stp))"' % p, jpg, page)
     page = re.sub(r'src="%s([^"]+\.mp4)"' % p, lambda m: 'src="%s%s"' % (media_url, m.group(1)), page)
     page = page.replace('href="en/" class="top-other"', 'href="en/index.html" class="top-other"')
     page = page.replace('href="../" class="top-other"', 'href="../index.html" class="top-other"')
@@ -76,7 +77,8 @@ def main(out: Path, base: str = BASE) -> None:
         page = get(base + rel).decode("utf-8")
         page = localize(page, prefix, media_url, root / "media", cache)
         left = re.findall(r'(?:src|poster|href)="(?:\.\./)?media/[^"]+"', page)
-        assert not [x for x in left if not x.endswith(('.jpg"', '.png"', '.webp"'))], left[:5]
+        bad = [x for x in left if not x.endswith(('.jpg"', '.png"', '.webp"', '.FCStd"', '.json"', '.qif"', '.pdf"', '.step"', '.stp"'))]
+        assert not bad, bad[:5]
         (root / rel).write_text(page, encoding="utf-8")
         n = len(re.findall(r"<video", page))
         print(f"{rel}: {n} videos, {len(page) // 1024} KB")

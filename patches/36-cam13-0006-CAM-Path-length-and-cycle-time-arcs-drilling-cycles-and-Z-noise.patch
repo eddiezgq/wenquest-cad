@@ -59,7 +59,7 @@ index c2e7795..4a19a23 100644
 +    double a1 = std::atan2(next.y - c.y, next.x - c.x);
 +    double sweep = cw ? a0 - a1 : a1 - a0;
 +    while (sweep <= eps) {
-+        sweep += 2 * M_PI;  // same start and end point: a full circle
++        sweep += 2 * std::acos(-1.0);  // same start and end point: a full circle (M_PI is not standard: MSVC has no M_PI without _USE_MATH_DEFINES)
 +    }
 +    double r = std::hypot(last.x - c.x, last.y - c.y);
 +    return std::hypot(r * sweep, next.z - last.z);
