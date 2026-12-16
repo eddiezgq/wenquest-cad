@@ -4,7 +4,7 @@
 ## 总控指令
 - [x] 12-07～12-09 的总控指令都已处理，记录见 git 历史和各细则。
 - [x] 2026-12-14 周巡检：STATUS 瘦身到 3000 字以内（12-14 问渠 CAD 窗口办，只改 STATUS 和新加的历史记录文件）。
-- [ ] 2026-12-16 总控扫描：main 上 “WenQuest UI tests” 从 12-16 01:41 UTC 起连红 4 次（a271d047、f776d88b、2aae38d5、b9edff31），都是 `mod/WenQuest/tests/test_moldflow_gui.py::test_fill_page_setup_and_gate`（10.12 塑料填充）。下次开工先修绿再推新改动；在本行写结果。**12-16 已修**：是 10.12 把装求解器脚本换成 setup-moldflow-bluecfd.ps1 后，测试还在找旧脚本名；测试改成新名字（本会话推送后看 UI tests 转绿）。
+- [x] 2026-12-16 总控扫描：main 上 “WenQuest UI tests” 从 12-16 01:41 UTC 起连红 4 次（a271d047、f776d88b、2aae38d5、b9edff31），都是 `mod/WenQuest/tests/test_moldflow_gui.py::test_fill_page_setup_and_gate`（10.12 塑料填充）。下次开工先修绿再推新改动；在本行写结果。**12-16 已修**：是 10.12 把装求解器脚本换成 setup-moldflow-bluecfd.ps1 后，测试还在找旧脚本名；测试改成新名字，UI tests 已转绿（49862642302）。
 ## 当前在做 第十八节已完成（12-15）：内存不够时屈曲核查改用粗网格（ADR-0253 #1232 已合）；#1070 服务器重算后 j2/j3/j4 屈曲通过，已合并；验收写进细则。
 - 细则-0.7.6 第十六、十七节已全部完成并合并（HHT 根治、柔性体提速、能量核查、柔性零件阻尼提示），见细则-0.7.6。
 ## 下一步
