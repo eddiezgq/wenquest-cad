@@ -421,7 +421,7 @@ def _write_control(s, case):
     mass
     {
         type volFieldValue; libs ("libfieldFunctionObjects.so");
-        writeControl timeStep; writeInterval 10; writeFields false; log false;
+        writeControl timeStep; writeInterval 1; writeFields false; log false;
         regionType all; operation volIntegrate; fields (rho);
     }
 {inletM}}
@@ -430,7 +430,7 @@ def _write_control(s, case):
     fns = fns.replace("{inletM}", "".join(f"""    inletM{i}
     {{
         type surfaceFieldValue; libs ("libfieldFunctionObjects.so");
-        writeControl timeStep; writeInterval 10; writeFields false; log false;
+        writeControl timeStep; writeInterval 1; writeFields false; log false;
         regionType patch; name inlet{i}; operation sum; fields (rhoPhi);
     }}
 """ for i in range(len(s["gates"]))))
@@ -718,7 +718,9 @@ def write_pack_scripts(case, s, t_switch):
     pk = list(head)
     pk += [f"foamDictionary system/controlDict -entry endTime -set {t_pack:.9g} > /dev/null",
            f"foamDictionary system/controlDict -entry writeInterval -set {max((t_pack - t0) / 40, 1e-4):.9g} > /dev/null",
-           f"foamDictionary system/controlDict -entry maxDeltaT -set {max((t_pack - t0) / 400, 1e-5):.9g} > /dev/null",
+           f"foamDictionary system/controlDict -entry maxDeltaT -set {min(1e-3, max((t_pack - t0) / 400, 1e-5)):.9g} > /dev/null",
+           # 保压时压力波一来一回、靠近浇口的料开始固化，时间步放开就发散（直条试算 0.5 s 处炸）：照 openInjMoldSim 的 fill_pack，Courant 数压到 0.01
+           "foamDictionary system/controlDict -entry maxCo -set 0.01 > /dev/null",
            'foamDictionary "$LT/uniform/time" -entry deltaT -set 1e-8 > /dev/null']
     for i in range(ng):
         pk += _bc_cmds("LT", "p_rgh", f"inlet{i}", [("type", "uniformFixedValue"), ("uniformValue", table),
@@ -732,13 +734,99 @@ def write_pack_scripts(case, s, t_switch):
         cl = list(head)
         cl += [f"foamDictionary system/controlDict -entry endTime -set {t_end:.9g} > /dev/null",
                f"foamDictionary system/controlDict -entry writeInterval -set {max(s['pack']['cool'] / 20, 1e-4):.9g} > /dev/null",
-               f"foamDictionary system/controlDict -entry maxDeltaT -set {max(s['pack']['cool'] / 200, 1e-5):.9g} > /dev/null",
+               f"foamDictionary system/controlDict -entry maxDeltaT -set {min(1e-3, max(s['pack']['cool'] / 200, 1e-5)):.9g} > /dev/null",
                'foamDictionary "$LT/uniform/time" -entry deltaT -set 1e-8 > /dev/null']
         for i in range(ng):
             cl += _close_patch("LT", f"inlet{i}", wall_T, s)
         _write(os.path.join(case, "wqcool.sh"), "\n".join(cl) + "\n")
     _write(os.path.join(case, "pack.json"), json.dumps({"t_switch": t0, "p_switch_Pa": p_sw, "table": tab,
                                                         "t_pack_end": t_pack, "cool": s["pack"]["cool"]}, indent=1))
+
+
+def tait_params(case):
+    """算例里材料的 Tait 参数（constant/thermophysicalProperties.poly 的 equationOfState 一节）。"""
+    with open(os.path.join(case, "constant", "thermophysicalProperties.poly"), encoding="utf-8", errors="ignore") as f:
+        txt = f.read()
+    sec = txt[txt.index("equationOfState\n"):] if "equationOfState\n" in txt else txt
+    out = {}
+    for k in TAIT_KEYS:
+        m = re.search(rf"\b{k}\s+([-+0-9.eE]+)\s*;", sec)
+        if m:
+            out[k] = float(m.group(1))
+    return out
+
+
+def tait_v(b, T, p):
+    """比容 m³/kg：openInjMoldSim 的 polymerPVT（双域 Tait，C = 0.0894；转变温度 b5 + b6·p 上下 1 K 线性过渡）。T 单位 K、p 单位 Pa（表压）。"""
+    T, p = np.asarray(T, float), np.asarray(p, float)
+    C = 0.0894
+    vm = (b["b1m"] + b["b2m"] * (T - b["b5"])) * (1 - C * np.log(1 + p / b["b3m"] * np.exp(b["b4m"] * (T - b["b5"]))))
+    vs = ((b["b1s"] + b["b2s"] * (T - b["b5"])) * (1 - C * np.log(1 + p / b["b3s"] * np.exp(b["b4s"] * (T - b["b5"]))))
+          + b.get("b7", 0.0) * np.exp(b.get("b8", 0.0) * (T - b["b5"]) - b.get("b9", 0.0) * p))
+    T0 = b["b5"] + b["b6"] * p
+    w = np.clip((T - (T0 - 1.0)) / 2.0, 0.0, 1.0)
+    return w * vm + (1 - w) * vs
+
+
+def pack_results(case):
+    """保压、冷却的结果（细则-对标SW-23）；没算保压返回 None。
+    体积收缩率：格子里的料（ρ_末·V）脱模冷到室温、常压后的体积比型腔小多少 = 1 − ρ_末 · v(T_室, 0)。"""
+    pj = os.path.join(case, "pack.json")
+    if not os.path.exists(pj) or not os.path.exists(os.path.join(case, "WQ_SWITCH")):
+        return None
+    with open(pj, encoding="utf-8") as f:
+        pk = json.load(f)
+    s = _setup(case)
+    t0, t1 = pk["t_switch"], pk["t_pack_end"]
+    V = read_field(os.path.join(case, "0", "V"))
+    nc = len(V)
+    ts = [x for x in times(case) if x[0] > t0 + 1e-12]
+    if not ts:
+        return None
+    t_last, d_last = ts[-1]
+    rho = read_field(os.path.join(case, d_last, "rho"), nc)
+    Tk = read_field(os.path.join(case, d_last, "T"), nc)
+    b = tait_params(case)
+    shrink = 1.0 - rho * tait_v(b, s["T_room"] + 273.15, 0.0) if b else np.full(nc, np.nan)
+    mass = _all_dat(case, "mass", "volFieldValue.dat")
+    qin = None
+    for i in range(len(s["gates"])):
+        a = _all_dat(case, f"inletM{i}", "surfaceFieldValue.dat")
+        if len(a):
+            qin = a if qin is None else np.c_[a[:, 0], qin[:, 1] + np.interp(a[:, 0], qin[:, 0], qin[:, 1])]
+    out = {"t_switch": t0, "t_pack_end": t1, "t_end": t_last, "p_switch_MPa": pk["p_switch_Pa"] / 1e6,
+           "table": pk["table"], "shrink": shrink, "T_end": Tk - 273.15}
+    if len(mass):
+        m0, m1 = np.interp(t0, mass[:, 0], mass[:, 1]), np.interp(t1, mass[:, 0], mass[:, 1])
+        out["mass_switch_g"], out["mass_pack_g"] = m0 * 1e3, m1 * 1e3
+        if qin is not None:
+            sel = (qin[:, 0] >= t0) & (qin[:, 0] <= t1)
+            q = qin[sel]
+            added = -float(np.sum((q[1:, 1] + q[:-1, 1]) * np.diff(q[:, 0])) / 2) if len(q) > 1 else 0.0  # 梯形积分（新 numpy 没有 trapz）
+            out["mass_in_g"] = added * 1e3
+            # 质量守恒：保压期间 浇口流进的 − 型腔里多出的，占型腔质量的比例
+            out["mass_balance"] = (added - (m1 - m0)) / m1
+    # 浇口冻结：浇口旁边的格子全都低于转变温度（b5 + b6·p，固化）的最早时刻
+    if b:
+        mesh = read_mesh(case)
+        own = np.concatenate([mesh["owner"][mesh["patches"][f"inlet{i}"][0]:sum(mesh["patches"][f"inlet{i}"])]
+                              for i in range(len(s["gates"])) if f"inlet{i}" in mesh["patches"]] or [np.zeros(0, int)])
+        for t, d in ts:
+            if not len(own):
+                break
+            Tg = read_field(os.path.join(case, d, "T"), nc)[own]
+            pg = read_field(os.path.join(case, d, "p"), nc)[own] - s["p_air"]
+            if np.all(Tg < b["b5"] + b["b6"] * np.maximum(pg, 0)):
+                out["t_gate_freeze"] = float(t)
+                break
+    out["summary"] = {
+        "t_switch_s": t0, "p_switch_MPa": pk["p_switch_Pa"] / 1e6, "t_pack_end_s": t1, "t_end_s": t_last,
+        "mass_gain_pct": (out["mass_pack_g"] / out["mass_switch_g"] - 1) * 100 if "mass_pack_g" in out else None,
+        "t_gate_freeze_s": out.get("t_gate_freeze"),
+        "shrink_avg_pct": float(np.sum(shrink * V) / V.sum() * 100), "shrink_max_pct": float(np.nanmax(shrink) * 100),
+        "shrink_min_pct": float(np.nanmin(shrink) * 100), "T_end_max_C": float(Tk.max() - 273.15),
+    }
+    return out
 
 
 def _close_patch(tv, patch, wall_T, s):
