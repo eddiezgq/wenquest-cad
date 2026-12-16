@@ -38,8 +38,10 @@ if (-not (Test-Path $bash)) {
 }
 $brc = "/" + $Dir.Substring(0, 1).ToLower() + $Dir.Substring(2).Replace("\", "/") + "/OpenFOAM-8/etc/bashrc"
 $sh = (Join-Path $here "build-moldflow-bluecfd.sh")
-$shm = "/" + $sh.Substring(0, 1).ToLower() + $sh.Substring(2).Replace("\", "/")
+function MsysPath([string]$p) { "/" + $p.Substring(0, 1).ToLower() + $p.Substring(2).Replace("\", "/") }
+$shm = MsysPath $sh
+$pm = MsysPath (Join-Path $here "openInjMoldSim-of8.patch")
 $env:MSYSTEM = "MINGW64"; $env:CHERE_INVOKING = "1"
-& $bash -l -c "tr -d '\r' < '$shm' > /tmp/wq-build-moldflow.sh && cp '$(Split-Path $shm -Parent)/openInjMoldSim-of8.patch' /tmp/ && bash /tmp/wq-build-moldflow.sh '$brc' '$Ref'"
+& $bash -l -c "tr -d '\r' < '$shm' > /tmp/wq-build-moldflow.sh && cp '$pm' /tmp/openInjMoldSim-of8.patch && bash /tmp/wq-build-moldflow.sh '$brc' '$Ref'"
 if ($LASTEXITCODE -ne 0) { throw "编译 openInjMoldSim 失败（退出码 $LASTEXITCODE）" }
 Write-Host "装好了。回到问渠 CAD，“填充分析”页点“计算”。"
