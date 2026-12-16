@@ -386,7 +386,9 @@ def _write_fields(s, case):
     _write(os.path.join(d, "p"), foam("volScalarField", "0", "p", f"dimensions [1 -1 -2 0 0 0 0];\ninternalField uniform {s['p_air']};\n"
                                       + _bc(*(f"        type calculated;\n        value uniform {s['p_air']};\n",) * 3, s)))
     tw = "".join(f"        {k} {v};\n" for k, v in _wall_T(s))
-    _write(os.path.join(d, "T"), foam("volScalarField", "0", "T", f"dimensions [0 0 0 1 0 0 0];\ninternalField uniform {T0};\n"
+    # 型腔里一开始的空气：缺省按熔体温度（openInjMoldSim 算例的写法）；WQ_AIR_T=mold 时按模温（试真材料稳定性用）
+    T_air = Tw if os.environ.get("WQ_AIR_T") == "mold" else T0
+    _write(os.path.join(d, "T"), foam("volScalarField", "0", "T", f"dimensions [0 0 0 1 0 0 0];\ninternalField uniform {T_air};\n"
                                       + _bc(tw, f"        type fixedValue;\n        value uniform {T0};\n",
                                             f"        type inletOutlet;\n        inletValue uniform {T0};\n        value uniform {T0};\n", s)))
     _write(os.path.join(d, "alpha.poly"), foam("volScalarField", "0", "alpha.poly", "dimensions [0 0 0 0 0 0 0];\ninternalField uniform 0;\n"
