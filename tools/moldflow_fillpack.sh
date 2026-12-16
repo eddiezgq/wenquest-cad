@@ -1,7 +1,8 @@
 #!/bin/bash
 # 细则-对标SW-23 第三节第 2 条：跑 openInjMoldSim 自带的 fill_pack（聚苯乙烯条形型腔，作者给了实测型腔压力），
 # 充填 + 保压到 6 s，和实测比。用法：bash moldflow_fillpack.sh <OpenFOAM bashrc> <OpenFOAM 大版本> <openInjMoldSim 源码目录> <输出目录> [并行数]
-BRC=$1; V=$2; SRC=$3; OUT=$4; NP=${5:-4}
+BRC=$1; V=$2; SRC=$3; OUT=$4; NP=${5:-$(nproc)}
+export OMPI_MCA_rmaps_base_oversubscribe=1  # 容器里 Open MPI 认的核数可能比 nproc 少
 set +u; source "$BRC"
 mkdir -p "$OUT"; W=$(mktemp -d); cp -r "$SRC/tutorials/demo/fill_pack" "$W/fp"; cd "$W/fp" || exit 2
 if [ "$V" -ge 8 ]; then sed -i 's/externalWallHeatFluxTemperature/mojExternalWallHeatFluxTemperature/' org0/T; fi
