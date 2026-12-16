@@ -24,6 +24,6 @@
 ## 本会话模型
 - Claude Opus 5.5
 ## 规则反馈
-- 安装包至少隔一周、只在 Eddie 说要时出；功能验收以服务器实测为准（本仓库 CLAUDE.md 已写）→ wenquest-hq：请同步 RULES.md。
+- 安装包至少隔一周、只在 Eddie 说要时出；功能验收以服务器实测为准（本仓库 CLAUDE.md 已写）→ wenquest-hq：请同步 RULES.md。（← 12-16 总控已改 wenquest-hq RULES 第 7 条）
 ## 待议
 - α = 0 时刚体平缝机升速模型在 0.0207 s 步长塌缩（α = 0 不是缺省）。
