@@ -464,6 +464,42 @@ def default_base():
     return None if h is None else "\\\\wsl$\\" + d + h.replace("/", "\\") + "\\WenQuestFill"
 
 
+def _of_safe(p):
+    """OpenFOAM 认的路径：只有 ASCII、没有空格和引号（blockMesh 见到空格直接报 fileName::stripInvalid 退出）。"""
+    return all(c.isascii() and not c.isspace() and c not in "\"'" for c in p)
+
+
+def safe_dir(base):
+    """算例的上级目录换成 OpenFOAM 认的路径（细则-对标SW-22 第七节：用户名带空格、中文时，
+    默认目录 C:\\Users\\张 三\\… 会让 blockMesh 起不来）。Windows 先试 8.3 短路径，不行就用 系统盘\\WenQuestFill。"""
+    if _of_safe(base):
+        return base
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            os.makedirs(base, exist_ok=True)
+            buf = ctypes.create_unicode_buffer(32768)
+            if ctypes.windll.kernel32.GetShortPathNameW(base, buf, 32768) and _of_safe(buf.value):
+                return buf.value
+        except (OSError, AttributeError, ValueError):  # 拿不到短路径就用下面的
+            pass
+        return os.path.join(os.environ.get("SystemDrive", "C:") + "\\", "WenQuestFill")
+    import tempfile
+
+    return os.path.join(tempfile.gettempdir(), "WenQuestFill")
+
+
+def safe_name(name):
+    """算例目录名：字母、数字、_ - . 之外的字符（空格、中文）换成 _；换过的加原名的短校验码，免得两个文件撞名。"""
+    out = "".join(c if (c.isascii() and (c.isalnum() or c in "_-.")) else "_" for c in name)
+    if out != name:
+        import hashlib
+
+        out += "_" + hashlib.md5(name.encode("utf-8")).hexdigest()[:6]
+    return out
+
+
 # 细则-对标SW-22 第七节：Windows 上不用 WSL、直接用 blueCFD-Core 2020-1（OpenFOAM 8 的 Windows 原生版，MSYS2 / MinGW）。
 # 装了 blueCFD（WQ_BLUECFD，默认 C:\PROGRA~1\blueCFD-Core-2020）就用它，没装才走 WSL；WQ_MOLDFLOW_BACKEND=wsl / bluecfd 可强制。
 BLUECFD = os.environ.get("WQ_BLUECFD", "C:\\PROGRA~1\\blueCFD-Core-2020")

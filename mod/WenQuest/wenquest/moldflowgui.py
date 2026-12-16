@@ -230,7 +230,8 @@ def case_dir(fill):
     base = os.environ.get("WQ_FILL_DIR") or MF.default_base() or os.path.join(FreeCAD.getUserAppDataDir(), "WenQuestFill")
     doc = fill.Document
     name = os.path.splitext(os.path.basename(doc.FileName))[0] if doc.FileName else doc.Name
-    return os.path.join(base, "{}_{}".format(name, fill.Name))
+    # OpenFOAM 不认空格、中文路径：上级目录和算例名都换成它认的（细则-对标SW-22 第七节）
+    return os.path.join(MF.safe_dir(base), MF.safe_name(f"{name}_{fill.Name}"))
 
 
 def build_setup(fill, cell=None):

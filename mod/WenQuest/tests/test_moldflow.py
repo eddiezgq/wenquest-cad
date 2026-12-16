@@ -271,3 +271,27 @@ def test_bluecfd_command(monkeypatch):
     cmd = MF.command("D:\\work\\case1", "bash ./Allrun")
     assert cmd[0].endswith("env.exe") and "MSYSTEM=MINGW64" in cmd and cmd[-3:-1] == ["-l", "-c"]
     assert "cd /d/work/case1;" in cmd[-1] and cmd[-1].endswith("bash ./Allrun")
+
+
+def test_openfoam_safe_paths(tmp_path):
+    """细则-对标SW-22 第七节：OpenFOAM 不认带空格的路径（blockMesh 报 fileName::stripInvalid 退出），中文在 Windows 上也靠不住。"""
+    assert MF._of_safe("/home/me/WenQuestFill/a_b") and not MF._of_safe("/home/张 三/x") and not MF._of_safe("/home/a b")
+    assert MF.safe_dir(str(tmp_path)) == str(tmp_path) or not MF._of_safe(str(tmp_path))
+    assert MF._of_safe(MF.safe_dir("/home/a b/WenQuestFill"))
+    a, b = MF.safe_name("我的 零件_Fill"), MF.safe_name("你的 零件_Fill")
+    assert MF._of_safe(a) and MF._of_safe(b) and a != b
+    assert MF.safe_name("Strip_Fill") == "Strip_Fill"
+
+
+@need_solver
+def test_runs_when_user_dir_has_spaces(tmp_path):
+    """用户目录带空格、文件名带中文时也能算（问渠 CAD 用 safe_dir / safe_name 换路径；细则-对标SW-22 第七节）。"""
+    base = MF.safe_dir(str(tmp_path / "张 三" / "WenQuestFill"))
+    assert MF._of_safe(base)
+    stl = box_stl(str(tmp_path / "b.stl"), 40, 2, 2)
+    s = MF.make_setup(stl=stl, inside=(20.013, 1.011, 1.007), gates=[(0, 1, 1, -1, 0, 0)], vents=[],
+                      cell=MF.cell_size(2.0, "coarse"), volume=160, material="newtonian_test", mu=MU,
+                      T_melt=200, T_mold=200, Q=0.16, nproc=1)
+    case = MF.write_case(s, os.path.join(base, MF.safe_name("我的 方管_Fill")))
+    assert MF.run(case, timeout=3600) == 0
+    assert MF.results(case)["summary"]["fill_time_s"] > 0.9
