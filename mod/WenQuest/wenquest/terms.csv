@@ -1,8 +1,8 @@
 command,freecad_zh,sw_zh,sw_en,wq_zh,wq_en,alias,source
-PartDesign_Pad,凸台,拉伸凸台/基体,Extruded Boss/Base,,,拉伸;凸台,待核
-PartDesign_Revolution,旋转,旋转凸台/基体,Revolved Boss/Base,,,旋转,待核
-PartDesign_AdditivePipe,添加式管道,扫描,Swept Boss/Base,,,扫描凸台,待核
-PartDesign_AdditiveLoft,添加式放样,放样凸台/基体,Lofted Boss/Base,,,放样,待核
+PartDesign_Pad,凸台,拉伸凸台/基体,Extruded Boss/Base,,,拉伸;凸台,Eddie 12-16 核定
+PartDesign_Revolution,旋转,旋转凸台/基体,Revolved Boss/Base,,,旋转,Eddie 12-16 核定
+PartDesign_AdditivePipe,添加式管道,扫描,Swept Boss/Base,,,扫描凸台,Eddie 12-16 核定
+PartDesign_AdditiveLoft,添加式放样,放样凸台/基体,Lofted Boss/Base,,,放样,Eddie 12-16 核定
 PartDesign_AdditiveHelix,添加式螺旋,,,螺旋凸台,Helical Boss,螺旋,
 PartDesign_Pocket,凹坑,拉伸切除,Extruded Cut,,,切除;凹槽,SW2019新增功能(中文);SW2022新增功能(中文)
 PartDesign_Groove,挖槽,旋转切除,Revolved Cut,,,,SW2019新增功能(中文)
@@ -19,8 +19,8 @@ PartDesign_Mirrored,镜像,镜向,Mirror,,,镜像,SW2019新增功能(中文);SW2
 PartDesign_MultiTransform,多变形,,,组合阵列,Multi-Transform,多变形,
 PartDesign_Hole,孔,异型孔向导,Hole Wizard,,,孔,SW2019新增功能(中文);SW2025新增功能(中文)
 PartDesign_Plane,基准面,基准面,Plane,,,,SW2025新增功能(中文)
-PartDesign_Line,基准线,基准轴,Axis,,,参考轴;基准线,待核（SW2022新增功能(中文)作参考轴）
-PartDesign_Point,基准点,点,Point,,,基准点,待核
+PartDesign_Line,基准线,基准轴,Axis,,,参考轴;基准线,Eddie 12-16 核定
+PartDesign_Point,基准点,点,Point,,,基准点,Eddie 12-16 核定
 PartDesign_CoordinateSystem,局部坐标系,坐标系,Coordinate System,,,,SW2025新增功能(中文)
 PartDesign_Boolean,布尔运算,组合,Combine,,,布尔,SW2025新增功能(中文)
 PartDesign_Body,新建实体,,,新建实体,New Body,,
@@ -28,29 +28,29 @@ PartDesign_NewSketch,新建草图,草图绘制,Sketch,,,草图;新建草图,SW20
 Sketcher_LeaveSketch,离开草图,退出草图,Exit Sketch,,,离开草图,SW2018新增功能(中文)
 Sketcher_Dimension,尺寸标注,智能尺寸,Smart Dimension,,,尺寸,SW2022新增功能(中文)
 Sketcher_ConstrainCoincidentUnified,重合约束,重合,Coincident,,,,SW2019新增功能(中文)
-Sketcher_ConstrainHorizontal,水平约束,水平,Horizontal,,,,待核
-Sketcher_ConstrainVertical,竖直约束,竖直,Vertical,,,,待核
+Sketcher_ConstrainHorizontal,水平约束,水平,Horizontal,,,,Eddie 12-16 核定
+Sketcher_ConstrainVertical,竖直约束,竖直,Vertical,,,,Eddie 12-16 核定
 Sketcher_ConstrainParallel,平行约束,平行,Parallel,,,,SW2019新增功能(中文);SW2022新增功能(中文)
 Sketcher_ConstrainPerpendicular,垂直约束,垂直,Perpendicular,,,,SW2019新增功能(中文)
 Sketcher_ConstrainTangent,相切/共线约束,相切,Tangent,,,,SW2019新增功能(中文);SW2022新增功能(中文)
-Sketcher_ConstrainEqual,相等约束,相等,Equal,,,,待核
+Sketcher_ConstrainEqual,相等约束,相等,Equal,,,,Eddie 12-16 核定
 Sketcher_ConstrainSymmetric,对称约束,对称,Symmetric,,,,SW2019新增功能(中文);SW2022新增功能(中文)
 Sketcher_ConstrainLock,锁定位置,固定,Fix,,,锁定,SW2019新增功能(中文)
 Sketcher_ConstrainBlock,固定约束,,,固定整个实体,Block,,
 Sketcher_CreateLine,线,直线,Line,,,线,SW2025新增功能(中文)
 Sketcher_CreatePolyline,折线,,,折线,Polyline,,
 Sketcher_CreateRectangle,矩形,边角矩形,Corner Rectangle,,,矩形,SW2025新增功能(中文)
-Sketcher_CreateRectangle_Center,居中矩形,中心矩形,Center Rectangle,,,,待核
-Sketcher_CreateCircle,从圆心创建圆,圆,Circle,,,,待核
-Sketcher_CreateArc,从圆心创建圆弧,圆心/起/终点画弧,Centerpoint Arc,,,圆弧,待核
-Sketcher_Create3PointArc,三点创建圆弧,3 点圆弧,3 Point Arc,,,三点圆弧,待核
+Sketcher_CreateRectangle_Center,居中矩形,中心矩形,Center Rectangle,,,,Eddie 12-16 核定
+Sketcher_CreateCircle,从圆心创建圆,圆,Circle,,,,Eddie 12-16 核定
+Sketcher_CreateArc,从圆心创建圆弧,圆心/起/终点画弧,Centerpoint Arc,,,圆弧,Eddie 12-16 核定
+Sketcher_Create3PointArc,三点创建圆弧,3 点圆弧,3 Point Arc,,,三点圆弧,Eddie 12-16 核定
 Sketcher_CreateRegularPolygon,多边形,多边形,Polygon,,,,SW2018新增功能(中文)（草图油墨可生成的形状）
 Sketcher_CreateSlot,拉槽,槽口,Slot,,,,SW2019新增功能(中文);SW2022新增功能(中文)
 Sketcher_CreateBSpline,贝塞尔曲线,样条曲线,Spline,,,B 样条,SW2025新增功能(中文)
 Sketcher_CreateEllipseByCenter,从中心创建椭圆,椭圆,Ellipse,,,,SW2018新增功能(中文)（草图油墨可生成的形状）;SW2019新增功能(中文)（转换为椭圆）
-Sketcher_CreatePoint,点,点,Point,,,,待核
-Sketcher_CreateFillet,圆角,绘制圆角,Sketch Fillet,,,,待核
-Sketcher_CreateChamfer,倒角,绘制倒角,Sketch Chamfer,,,,待核
+Sketcher_CreatePoint,点,点,Point,,,,Eddie 12-16 核定
+Sketcher_CreateFillet,圆角,绘制圆角,Sketch Fillet,,,,Eddie 12-16 核定
+Sketcher_CreateChamfer,倒角,绘制倒角,Sketch Chamfer,,,,Eddie 12-16 核定
 Sketcher_Trimming,修剪边,剪裁实体,Trim Entities,,,修剪,SW2019新增功能(中文)
 Sketcher_Extend,延伸边,延伸实体,Extend Entities,,,延伸,待核
 Sketcher_Split,分割边,分割实体,Split Entities,,,分割,SW2019新增功能(中文)
@@ -70,7 +70,7 @@ Part_SectionCut,持久剖面切割,,,持久剖面,Persistent Section Cut,,
 Assembly_CreateAssembly,New Assembly,,,新建装配体,New Assembly,装配体,
 Assembly_Insert,Component,插入零部件,Insert Components,,,,SW2019新增功能(中文);SW2025新增功能(中文)
 Assembly_InsertNewPart,New Part,新零件,New Part,,,,SW2025新增功能(中文)
-Assembly_CreateJointFixed,Fixed Joint,锁定,Lock,,,固定配合,待核
+Assembly_CreateJointFixed,Fixed Joint,锁定,Lock,,,固定配合;固定关节,Eddie 12-16 核定
 Assembly_CreateJointRevolute,Revolute Joint,铰链,Hinge,,,转动副,SW2025新增功能(中文)（铰链配合）
 Assembly_CreateJointCylindrical,Cylindrical Joint,同心,Concentric,,,圆柱副,SW2022新增功能(中文)
 Assembly_CreateJointSlider,Slider Joint,,,滑动,Slider,移动副,
@@ -79,11 +79,11 @@ Assembly_CreateJointDistance,Distance Joint,距离,Distance,,,,SW2025新增功�
 Assembly_CreateJointParallel,Parallel Joint,平行,Parallel,,,,SW2019新增功能(中文)
 Assembly_CreateJointPerpendicular,Perpendicular Joint,垂直,Perpendicular,,,,SW2019新增功能(中文);SW2018新增功能(中文)
 Assembly_CreateJointAngle,Angle Joint,角度,Angle,,,,SW2025新增功能(中文)
-Assembly_CreateJointRackPinion,Rack and Pinion Joint,齿条小齿轮,Rack Pinion,,,齿轮齿条,待核
-Assembly_CreateJointScrew,Screw Joint,螺旋,Screw,,,丝杠,待核
-Assembly_CreateJointGears,Gears Joint,齿轮,Gear,,,,待核
+Assembly_CreateJointRackPinion,Rack and Pinion Joint,齿条小齿轮,Rack Pinion,,,齿轮齿条;齿条齿轮关节,Eddie 12-16 核定
+Assembly_CreateJointScrew,Screw Joint,螺旋,Screw,,,丝杠;螺旋关节,Eddie 12-16 核定
+Assembly_CreateJointGears,Gears Joint,齿轮,Gear,,,齿轮关节,Eddie 12-16 核定
 Assembly_CreateJointBelt,Belt Joint,,,皮带,Belt,,
-Assembly_ToggleGrounded,Toggle Grounded,固定,Fix,,,接地,待核
+Assembly_ToggleGrounded,Toggle Grounded,固定,Fix,,,接地;切换固定,Eddie 12-16 核定
 Assembly_SolveAssembly,Solve Assembly,,,求解装配,Solve Assembly,,
 Assembly_CreateView,Exploded View,爆炸视图,Exploded View,,,,SW2018新增功能(中文);SW2019新增功能(中文)
 Assembly_CreateBom,Bill of Materials,材料明细表,Bill of Materials,,,BOM,SW2019新增功能(中文);SW2025新增功能(中文)
@@ -120,9 +120,9 @@ Std_ViewRear,后视,后视,Back,,,,SW2019新增功能(中文);SW2022新增功能
 Std_ViewLeft,左视,左视,Left,,,,SW2019新增功能(中文)（左视图）
 Std_ViewRight,右视,右视,Right,,,,SW2019新增功能(中文)
 Std_ViewTop,上视,上视,Top,,,,SW2019新增功能(中文);SW2022新增功能(中文)
-Std_ViewBottom,底部,下视,Bottom,,,底视,待核
+Std_ViewBottom,底部,下视,Bottom,,,底视;底视图,Eddie 12-16 核定
 Std_ViewIsometric,等轴测,等轴测,Isometric,,,,SW2019新增功能(中文)
-Std_AlignToSelection,与所选对齐,正视于,Normal To,,,,待核
+Std_AlignToSelection,与所选对齐,正视于,Normal To,,,对齐到所选,Eddie 12-16 核定
 WQ_ViewOrientation,,视图方向,View Orientation,,,视图定向,SW2019新增功能(中文)
 Std_Edit,,编辑特征,Edit Feature,,,编辑草图,SW2019新增功能(中文);SW2025新增功能(中文)
 PartDesign_MoveTip,,退回,Roll Back,,,回退;设为结尾,SW2025新增功能(中文)（退回特征）
@@ -264,7 +264,7 @@ WQ_CenterlineLoft,,放样（中心线参数）,Loft (Centerline Parameters),放�
 WQ_DesignTable,,设计表,Design Table,设计表,Design Table,配置;表格;Excel;CSV,SW2019新增功能(中文)p70「在设计表中配置公差的精度」
 WQ_Equations,,方程式,Equations,方程式,Equations,全局变量;公式;变量,SW2021新增功能(中文)p31「添加方程式并求值」
 WQ_CustomProperties,,自定义属性,Custom Properties,自定义属性,Custom Properties,属性;零件号;材料;重量,SW2019新增功能(中文)p55「要创建自定义属性」;SW2021新增功能(中文)p32「自定义属性」
-WQ_TangentMate,,相切,Tangent,相切,Tangent,配合;相切,待核
+WQ_TangentMate,,相切,Tangent,相切,Tangent,配合;相切;相切配合,Eddie 12-16 核定
 WQ_AssemblyBom,,材料明细表,Bill of Materials,装配体 BOM,Assembly BOM,BOM;明细表;顶层;零件;缩进,SW2019新增功能(中文)p97「材料明细表性能」;SW2021新增功能(中文)p68「材料明细表增强功能」
 WQ_ExplodeLines,,爆炸直线草图,Explode Line Sketch,爆炸直线,Explode Lines,爆炸;直线;装配,待核
 WQ_ProjectionAngle,,第一视角 / 第三视角,First Angle / Third Angle,第一角 / 第三角,First / Third Angle,投影;第一角;第三角;三视图,待核
@@ -275,8 +275,8 @@ TechDraw_ExtensionCreateHorizChainDimension,,链尺寸,Chain Dimension,水平链
 TechDraw_ExtensionCreateVertChainDimension,,链尺寸,Chain Dimension,竖直链式尺寸,Vertical Chain Dimension,尺寸;链式,SW2021新增功能(中文)p24「在工程图文档中插入链尺寸」
 TechDraw_ExtensionCreateHorizCoordDimension,,坐标尺寸,Ordinate Dimension,水平坐标尺寸,Horizontal Ordinate Dimension,尺寸;坐标;基准,SW2022新增功能(中文)p25「获取角度坐标尺寸信息」
 TechDraw_ExtensionCreateVertCoordDimension,,坐标尺寸,Ordinate Dimension,竖直坐标尺寸,Vertical Ordinate Dimension,尺寸;坐标;基准,SW2022新增功能(中文)p25「获取角度坐标尺寸信息」
-TechDraw_ExtensionCreateHorizChamferDimension,,倒角尺寸,Chamfer Dimension,水平倒角尺寸,Horizontal Chamfer Dimension,尺寸;倒角,待核
-TechDraw_ExtensionCreateVertChamferDimension,,倒角尺寸,Chamfer Dimension,竖直倒角尺寸,Vertical Chamfer Dimension,尺寸;倒角,待核
+TechDraw_ExtensionCreateHorizChamferDimension,,倒角尺寸,Chamfer Dimension,水平倒角尺寸,Horizontal Chamfer Dimension,尺寸;倒角;水平倒角尺寸,Eddie 12-16 核定
+TechDraw_ExtensionCreateVertChamferDimension,,倒角尺寸,Chamfer Dimension,竖直倒角尺寸,Vertical Chamfer Dimension,尺寸;倒角;垂直倒角尺寸,Eddie 12-16 核定
 WQ_SheetMetalMiterFlange,,斜接法兰,Miter Flange,斜接法兰,Miter Flange,法兰;斜接,待核
 WQ_FilterFaces,,过滤面,Filter Faces,只选面,Select Faces Only,选择过滤器;面,待核
 WQ_FilterEdges,,过滤边线,Filter Edges,只选边,Select Edges Only,选择过滤器;边,待核

@@ -401,8 +401,10 @@ def wq_rows(lang_tag):
     t = terms.table()
     sw = [c for c, row_ in t.items() if row_["sw_zh"]]
     ver = [c for c in sw if not row_source_tbd(t[c]["source"])]
-    out["1.9"] = (True, "命令区、任务面板标题用 SolidWorks 叫法：对照表 {} 行，SolidWorks 叫法 {} 个，其中 {} 个对到 SolidWorks 官方中文资料原文，{} 个待核".format(
-        len(t), len(sw), len(ver), len(sw) - len(ver)), [s1])
+    eddie = [c for c in ver if (t[c]["source"] or "").startswith("Eddie")]  # 官方资料找不到原文、由 Eddie 核定的（细则-对标SW-22）
+    msg19 = (f"命令区、任务面板标题用 SolidWorks 叫法：对照表 {len(t)} 行，SolidWorks 叫法 {len(sw)} 个，"
+             f"其中 {len(ver) - len(eddie)} 个对到 SolidWorks 官方中文资料原文、{len(eddie)} 个由 Eddie 核定，{len(sw) - len(ver)} 个待核")
+    out["1.9"] = (True, msg19, [s1])
     # 1.10 国标模板
     files = [f for f in gbsheets.all_names() if os.path.exists(gbsheets.path(f))]
     dlg = newdoc.NewDialog()
