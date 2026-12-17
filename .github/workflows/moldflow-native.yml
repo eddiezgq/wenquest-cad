@@ -82,7 +82,9 @@ jobs:
           W=$GITHUB_WORKSPACE
           # Ubuntu 20.04 自带 gmsh 4.4.1 太旧（模具块那段 .geo 跑不了）；问渠 CAD 里 FreeCAD 带的是 4.11 以上，这里用 pip 装 4.13
           apt-get install -y -qq python3-pip calculix-ccx libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1 > /dev/null
-          pip3 install -q numpy pytest gmsh==4.13.1
+          pip3 install -q numpy pytest
+          python3 -m pip install -q --upgrade pip && python3 -m pip install gmsh==4.13.1 2>&1 | tail -3
+          export PATH=$(python3 -c "import sysconfig;print(sysconfig.get_path('scripts'))"):/usr/local/bin:$PATH; which gmsh
           gmsh --version; ccx -v 2>&1 | head -2
           python3 -m pytest -v -p no:cacheprovider kit/mod/WenQuest/tests/test_moldflow_cool.py kit/mod/WenQuest/tests/test_moldflow_warp.py > $W/out/test-cool.txt 2>&1
           echo "cool tests rc=$?" | tee -a $W/out/run.txt
