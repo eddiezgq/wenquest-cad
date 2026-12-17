@@ -180,3 +180,39 @@ def test_fill_run_results_play_report_with_real_mouse(tmp_path, _clean):
     rep = tmp_path / "{}_fill_report.csv".format(f.Name)
     assert rep.exists() and "充填时间" in rep.read_text(encoding="utf-8-sig")
     _ = (labels, labels_en, FreeCAD)
+
+
+def test_fill_pack_channels_cool_buttons(tmp_path, _clean):
+    """细则-对标SW-23 界面：保压冷却、水路两个按钮写进设置；有 gmsh 和 CalculiX 时“模具冷却”算出两半模的模温写回。"""
+    from wenquest import moldflow_cool as MC
+    from wenquest import moldflowgui as G
+
+    os.environ["WQ_FILL_DIR"] = str(tmp_path)
+    doc = new_doc("FillPack")
+    p = _part(doc)
+    f = _setup_and_gate(G, doc, p)
+    nums = {"保压时间（0 = 不算保压、冷却）": 2.0, "Packing time (0 = none)": 2.0,
+            "保压后冷却时间": 3.0, "Cooling time after packing": 3.0,
+            "顶出温度（0 = 不报）": 100.0, "Ejection temperature (0 = none)": 100.0}
+    G.ASK["number"] = lambda title, label, value, unit: nums.get(label, value)
+    _click("WQ_FillPack")
+    assert f.PackTime == 2.0 and f.CoolTime == 3.0 and f.EjectTemperature == 100.0
+    s, _d = G.build_setup(f)
+    assert s["pack"] == {"stages": [[2.0, None]], "cool": 3.0, "T_eject": 100.0}
+    G.ASK["number"] = lambda title, label, value, unit: value
+    _click("WQ_FillChannels")
+    assert len(f.ChannelPoints) == 2 and list(f.ChannelAxes) == ["x", "x"]  # 上下各一根，沿最长的 x 方向
+    assert f.ChannelPoints[0].z < 0 < 2 < f.ChannelPoints[1].z
+    f.MoldTemperatureB = f.MoldTemperature + 20
+    s, _d = G.build_setup(f)
+    assert s["mold_split"] == {"axis": "z", "at": 1.0, "T_b": f.MoldTemperature + 20}
+    try:
+        MC.gmsh_exe(), MC.ccx_exe()
+    except RuntimeError:
+        return
+    f.Material, f.MeltTemperature = "ps_styron678e", 230.0
+    G.ASK["choice"] = lambda *a, **k: None
+    _click("WQ_FillCool")
+    c = json.loads(f.CoolSummary)
+    assert abs(c["heat_balance"]) < 0.02 and set(c["T_cavity_halves_C"]) == {"A", "B"}
+    assert f.MoldTemperature > f.CoolantTemperature and f.MoldTemperatureB > f.CoolantTemperature

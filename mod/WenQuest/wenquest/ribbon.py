@@ -158,7 +158,8 @@ ICON_FROM = {"WQ_Eda": "Std_DlgMacroExecute", "WQ_Pcba": "Std_DlgMacroExecute", 
              "WQ_PipeLibrary": "WQ_PipeLibrary", "WQ_PipeRoute": "WQ_PipeRoute", "WQ_PipeHard": "WQ_PipeHard", "WQ_PipeTube": "WQ_PipeTube", "WQ_PipeCheck": "WQ_PipeCheck", "WQ_PipeDrawing": "WQ_PipeDrawing", "WQ_PipeExport": "WQ_PipeExport",
              "WQ_MoldScale": "WQ_MoldScale", "WQ_PartingLine": "WQ_PartingLine", "WQ_ShutOff": "WQ_ShutOff", "WQ_CoreCavity": "WQ_CoreCavity", "WQ_SideCore": "WQ_SideCore", "WQ_MoldList": "WQ_MoldList",
              **{c: c for c in ("WQ_FillSetup", "WQ_FillGate", "WQ_FillVent", "WQ_FillRun", "WQ_FillStop", "WQ_FillResults",
-                               "WQ_FillPlay", "WQ_FillReport")}}
+                               "WQ_FillPlay", "WQ_FillReport", "WQ_FillPack", "WQ_FillChannels", "WQ_FillCool",
+                               "WQ_FillWarp")}}
 
 
 def command_action(cmd, parent):

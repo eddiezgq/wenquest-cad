@@ -75,13 +75,46 @@ def _err(fn):
 
 # ---------------------------------------------------------------- 对象
 
-MODES = [("flow", "给流量", "Flow rate"), ("time", "给充填时间", "Fill time")]
+MODES = [("flow", "给流量", "Flow rate"), ("time", "给充填时间", "Fill time"), ("pressure", "给浇口压力（恒压）", "Inlet pressure")]
 LEVELS = [("coarse", "粗（壁厚 4 格，压力偏低约 11 %）", "Coarse (4 cells through thickness)"),
           ("medium", "中（壁厚 6 格，压力偏低约 5 %）", "Medium (6 cells)"),
           ("fine", "细（壁厚 8 格，压力偏低约 3 %）", "Fine (8 cells)")]
 RESULTS = [("fillTime", "充填时间", "Fill time", "s"), ("pEnd", "充填结束压力", "Pressure at end of fill", "MPa"),
            ("frontT", "流动前沿温度", "Flow-front temperature", "°C"), ("weldLine", "熔接线", "Weld lines", ""),
-           ("airTrap", "气穴", "Air traps", "")]
+           ("airTrap", "气穴", "Air traps", ""),
+           # 细则-对标SW-23：保压、冷却、翘曲
+           ("shrink", "体积收缩率", "Volumetric shrinkage", "%"), ("frozen", "冻结层（保压结束）", "Frozen layer (end of packing)", ""),
+           ("Tend", "冷却结束温度", "Temperature at end of cooling", "°C"), ("moldT", "模壁温度（冷却）", "Mold wall temperature", "°C"),
+           ("warp", "翘曲位移", "Warpage displacement", "mm")]
+EXTRA_PROPS = [  # (类型, 名字, 组, 说明, 缺省)；老文件打开时补上
+    ("App::PropertyFloat", "InletPressure", "Fill", "浇口压力 MPa（恒压充填时）", 50.0),
+    ("App::PropertyFloat", "PackTime", "Pack", "保压时间 s（0 = 不算保压、冷却）", 0.0),
+    ("App::PropertyFloat", "PackPressure", "Pack", "保压压力 MPa（0 = 切换时浇口压力的 80 %）", 0.0),
+    ("App::PropertyFloat", "CoolTime", "Pack", "保压后冷却时间 s", 0.0),
+    ("App::PropertyFloat", "EjectTemperature", "Pack", "顶出温度 °C（0 = 不报冷到顶出的时间）", 0.0),
+    ("App::PropertyFloat", "MoldTemperatureB", "Cool", "B 半模（开模方向那一侧）模温 °C（0 = 和模具温度一样）", 0.0),
+    ("App::PropertyFloat", "PartingPlane", "Cool", "分型面在开模方向上的坐标 mm（分两半模）", 0.0),
+    ("App::PropertyVectorList", "ChannelPoints", "Cool", "水路经过的点（mm）", None),
+    ("App::PropertyStringList", "ChannelAxes", "Cool", "水路方向 x / y / z（直管，贯穿模具块）", None),
+    ("App::PropertyFloat", "ChannelDiameter", "Cool", "水路孔径 mm", 8.0),
+    ("App::PropertyFloat", "ChannelFlow", "Cool", "每根水路流量 L/min", 5.0),
+    ("App::PropertyFloat", "CoolantTemperature", "Cool", "冷却水温度 °C", 30.0),
+    ("App::PropertyFloat", "MoldOpenTime", "Cool", "开模取件时间 s（算周期）", 5.0),
+    ("App::PropertyFloat", "MoldMargin", "Cool", "模具块比零件每边大多少 mm", 20.0),
+    ("App::PropertyString", "PackSummary", "Result", "保压、冷却结果摘要（JSON）", ""),
+    ("App::PropertyString", "CoolSummary", "Result", "模具冷却结果摘要（JSON）", ""),
+    ("App::PropertyString", "WarpSummary", "Result", "翘曲结果摘要（JSON）", ""),
+]
+
+
+def ensure_props(obj):
+    for typ, name, grp, doc, val in EXTRA_PROPS:
+        if name not in obj.PropertiesList:
+            obj.addProperty(typ, name, grp, doc)
+            if val is not None:
+                setattr(obj, name, val)
+            if grp == "Result":
+                obj.setEditorMode(name, 1)
 
 
 class FillAnalysis:
@@ -118,7 +151,11 @@ class FillAnalysis:
             obj.setEditorMode(p, 1)
         obj.MeltTemperature, obj.MoldTemperature = 230.0, 50.0
         obj.FlowRate, obj.FillTime, obj.PressureLimit = 10.0, 1.0, 150.0
+        ensure_props(obj)
         obj.Proxy = self
+
+    def onDocumentRestored(self, obj):
+        ensure_props(obj)
 
     def execute(self, obj):
         import Part
@@ -149,6 +186,9 @@ def make_fill(doc, part):
     m = MF.materials()[o.Material]
     o.MeltTemperature = float(m.get("T_melt_C", 230))
     o.MoldTemperature = float(m.get("T_mold_C", 50))
+    o.EjectTemperature = float(m.get("T_eject_C", 0))
+    bb = part.Shape.BoundBox
+    o.PartingPlane = (bb.ZMin + bb.ZMax) / 2
     if FreeCAD.GuiUp:
         o.ViewObject.Proxy = 0
         o.ViewObject.ShapeColor = (0.9, 0.2, 0.1)
@@ -234,6 +274,12 @@ def case_dir(fill):
     return os.path.join(MF.safe_dir(base), MF.safe_name(f"{name}_{fill.Name}"))
 
 
+def open_axis(fill):
+    d = fill.OpenDirection
+    a = [abs(d.x), abs(d.y), abs(d.z)]
+    return "xyz"[a.index(max(a))]
+
+
 def build_setup(fill, cell=None):
     shape = fill.Part.Shape
     if not shape.Solids:
@@ -248,10 +294,18 @@ def build_setup(fill, cell=None):
     ins = inside_point(shape, cell)
     gates = [tuple(p) + tuple(n) for p, n in zip(fill.Gates, fill.GateNormals)]
     vents = [tuple(p) + tuple(n) for p, n in zip(fill.Vents, fill.VentNormals)]
+    ensure_props(fill)
     kw = dict(stl=stl, inside=tuple(ins), gates=gates, vents=vents, cell=cell, volume=shape.Volume,
               material=fill.Material, T_melt=fill.MeltTemperature, T_mold=fill.MoldTemperature, mode=fill.Mode,
               Q=fill.FlowRate, fill_time=fill.FillTime, p_max=fill.PressureLimit,
               open_dir=tuple(fill.OpenDirection), nproc=max(1, min(os.cpu_count() or 1, 8)))
+    if fill.Mode == "pressure":
+        kw["p_inlet"] = fill.InletPressure
+    if fill.PackTime > 0:
+        kw["pack"] = {"stages": [[fill.PackTime, fill.PackPressure or None]], "cool": fill.CoolTime,
+                      "T_eject": fill.EjectTemperature or None}
+    if fill.MoldTemperatureB and abs(fill.MoldTemperatureB - fill.MoldTemperature) > 0.5:
+        kw["mold_split"] = {"axis": open_axis(fill), "at": fill.PartingPlane, "T_b": fill.MoldTemperatureB}
     s = MF.make_setup(**kw)
     if MF.estimate(shape.Volume, cell)[0] < 4000:
         s["nproc"] = 1
@@ -335,6 +389,13 @@ def finish(fill, rc=0):
     else:
         fill.Status = tr("充满，充填时间 {:.4g} s", "Filled in {:.4g} s").format(s["fill_time_s"])
     _CACHE[fill.Name] = res
+    ensure_props(fill)
+    fill.PackSummary = ""
+    if MF._setup(d).get("pack"):
+        pr = MF.pack_results(d)
+        if pr is not None:
+            _PACK[fill.Name] = pr
+            fill.PackSummary = json.dumps(pr["summary"], ensure_ascii=False, default=float)
     return res
 
 
@@ -375,6 +436,19 @@ def wait(fill, timeout=3600):
 # ---------------------------------------------------------------- 结果显示
 
 _CACHE = {}
+_PACK = {}   # 对象名 → pack_results
+_COOL = {}   # 对象名 → (结果, 型腔面节点坐标 mm, 节点温度)
+_WARP = {}   # 对象名 → (结果, 节点坐标 mm, 翘曲位移大小 mm)
+
+
+def pack_result(fill):
+    if fill.Name not in _PACK:
+        pr = MF.pack_results(fill.CaseDir) if fill.CaseDir and os.path.isdir(fill.CaseDir) else None
+        if pr is None:
+            raise ValueError(tr("还没有保压、冷却结果：先在“保压冷却”里给保压时间，再点“计算”",
+                                "No packing/cooling results: set a packing time and run"))
+        _PACK[fill.Name] = pr
+    return _PACK[fill.Name]
 
 
 def result(fill):
@@ -405,7 +479,23 @@ def surface_values(fill, key, t=None):
     res = result(fill)
     m = analysis.face_mesh(fill.Part.Shape)
     pts = [(p.x, p.y, p.z) for p in m["points"]]
+    if key in ("moldT", "warp"):
+        src = _COOL if key == "moldT" else _WARP
+        if fill.Name not in src:
+            raise ValueError(tr("还没有结果：先点“模具冷却”", "Run mold cooling first") if key == "moldT"
+                             else tr("还没有结果：先点“翘曲”", "Run warpage first"))
+        _r, P, v = src[fill.Name]
+        return m, np.asarray(v, float)[_nearest(pts, np.asarray(P, float) * 1e-3)]
     idx = _nearest(pts, res["C"])
+    if key in ("shrink", "frozen", "Tend"):
+        pr = pack_result(fill)
+        if key == "shrink":
+            v = pr["shrink"] * 100
+        elif key == "Tend":
+            v = pr["T_end"]
+        else:
+            v = (pr["T_pack_end"] < pr["T_noflow"]).astype(float)
+        return m, np.asarray(v, float)[idx]
     vals = {"fillTime": res["fill_time"], "pEnd": res["p_end"] / 1e6, "frontT": res["T_front"],
             "weldLine": res["weld"].astype(float), "airTrap": res["air_trap"].astype(float)}[key][idx]
     return m, np.asarray(vals, float)
@@ -422,18 +512,23 @@ def show(fill, key="fillTime", t=None):
     name, unit = {k: (tr(z, e), u) for k, z, e, u in RESULTS}[key]
     gray = (0.6, 0.6, 0.6)
     tf = res["fill_time"][_nearest([(p.x, p.y, p.z) for p in m["points"]], res["C"])]
-    if key in ("weldLine", "airTrap"):
-        hit = (1.0, 0.0, 0.0) if key == "airTrap" else (0.85, 0.0, 0.85)
+    if key in ("weldLine", "airTrap", "frozen"):
+        hit = {"airTrap": (1.0, 0.0, 0.0), "weldLine": (0.85, 0.0, 0.85), "frozen": (0.2, 0.4, 0.9)}[key]
         cols = [hit if v > 0.5 else (0.75, 0.85, 0.95) for v in vals]
-        n = int(res["summary"]["weld_cells" if key == "weldLine" else "air_cells"])
-        items = [(hit, "{}：{} 格".format(name, n)), ((0.75, 0.85, 0.95), tr("其余", "elsewhere"))]
+        if key == "frozen":
+            items = [(hit, tr("已冻结（低于不流动温度）", "frozen (below no-flow temperature)")), ((0.95, 0.75, 0.6), tr("还是熔体", "still molten"))]
+            cols = [hit if v > 0.5 else (0.95, 0.75, 0.6) for v in vals]
+        else:
+            n = int(res["summary"]["weld_cells" if key == "weldLine" else "air_cells"])
+            items = [(hit, "{}：{} 格".format(name, n)), ((0.75, 0.85, 0.95), tr("其余", "elsewhere"))]
         lo = hi = None
     else:
         good = vals[np.isfinite(vals) & (vals >= 0 if key == "fillTime" else np.isfinite(vals))]
         lo, hi = (float(good.min()), float(good.max())) if len(good) else (0.0, 1.0)
         cols = []
         for v, tv in zip(vals, tf):
-            if not np.isfinite(v) or (key == "fillTime" and v < 0) or (t is not None and not (tv <= t)):
+            if not np.isfinite(v) or (key == "fillTime" and v < 0) or (t is not None and not (tv <= t)) or \
+                    (key not in ("moldT", "warp") and not np.isfinite(tv)):
                 cols.append(gray)
             else:
                 cols.append(surfeval.colormap(0.5 if hi - lo < 1e-15 else (v - lo) / (hi - lo)))
@@ -474,7 +569,14 @@ def play(fill, steps=20, delay=0.15):
 def report(fill, folder):
     res = result(fill)
     p = os.path.join(folder, "{}_fill_report.csv".format(fill.Name))
-    return MF.export_csv(res, p)
+    out = MF.export_csv(res, p)
+    ensure_props(fill)
+    summ = {k: json.loads(getattr(fill, k)) for k in ("Summary", "PackSummary", "CoolSummary", "WarpSummary") if getattr(fill, k)}
+    with open(os.path.join(folder, "{}_summary.json".format(fill.Name)), "w", encoding="utf-8") as fh:
+        json.dump(summ, fh, ensure_ascii=False, indent=1)
+    with open(os.path.join(folder, "{}_summary.txt".format(fill.Name)), "w", encoding="utf-8") as fh:
+        fh.write(summary_text(fill) + "\n")
+    return out
 
 
 def summary_text(fill):
@@ -494,7 +596,127 @@ def summary_text(fill):
     ]
     if s.get("over_pressure"):
         lines.append(tr("浇口压力超过上限 {:.4g} MPa 还没充满", "Pressure limit reached before filling").format(fill.PressureLimit))
+    ensure_props(fill)
+    if fill.PackSummary:
+        p = json.loads(fill.PackSummary)
+        lines += [
+            tr("—— 保压、冷却 ——", "—— Packing / cooling ——"),
+            tr("切换（充满 99.8 %）：{}，浇口压力 {}", "V/P switch: {}, inlet pressure {}").format(f(p["t_switch_s"], "{:.4g} s"), f(p["p_switch_MPa"], "{:.4g} MPa")),
+            tr("保压补料：{}；浇口冻结：{}", "Packing mass gain: {}; gate freeze: {}").format(f(p["mass_gain_pct"], "{:.3g} %"), f(p["t_gate_freeze_s"], "{:.4g} s")),
+            tr("保压结束冻结层：{}", "Frozen layer at end of packing: {}").format(f(p.get("frozen_pct_pack_end"), "{:.3g} %")),
+            tr("冷到顶出温度：{}（保压后 {}）", "Cooled to ejection temperature: {} ({} after packing)").format(f(p["t_eject_s"], "{:.4g} s"), f(p["cool_time_s"], "{:.4g} s")),
+            tr("体积收缩率：平均 {}，{} ~ {}", "Volumetric shrinkage: avg {}, {} to {}").format(
+                f(p["shrink_avg_pct"], "{:.3g} %"), f(p["shrink_min_pct"], "{:.3g} %"), f(p["shrink_max_pct"], "{:.3g} %")),
+        ]
+    if fill.CoolSummary:
+        c = json.loads(fill.CoolSummary)
+        hv = c.get("T_cavity_halves_C") or {}
+        lines += [tr("—— 模具冷却 ——", "—— Mold cooling ——"),
+                  tr("型腔面温度：平均 {}，{} ~ {}", "Cavity wall temperature: avg {}, {} to {}").format(
+                      f(c["T_cavity_avg_C"], "{:.4g} °C"), f(c["T_cavity_min_C"], "{:.4g} °C"), f(c["T_cavity_max_C"], "{:.4g} °C")),
+                  tr("两半模：A {}，B {}", "Mold halves: A {}, B {}").format(f(hv.get("A"), "{:.4g} °C"), f(hv.get("B"), "{:.4g} °C")),
+                  tr("周期 {}，热量平衡差 {}", "Cycle {}, heat balance {}").format(f(c.get("t_cycle_s"), "{:.3g} s"), f(c["heat_balance"] * 100, "{:.2g} %"))]
+    if fill.WarpSummary:
+        w = json.loads(fill.WarpSummary)
+        lines += [tr("—— 翘曲 ——", "—— Warpage ——"),
+                  tr("线收缩 {}；翘曲（去掉均匀收缩和刚体运动）最大 {}；{} 向起伏 {}", "Linear shrink {}; max warpage {}; {} flatness {}").format(
+                      f(-w["shrink_lin"] * 100, "{:.3g} %"), f(w["warp_max_mm"], "{:.3g} mm"), w["normal_axis"], f(w["warp_mm"], "{:.3g} mm"))]
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- 模具冷却、翘曲（细则-对标SW-23）
+
+def auto_channels(fill, axis=None, per_half=1, gap=None):
+    """按零件包围盒排直管水路：沿零件最长的方向贯穿，开模方向上零件上下各 per_half 根，
+    离零件表面 gap（缺省 1.5 倍孔径）、在宽度方向均分。"""
+    ensure_props(fill)
+    bb = fill.Part.Shape.BoundBox
+    lo, hi = [bb.XMin, bb.YMin, bb.ZMin], [bb.XMax, bb.YMax, bb.ZMax]
+    oa = "xyz".index(open_axis(fill))
+    ext = [hi[i] - lo[i] for i in range(3)]
+    if axis is None:
+        axis = "xyz"[max((i for i in range(3) if i != oa), key=lambda i: ext[i])]
+    ax = "xyz".index(axis)
+    wa = next(i for i in range(3) if i not in (ax, oa))
+    d = fill.ChannelDiameter
+    g = 1.5 * d if gap is None else gap
+    pts, axes = [], []
+    for side in (-1, 1):
+        for k in range(per_half):
+            p = [0.0, 0.0, 0.0]
+            p[ax] = (lo[ax] + hi[ax]) / 2
+            p[wa] = lo[wa] + ext[wa] * (k + 0.5) / per_half
+            p[oa] = (lo[oa] - g - d / 2) if side < 0 else (hi[oa] + g + d / 2)
+            pts.append(V(*p))
+            axes.append(axis)
+    fill.ChannelPoints, fill.ChannelAxes = pts, axes
+    need = g + d + 5.0
+    if fill.MoldMargin < need:
+        fill.MoldMargin = need
+    return pts
+
+
+def part_step(fill, d):
+    p = os.path.join(d, "part.step")
+    fill.Part.Shape.exportStep(p)
+    return p
+
+
+def run_cooling(fill, mesh=None, apply=True):
+    """模具冷却：周期平均的模具块稳态传热（CalculiX）。apply：把两半模的型腔面平均温度写回模具温度，下一次计算就用它。"""
+    from . import moldflow_cool as MC
+
+    ensure_props(fill)
+    if not fill.ChannelPoints:
+        raise ValueError(tr("还没有水路：先点“水路”", "No cooling channels yet"))
+    d = (fill.CaseDir or case_dir(fill)) + "_cool"
+    os.makedirs(d, exist_ok=True)
+    shape = fill.Part.Shape
+    bb = shape.BoundBox
+    Te = fill.EjectTemperature or float(MF.materials()[fill.Material].get("T_eject_C") or 0)
+    if not Te:
+        raise ValueError(tr("要给顶出温度（这种材料的出处里没有）", "Set the ejection temperature"))
+    mass_g, dh = MC.cycle_heat(fill.Material, shape.Volume, fill.MeltTemperature, Te)
+    t_fill = fill.FillTime if fill.Mode == "time" else shape.Volume / 1000.0 / max(fill.FlowRate, 1e-9)
+    if fill.Summary and json.loads(fill.Summary).get("fill_time_s"):
+        t_fill = json.loads(fill.Summary)["fill_time_s"]
+    t_cycle = t_fill + fill.PackTime + fill.CoolTime + fill.MoldOpenTime
+    chans = [{"p0": (p.x, p.y, p.z), "dir": a, "d": fill.ChannelDiameter, "flow": fill.ChannelFlow, "T": fill.CoolantTemperature}
+             for p, a in zip(fill.ChannelPoints, fill.ChannelAxes)]
+    s = MC.make_cool_setup(part_step=part_step(fill, d), bbox=(bb.XMin, bb.YMin, bb.ZMin, bb.XMax, bb.YMax, bb.ZMax),
+                           channels=chans, margin=fill.MoldMargin, heat={"mass_g": mass_g, "dh_J_per_kg": dh, "t_cycle_s": t_cycle},
+                           split=(open_axis(fill), fill.PartingPlane), **({"mesh": mesh} if mesh else {}))
+    r, X, T = MC.run(s, os.path.join(d, "mold"))
+    r["t_cycle_s"], r["mass_g"], r["dh_J_per_kg"] = t_cycle, mass_g, dh
+    fill.CoolSummary = json.dumps({k: v for k, v in r.items()}, ensure_ascii=False, default=float)
+    import numpy as np
+
+    cav = sorted(MC.cavity_nodes(os.path.join(d, "mold")))
+    _COOL[fill.Name] = (r, X[cav], np.asarray(T)[cav])
+    hv = r.get("T_cavity_halves_C") or {}
+    if apply:
+        fill.MoldTemperature = round(float(hv.get("A", r["T_cavity_avg_C"])), 1)
+        fill.MoldTemperatureB = round(float(hv.get("B", r["T_cavity_avg_C"])), 1)
+    return r
+
+
+def run_warp(fill, mesh=None):
+    """翘曲：保压、冷却结束时的体积收缩率 → CalculiX 线弹性（材料要有弹性模量、泊松比的出处）。"""
+    import numpy as np
+
+    from . import moldflow_warp as MW
+
+    ensure_props(fill)
+    pack_result(fill)
+    d = fill.CaseDir + "_warp"
+    os.makedirs(d, exist_ok=True)
+    if mesh is None:
+        mesh = max(min_wall(fill.Part.Shape) / 2, 0.3)
+    r, X, U, used = MW.warp_case(fill.CaseDir, part_step(fill, d), os.path.join(d, "fe"), mesh=mesh)
+    W = MW.flatness(X[used], U[used])["W"]
+    fill.WarpSummary = json.dumps(r, ensure_ascii=False, default=float)
+    _WARP[fill.Name] = (r, X[used], np.linalg.norm(W, axis=1))
+    return r
 
 
 # ---------------------------------------------------------------- 命令
@@ -544,8 +766,8 @@ def cmd_setup():
         if c is None:
             return f
         f.Mode = MODES[mlabels.index(c)][0]
-        first = ("FlowRate", tr("流量", "Flow rate"), "cm³/s") if f.Mode == "flow" else \
-            ("FillTime", tr("充填时间", "Fill time"), "s")
+        first = {"flow": ("FlowRate", tr("流量", "Flow rate"), "cm³/s"), "time": ("FillTime", tr("充填时间", "Fill time"), "s"),
+                 "pressure": ("InletPressure", tr("浇口压力（开头 1 % 仍按流量进料）", "Inlet pressure"), "MPa")}[f.Mode]
         for prop, lab, unit in (first, ("PressureLimit", tr("注射压力上限", "Pressure limit"), "MPa")):
             v = ASK["number"](tr("填充设置", "Fill setup"), lab, getattr(f, prop), unit)
             if v is None:
@@ -610,6 +832,63 @@ def cmd_run():
     return _err(go)
 
 
+def cmd_pack():
+    def go():
+        f = _the_fill()
+        ensure_props(f)
+        for prop, lab, unit in (("PackTime", tr("保压时间（0 = 不算保压、冷却）", "Packing time (0 = none)"), "s"),
+                                ("PackPressure", tr("保压压力（0 = 切换时浇口压力的 80 %）", "Packing pressure (0 = 80 % of switch-over)"), "MPa"),
+                                ("CoolTime", tr("保压后冷却时间", "Cooling time after packing"), "s"),
+                                ("EjectTemperature", tr("顶出温度（0 = 不报）", "Ejection temperature (0 = none)"), "°C")):
+            v = ASK["number"](tr("保压冷却", "Packing / cooling"), lab, getattr(f, prop), unit)
+            if v is None:
+                return f
+            setattr(f, prop, v)
+        return f
+    return _err(go)
+
+
+def cmd_channels():
+    def go():
+        f = _the_fill()
+        ensure_props(f)
+        for prop, lab, unit in (("ChannelDiameter", tr("水路孔径", "Channel diameter"), "mm"),
+                                ("ChannelFlow", tr("每根流量", "Flow per channel"), "L/min"),
+                                ("CoolantTemperature", tr("冷却水温度", "Coolant temperature"), "°C")):
+            v = ASK["number"](tr("水路", "Cooling channels"), lab, getattr(f, prop), unit)
+            if v is None:
+                return f
+            setattr(f, prop, v)
+        n = ASK["number"](tr("水路", "Cooling channels"), tr("每半模几根（沿零件最长方向，直管贯穿模具块）", "Channels per mold half"), 1, "")
+        if n is None:
+            return f
+        auto_channels(f, per_half=max(1, int(n)))
+        ASK["info"](tr("排了 {} 根水路（可在属性里改位置）。", "{} channels placed (edit in properties).").format(len(f.ChannelPoints)))
+        return f
+    return _err(go)
+
+
+def cmd_cool():
+    def go():
+        f = _the_fill()
+        r = run_cooling(f)
+        ASK["info"](summary_text(f) if f.Summary else json.dumps(r, ensure_ascii=False, default=float)[:600])
+        if f.Summary:
+            show(f, "moldT")
+        return r
+    return _err(go)
+
+
+def cmd_warp():
+    def go():
+        f = _the_fill()
+        r = run_warp(f)
+        ASK["info"](summary_text(f))
+        show(f, "warp")
+        return r
+    return _err(go)
+
+
 def cmd_stop():
     return _err(lambda: stop(_the_fill()))
 
@@ -644,8 +923,14 @@ COMMANDS = [
     ("WQ_FillGate", "浇口", "Injection Location", "在零件面上点一下，加一个浇口", "Click on a face to add an injection location", cmd_gate),
     ("WQ_FillVent", "出气口", "Vent", "在零件面上点一下，加一个出气口（可不加）", "Click on a face to add a vent (optional)", cmd_vent),
     ("WQ_FillRun", "计算", "Run", "自动划网格、开始算充填（后台算，可停）", "Mesh and run the filling analysis", cmd_run),
+    ("WQ_FillPack", "保压冷却", "Pack / Cool", "保压时间、保压压力、冷却时间、顶出温度（给了保压时间，“计算”就接着算保压和冷却）",
+     "Packing time and pressure, cooling time, ejection temperature", cmd_pack),
+    ("WQ_FillChannels", "水路", "Cooling Channels", "按零件排直管水路：孔径、流量、水温、每半模几根", "Lay out straight cooling channels", cmd_channels),
+    ("WQ_FillCool", "模具冷却", "Mold Cooling", "模具块 + 水路的稳态传热（CalculiX），算出两半模的型腔面温度并用作模温",
+     "Cycle-averaged mold heat transfer; sets the mold temperatures", cmd_cool),
+    ("WQ_FillWarp", "翘曲", "Warpage", "保压冷却后的收缩 → 零件变形（CalculiX），上色显示翘曲", "Shrinkage → part deformation", cmd_warp),
     ("WQ_FillStop", "停止", "Stop", "停止正在算的填充分析（已算的结果保留）", "Stop the running analysis", cmd_stop),
-    ("WQ_FillResults", "结果", "Results", "在零件上上色：充填时间、压力、流动前沿温度、熔接线、气穴",
+    ("WQ_FillResults", "结果", "Results", "在零件上上色：充填时间、压力、流动前沿温度、熔接线、气穴、收缩率、冻结层、模温、翘曲",
      "Plot fill time, pressure, flow-front temperature, weld lines, air traps", cmd_results),
     ("WQ_FillPlay", "播放充填", "Animate Fill", "按时间播放充填过程", "Animate the filling", cmd_play),
     ("WQ_FillReport", "报告", "Report", "结果摘要（充填时间、短射、压力、锁模力……），导出 CSV", "Summary and CSV report", cmd_report),

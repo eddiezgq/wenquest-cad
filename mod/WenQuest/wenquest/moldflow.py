@@ -129,6 +129,7 @@ DEFAULTS = {
     "p_max": 150.0,       # MPa（flow 模式的压力上限，超了报短射）
     "end_time": None,     # s；None = flow / time 模式按 1.3 × V/Q，pressure 模式 30 s（充满就停）
     "h_mold": 1250.0,     # W/(m²K)，熔体到模壁的换热系数（openInjMoldSim 算例取值）
+    "mold_split": None,   # 两半模不同模温：{"axis": "z", "at": 分型面坐标 mm, "T_b": 坐标 > at 那半模的模温 °C}（另一半用 T_mold）
     "gate_r": None,       # mm；None = 1.5 格
     # 浇口 gates、出气口 vents：[(x, y, z[, nx, ny, nz[, r[, cos]]])]，mm；法向朝外（给了就只选和它夹角余弦 ≥ cos（默认 0.9）的面），
     # r 是选面方框的半边长
@@ -296,6 +297,18 @@ mergeTolerance 1e-6;
                 cs = g[7] if len(g) > 7 else 0.9
                 acts.append(f"    {{ name {nm}; type faceSet; action subset; source normalToFace; sourceInfo {{ normal {vec(g[3:6])}; cos {cs}; }} }}")
             patches.append(f"    {{ name {nm}; patchInfo {{ type {'symmetry' if kind == 'sym' else 'patch'}; }} constructFrom set; set {nm}; }}")
+    ms = s.get("mold_split")
+    if ms:
+        # 两半模不同模温（细则-对标SW-23 冷却接回）：沿开模方向 axis、坐标 > at 的壁面面归“B 半模”（wallsB）
+        ax = "xyz".index(ms["axis"])
+        lo, hi = [-1e3] * 3, [1e3] * 3
+        lo[ax] = ms["at"] * mm
+        acts.append(f"""    {{ name wallsB; type faceSet; action new; source patchToFace; sourceInfo {{ name walls; }} }}
+    {{ name wallsB; type faceSet; action subset; source boxToFace; sourceInfo {{ box {vec(lo)} {vec(hi)}; }} }}""")
+        for pt in patches:
+            nm = pt.split("name ")[1].split(";")[0]
+            acts.append(f"    {{ name wallsB; type faceSet; action delete; source faceToFace; sourceInfo {{ set {nm}; }} }}")
+        patches.append("    { name wallsB; patchInfo { type wall; } constructFrom set; set wallsB; }")
     _write(os.path.join(case, "system", "topoSetDict"), foam("dictionary", "system", "topoSetDict",
                                                              "actions\n(\n" + "\n".join(acts) + "\n);\n"))
     _write(os.path.join(case, "system", "createPatchDict"), foam("dictionary", "system", "createPatchDict",
@@ -379,17 +392,18 @@ step done
 """
 
 
-def _bc(walls, inlet, vent, s, extra=""):
-    pats = [("walls", walls)]
+def _bc(walls, inlet, vent, s, extra="", wall_b=None):
+    pats = [("walls", walls)] + ([("wallsB", wall_b or walls)] if s.get("mold_split") else [])
     pats += [(f"inlet{i}", inlet[i] if isinstance(inlet, list) else inlet) for i in range(len(s["gates"]))]
     pats += [(f"vent{i}", vent) for i in range(len(s["vents"]))]
     pats += [(f"sym{i}", "        type symmetry;\n") for i in range(len(s.get("symmetry", [])))]
     return "boundaryField\n{\n" + "".join(f"    {n}\n    {{\n{b}    }}\n" for n, b in pats) + extra + "}\n"
 
 
-def _wall_T(s):
+def _wall_T(s, T_mold=None):
     """模壁的温度边界：按换热系数 h_mold 向模温 T_mold 散热（openInjMoldSim 算例的写法）。"""
-    return [("type", WALL_BC), ("kappaMethod", "lookup"), ("mode", "coefficient"), ("Ta", f"uniform {s['T_mold'] + 273.15}"),
+    Tm = s["T_mold"] if T_mold is None else T_mold
+    return [("type", WALL_BC), ("kappaMethod", "lookup"), ("mode", "coefficient"), ("Ta", f"uniform {Tm + 273.15}"),
             ("h", f"uniform {s['h_mold']}"), ("value", f"uniform {s['T_melt'] + 273.15}"), ("kappa", "mojKappaOut"),
             ("Qr", "none"), ("relaxation", "1")]
 
@@ -413,12 +427,15 @@ def _write_fields(s, case):
     _write(os.path.join(d, "p"), foam("volScalarField", "0", "p", f"dimensions [1 -1 -2 0 0 0 0];\ninternalField uniform {s['p_air']};\n"
                                       + _bc(*(f"        type calculated;\n        value uniform {s['p_air']};\n",) * 3, s)))
     tw = "".join(f"        {k} {v};\n" for k, v in _wall_T(s))
+    ms = s.get("mold_split")
+    tw_b = "".join(f"        {k} {v};\n" for k, v in _wall_T(s, ms["T_b"])) if ms else None
     # 型腔里一开始的空气按模温（它本来就在模具里）。openInjMoldSim 的算例按熔体温度，冷模时空气贴着模壁急剧收缩、
     # 带出上百 m/s 的乱流，充填发散（细则-对标SW-23 第七节）。WQ_AIR_T=melt 可退回原写法
     T_air = T0 if os.environ.get("WQ_AIR_T") == "melt" else Tw
     _write(os.path.join(d, "T"), foam("volScalarField", "0", "T", f"dimensions [0 0 0 1 0 0 0];\ninternalField uniform {T_air};\n"
                                       + _bc(tw, f"        type fixedValue;\n        value uniform {T0};\n",
-                                            f"        type inletOutlet;\n        inletValue uniform {T0};\n        value uniform {T0};\n", s)))
+                                            f"        type inletOutlet;\n        inletValue uniform {T0};\n        value uniform {T0};\n", s,
+                                            wall_b=tw_b)))
     _write(os.path.join(d, "alpha.poly"), foam("volScalarField", "0", "alpha.poly", "dimensions [0 0 0 0 0 0 0];\ninternalField uniform 0;\n"
                                                + _bc("        type zeroGradient;\n", "        type fixedValue;\n        value uniform 1;\n",
                                                      "        type inletOutlet;\n        inletValue uniform 0;\n        value uniform 0;\n", s)))
@@ -857,6 +874,13 @@ def pack_results(case):
             qin = a if qin is None else np.c_[a[:, 0], qin[:, 1] + np.interp(a[:, 0], qin[:, 0], qin[:, 1])]
     out = {"t_switch": t0, "t_pack_end": t1, "t_end": t_last, "p_switch_MPa": pk["p_switch_Pa"] / 1e6,
            "table": pk["table"], "shrink": shrink, "T_end": Tk - 273.15}
+    # 冻结层：保压结束那一刻低于不流动温度 TnoFlow 的格子（测试流体没有 TnoFlow 就不报）
+    with open(os.path.join(case, "constant", "thermophysicalProperties.poly"), encoding="utf-8", errors="ignore") as f:
+        mt = re.search(r"\bTnoFlow\s+([-+0-9.eE]+)\s*;", f.read())
+    d_pe = min(ts, key=lambda x: abs(x[0] - t1))[1]
+    out["T_pack_end"] = read_field(os.path.join(case, d_pe, "T"), nc) - 273.15
+    out["T_noflow"] = float(mt.group(1)) - 273.15 if mt else -np.inf
+    out["frozen_pct_pack_end"] = float(np.sum(V[out["T_pack_end"] < out["T_noflow"]]) / V.sum() * 100) if mt else None
     if len(mass):
         m0, m1 = np.interp(t0, mass[:, 0], mass[:, 1]), np.interp(t1, mass[:, 0], mass[:, 1])
         out["mass_switch_g"], out["mass_pack_g"] = m0 * 1e3, m1 * 1e3
@@ -896,7 +920,7 @@ def pack_results(case):
         "t_switch_s": t0, "p_switch_MPa": pk["p_switch_Pa"] / 1e6, "t_pack_end_s": t1, "t_end_s": t_last,
         "mass_gain_pct": (out["mass_pack_g"] / out["mass_switch_g"] - 1) * 100 if "mass_pack_g" in out else None,
         "t_gate_freeze_s": out.get("t_gate_freeze"),
-        "t_eject_s": out.get("t_eject"), "cool_time_s": out["t_eject"] - t1 if "t_eject" in out else None,
+        "t_eject_s": out.get("t_eject"), "frozen_pct_pack_end": out["frozen_pct_pack_end"], "cool_time_s": out["t_eject"] - t1 if "t_eject" in out else None,
         "shrink_avg_pct": float(np.nansum(shrink * V) / V[np.isfinite(shrink)].sum() * 100), "shrink_max_pct": float(np.nanmax(shrink) * 100),
         "shrink_min_pct": float(np.nanmin(shrink) * 100), "T_end_max_C": float(Tk.max() - 273.15),
     }
@@ -1195,8 +1219,7 @@ def results(case, fill_level=0.5):
     # 锁模力：开模方向 d 上，模腔一侧（n·d > 0 的壁面）的表压积分
     dvec = np.array(s.get("open_dir", (0, 0, 1)), float)
     dvec /= np.linalg.norm(dvec)
-    sf, nf = mesh["patches"]["walls"]
-    fidx = np.arange(sf, sf + nf)
+    fidx = np.concatenate([np.arange(sf, sf + nf) for sf, nf in (mesh["patches"][k] for k in ("walls", "wallsB") if k in mesh["patches"])])
     _, Sf = face_geom(mesh, fidx)
     own = mesh["owner"][fidx]
     proj = Sf @ dvec

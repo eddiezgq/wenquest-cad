@@ -107,7 +107,7 @@ def make_cool_setup(**kw):
     heat：{"mass_g", "dh_J_per_kg", "t_cycle_s"} 算 q；outer_h、T_room：模具外表面对流（缺省 0 = 绝热）；
     outer_faces：{"-z": (h, T), "+x": (h, T), …} 单给模具块某几个外表面对流（其余仍按 outer_h）。"""
     s = {"margin": 20.0, "steel": "1.2311", "outer_h": 0.0, "T_room": 25.0, "mesh": None, "q": None, "heat": None,
-         "outer_faces": {}}
+         "outer_faces": {}, "split": None}  # split：("z", 分型面坐标 mm)，分两半模报型腔面平均温度
     s.update(kw)
     for k in ("part_step", "bbox", "channels"):
         if k not in s:
@@ -279,7 +279,16 @@ def run(s, d, timeout=3600):
         _, A, Tf = face_avg(faces)
         Q_ch.append(float(np.sum(c["h"] * A * 1e-6 * (Tf - c["T"]))))
     Q_out = float(sum(hh * tri_area(X, tuple(t)) * 1e-6 * (T[list(t)].mean() - Ts) for t, (hh, Ts) in of.items()))
-    res = {"q_W_m2": q, "A_cavity_m2": A_cav, "Q_in_W": Q_in, "Q_channels_W": Q_ch, "Q_outer_W": Q_out,
+    halves = None
+    if s["split"]:
+        ax, at = "xyz".index(s["split"][0]), float(s["split"][1])
+        c_tri = np.array([X[list(t)].mean(0)[ax] for t in cav])
+        cav_l = list(cav)
+        halves = {}
+        for k, sel in (("A", c_tri <= at), ("B", c_tri > at)):
+            if sel.any():
+                halves[k], _a, _t = face_avg([cav_l[i] for i in np.nonzero(sel)[0]])
+    res = {"q_W_m2": q, "A_cavity_m2": A_cav, "T_cavity_halves_C": halves, "Q_in_W": Q_in, "Q_channels_W": Q_ch, "Q_outer_W": Q_out,
            "heat_balance": (sum(Q_ch) + Q_out - Q_in) / Q_in,
            "T_cavity_avg_C": Tc_avg, "T_cavity_max_C": float(Tcf.max()), "T_cavity_min_C": float(Tcf.min()),
            "channels": [{k: c[k] for k in ("d", "flow", "T", "h", "Re", "Pr", "u")} for c in s["channels"]],
@@ -330,3 +339,26 @@ def cooling_time(h_mm, alpha_m2s, T_melt, T_wall, T_eject):
     """平板冷却时间 s：厚 h、模温恒定，中心冷到顶出温度（一维导热级数首项）t = h²/(π²α)·ln(4/π·(T_m − T_w)/(T_e − T_w))。"""
     h = h_mm * 1e-3
     return h * h / (math.pi ** 2 * alpha_m2s) * math.log(4 / math.pi * (T_melt - T_wall) / (T_eject - T_wall))
+
+
+def cycle_heat(material, volume_mm3, T_melt, T_eject):
+    """一个周期零件放出的热：质量（固体密度 × 体积；材料没给固体密度就用 Tait 在 25 °C、常压的比容）和
+    比焓降（比热表从料温积到顶出温度）。返回 (质量 g, 比焓降 J/kg)。"""
+    from . import moldflow as MF
+
+    m = MF.materials()[material]
+    if m.get("rho_solid_gcc"):
+        rho = m["rho_solid_gcc"]
+    else:
+        with open(os.path.join(m["dir"], "thermophysicalProperties.poly"), encoding="utf-8") as f:
+            txt = f.read()
+        b = {k: float(re.search(rf"^\s*{k}\s+([-+0-9.eE]+)\s*;", txt, flags=re.MULTILINE).group(1)) for k in MF.TAIT_KEYS}
+        rho = 1e-3 / MF.tait_v(b, 298.15, 0.0)
+    cp = read_cp_table(os.path.join(m["dir"], "cpTable"))
+    return volume_mm3 * 1e-3 * rho, enthalpy_drop(cp, T_melt, T_eject)
+
+
+def cavity_nodes(d):
+    """算过的模具块（目录 d）型腔面上的节点号。"""
+    _X, _tets, tris = read_msh(os.path.join(d, "mold.msh"))
+    return {i for tag, tri in tris if tag == 1 for i in tri}
