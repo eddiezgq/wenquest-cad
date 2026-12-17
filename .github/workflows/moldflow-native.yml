@@ -95,8 +95,10 @@ jobs:
           apt-get install -y -qq python3-pip > /dev/null; pip3 install -q numpy pytest
           for v in 7 8; do
             t0=$(date +%s)
+            # 材料库逐种充填（中等网格，约 1 小时）只在 OpenFOAM 8 上跑：两版对数由其余测试保证，全跑超过 4 小时上限
+            K=""; [ $v = 7 ] && K="not library_material"
             WQ_OPENFOAM_VERSION=$v WQ_OPENFOAM_BASHRC=/opt/openfoam$v/etc/bashrc python3 -m pytest -v -p no:cacheprovider --basetemp=$W/t$v \
-              kit/mod/WenQuest/tests/test_moldflow.py > $W/out/test$v.txt 2>&1
+              -k "$K" kit/mod/WenQuest/tests/test_moldflow.py > $W/out/test$v.txt 2>&1
             echo "OF$v strip tests rc=$? $(( $(date +%s)-t0 ))s" | tee -a $W/out/run.txt
             tail -15 $W/out/test$v.txt
             find $W/t$v -name "log.*" -newer $W/out/build$v.txt | head -3 | xargs -r tail -n 30 >> $W/out/test$v.txt
