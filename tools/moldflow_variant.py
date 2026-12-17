@@ -39,6 +39,10 @@ VARIANTS = {
     "airT_eta_medium": {"_air_mold": True, "_etaMax": "1e5", "level": "medium"},
     "airT_eta_fast": {"_air_mold": True, "_etaMax": "1e5", "Q": 1.6},
     "airT_eta_vent": {"_air_mold": True, "_etaMax": "1e5", "vents": None},
+    # 第四批：同第三批，但不留出气口（问渠缺省 vents=[]，靠 1 kPa 空气近似“从分型面跑掉”）
+    "nv": {"_air_mold": True, "_etaMax": "1e5", "vents": []},
+    "nv_medium": {"_air_mold": True, "_etaMax": "1e5", "vents": [], "level": "medium"},
+    "nv_fast": {"_air_mold": True, "_etaMax": "1e5", "vents": [], "Q": 1.6},
 }
 
 
