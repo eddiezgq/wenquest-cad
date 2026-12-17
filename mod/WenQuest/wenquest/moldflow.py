@@ -861,8 +861,15 @@ def _plateau(case, s):
     if not len(fv) or not V:
         return None
     frac = fv[:, 1] / V
-    ok = (frac >= 0.98) & (fv[:, 0] * s["Q"] * 1e-6 >= V)
-    return float(fv[int(np.argmax(ok)), 0]) if ok.any() else None
+    t = fv[:, 0]
+    inj = t * s["Q"] * 1e-6 >= V
+    ok = (frac >= 0.98) & inj
+    # 真材料冷模、粗网格时远端棱角的空气被困住、熔体从出气口漏，充满比例停在 97 % 上下（细则-对标SW-23 第七节第三批）：
+    # 注够了、充满 ≥ 90 %、而且最近 5 % 充填时间里充满比例没再涨（< 0.2 %），也算充满——没充的就是困住的空气
+    win = 0.05 * V / (s["Q"] * 1e-6)
+    prev = np.interp(t - win, t, frac, left=0.0)
+    ok |= inj & (frac >= 0.90) & (t - win >= t[0]) & (frac - prev < 0.002)
+    return float(t[int(np.argmax(ok))]) if ok.any() else None
 
 
 def _setup(case):
