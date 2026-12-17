@@ -376,6 +376,29 @@ def test_pack_mass_matches_tait(tmp_path):
 
 
 @need_solver
+def test_cooling_time_plate(tmp_path):
+    """细则-对标SW-23 验收第 3 条：平板厚 h = 2 mm、模温恒定（换热系数 1e6，Bi ≈ 5000），中心冷到顶出温度的时间
+    t = h²/(π²α)·ln(4/π·(T_m − T_w)/(T_e − T_w))，差 < 5 %。测试流体 α = 0.2/(1000·1500)，料 200 °C、模 50 °C、顶出 100 °C：
+    手算 4.07 s；0.05 s 快速充满、保压 0.01 s、冷却 5 s。本机 OF8：4.17 s（+2.3 %，充填时已有一点黏性生热）。"""
+    from wenquest import moldflow_cool as MC
+
+    L, H, N = 10.0, 2.0, 8
+    cell = H / N
+    W = 4 * cell
+    stl = box_stl(str(tmp_path / "ct.stl"), L, W, H)
+    s = MF.make_setup(stl=stl, inside=(L / 2 + 0.013 * cell, W / 2 + 0.011 * cell, H / 2 + 0.007 * cell),
+                      gates=[(0, W / 2, H / 2, -1, 0, 0, max(W, H))], cell=cell, volume=L * W * H,
+                      material="newtonian_test", mu=MU, T_melt=200, T_mold=50, h_mold=1e6, Q=L * W * H / 1000 / 0.05, n_writes=20,
+                      symmetry=[(L / 2, 0, H / 2, 0, -1, 0, L), (L / 2, W, H / 2, 0, 1, 0, L)],
+                      pack={"stages": [[0.01, None]], "cool": 5.0, "T_eject": 100.0})
+    case = MF.write_case(s, str(tmp_path / "ct"))
+    assert MF.run(case, timeout=3 * 3600) == 0
+    pr = MF.pack_results(case)["summary"]
+    want = MC.cooling_time(H, 0.2 / (1000 * 1500), 200, 50, 100)
+    assert pr["t_eject_s"] is not None and abs(pr["t_eject_s"] - want) / want < 0.05, (pr["t_eject_s"], want)
+
+
+@need_solver
 def test_constant_pressure_fill_time(tmp_path):
     """细则-对标SW-23 验收第 7 条：牛顿流体、等温直条，浇口压力 Δp 恒定，充满时间 t = 6μL²/(Δp·h²)（平行平板）。
     有限体积在壁厚方向 N 格时阻力偏低约 1/(1 + N²/2)（细则-14，N = 8 低 3 %），手算按这个改正后比，差 < 5 %。

@@ -137,7 +137,8 @@ DEFAULTS = {
     "n_writes": 80,
     "nproc": 1,
     # 保压（细则-对标SW-23）：None = 只算充填。给了就充满后（同充填的停算点）切到保压：
-    # {"stages": [[秒, MPa 或 None]], "cool": 秒}；MPa 为 None = 切换时浇口压力的 80 %；保压完浇口关上，再冷却 cool 秒
+    # {"stages": [[秒, MPa 或 None]], "cool": 秒, "T_eject": °C}；MPa 为 None = 切换时浇口压力的 80 %；保压完浇口关上，再冷却 cool 秒；
+    # 给了顶出温度就报“零件最热处冷到顶出温度”的时刻
     "pack": None,
     "T_room": 25.0,       # °C，算收缩率用的室温（脱模后最终温度）
 }
@@ -188,7 +189,8 @@ def make_setup(**kw):
         st = [[float(t), None if pm is None else float(pm)] for t, pm in pk.get("stages", [[2.0, None]])]
         if not st or any(t <= 0 for t, _ in st):
             raise ValueError("保压每段时间要 > 0")
-        s["pack"] = {"stages": st, "cool": float(pk.get("cool", 0.0))}
+        s["pack"] = {"stages": st, "cool": float(pk.get("cool", 0.0)),
+                     "T_eject": None if pk.get("T_eject") is None else float(pk["T_eject"])}
     return s
 
 
@@ -782,8 +784,10 @@ def write_pack_scripts(case, s, t_switch):
         cl = list(head)
         cl += [f"foamDictionary system/controlDict -entry endTime -set {t_end:.9g} > /dev/null",
                f"foamDictionary system/controlDict -entry writeInterval -set {max(s['pack']['cool'] / 20, 1e-4):.9g} > /dev/null",
-               f"foamDictionary system/controlDict -entry maxDeltaT -set {min(2e-4, max(s['pack']['cool'] / 200, 1e-5)):.9g} > /dev/null",
-               'foamDictionary "$LT/uniform/time" -entry deltaT -set 1e-8 > /dev/null']
+               # 冷却时浇口已封、几乎不流动，时间步只受导热精度限制：放到冷却时间的 1/400（保压的 2e-4 s 上限冷 5 s 要几个钟头）
+               f"foamDictionary system/controlDict -entry maxDeltaT -set {max(s['pack']['cool'] / 400, 1e-5):.9g} > /dev/null",
+               "foamDictionary system/controlDict -entry maxCo -set 0.15 > /dev/null",
+               'foamDictionary "$LT/uniform/time" -entry deltaT -set 1e-6 > /dev/null']
         for i in range(ng):
             cl += _close_patch("LT", f"inlet{i}", wall_T, s)
         _write(os.path.join(case, "wqcool.sh"), "\n".join(cl) + "\n")
@@ -867,10 +871,23 @@ def pack_results(case):
             if np.all(Tg < b["b5"] + b["b6"] * np.maximum(pg, 0)):
                 out["t_gate_freeze"] = float(t)
                 break
+    # 冷到顶出温度：零件最热的格子也低于顶出温度的时刻（两次写出之间线性插值）；没给顶出温度或没冷到就没有
+    Te = s["pack"].get("T_eject")
+    if Te is not None:
+        prev = None
+        for t, d in ts:
+            if t <= t1 + 1e-12:
+                continue
+            Tm = float(read_field(os.path.join(case, d, "T"), nc).max()) - 273.15
+            if Tm <= Te:
+                out["t_eject"] = float(t if prev is None else np.interp(Te, [Tm, prev[1]], [t, prev[0]]))
+                break
+            prev = (t, Tm)
     out["summary"] = {
         "t_switch_s": t0, "p_switch_MPa": pk["p_switch_Pa"] / 1e6, "t_pack_end_s": t1, "t_end_s": t_last,
         "mass_gain_pct": (out["mass_pack_g"] / out["mass_switch_g"] - 1) * 100 if "mass_pack_g" in out else None,
         "t_gate_freeze_s": out.get("t_gate_freeze"),
+        "t_eject_s": out.get("t_eject"), "cool_time_s": out["t_eject"] - t1 if "t_eject" in out else None,
         "shrink_avg_pct": float(np.sum(shrink * V) / V.sum() * 100), "shrink_max_pct": float(np.nanmax(shrink) * 100),
         "shrink_min_pct": float(np.nanmin(shrink) * 100), "T_end_max_C": float(Tk.max() - 273.15),
     }
