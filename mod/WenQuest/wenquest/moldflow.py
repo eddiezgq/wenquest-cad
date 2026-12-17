@@ -122,11 +122,12 @@ DEFAULTS = {
     "material": "ps_styron678e",
     "T_melt": 230.0,      # °C
     "T_mold": 50.0,       # °C
-    "mode": "flow",       # flow：给流量 Q；time：给充填时间 fill_time（流量 = 体积 / 充填时间）
+    "mode": "flow",       # flow：给流量 Q；time：给充填时间 fill_time（流量 = 体积 / 充填时间）；pressure：浇口给压力 p_inlet
+    "p_inlet": None,      # MPa（pressure 模式：浇口压力，表压）
     "fill_time": 1.0,     # s（time 模式）
     "Q": 10.0,            # cm³/s
     "p_max": 150.0,       # MPa（flow 模式的压力上限，超了报短射）
-    "end_time": None,     # s；None = flow 模式按 1.3 × V/Q
+    "end_time": None,     # s；None = flow / time 模式按 1.3 × V/Q，pressure 模式 30 s（充满就停）
     "h_mold": 1250.0,     # W/(m²K)，熔体到模壁的换热系数（openInjMoldSim 算例取值）
     "gate_r": None,       # mm；None = 1.5 格
     # 浇口 gates、出气口 vents：[(x, y, z[, nx, ny, nz[, r[, cos]]])]，mm；法向朝外（给了就只选和它夹角余弦 ≥ cos（默认 0.9）的面），
@@ -163,16 +164,21 @@ def make_setup(**kw):
     for k in ("stl", "inside", "gates", "cell", "volume"):
         if k not in s:
             raise ValueError(f"设置缺 {k}")
-    # 只做“给流量 / 给充填时间”（和 SOLIDWORKS Plastics 的充填设置一样），到注射压力上限判短射。
-    # 恒压入口（给注射压力）在 OpenFOAM 7 下第一步就发散，试过换边界条件、先放熔体、慢慢加压都不行（细则-14 偏差），不做。
-    if s["mode"] not in ("flow", "time"):
-        raise ValueError("mode 只能是 flow（给流量）或 time（给充填时间）")
+    # 给流量 / 给充填时间：到注射压力上限判短射。给压力（恒压充填，细则-对标SW-23）：浇口压力恒定，充满就停。
+    # （细则-14 时恒压入口在 OpenFOAM 7 下第一步就发散，没做；OpenFOAM 8 版重试见细则-对标SW-23 第七节）
+    if s["mode"] not in ("flow", "time", "pressure"):
+        raise ValueError("mode 只能是 flow（给流量）、time（给充填时间）或 pressure（给浇口压力）")
     if s["mode"] == "time":
         s["Q"] = s["volume"] / 1000.0 / s["fill_time"]
+    if s["mode"] == "pressure":
+        # 一开始浇口贴着的是空气，直接给压力会把空气以上千 m/s 吹进去（细则-14、细则-对标SW-23 第七节）：
+        # 先按流量 Q 进料到充满 PRIME（让浇口先有熔体），再把浇口换成恒定压力
+        if not s.get("p_inlet") or s["p_inlet"] <= 0:
+            raise ValueError("pressure 模式要给浇口压力 p_inlet（MPa，> 0）")
     if s.get("p_air") is None:
         s["p_air"] = P_AMB
     if s["end_time"] is None:
-        s["end_time"] = 1.3 * s["volume"] / 1000.0 / s["Q"]
+        s["end_time"] = 30.0 if s["mode"] == "pressure" else 1.3 * s["volume"] / 1000.0 / s["Q"]
     if s["gate_r"] is None:
         s["gate_r"] = 1.5 * s["cell"]
     if s["vents"] is None:
@@ -346,6 +352,13 @@ solver() {{
 }}
 step solve
 solver fill
+# 恒压充填（细则-对标SW-23）：按流量进料到 1 % 后，问渠写出 wqpress.sh 把浇口换成恒定压力，这里接着充填
+if [ -f wqpress.sh ] && [ ! -f WQ_PRESS ]; then
+  foamListTimes -latestTime | tail -n 1 > WQ_PRESS
+  rm -f WQ_STOP
+  bash ./wqpress.sh > log.wqpress 2>&1 || exit 25
+  solver fill2
+fi
 # 保压、冷却（细则-对标SW-23）：充满时问渠写出 wqpack.sh / wqcool.sh（改边界条件和结束时间），这里接着算
 if [ -f wqpack.sh ]; then
   foamListTimes -latestTime | tail -n 1 > WQ_SWITCH
@@ -689,20 +702,40 @@ def watch(case):
     if os.path.exists(os.path.join(case, "WQ_SWITCH")):
         return None  # 已在保压 / 冷却：算到设定的时间自己停
     stage, t, frac = progress(case)
+    if s["mode"] == "pressure" and not os.path.exists(os.path.join(case, "WQ_PRESS")):
+        if frac >= PRIME:
+            write_press_script(case, s)
+            _write(os.path.join(case, "WQ_STOP"), "prime\n")
+            return "prime"
+        return None
     why = None
     if frac >= STOP_AT:
         why = "full"
-    elif s.get("vents") and _plateau(case, s) is not None:
+    elif (s.get("vents") or s["mode"] == "pressure") and _plateau(case, s) is not None:
         why = "full"
     else:
         ip = _all_dat(case, "inletP", "surfaceFieldValue.dat")
-        if len(ip) and (ip[:, 1].max() - s['p_air']) / 1e6 > s["p_max"]:
+        if s["mode"] != "pressure" and len(ip) and (ip[:, 1].max() - s['p_air']) / 1e6 > s["p_max"]:
             why = "over_pressure"
     if why:
         if why == "full" and s.get("pack"):
             write_pack_scripts(case, s, t)  # 先写保压脚本，再让求解器停：Allrun 看到脚本就接着算保压
         _write(os.path.join(case, "WQ_STOP"), why + "\n")
     return why
+
+
+PRIME = 0.01  # 恒压充填：按流量先进料到 1 %，再换成恒定浇口压力
+
+
+def write_press_script(case, s):
+    """恒压充填：浇口从“给流量”换成“给压力”（保压用的同一种写法），Allrun 接着算充填。"""
+    pa = s["p_air"] + s["p_inlet"] * 1e6
+    out = ["set -e", 'LT=$(foamListTimes -latestTime -withZero | tail -n 1)', 'echo "press from $LT"',
+           'foamDictionary "$LT/uniform/time" -entry deltaT -set 1e-8 > /dev/null']
+    for i in range(len(s["gates"])):
+        out += _bc_cmds("LT", "p_rgh", f"inlet{i}", [("type", "fixedValue"), ("value", f"uniform {pa:.9g}")])
+        out += _bc_cmds("LT", "U", f"inlet{i}", [("type", "pressureInletOutletVelocity"), ("value", "uniform (0 0 0)")])
+    _write(os.path.join(case, "wqpress.sh"), "\n".join(out) + "\n")
 
 
 def _bc_cmds(time_var, field, patch, entries):
@@ -862,6 +895,16 @@ def _plateau(case, s):
         return None
     frac = fv[:, 1] / V
     t = fv[:, 0]
+    if s["mode"] == "pressure":
+        # 恒压充填：前沿越走越慢（t ∝ 充满比例²），到最后困住的空气和界面上半满的格子让比例停在 99 % 上下。
+        # 最近 5 % 时间里涨不到 0.2 % 就算充满，充满时刻取比例第一次到“停住的值 − 0.2 %”的时刻
+        win = 0.05 * t[-1]
+        prev = np.interp(t - win, t, frac, left=0.0)
+        ok = (frac >= 0.90) & (t - win >= t[0]) & (frac - prev < 0.002)
+        if not ok.any():
+            return None
+        f_end = frac[int(np.argmax(ok))] - 0.002
+        return float(t[int(np.argmax(frac >= f_end))])
     inj = t * s["Q"] * 1e-6 >= V
     ok = (frac >= 0.98) & inj
     # 真材料冷模、粗网格时远端棱角的空气被困住、熔体从出气口漏，充满比例停在 97 % 上下（细则-对标SW-23 第七节第三批）：
@@ -1090,12 +1133,12 @@ def results(case, fill_level=0.5):
     if len(frac) and frac.max() >= FULL:
         k = int(np.argmax(frac >= FULL))
         full_t = float(fillv[k, 0]) if k == 0 else float(np.interp(FULL, frac[k - 1:k + 1], fillv[k - 1:k + 1, 0]))
-    elif s.get("vents"):
+    elif s.get("vents") or s["mode"] == "pressure":
         full_t = _plateau(case, s)  # 有出气口：熔体从出气口漏出去，充满比例停在 99 % 上下
     pin = inlet[:, 1] if len(inlet) else np.zeros(0)
     t_lim = None
     if len(pin):
-        over = (pin - s['p_air']) / 1e6 > s["p_max"]
+        over = (pin - s['p_air']) / 1e6 > (np.inf if s["mode"] == "pressure" else s["p_max"])  # 恒压充填不判压力上限
         if over.any() and (full_t is None or inlet[int(np.argmax(over)), 0] < full_t):
             t_lim = float(inlet[int(np.argmax(over)), 0])  # 浇口压力到上限的时刻：这时还没充满 = 短射
             full_t = None

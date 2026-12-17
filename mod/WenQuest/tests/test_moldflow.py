@@ -344,6 +344,33 @@ def test_runs_when_user_dir_has_spaces(tmp_path):
     assert MF.results(case)["summary"]["fill_time_s"] > 0.9
 
 
+def test_pressure_mode_setup(tmp_path):
+    stl = box_stl(str(tmp_path / "b.stl"), 20, 10, 2)
+    kw = dict(stl=stl, inside=(10.1, 5.1, 1.1), gates=[(0, 5, 1, -1, 0, 0, 3)], cell=0.5, volume=400, material="ps_styron678e")
+    with pytest.raises(ValueError):
+        MF.make_setup(mode="pressure", **kw)  # 没给浇口压力
+    s = MF.make_setup(mode="pressure", p_inlet=20.0, **kw)
+    assert s["end_time"] == 30.0 and s["Q"] == MF.DEFAULTS["Q"]  # Q 只用来先进料到 1 %
+    case = MF.write_case(s, str(tmp_path / "c"))
+    assert "wqpress.sh" in open(os.path.join(case, "Allrun"), encoding="utf-8").read()
+    MF.write_press_script(case, s)
+    sh = open(os.path.join(case, "wqpress.sh"), encoding="utf-8").read()
+    assert "uniform 20001000" in sh and "pressureInletOutletVelocity" in sh
+
+
+@need_solver
+def test_constant_pressure_fill_time(tmp_path):
+    """细则-对标SW-23 验收第 7 条：牛顿流体、等温直条，浇口压力 Δp 恒定，充满时间 t = 6μL²/(Δp·h²)（平行平板）。
+    有限体积在壁厚方向 N 格时阻力偏低约 1/(1 + N²/2)（细则-14，N = 8 低 3 %），手算按这个改正后比，差 < 5 %。
+    （OpenFOAM 8 本机：8 格 0.948 s，改正后手算 0.970 s；4 格 0.871 s，差随加密收敛。）"""
+    N, L, H = 8, 40.0, 2.0
+    dp = 6 * MU * (L * 1e-3) ** 2 / (1.0 * (H * 1e-3) ** 2) / 1e6  # 手算 1 s 充满
+    r, g = strip(str(tmp_path), "cp", N, mode="pressure", p_inlet=dp, end_time=2.0, Q=3.2)
+    s = r["summary"]
+    want = 1.0 * (1 - 1 / (1 + N * N / 2))
+    assert not s["short_shot"] and abs(s["fill_time_s"] - want) / want < 0.05, (s["fill_time_s"], want)
+
+
 @need_solver
 @pytest.mark.parametrize("mid", [k for k in REAL if k != "ps_styron678e"])
 def test_library_material_fills_at_recommended(tmp_path, mid):
