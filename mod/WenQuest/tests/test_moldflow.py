@@ -300,7 +300,7 @@ def test_runs_when_user_dir_has_spaces(tmp_path):
 @need_solver
 def test_real_material_cold_mold_fills(tmp_path):
     """真材料（聚苯乙烯）、冷模（料 230 °C、模 50 °C）也要能充满（细则-对标SW-23 第七节：之前的测试都用测试流体、等温，
-    真材料冷模在问渠流程里会发散；改成空气按模温、1 个大气压、粘度上限 1e5 后稳了）。不留出气口，空气被压缩成气穴。
+    真材料冷模在问渠流程里会发散；改成空气初始按模温、粘度上限 1e5 后稳了）。不留出气口，空气被压缩成气穴。
     充填时间 ≈ V / Q：熔体冷了会收缩，允许多 10 %。"""
     stl = box_stl(str(tmp_path / "b.stl"), 40, 2, 2)
     s = MF.make_setup(stl=stl, inside=(20.013, 1.011, 1.007), gates=[(0, 1, 1, -1, 0, 0)], vents=[],

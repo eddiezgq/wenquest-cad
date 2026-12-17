@@ -24,10 +24,11 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASE_TEMPLATE = os.path.join(HERE, "moldflow_case")
 MAT_DIR = os.path.join(HERE, "moldflow_materials")
-# 型腔里空气的初始压力：1 个大气压。被熔体挤到角落的空气压缩到几 MPa 时只剩原体积的几十分之一，
+# 型腔里空气的初始压力。取 1 kPa（相当于充分排气）：被熔体挤到角落的空气压缩到几 MPa 时只剩原体积的千分之几，
 # 不用事先猜出气口在哪；没排出去的空气留在最后充满的地方，就是气穴。出气口另可手动加。
-# （第十四轮取 1 kPa；细则-对标SW-23 第七节：真材料、冷模时 1 kPa 的稀空气在三维网格上会让充填发散，改回真实的大气压）
-P_AMB = 1e5
+# （细则-对标SW-23 第七节试过 1 个大气压：真材料稳了，但没出气口时空气被压缩的反压把直条浇口压力抬高一倍，和手算对不上，退回 1 kPa；
+# 真材料冷模的稳定靠空气初始按模温 + 粘度上限）
+P_AMB = 1e3
 # 求解器的粘度上限（Pa·s），见 write_case
 ETA_MAX = 1e5
 

@@ -34,6 +34,11 @@ VARIANTS = {
     "airT_atm_eta_novent": {"_air_mold": True, "p_air": 1e5, "_etaMax": "1e5", "vents": []},
     "airT_atm_eta_gate": {"_air_mold": True, "p_air": 1e5, "_etaMax": "1e5", "gate_r": 1.0},
     "airT_medium": {"_air_mold": True, "level": "medium"},
+    # 第三批：1 kPa 空气（缺省）+ 空气按模温 + 粘度上限 1e5（12-16 定的缺省）
+    "airT_eta": {"_air_mold": True, "_etaMax": "1e5"},
+    "airT_eta_medium": {"_air_mold": True, "_etaMax": "1e5", "level": "medium"},
+    "airT_eta_fast": {"_air_mold": True, "_etaMax": "1e5", "Q": 1.6},
+    "airT_eta_vent": {"_air_mold": True, "_etaMax": "1e5", "vents": None},
 }
 
 
