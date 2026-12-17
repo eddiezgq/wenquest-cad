@@ -166,3 +166,20 @@ def read_u(path, n):
 def strain_from_shrink(Sv):
     """体积收缩率 → 线应变（各向同性）。"""
     return np.cbrt(1.0 - np.asarray(Sv, float)) - 1.0
+
+
+def warp_case(case, step, d, mesh=1.0):
+    """填充分析算例（算过保压、冷却）→ 翘曲：每个格子的体积收缩率按最近格子中心搬到零件网格上。"""
+    from . import moldflow as MF
+
+    s = MF._setup(case)
+    m = MF.materials()[s["material"]]
+    mech = m.get("mech") or {}
+    if "E1_MPa" not in mech or "nu12" not in mech:
+        raise ValueError(f"材料 {m.get('name', s['material'])} 没有弹性模量、泊松比的出处，不算翘曲")
+    pr = MF.pack_results(case)
+    if pr is None:
+        raise ValueError("要先算保压、冷却")
+    C = MF.read_field(os.path.join(case, "0", "C")) * 1e3
+    ok = np.isfinite(pr["shrink"])  # 困气的格子不用
+    return run(step, d, strain=strain_from_shrink(pr["shrink"][ok]), cells=C[ok], E_MPa=mech["E1_MPa"], nu=mech["nu12"], mesh=mesh)

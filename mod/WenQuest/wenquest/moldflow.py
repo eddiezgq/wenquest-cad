@@ -840,6 +840,11 @@ def pack_results(case):
     Tk = read_field(os.path.join(case, d_last, "T"), nc)
     b = tait_params(case)
     shrink = 1.0 - rho * tait_v(b, s["T_room"] + 273.15, 0.0) if b else np.full(nc, np.nan)
+    # 没充满的格子（困气处）密度是空气和料混的：料的密度按 ρ/α 算（空气密度小三个数量级）；α < 0.5 的当空气，不算收缩
+    fa = os.path.join(case, d_last, "alpha.poly")
+    if os.path.exists(fa) and b:
+        al = read_field(fa, nc)
+        shrink = np.where(al >= 0.5, 1.0 - rho / np.maximum(al, 0.5) * tait_v(b, s["T_room"] + 273.15, 0.0), np.nan)
     mass = _all_dat(case, "mass", "volFieldValue.dat")
     qin = None
     for i in range(len(s["gates"])):
@@ -888,7 +893,7 @@ def pack_results(case):
         "mass_gain_pct": (out["mass_pack_g"] / out["mass_switch_g"] - 1) * 100 if "mass_pack_g" in out else None,
         "t_gate_freeze_s": out.get("t_gate_freeze"),
         "t_eject_s": out.get("t_eject"), "cool_time_s": out["t_eject"] - t1 if "t_eject" in out else None,
-        "shrink_avg_pct": float(np.sum(shrink * V) / V.sum() * 100), "shrink_max_pct": float(np.nanmax(shrink) * 100),
+        "shrink_avg_pct": float(np.nansum(shrink * V) / V[np.isfinite(shrink)].sum() * 100), "shrink_max_pct": float(np.nanmax(shrink) * 100),
         "shrink_min_pct": float(np.nanmin(shrink) * 100), "T_end_max_C": float(Tk.max() - 273.15),
     }
     return out
