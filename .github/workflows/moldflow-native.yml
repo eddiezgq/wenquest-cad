@@ -74,7 +74,7 @@ jobs:
             grep -n -B2 -A6 "error" $W/out/build$v.txt | head -300 > $W/out/errors$v.txt
           done
           true
-      - name: 模具冷却（gmsh + CalculiX，test_moldflow_cool.py）
+      - name: 模具冷却和翘曲（gmsh + CalculiX，test_moldflow_cool.py、test_moldflow_warp.py）
         if: inputs.cool
         shell: bash
         run: |
@@ -82,7 +82,7 @@ jobs:
           W=$GITHUB_WORKSPACE
           apt-get install -y -qq python3-pip gmsh calculix-ccx > /dev/null; pip3 install -q numpy pytest
           gmsh --version; ccx -v 2>&1 | head -2
-          python3 -m pytest -v -p no:cacheprovider kit/mod/WenQuest/tests/test_moldflow_cool.py > $W/out/test-cool.txt 2>&1
+          python3 -m pytest -v -p no:cacheprovider kit/mod/WenQuest/tests/test_moldflow_cool.py kit/mod/WenQuest/tests/test_moldflow_warp.py > $W/out/test-cool.txt 2>&1
           echo "cool tests rc=$?" | tee -a $W/out/run.txt
           tail -30 $W/out/test-cool.txt
           true
