@@ -221,7 +221,7 @@ def run(s, d, timeout=3600):
     with open(os.path.join(d, "log.gmsh"), "w", encoding="utf-8") as f:
         f.write(r.stdout + r.stderr)
     if r.returncode != 0 or not os.path.exists(os.path.join(d, "mold.msh")):
-        raise RuntimeError("gmsh 网格失败，见 log.gmsh")
+        raise RuntimeError("gmsh 网格失败：" + (r.stdout + r.stderr)[-1500:])
     X, tets, tris = read_msh(os.path.join(d, "mold.msh"))
     fm = face_map(tets)
     groups = {}

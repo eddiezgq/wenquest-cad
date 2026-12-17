@@ -91,7 +91,7 @@ def run(step, d, strain=None, cells=None, E_MPa=None, nu=None, mesh=1.0, strain_
         f.write(r.stdout + r.stderr)
     X, els = read_msh10(os.path.join(d, "part.msh"))
     if not len(els):
-        raise RuntimeError("gmsh 没出十节点四面体，见 log.gmsh")
+        raise RuntimeError("gmsh 没出十节点四面体：" + (r.stdout + r.stderr)[-1500:])
     els = np.array([to_ccx_order(X, e) for e in els])
     used = np.unique(els)
     eps = strain_fn(X[used]) if strain_fn is not None else nearest(np.asarray(cells, float), np.asarray(strain, float), X[used])
