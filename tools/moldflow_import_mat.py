@@ -72,6 +72,7 @@ def parse(txt):
     d["rho_solid_gcc"] = one(s, "Solid density", "固体密度")
     d["T_mold_C"] = one(s, "Mold surface temperature", "推荐模温")
     d["T_melt_C"] = one(s, "Melt temperature", "推荐料温")
+    d["T_eject_C"] = one(s, "Ejection temperature", "顶出温度")
     mech = {
         "E1_MPa": r"Elastic modulus, 1(?:st)? principal direction \[E1\]",
         "E2_MPa": r"Elastic modulus, 2(?:nd)? principal direction \[E2\]",
@@ -133,7 +134,7 @@ def write(d, out, url, name, name_en):
                   "TnoFlow 取报告转变温度 Ttrans，固相剪切模量取 G12；求解器数值设置同聚苯乙烯算例",
         "source_url": url, "report": d["report"], "trade_name": d["trade_name"], "manufacturer": d["manufacturer"],
         "family": d["family"], "filler": d["filler"],
-        "T_melt_C": d["T_melt_C"], "T_mold_C": d["T_mold_C"], "Ttrans_C": d["Ttrans_C"],
+        "T_melt_C": d["T_melt_C"], "T_mold_C": d["T_mold_C"], "T_eject_C": d["T_eject_C"], "Ttrans_C": d["Ttrans_C"],
         "rho_melt_gcc": d["rho_melt_gcc"], "rho_solid_gcc": d["rho_solid_gcc"],
         "mech": d["mech"], "supplemented": d["supplemented"],
         # 第 8 条验收用：报告原值（核对粘度、比容公式时直接用这些数）

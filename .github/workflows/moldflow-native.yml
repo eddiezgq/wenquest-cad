@@ -24,6 +24,10 @@ on:
       fillpack_versions:
         description: fill_pack 用哪几个 OpenFOAM 版本（空格分开，如 "8" 或 "7 8"）
         default: "8"
+      cool:
+        description: Linux 上跑模具冷却测试（gmsh + CalculiX，细则-对标SW-23 第三步）
+        type: boolean
+        default: true
       windows:
         description: 也跑 Windows（blueCFD-Core 2020-1）
         type: boolean
@@ -69,6 +73,18 @@ jobs:
               echo "bin: $(ls $FOAM_USER_APPBIN 2>&1) lib: $(ls $FOAM_USER_LIBBIN 2>&1)" >> $W/out/build$v.txt )
             grep -n -B2 -A6 "error" $W/out/build$v.txt | head -300 > $W/out/errors$v.txt
           done
+          true
+      - name: 模具冷却（gmsh + CalculiX，test_moldflow_cool.py）
+        if: inputs.cool
+        shell: bash
+        run: |
+          set +e +o pipefail
+          W=$GITHUB_WORKSPACE
+          apt-get install -y -qq python3-pip gmsh calculix-ccx > /dev/null; pip3 install -q numpy pytest
+          gmsh --version; ccx -v 2>&1 | head -2
+          python3 -m pytest -v -p no:cacheprovider kit/mod/WenQuest/tests/test_moldflow_cool.py > $W/out/test-cool.txt 2>&1
+          echo "cool tests rc=$?" | tee -a $W/out/run.txt
+          tail -30 $W/out/test-cool.txt
           true
       - name: 两个版本各跑直条（问渠的测试 test_moldflow.py 里的直条三条：充填时间、浇口压力与锁模力、气穴）
         if: inputs.strip

@@ -10,6 +10,7 @@
  "filler": "20% Calcium Carbonate Filled",
  "T_melt_C": 215.0,
  "T_mold_C": 45.0,
+ "T_eject_C": 118.0,
  "Ttrans_C": 130.0,
  "rho_melt_gcc": 0.8939,
  "rho_solid_gcc": 1.0708,

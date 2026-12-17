@@ -10,6 +10,7 @@
  "filler": "15% Glass Fiber, 15% Talc Filled",
  "T_melt_C": 228.0,
  "T_mold_C": 40.0,
+ "T_eject_C": 116.0,
  "Ttrans_C": 126.0,
  "rho_melt_gcc": 0.9555,
  "rho_solid_gcc": 1.1502,

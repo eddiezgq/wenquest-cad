@@ -10,6 +10,7 @@
  "filler": "30% Talc Filled",
  "T_melt_C": 220.0,
  "T_mold_C": 30.0,
+ "T_eject_C": 121.0,
  "Ttrans_C": 129.0,
  "rho_melt_gcc": 0.9786,
  "rho_solid_gcc": 1.177,

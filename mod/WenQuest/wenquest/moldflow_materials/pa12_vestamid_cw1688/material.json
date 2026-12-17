@@ -10,6 +10,7 @@
  "filler": "Filled with confidential fiber/filler",
  "T_melt_C": 265.0,
  "T_mold_C": 55.0,
+ "T_eject_C": 125.0,
  "Ttrans_C": 139.0,
  "rho_melt_gcc": 0.9014,
  "rho_solid_gcc": 1.0833,
