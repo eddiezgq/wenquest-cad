@@ -75,7 +75,7 @@ def gmsh_exe():
             return c
     try:
         import FreeCAD  # 问渠 CAD 里：FreeCAD 自带的 gmsh
-        for d in (FreeCAD.getHomePath() + "bin", os.path.join(FreeCAD.getHomePath(), "Library", "bin")):
+        for d in (os.path.join(FreeCAD.getHomePath(), "bin"), os.path.join(FreeCAD.getHomePath(), "Library", "bin")):
             for n in ("gmsh.exe", "gmsh"):
                 if os.path.exists(os.path.join(d, n)):
                     return os.path.join(d, n)
@@ -93,6 +93,10 @@ def ccx_exe():
         p = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/Fem/Ccx").GetString("ccxBinaryPath", "")
         if p and os.path.exists(p):
             return p
+        for d in (os.path.join(FreeCAD.getHomePath(), "bin"), os.path.join(FreeCAD.getHomePath(), "Library", "bin")):
+            for n in ("ccx.exe", "ccx"):
+                if os.path.exists(os.path.join(d, n)):
+                    return os.path.join(d, n)
     except ImportError:
         pass
     raise RuntimeError("找不到 CalculiX（ccx；设环境变量 WQ_CCX）")

@@ -2813,7 +2813,7 @@ def part_rows_wq13():
         list(prev.get("shots", [])) + shots, ["WQ_PartingLine", "WQ_CoreCavity", "WQ_SideCore"])
 
 
-WQ14 = "塑料填充分析服务器实测通过（细则-对标SW-14）："
+WQ14 = "塑料填充分析服务器实测通过（细则-对标SW-14、23）："
 
 
 def duct_factor(h, w, n=41):
@@ -2911,11 +2911,104 @@ def part_rows_wq14():
         shots.append(os.path.basename(sp))
     except Exception:                                # noqa: BLE001
         pass
+    # 细则-对标SW-23：保压、冷却、翘曲各一项手算
+    try:
+        part_rows_wq23(check, shots)
+    except Exception:                                # noqa: BLE001
+        import traceback
+
+        bad.append("保压冷却翘曲实测程序出错：" + traceback.format_exc()[-800:])
     good = not bad
-    row("10.12", "半" if good else "错",
+    row("10.12", "有" if good else "错",
         (WQ14 if good else "【没过】" + "；".join(bad) + "。过了的：") + f"“填充分析”页（openInjMoldSim + OpenFOAM {MF.OF_MAJOR}，"
-        + ("Windows 上用 blueCFD 原生跑）：" if MF.BACKEND == "bluecfd" else "Windows 上在 WSL 里跑）：") + "；".join(got) + "。只做充填（不做保压、冷却、翘曲），材料库只有一种真材料，按细则-14 填“半”",
-        shots, ["WQ_FillSetup", "WQ_FillGate", "WQ_FillRun", "WQ_FillResults", "WQ_FillReport"])
+        + ("Windows 上用 blueCFD 原生跑）：" if MF.BACKEND == "bluecfd" else "Windows 上在 WSL 里跑）：") + "；".join(got)
+        + "。还缺：材料库 5 种（PS、3 种填充 PP、PA12），ABS / PC / POM / PA6 没有公开齐全的数据；不算纤维取向（细则-对标SW-23）",
+        shots, ["WQ_FillSetup", "WQ_FillGate", "WQ_FillRun", "WQ_FillResults", "WQ_FillReport", "WQ_FillPack",
+                "WQ_FillChannels", "WQ_FillCool", "WQ_FillWarp"])
+
+
+def part_rows_wq23(check, shots):
+    """细则-对标SW-23 服务器验收：同一个界面层，保压（等温保压后质量对 Tait）、冷却（模具块 + 水路：换热系数对 Dittus–Boelter、
+    热量平衡）、翘曲（均匀收缩平板长度变化对 L·ε；保压结果接翘曲，线收缩和体积收缩率自洽）。"""
+    import json as _json
+    import math as _m
+    import tempfile
+    import time as _t
+
+    import numpy as np
+    import Part
+
+    from wenquest import moldflow as MF
+    from wenquest import moldflow_cool as MC
+    from wenquest import moldflow_warp as MW
+    from wenquest import moldflowgui as G
+
+    # 保压：PP 玻纤滑石直条 40 × 2 × 2、等温 230 °C、1 s 充满后保压 20 MPa 0.5 s
+    doc = App.newDocument("Pack23")
+    p = doc.addObject("Part::Feature", "Strip")
+    p.Shape = Part.makeBox(40, 2, 2)
+    doc.recompute()
+    f = G.make_fill(doc, p)
+    f.Material = "pp_isoglass_h3v6009d"
+    f.MeltTemperature = f.MoldTemperature = 230.0
+    f.Mode, f.FlowRate, f.MeshLevel = "flow", 0.16, "coarse"
+    f.PackTime, f.PackPressure, f.CoolTime, f.EjectTemperature = 0.5, 20.0, 0.0, 0.0
+    G.add_point(f, "gate", App.Vector(0, 1, 1), App.Vector(-1, 0, 0))
+    t0 = _t.time()
+    G.start(f)
+    G.wait(f, timeout=3 * 3600)
+    log("23 pack", "time", "{:.0f} s".format(_t.time() - t0))
+    ps = _json.loads(f.PackSummary or "{}")
+    if not ps:
+        check(False, "保压没算出结果：" + f.Status)
+        return
+    pr = G.pack_result(f)
+    b = MF.tait_params(f.CaseDir)
+    want = MF.total_volume(f.CaseDir) / MF.tait_v(b, 503.15, 20e6) * 1e3
+    err = pr["mass_pack_g"] / want - 1
+    check(abs(err) < 0.02 and abs(pr["mass_balance"]) < 0.01,
+          "保压（PP 玻纤滑石、等温 230 °C、20 MPa 0.5 s）后型腔质量 {:.5f} g，手算 V·ρ(20 MPa, 230 °C)（Tait）{:.5f} g，差 {:+.2%}；质量守恒差 {:.2%}".format(
+              pr["mass_pack_g"], want, err, pr["mass_balance"]))
+    # 翘曲：保压结果接 CalculiX；线收缩应和体积收缩率自洽
+    w = G.run_warp(f, mesh=0.5)
+    S = pr["shrink"][np.isfinite(pr["shrink"])]
+    V = MF.read_field(os.path.join(f.CaseDir, "0", "V"))[np.isfinite(pr["shrink"])]
+    lin = float(np.cbrt(1 - np.sum(S * V) / V.sum()) - 1)
+    check(abs(w["shrink_lin"] / lin - 1) < 0.05,
+          "翘曲（CalculiX）：拟合线收缩 {:.4%}，体积收缩率平均换算 (1 − S_v)^(1/3) − 1 = {:.4%}".format(w["shrink_lin"], lin))
+    d = tempfile.mkdtemp()
+    stp = os.path.join(d, "plate.step")
+    Part.makeBox(40, 10, 2).exportStep(stp)
+    r, X, U, used = MW.run(stp, os.path.join(d, "u"), strain_fn=lambda P: np.full(len(P), -0.005), E_MPa=1800, nu=0.44, mesh=2.0)
+    P, Uu = X[used], U[used]
+    dx = Uu[P[:, 0] > 40 - 1e-6, 0].mean() - Uu[P[:, 0] < 1e-6, 0].mean()
+    check(abs(dx / (-0.2) - 1) < 0.03 and r["warp_max_mm"] < 1e-4,
+          "翘曲：均匀收缩 0.5 % 的平板 40 × 10 × 2，长度变化 {:.5f} mm（手算 L·ε = −0.2 mm），翘曲 {:.1e} mm".format(dx, r["warp_max_mm"]))
+    # 冷却：同一直条，上下各一根 8 mm 水路，5 L/min、30 °C 水
+    f.Material, f.MeltTemperature, f.EjectTemperature = "pp_isoglass_h3v6009d", 230.0, 116.0
+    f.PackTime, f.CoolTime = 2.0, 4.0
+    G.auto_channels(f, per_half=1)
+    c = G.run_cooling(f, mesh=2.0)
+    h, Re, Pr, u = MC.coolant_h(8.0, 5.0, 30.0)
+    dd, rho, mu, k, cp = 0.008, 995.65, 0.00079722, 0.61439, 4179.8
+    Re0 = rho * (5 / 60000 / (_m.pi * dd * dd / 4)) * dd / mu
+    h0 = 0.023 * Re0 ** 0.8 * (cp * mu / k) ** 0.4 * k / dd
+    hv = c.get("T_cavity_halves_C") or {}
+    check(abs(c["channels"][0]["h"] / h0 - 1) < 1e-9 and abs(c["heat_balance"]) < 0.02 and set(hv) == {"A", "B"},
+          "冷却（CalculiX 模具块 + 两根水路）：换热系数 {:.0f} W/(m²K)（手算 Dittus–Boelter {:.0f}），热量平衡差 {:.1e}，"
+          "型腔面温度 A {:.1f} / B {:.1f} °C，写回模温 {:.1f} / {:.1f} °C".format(
+              c["channels"][0]["h"], h0, c["heat_balance"], hv.get("A", -1), hv.get("B", -1), f.MoldTemperature, f.MoldTemperatureB))
+    try:
+        G.show(f, "warp")
+        v = Gui.ActiveDocument.ActiveView
+        v.viewIsometric()
+        v.fitAll()
+        _pump(0.5)
+        sp = os.path.join(SHOTS, "10_12_warp.png")
+        v.saveImage(sp, 1200, 800, "White")
+        shots.append(os.path.basename(sp))
+    except Exception:                                # noqa: BLE001
+        pass
 
 
 WQ15_ROWS = {
