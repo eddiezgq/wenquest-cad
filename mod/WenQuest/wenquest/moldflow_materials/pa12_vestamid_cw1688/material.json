@@ -1,0 +1,52 @@
+{
+ "name": "尼龙 PA12（VESTAMID CW1688 nc，含填料）",
+ "name_en": "Polyamide PA12 (VESTAMID CW1688 nc, filled)",
+ "source": "Moldflow 材料测试报告 mat9841（VESTAMID CW1688 nc，EVONIK Resource Efficiency GmbH；Beaumont Advanced Processing : pvT-Measured : mech-Measured）：https://www.bapmolding.com/wp-content/uploads/2020/05/BM_Uploads__VESTAMID-CW1688-nc-mat9841.pdf。Cross-WLF、两域 Tait、比热表、导热表、密度、推荐温度、力学和线胀系数照抄报告 Summary 页；TnoFlow 取报告转变温度 Ttrans，固相剪切模量取 G12；求解器数值设置同聚苯乙烯算例",
+ "source_url": "https://www.bapmolding.com/wp-content/uploads/2020/05/BM_Uploads__VESTAMID-CW1688-nc-mat9841.pdf",
+ "report": "mat9841",
+ "trade_name": "VESTAMID CW1688 nc",
+ "manufacturer": "EVONIK Resource Efficiency GmbH",
+ "family": "PA12",
+ "filler": "Filled with confidential fiber/filler",
+ "T_melt_C": 265.0,
+ "T_mold_C": 55.0,
+ "Ttrans_C": 139.0,
+ "rho_melt_gcc": 0.9014,
+ "rho_solid_gcc": 1.0833,
+ "mech": {
+  "E1_MPa": 1434.0,
+  "E2_MPa": 1976.0,
+  "nu12": 0.373,
+  "nu23": 0.373,
+  "G12_MPa": 613.2,
+  "alpha1_perC": 0.000114,
+  "alpha2_perC": 5.41e-05
+ },
+ "supplemented": [
+  "Maximum shear stress and maximum shear rate values have been supplemented with generic estimates."
+ ],
+ "cross_wlf": {
+  "n": 0.2492,
+  "Tau": 278981.0,
+  "D1": 26899300000.0,
+  "D2": 323.15,
+  "D3": 0.0,
+  "A1": 21.233,
+  "A2": 51.6
+ },
+ "tait": {
+  "b5": 443.15,
+  "b6": 8.101e-08,
+  "b1m": 0.001046,
+  "b2m": 6.671e-07,
+  "b3m": 142933000.0,
+  "b4m": 0.004392,
+  "b1s": 0.001004,
+  "b2s": 5.577e-07,
+  "b3s": 202803000.0,
+  "b4s": 0.002691,
+  "b7": 4.2e-05,
+  "b8": 0.05303,
+  "b9": 8.578e-09
+ }
+}

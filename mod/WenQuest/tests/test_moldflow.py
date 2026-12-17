@@ -233,6 +233,53 @@ def test_materials_have_sources():
                 assert os.path.exists(os.path.join(m["dir"], fn)), (k, fn)
 
 
+REAL = sorted(k for k, m in MF.materials().items() if not m.get("test"))
+
+
+def _poly(mid):
+    with open(os.path.join(MF.materials()[mid]["dir"], "thermophysicalProperties.poly"), encoding="utf-8") as f:
+        txt = f.read()
+    out = {}
+    for k in MF.MATERIAL_KEYS + MF.TAIT_KEYS + ("TnoFlow",):
+        m = __import__("re").search(rf"^\s*{k}\s+([-+0-9.eE]+)\s*;", txt, flags=__import__("re").MULTILINE)
+        out[k] = float(m.group(1))
+    return out
+
+
+def test_material_library_size():
+    """细则-对标SW-23 第 5 条：材料库至少 5 种真材料，每种带出处。"""
+    assert len(REAL) >= 5, REAL
+
+
+@pytest.mark.parametrize("mid", REAL)
+def test_material_files_match_source(mid):
+    """细则-对标SW-23 验收第 8 条：物性文件里的 Cross-WLF、Tait 和出处的数一样；用出处的一个数据点核对粘度和比容。"""
+    m, f = MF.materials()[mid], _poly(mid)
+    if "cross_wlf" not in m:  # 聚苯乙烯：出处是 openInjMoldSim 的 fill_pack 算例文件本身
+        return
+    for k, v in list(m["cross_wlf"].items()) + list(m["tait"].items()):
+        assert abs(f[k] - v) <= 1e-12 * max(1.0, abs(v)), (mid, k, f[k], v)
+    assert abs(f["TnoFlow"] - (m["Ttrans_C"] + 273.15)) < 1e-9
+    # 粘度：料温、剪切速率 1000 1/s，Cross-WLF 照公式算（文件里的数和出处的数各算一遍）
+    def eta(c, T, gd=1000.0, p=0.0):
+        Ts = c["D2"] + c["D3"] * p
+        e0 = c["D1"] * math.exp(-c["A1"] * (T - Ts) / (c["A2"] + T - Ts))
+        return e0 / (1 + (e0 * gd / c["Tau"]) ** (1 - c["n"]))
+    T = m["T_melt_C"] + 273.15
+    assert abs(eta(f, T) / eta(m["cross_wlf"], T) - 1) < 1e-6
+    # 比容：出处另给的实测熔体密度（推荐料温、常压）和固体密度（室温、常压）。Tait 是对实测 pvT 的拟合，
+    # 五份报告里熔体差 ≤ 0.04 %、固体差 ≤ 0.32 %（PA12、PP 碳酸钙两份熔体到 4 位小数一致）
+    rho_m = 1e-3 / MF.tait_v(f, T, 0.0)
+    rho_s = 1e-3 / MF.tait_v(f, 298.15, 0.0)
+    assert abs(rho_m / m["rho_melt_gcc"] - 1) < 5e-4, (mid, rho_m, m["rho_melt_gcc"])
+    assert abs(rho_s / m["rho_solid_gcc"] - 1) < 4e-3, (mid, rho_s, m["rho_solid_gcc"])
+    # 比热、导热表：温度从低到高、都是正数
+    for fn in ("cpTable", "kappaTable"):
+        with open(os.path.join(m["dir"], fn), encoding="utf-8") as fh:
+            Ts = [float(x) for x in __import__("re").findall(r"^\(([0-9.eE+-]+)\(", fh.read(), flags=__import__("re").MULTILINE)]
+        assert len(Ts) >= 2 and Ts == sorted(Ts), (mid, fn)
+
+
 def test_case_files(tmp_path):
     stl = box_stl(str(tmp_path / "b.stl"), 20, 10, 2)
     s = MF.make_setup(stl=stl, inside=(10.1, 5.1, 1.1), gates=[(0, 5, 1, -1, 0, 0, 3), (20, 5, 1, 1, 0, 0, 3)],
@@ -295,6 +342,23 @@ def test_runs_when_user_dir_has_spaces(tmp_path):
     case = MF.write_case(s, os.path.join(base, MF.safe_name("我的 方管_Fill")))
     assert MF.run(case, timeout=3600) == 0
     assert MF.results(case)["summary"]["fill_time_s"] > 0.9
+
+
+@need_solver
+@pytest.mark.parametrize("mid", [k for k in REAL if k != "ps_styron678e"])
+def test_library_material_fills_at_recommended(tmp_path, mid):
+    """材料库每种料按出处的推荐料温、模温（冷模），中等网格、不留出气口，都要能充满（细则-对标SW-23 材料库）。
+    粗网格上两种滑石 / 碳酸钙填充 PP 在推荐点会在开头崩（熔体贴冷模壁急剧收缩、1 kPa 空气被抽到压力下限），
+    界面缺省是中等网格，记为已知限制。"""
+    m = MF.materials()[mid]
+    stl = box_stl(str(tmp_path / "b.stl"), 40, 2, 2)
+    s = MF.make_setup(stl=stl, inside=(20.013, 1.011, 1.007), gates=[(0, 1, 1, -1, 0, 0)], vents=[],
+                      cell=MF.cell_size(2.0, "medium"), volume=160, material=mid,
+                      T_melt=m["T_melt_C"], T_mold=m["T_mold_C"], Q=0.16, nproc=1)
+    case = MF.write_case(s, str(tmp_path / mid))
+    assert MF.run(case, timeout=3 * 3600) == 0
+    ft = MF.results(case)["summary"]["fill_time_s"]
+    assert ft is not None and 1.0 <= ft < 1.1, (mid, ft)
 
 
 @need_solver

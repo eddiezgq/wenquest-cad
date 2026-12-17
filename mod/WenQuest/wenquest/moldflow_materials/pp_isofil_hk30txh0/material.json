@@ -1,0 +1,52 @@
+{
+ "name": "聚丙烯 PP（ISOFIL HK 30 TXH0，30 % 滑石）",
+ "name_en": "Polypropylene PP (ISOFIL HK 30 TXH0, 30% talc)",
+ "source": "Moldflow 材料测试报告 SN6641（ISOFIL HK 30 TXH0 NAT01，Sirmax SpA；Autodesk Moldflow Plastics Labs : pvT-Measured : mech-Measured）：https://www.sirmax.com/fileadmin/user_upload/Quality/ISOFIL_HK_30_TXH0_NAT01_sn6641.pdf。Cross-WLF、两域 Tait、比热表、导热表、密度、推荐温度、力学和线胀系数照抄报告 Summary 页；TnoFlow 取报告转变温度 Ttrans，固相剪切模量取 G12；求解器数值设置同聚苯乙烯算例",
+ "source_url": "https://www.sirmax.com/fileadmin/user_upload/Quality/ISOFIL_HK_30_TXH0_NAT01_sn6641.pdf",
+ "report": "SN6641",
+ "trade_name": "ISOFIL HK 30 TXH0 NAT01",
+ "manufacturer": "Sirmax SpA",
+ "family": "PP",
+ "filler": "30% Talc Filled",
+ "T_melt_C": 220.0,
+ "T_mold_C": 30.0,
+ "Ttrans_C": 129.0,
+ "rho_melt_gcc": 0.9786,
+ "rho_solid_gcc": 1.177,
+ "mech": {
+  "E1_MPa": 3555.0,
+  "E2_MPa": 3547.0,
+  "nu12": 0.321,
+  "nu23": 0.321,
+  "G12_MPa": 1240.0,
+  "alpha1_perC": 5.85e-05,
+  "alpha2_perC": 6.31e-05
+ },
+ "supplemented": [
+  "Maximum shear stress and maximum shear rate values have been supplemented with generic"
+ ],
+ "cross_wlf": {
+  "n": 0.30585,
+  "Tau": 11754.5,
+  "D1": 2314680000000000.0,
+  "D2": 263.15,
+  "D3": 0.0,
+  "A1": 31.183,
+  "A2": 51.6
+ },
+ "tait": {
+  "b5": 443.15,
+  "b6": 1.195e-07,
+  "b1m": 0.000986,
+  "b2m": 7.084e-07,
+  "b3m": 82487800.0,
+  "b4m": 0.005855,
+  "b1s": 0.000872,
+  "b2s": 1.546e-07,
+  "b3s": 225162000.0,
+  "b4s": 0.003101,
+  "b7": 0.000114,
+  "b8": 0.025805,
+  "b9": 7.777e-09
+ }
+}

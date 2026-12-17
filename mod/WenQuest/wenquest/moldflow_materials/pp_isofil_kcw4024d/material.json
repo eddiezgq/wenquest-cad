@@ -1,0 +1,52 @@
+{
+ "name": "聚丙烯 PP（ISOFIL KCW 4024D，20 % 碳酸钙）",
+ "name_en": "Polypropylene PP (ISOFIL KCW 4024D, 20% CaCO3)",
+ "source": "Moldflow 材料测试报告 mat9532（ISOFIL KCW 4024D，Sirmax SpA；Beaumont Advanced Processing : pvT-Measured : mech-Measured）：https://www.sirmax.com/fileadmin/user_upload/Quality/ISOFIL_KCW_4024D__mat9532_.pdf。Cross-WLF、两域 Tait、比热表、导热表、密度、推荐温度、力学和线胀系数照抄报告 Summary 页；TnoFlow 取报告转变温度 Ttrans，固相剪切模量取 G12；求解器数值设置同聚苯乙烯算例",
+ "source_url": "https://www.sirmax.com/fileadmin/user_upload/Quality/ISOFIL_KCW_4024D__mat9532_.pdf",
+ "report": "mat9532",
+ "trade_name": "ISOFIL KCW 4024D",
+ "manufacturer": "Sirmax SpA",
+ "family": "PP",
+ "filler": "20% Calcium Carbonate Filled",
+ "T_melt_C": 215.0,
+ "T_mold_C": 45.0,
+ "Ttrans_C": 130.0,
+ "rho_melt_gcc": 0.8939,
+ "rho_solid_gcc": 1.0708,
+ "mech": {
+  "E1_MPa": 1798.5,
+  "E2_MPa": 1820.38,
+  "nu12": 0.443,
+  "nu23": 0.443,
+  "G12_MPa": 624.8,
+  "alpha1_perC": 0.000109,
+  "alpha2_perC": 0.000121
+ },
+ "supplemented": [
+  "Maximum shear stress and maximum shear rate values have been supplemented with generic estimates."
+ ],
+ "cross_wlf": {
+  "n": 0.2413,
+  "Tau": 50578.8,
+  "D1": 192443000000.0,
+  "D2": 263.15,
+  "D3": 2.095e-07,
+  "A1": 24.299,
+  "A2": 51.6
+ },
+ "tait": {
+  "b5": 433.15,
+  "b6": 1.105e-07,
+  "b1m": 0.001078,
+  "b2m": 7.402e-07,
+  "b3m": 94391700.0,
+  "b4m": 0.005444,
+  "b1s": 0.000991,
+  "b2s": 4.217e-07,
+  "b3s": 193297000.0,
+  "b4s": 0.003769,
+  "b7": 8.7e-05,
+  "b8": 0.1386,
+  "b9": 2.04e-08
+ }
+}

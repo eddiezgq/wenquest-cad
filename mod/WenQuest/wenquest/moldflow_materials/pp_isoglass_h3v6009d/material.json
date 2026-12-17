@@ -1,0 +1,52 @@
+{
+ "name": "聚丙烯 PP（ISOGLASS H3V 6009D，15 % 玻纤 + 15 % 滑石）",
+ "name_en": "Polypropylene PP (ISOGLASS H3V 6009D, 15% glass fiber + 15% talc)",
+ "source": "Moldflow 材料测试报告 SN7636（ISOGLASS H3V 6009D，Sirmax SpA；Autodesk Moldflow Plastics Labs : pvT-Measured : mech-Measured）：https://www.sirmax.com/fileadmin/user_upload/Quality/ISOGLASS_H3V_6009D_SN7636.pdf。Cross-WLF、两域 Tait、比热表、导热表、密度、推荐温度、力学和线胀系数照抄报告 Summary 页；TnoFlow 取报告转变温度 Ttrans，固相剪切模量取 G12；求解器数值设置同聚苯乙烯算例",
+ "source_url": "https://www.sirmax.com/fileadmin/user_upload/Quality/ISOGLASS_H3V_6009D_SN7636.pdf",
+ "report": "SN7636",
+ "trade_name": "ISOGLASS H3V 6009D",
+ "manufacturer": "Sirmax SpA",
+ "family": "PP",
+ "filler": "15% Glass Fiber, 15% Talc Filled",
+ "T_melt_C": 228.0,
+ "T_mold_C": 40.0,
+ "Ttrans_C": 126.0,
+ "rho_melt_gcc": 0.9555,
+ "rho_solid_gcc": 1.1502,
+ "mech": {
+  "E1_MPa": 4414.0,
+  "E2_MPa": 3255.0,
+  "nu12": 0.419,
+  "nu23": 0.419,
+  "G12_MPa": 1255.0,
+  "alpha1_perC": 4.23e-05,
+  "alpha2_perC": 7.01e-05
+ },
+ "supplemented": [
+  "Maximum shear stress and maximum shear rate values have been supplemented with generic"
+ ],
+ "cross_wlf": {
+  "n": 0.23791,
+  "Tau": 45874.4,
+  "D1": 63165800000000.0,
+  "D2": 263.15,
+  "D3": 0.0,
+  "A1": 30.362,
+  "A2": 51.6
+ },
+ "tait": {
+  "b5": 423.15,
+  "b6": 1.205e-07,
+  "b1m": 0.000997,
+  "b2m": 6.33e-07,
+  "b3m": 98515300.0,
+  "b4m": 0.004598,
+  "b1s": 0.00091,
+  "b2s": 3.271e-07,
+  "b3s": 245511000.0,
+  "b4s": 0.003901,
+  "b7": 8.7e-05,
+  "b8": 0.342583,
+  "b9": 4.758e-08
+ }
+}
