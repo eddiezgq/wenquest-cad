@@ -359,6 +359,23 @@ def test_pressure_mode_setup(tmp_path):
 
 
 @need_solver
+def test_pack_mass_matches_tait(tmp_path):
+    """细则-对标SW-23 验收第 1 条：等温（料温 = 模温 230 °C）聚苯乙烯直条充满后保压 20 MPa 0.5 s，
+    压力走匀后型腔里的质量 = V·ρ(20 MPa, 230 °C)（Tait），差 < 2 %。本机 OF8：差 −0.16 %。
+    （切换时浇口压力约 50 MPa 高于保压压力，保压时料从浇口倒流出一点，质量比切换时少 1.8 %。）"""
+    stl = box_stl(str(tmp_path / "b.stl"), 40, 2, 2)
+    s = MF.make_setup(stl=stl, inside=(20.013, 1.011, 1.007), gates=[(0, 1, 1, -1, 0, 0)], vents=[],
+                      cell=MF.cell_size(2.0, "coarse"), volume=160, material="ps_styron678e", T_melt=230.0, T_mold=230.0,
+                      Q=0.16, nproc=1, pack={"stages": [[0.5, 20.0]], "cool": 0.0})
+    case = MF.write_case(s, str(tmp_path / "pk"))
+    assert MF.run(case, timeout=3 * 3600) == 0
+    pr = MF.pack_results(case)
+    want = MF.total_volume(case) / MF.tait_v(MF.tait_params(case), 503.15, 20e6) * 1e3
+    assert abs(pr["mass_pack_g"] / want - 1) < 0.02, (pr["mass_pack_g"], want)
+    assert abs(pr["mass_balance"]) < 0.01
+
+
+@need_solver
 def test_constant_pressure_fill_time(tmp_path):
     """细则-对标SW-23 验收第 7 条：牛顿流体、等温直条，浇口压力 Δp 恒定，充满时间 t = 6μL²/(Δp·h²)（平行平板）。
     有限体积在壁厚方向 N 格时阻力偏低约 1/(1 + N²/2)（细则-14，N = 8 低 3 %），手算按这个改正后比，差 < 5 %。
