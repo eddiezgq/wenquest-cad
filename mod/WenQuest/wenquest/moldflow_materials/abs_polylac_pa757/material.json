@@ -1,0 +1,48 @@
+{
+ "name": "ABS（奇美 Polylac PA757）",
+ "name_en": "ABS (CHI MEI Polylac PA757)",
+ "source": "Kastelic 等，Warpage of Injection-Moulded Thin Plates，Polymers 2026, 18(11), 1310（CC BY 4.0）附录 A：https://www.mdpi.com/2073-4360/18/11/1310。表 A1 Cross-WLF（论文写作 Modified Cross，同一公式）、表 A2 两域 Tait 13 个、表 A3 比热表、表 A4 导热表、表 A7 弹性模量 2.872 GPa、泊松比 0.388、线胀系数 5.91e-5；数据是论文作者从 Moldex3D 材料库原样取用。推荐料温、模温取论文实验条件（料 240 °C，型腔侧 50 °C）；论文没给顶出温度、密度，不填。TnoFlow 取 Tait 转变温度 b5（88 °C），固相剪切模量按 E/(2(1+ν)) 换算；求解器数值设置同聚苯乙烯",
+ "source_url": "https://www.mdpi.com/2073-4360/18/11/1310",
+ "report": "Polymers 2026, 18, 1310 附录 A",
+ "trade_name": "Polylac PA757",
+ "manufacturer": "CHI MEI",
+ "family": "ABS",
+ "filler": "无",
+ "T_melt_C": 240.0,
+ "T_mold_C": 50.0,
+ "Ttrans_C": 88.0,
+ "mech": {
+  "E1_MPa": 2872.0,
+  "E2_MPa": 2872.0,
+  "nu12": 0.388,
+  "nu23": 0.388,
+  "G12_MPa": 1034.582,
+  "alpha1_perC": 5.91e-05,
+  "alpha2_perC": 5.91e-05
+ },
+ "supplemented": [],
+ "cross_wlf": {
+  "n": 0.21124,
+  "Tau": 100000.0,
+  "D1": 3271100000000000.0,
+  "D2": 363.15,
+  "D3": 0.0,
+  "A1": 37.737,
+  "A2": 51.6
+ },
+ "tait": {
+  "b5": 361.15,
+  "b6": 2.2222e-07,
+  "b1m": 0.00097578,
+  "b2m": 4.8067e-07,
+  "b3m": 169160000.0,
+  "b4m": 0.003364,
+  "b1s": 0.00097587,
+  "b2s": 1.4467e-07,
+  "b3s": 215300000.0,
+  "b4s": 0.001922,
+  "b7": 0.0,
+  "b8": 0.0,
+  "b9": 0.0
+ }
+}

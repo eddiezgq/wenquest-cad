@@ -269,10 +269,12 @@ def test_material_files_match_source(mid):
     assert abs(eta(f, T) / eta(m["cross_wlf"], T) - 1) < 1e-6
     # 比容：出处另给的实测熔体密度（推荐料温、常压）和固体密度（室温、常压）。Tait 是对实测 pvT 的拟合，
     # 五份报告里熔体差 ≤ 0.04 %、固体差 ≤ 0.32 %（PA12、PP 碳酸钙两份熔体到 4 位小数一致）
-    rho_m = 1e-3 / MF.tait_v(f, T, 0.0)
-    rho_s = 1e-3 / MF.tait_v(f, 298.15, 0.0)
-    assert abs(rho_m / m["rho_melt_gcc"] - 1) < 5e-4, (mid, rho_m, m["rho_melt_gcc"])
-    assert abs(rho_s / m["rho_solid_gcc"] - 1) < 4e-3, (mid, rho_s, m["rho_solid_gcc"])
+    # （出处没给密度的材料——ABS 论文附录——只核对文件和出处一致）
+    if "rho_melt_gcc" in m:
+        rho_m = 1e-3 / MF.tait_v(f, T, 0.0)
+        rho_s = 1e-3 / MF.tait_v(f, 298.15, 0.0)
+        assert abs(rho_m / m["rho_melt_gcc"] - 1) < 5e-4, (mid, rho_m, m["rho_melt_gcc"])
+        assert abs(rho_s / m["rho_solid_gcc"] - 1) < 4e-3, (mid, rho_s, m["rho_solid_gcc"])
     # 比热、导热表：温度从低到高、都是正数
     for fn in ("cpTable", "kappaTable"):
         with open(os.path.join(m["dir"], fn), encoding="utf-8") as fh:

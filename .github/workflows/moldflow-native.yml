@@ -88,7 +88,9 @@ jobs:
           printf '#!/bin/sh\nexec python3 %s "$@"\n' "$(command -v gmsh)" > /usr/local/bin/gmsh3 && chmod +x /usr/local/bin/gmsh3
           export WQ_GMSH=/usr/local/bin/gmsh3; alias gmsh=/usr/local/bin/gmsh3
           $WQ_GMSH --version; ccx -v 2>&1 | head -2
-          python3 -m pytest -v -p no:cacheprovider kit/mod/WenQuest/tests/test_moldflow_cool.py kit/mod/WenQuest/tests/test_moldflow_warp.py > $W/out/test-cool.txt 2>&1
+          # 翘曲的整条链测试（上下模温不同）要 openInjMoldSim：用前一步编好的 OpenFOAM 8
+          WQ_OPENFOAM_VERSION=8 WQ_OPENFOAM_BASHRC=/opt/openfoam8/etc/bashrc \
+            python3 -m pytest -v -p no:cacheprovider kit/mod/WenQuest/tests/test_moldflow_cool.py kit/mod/WenQuest/tests/test_moldflow_warp.py > $W/out/test-cool.txt 2>&1
           echo "cool tests rc=$?" | tee -a $W/out/run.txt
           tail -30 $W/out/test-cool.txt
           true
