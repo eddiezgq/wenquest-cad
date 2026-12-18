@@ -607,6 +607,8 @@ def summary_text(fill):
             tr("冷到顶出温度：{}（保压后 {}）", "Cooled to ejection temperature: {} ({} after packing)").format(f(p["t_eject_s"], "{:.4g} s"), f(p["cool_time_s"], "{:.4g} s")),
             tr("体积收缩率：平均 {}，{} ~ {}", "Volumetric shrinkage: avg {}, {} to {}").format(
                 f(p["shrink_avg_pct"], "{:.3g} %"), f(p["shrink_min_pct"], "{:.3g} %"), f(p["shrink_max_pct"], "{:.3g} %")),
+            tr("注：浇口冻结以后的型腔压力比实测偏低（求解器不算冷却速率对比容的影响，细则-对标SW-23 第 2 条），这一段只作参考",
+               "Note: cavity pressure after gate freeze is under-predicted (no cooling-rate-dependent specific volume); use with care"),
         ]
     if fill.CoolSummary:
         c = json.loads(fill.CoolSummary)
