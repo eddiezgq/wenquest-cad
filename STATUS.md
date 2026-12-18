@@ -14,7 +14,7 @@
 ## 卡点
 - 无（安装包历次失败原因已修，见历史记录）。
 ## 跨仓库需求
-- → WenQuest：帮助第 28 课填充分析改为 blueCFD 装求解器、写明服务器实测（12-16）；12-17 追加保压 / 冷却 / 翘曲新按钮和 10.12 改“有”（已写进 WenQuest STATUS）。
+- → WenQuest：帮助第 28 课填充分析改为 blueCFD 装求解器、写明服务器实测（12-16）；12-17 追加保压 / 冷却 / 翘曲新按钮和 10.12 改“有”（已写进 WenQuest STATUS）；材料库 5 → 8 种（加 ABS、PC、POM），第 28 课材料表请照 `moldflow_materials/README.md` 改。
 - → WenQuest：缝纫机网页书旋梭相位与齿轮节圆半径（20.667 / 10.333）请改 proto_lockstitch.py、虚拟样机页与实验 5-1。 **12-15 WenQuest 第 191 轮 A 已改（b232b9cf）**：节圆 20.667 / 10.333、旋梭与上下轴反向、钩线时刻梭尖在最上面；计算核心不受影响。请用问渠 CAD 复验。
 - ← wenquest-ops 38c：已完成，见上。
 - ← freecad-ai-parts M51：出包带 MSYS2 CalculiX 2.23，出包前跑 `tests/test_fea_contact_f4.py::test_solver_selftest_runs_on_this_ccx`；`accept-fea.yml` 加了 `lang`（zh / en）、`ccx_from=msys2`（12-15 M51，细则-F4 界面验收 6.2、6.4 行用）。
