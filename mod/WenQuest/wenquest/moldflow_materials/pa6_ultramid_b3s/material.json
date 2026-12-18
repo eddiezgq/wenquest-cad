@@ -1,0 +1,52 @@
+{
+ "name": "PA6（巴斯夫 Ultramid B3S）",
+ "name_en": "PA6 (BASF Ultramid B3S)",
+ "source": "① 巴斯夫 Ultramid B3S CAMPUS 数据表（Albis 公开 PDF，https://www.albis.com/en/products/download/doc/en/SI/basf/UltramidB3S.pdf，矢量图）：粘度 250/260/270 °C 240 点 → Cross-WLF（D2 = 333.15 K 取数据表玻璃化温度 60 °C、A2 = 51.6 K、D3 = 0 固定），误差均方根 0.58 %、最大 1.1 %；pvT 0.1–200 MPa 六条线 174 点 → 两域 Tait 13 个，误差均方根 0.06 %、最大 0.5 %（转变区）；顶出温度 145 °C；推荐料温 260 °C、模温 60 °C。② 巴斯夫产品数据表：23 °C 比热 1700 J/(kg·K)、拉伸模量（干）3500 MPa、线胀 102e-6/K。③ 导热：Knoll & Heim, Polymers 2024, 16, 1265（CC BY）图 23 对 B3S 实测（50–270 °C，50–400 bar 取平均，读数 ±0.003）。④ 结晶潜热：Nanomaterials 2021, 11, 2127（CC BY）图 7C，B3S 熔体 10 K/min 冷却放热峰按像素读出积分，62 J/g（峰 193.5 °C，基线取法不同 58–64）；放热峰形按读数原样加进比热表。⑤ 熔体比热（理论值）：ATHAS 数据库尼龙 6 熔体推荐值（Gaur, Lau, Wunderlich, J. Phys. Chem. Ref. Data 12, 65 (1983) 表 28，NIST 免费），260 °C 约 2700 J/(kg·K)；23 °C 到 180 °C 之间由 1700 线性接到熔体线。⑥ 泊松比 0.39：手册值（尼龙 66）。TnoFlow 取 Tait b5（220 °C）",
+ "source_url": "https://www.albis.com/en/products/download/doc/en/SI/basf/UltramidB3S.pdf",
+ "report": "Ultramid B3S CAMPUS 数据表 + 开放论文 + ATHAS 理论值",
+ "trade_name": "Ultramid B3S",
+ "manufacturer": "BASF",
+ "family": "PA6",
+ "filler": "无",
+ "T_melt_C": 260.0,
+ "T_mold_C": 60.0,
+ "T_eject_C": 145.0,
+ "Ttrans_C": 220.0,
+ "mech": {
+  "E1_MPa": 3500.0,
+  "E2_MPa": 3500.0,
+  "nu12": 0.39,
+  "nu23": 0.39,
+  "G12_MPa": 1258.993,
+  "alpha1_perC": 0.000102,
+  "alpha2_perC": 0.000102
+ },
+ "supplemented": [
+  "熔体比热：ATHAS 尼龙 6 熔体推荐值（理论/文献通用值，非本牌号实测）",
+  "泊松比 0.39：手册值（尼龙 66，Machinery's Handbook）"
+ ],
+ "cross_wlf": {
+  "n": 0.2635,
+  "Tau": 310400.0,
+  "D1": 12271000000000.0,
+  "D2": 333.15,
+  "D3": 0.0,
+  "A1": 31.117,
+  "A2": 51.6
+ },
+ "tait": {
+  "b5": 493.15,
+  "b6": 1e-07,
+  "b1m": 0.0010013,
+  "b2m": 7.1275e-07,
+  "b3m": 198850000.0,
+  "b4m": 0.0066794,
+  "b1s": 0.00094747,
+  "b2s": 3.2213e-07,
+  "b3s": 261250000.0,
+  "b4s": 0.0026889,
+  "b7": 4.1445e-05,
+  "b8": 0.052912,
+  "b9": 4.9663e-09
+ }
+}
