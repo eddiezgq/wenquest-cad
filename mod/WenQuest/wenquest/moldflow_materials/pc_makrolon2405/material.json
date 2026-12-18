@@ -1,0 +1,48 @@
+{
+ "name": "PC（科思创 Makrolon 2405）",
+ "name_en": "PC (Covestro Makrolon 2405)",
+ "source": "同一牌号、全部来自科思创公开的数据，分三处：① 两域 Tait 10 个系数（b7–b9 为 0，无定形料）、弹性模量 2400 MPa：Turk & Svenšek, Thermoelasticity of Injection-Molded Parts, Polymers 2023, 15(13), 2841（CC BY 4.0）表 A1 与附录 C，注明 Courtesy of Covestro Deutschland AG；② 比热 10 点、导热 10 点：同文图 A2（科思创材料表征报告的折线图），按矢量位置读出折线各转折点，温度读到 1 °C、数值误差 <0.5 %；③ 粘度：科思创 Makrolon 2405 官方粘度–剪切速率图（True viscosity data, Calculated values, 290/300/310 °C, solutions.covestro.com 下载的矢量 PDF），从 PDF 矢量路径取出 111 个点，固定 D2 = b5 = 412.17 K（玻璃化温度，Moldflow 惯例）、A2 = 51.6 K、D3 = 0，最小二乘拟合 n、τ*、D1、A1，对 111 点均方根误差 0.008 %、最大 0.02 %（科思创曲线本身就是 Cross-WLF 计算值）。泊松比 0.38：科思创 Makrolon 板材数据表（ASTM E132）；线胀系数 0.65e-4/K：Makrolon 2405 ISO 数据表；推荐料温 300 °C、模温 80 °C：Makrolon 2405 数据表的标准料温和 ISO 294 试样模温。出处没给顶出温度、密度，不填。TnoFlow 取 b5（139 °C）",
+ "source_url": "https://www.mdpi.com/2073-4360/15/13/2841",
+ "report": "Polymers 2023, 15, 2841 附录 A–C；科思创 Makrolon 2405 粘度曲线",
+ "trade_name": "Makrolon 2405",
+ "manufacturer": "Covestro",
+ "family": "PC",
+ "filler": "无",
+ "T_melt_C": 300.0,
+ "T_mold_C": 80.0,
+ "Ttrans_C": 139.02,
+ "mech": {
+  "E1_MPa": 2400.0,
+  "E2_MPa": 2400.0,
+  "nu12": 0.38,
+  "nu23": 0.38,
+  "G12_MPa": 869.565,
+  "alpha1_perC": 6.5e-05,
+  "alpha2_perC": 6.5e-05
+ },
+ "supplemented": [],
+ "cross_wlf": {
+  "n": 0.17,
+  "Tau": 567980.0,
+  "D1": 1022300000.0,
+  "D2": 412.17,
+  "D3": 0.0,
+  "A1": 19.901,
+  "A2": 51.6
+ },
+ "tait": {
+  "b5": 412.17,
+  "b6": 4.239e-07,
+  "b1m": 0.0008649,
+  "b2m": 6.028e-07,
+  "b3m": 169340000.0,
+  "b4m": 0.004343,
+  "b1s": 0.0008649,
+  "b2s": 2.034e-07,
+  "b3s": 276286000.0,
+  "b4s": 0.002373,
+  "b7": 0.0,
+  "b8": 0.0,
+  "b9": 0.0
+ }
+}
