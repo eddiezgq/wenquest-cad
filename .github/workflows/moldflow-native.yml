@@ -17,6 +17,9 @@ on:
         description: Linux 上跑问渠的填充测试（两版对数）
         type: boolean
         default: true
+      tests:
+        description: 只跑这些测试（pytest -k 表达式，空 = 全跑；如 "pack_mass"）
+        default: ""
       fillpack:
         description: Linux 上跑 fill_pack 充填 + 保压，和实测型腔压力比（细则-23）
         type: boolean
@@ -105,11 +108,14 @@ jobs:
             t0=$(date +%s)
             # 材料库逐种充填（中等网格，约 1 小时）只在 OpenFOAM 8 上跑：两版对数由其余测试保证，全跑超过 4 小时上限
             K=""; [ $v = 7 ] && K="not library_material"
+            [ -n "${{ inputs.tests }}" ] && K="${{ inputs.tests }}"
             WQ_OPENFOAM_VERSION=$v WQ_OPENFOAM_BASHRC=/opt/openfoam$v/etc/bashrc python3 -m pytest -v -p no:cacheprovider --basetemp=$W/t$v \
               -k "$K" kit/mod/WenQuest/tests/test_moldflow.py > $W/out/test$v.txt 2>&1
             echo "OF$v strip tests rc=$? $(( $(date +%s)-t0 ))s" | tee -a $W/out/run.txt
             tail -15 $W/out/test$v.txt
             find $W/t$v -name "log.*" -newer $W/out/build$v.txt | head -3 | xargs -r tail -n 30 >> $W/out/test$v.txt
+            # 求解器日志（每个算例最后 80 行）另存，失败时好查
+            find $W/t$v -name "log.openInjMoldSim*" | while read f; do echo "==> $f"; tail -n 80 "$f"; done > $W/out/solverlogs$v.txt 2>&1
           done
           for v in 7 8; do python3 kit/tools/moldflow_compare.py --dump $W/t$v $W/out/linux-of$v.json > $W/out/dump$v.txt 2>&1; done
           python3 kit/tools/moldflow_compare.py $W/out/linux-of7.json $W/out/linux-of8.json > $W/out/compare.txt 2>&1; tail -60 $W/out/compare.txt
