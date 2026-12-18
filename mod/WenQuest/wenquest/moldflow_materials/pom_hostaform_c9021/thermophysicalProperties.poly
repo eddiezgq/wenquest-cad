@@ -1,0 +1,82 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  3.0.1                                 |
+|   \\  /    A nd           | Web:      www.OpenFOAM.org                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      thermophysicalProperties;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+thermoType
+{
+    type            mojHeRhoThermo;//leave alone
+    mixture         pureMixture;//leave alone
+    //transport     crossWLF;// specify thermal conductivity kappa with the crossWLF constants.
+    transport       crossWLFTTC;// TTC = T-abulated T-hermal C-onductivity // see file: kappaTable
+    //thermo        hPolynomial; // Use this also for constant Cp.
+    thermo          hTabular; //see file: constant/cpTable
+    equationOfState polymerPVT;//TaitEquation. Might be renamed in the future.
+    specie          specie;//leave alone
+    energy          sensibleInternalEnergy;//leave alone
+}
+
+mixture
+{
+    specie//leave alone
+    {
+        nMoles      1;
+        molWeight   18.0;
+    }
+    equationOfState
+    {
+        b1m         0.00084427;
+        b2m         5.8701e-07;
+        b3m         134640000;
+        b4m         0.0044755;
+        b1s         0.00075781;
+        b2s         3.6301e-07;
+        b3s         233240000;
+        b4s         0.0049989;
+        b5          437.07;
+        b6          1e-07;
+        b7          8.0164e-05;
+        b8          0.072578;
+        b9          5.6599e-09;
+    }
+    thermodynamics
+    {
+        Hf              0;//leave alone
+        Sf              0;//leave alone
+        //CpCoeffs<8>     (1000.0    0.0 0.0 0.0 0.0 0.0 0.0 0.0);//J/(kgK)
+    }
+    transport // Hostaform C 9021 - Celanese CAMPUS 数据表 + Hostaform 产品手册
+    {
+        n          0.1739;//1
+        Tau        293370;//Pa
+        D1         8.7666e+14;//Pa s
+        D2         213.15;//K
+        D3         0;//K/Pa
+        A1         33.058;//1
+        A2         51.6;//K
+        kappa     0.31; // ignored with crossWLFTTC (see kappaTable)
+        etaMin     5;//Pas
+        etaMax     1e7;//Pas //This is the value of viscosity at T < TnoFlow. //Set higher than the value in the solidificationProperties to have elasticity.
+        TnoFlow    437.07;//K
+        deltaTempInterp 5.0;//The crossWLF viscosity starts interpolating to etaMax at TnoFlow+deltaTempInterp.
+        //deltaTempInterp must be greater than 0. Leaving it out sets it to 5K.
+    }
+}
+//etaMax - High values cause instability during solidification, packing. High viscosity must reduce the shear rate and
+//then elastic shear stress supports the material. See the constant/solidificationProperties file. If that file is not
+//present, no elastic shear stress will be calculated even though the solver reads the related fvSchemes.
+
+
+// ************************************************************************* //

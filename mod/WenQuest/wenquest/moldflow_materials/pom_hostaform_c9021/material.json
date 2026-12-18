@@ -1,0 +1,40 @@
+{
+ "name": "POM（塞拉尼斯 Hostaform C 9021）",
+ "name_en": "POM (Celanese Hostaform C 9021)",
+ "source": "同一牌号、全部是塞拉尼斯公开的数据：① Hostaform C 9021 CAMPUS 数据表（campusplastics.com，2024-12-20 版，矢量 PDF：https://plasticker.de/docs/recybase/41683_1747933985.pdf）：粘度–剪切速率图 180/200/220 °C 取 240 点，固定 D2 = 213.15 K（玻璃化温度附近）、A2 = 51.6 K、D3 = 0 拟合 n、τ*、D1、A1，均方根误差 0.67 %、最大 1.5 %；pvT 图 0–100 MPa 六条线 150 点拟合两域 Tait 13 个系数，相对误差均方根 5e-7（数据表曲线本身就是 Tait）；熔体导热 0.155 W/(m·K)、顶出温度 127 °C；23 °C 动态剪切模量 865 MPa（动态剪切模量–温度图）作求解器固相剪切模量。② 2018 版同一数据表（https://plasticker.de/docs/recybase/44158_1748333698.pdf）：熔体比热 2210 J/(kg·K)、ISO 294 料温 205 °C、模温 90 °C。③ Hostaform 产品手册（Celanese，https://explore.celanese.com/rs/139-DBZ-834/images/POM-Hostaform-Product-Manual.pdf）：20 °C 导热 0.31 W/(m·K)、20 °C 比热 1.47 kJ/(kg·K)；图 39 焓曲线（含熔融潜热）按像素读出，按单调比热分段拟合成比热表（20–165 °C 12 点，焓误差均方根 3 kJ/kg），核对手册正文：焓(90 °C) 算得 105.2、手册 105 kJ/kg，焓(220 °C) 算得 582、手册 586 kJ/kg（−0.7 %）。导热表只有两点（20 °C 0.31、166 °C 0.155），中间线性插值。泊松比没有公开数据，不填力学参数，翘曲不算（同聚苯乙烯）。TnoFlow 取 b5（163.9 °C）",
+ "source_url": "https://plasticker.de/docs/recybase/41683_1747933985.pdf",
+ "report": "Hostaform C 9021 CAMPUS 数据表（2024-12-20）+ Hostaform 产品手册",
+ "trade_name": "Hostaform C 9021",
+ "manufacturer": "Celanese",
+ "family": "POM",
+ "filler": "无",
+ "T_melt_C": 205.0,
+ "T_mold_C": 90.0,
+ "T_eject_C": 127.0,
+ "Ttrans_C": 163.92,
+ "supplemented": [],
+ "cross_wlf": {
+  "n": 0.1739,
+  "Tau": 293370.0,
+  "D1": 876660000000000.0,
+  "D2": 213.15,
+  "D3": 0.0,
+  "A1": 33.058,
+  "A2": 51.6
+ },
+ "tait": {
+  "b5": 437.07,
+  "b6": 1e-07,
+  "b1m": 0.00084427,
+  "b2m": 5.8701e-07,
+  "b3m": 134640000.0,
+  "b4m": 0.0044755,
+  "b1s": 0.00075781,
+  "b2s": 3.6301e-07,
+  "b3s": 233240000.0,
+  "b4s": 0.0049989,
+  "b7": 8.0164e-05,
+  "b8": 0.072578,
+  "b9": 5.6599e-09
+ }
+}
