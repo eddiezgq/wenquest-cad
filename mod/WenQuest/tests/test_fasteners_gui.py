@@ -95,10 +95,9 @@ def test_gb276_bearings_match_standard():
     asm = _asm(doc)
     for code, (d, D, B) in BEARING_EXPECT.items():
         o = stdparts.insert(doc, "GB276", code, container=asm)
-        bb = o.Shape.BoundBox
-        assert abs(bb.XLength - D) < 1e-6 and abs(bb.YLength - D) < 1e-6 and abs(bb.ZLength - B) < 1e-6, code
-        radii = [e.Curve.Radius for e in o.Shape.Edges if not e.isDegenerated() and e.Curve.__class__.__name__ == "Circle"
-                 and abs(e.Curve.Center.x) < 1e-6 and abs(e.Curve.Center.y) < 1e-6]  # 轴线上的圆（不算钢球）
+        bb = o.Shape.optimalBoundingBox()  # 套圈有圆角（环面），普通包围盒会放大
+        assert abs(bb.XLength - D) < 1e-4 and abs(bb.YLength - D) < 1e-4 and abs(bb.ZLength - B) < 1e-4, (code, bb)
+        radii = [f.Surface.Radius for f in o.Shape.Faces if f.Surface.__class__.__name__ == "Cylinder"]  # 套圈柱面（钢球是球面）
         assert abs(min(radii) - d / 2) < 1e-6, code
         assert o.WQStandardPart == bearings.label(code) and o in asm.Group
         assert (o.WQ_d.Value, o.WQ_D.Value, o.WQ_B.Value) == (d, D, B)

@@ -1914,11 +1914,10 @@ def asm_rows_wq5():
     brg = {"6000": (10, 26, 8), "6204": (20, 47, 14), "6310": (50, 110, 27)}
     for i, (code, (dd, DD, BB)) in enumerate(brg.items()):
         o = stdparts.insert(d2, "GB276", code, placement=FreeCADPlacement(V(150 * i, 200, 0)), container=asm2)
-        ob = o.Shape.BoundBox
-        rr = min(e.Curve.Radius for e in o.Shape.Edges if not e.isDegenerated() and e.Curve.__class__.__name__ == "Circle"
-                 and abs(e.Curve.Center.x - 150 * i) < 1e-6 and abs(e.Curve.Center.y - 200) < 1e-6)
+        ob = o.Shape.optimalBoundingBox()
+        rr = min(f.Surface.Radius for f in o.Shape.Faces if f.Surface.__class__.__name__ == "Cylinder")  # 内圈内孔
         got = (2 * rr, ob.XLength, ob.ZLength)
-        if any(abs(g - t) > 1e-6 for g, t in zip(got, (dd, DD, BB))):
+        if any(abs(g - t) > 1e-4 for g, t in zip(got, (dd, DD, BB))):
             gbad.append("{} 实测 d、D、B = {} 应为 {}".format(code, tuple(round(g, 3) for g in got), (dd, DD, BB)))
         gbnote.append("{}：d {:g}、D {:g}、B {:g}".format(code, *[round(g, 3) for g in got]))
     d2.recompute()
