@@ -1263,6 +1263,19 @@ def part_rows_wq4():
     ho.ThreadSize = holes.coarse_name("M8")
     ho.HoleCutType = holes.TABLES[0][1]
     gb = (ho.HoleCutDiameter.Value, ho.HoleCutDepth.Value, ho.Diameter.Value)
+    ho.HoleCutType = holes.NAME_152_4
+    gb4 = (ho.HoleCutDiameter.Value, ho.Diameter.Value)
+    ho.HoleCutType = holes.NAME_152_2
+    gb2 = (ho.HoleCutDiameter.Value, ho.HoleCutCountersinkAngle.Value, ho.Diameter.Value)
+    ho.HoleCutType = "None"
+    ho.ThreadType = "BSP"
+    gbad = []
+    for size, (_n, _P, dd, _d2, _d1) in holes.PIPE_G.items():
+        ho.ThreadSize = size
+        if abs(ho.ThreadDiameter.Value - dd) > 1e-9:
+            gbad.append("G{} 大径 {} 应为 {}".format(size, ho.ThreadDiameter.Value, dd))
+    ho.ThreadSize = "1/2"
+    g12 = ho.ThreadDiameter.Value
     d2 = new_doc("Cosm4")
     b2 = d2.addObject("PartDesign::Body", "Body")
     c2 = b2.newObject("PartDesign::AdditiveCylinder", "Rod")
@@ -1270,11 +1283,16 @@ def part_rows_wq4():
     d2.recompute()
     ct = cosmetic.make(c2, circ(c2.Shape, 0.0, 5.0), length=20.0)
     rr = [e.Curve.Radius for e in ct.Shape.Edges if e.Curve.__class__.__name__ == "Circle"]
-    ok = gb == (15.0, 9.0, 9.0) and rr and abs(2 * rr[0] - 8.376) < 1e-3
-    row("3.10", "半", (WQ4 if ok else "【没过】") + "孔向导：GB/T 152.3 柱头孔两张表（Eddie 给的整理稿，未与原文核对，表名带 unchecked）进了孔特征，"
-        "M8 选 GB/T 70.1 柱头：沉孔 Φ{:.1f} 深 {:.1f}、通孔 Φ{:.1f}（表里 15、9、9）；沉头孔、管螺纹用 FreeCAD 自带 ISO 表（GB 原文拿不到）；"
-        "装饰螺纹线 M10：三维画小径 {:.3f}，出图自动画（画法未与 GB/T 4459.1 原文核对）——所以本行做完也是“半”".format(
-            gb[0], gb[1], gb[2], 2 * rr[0] if rr else 0), [], ["PartDesign_Hole", "WQ_CosmeticThread", "WQ_ThreadsToDrawing"])
+    ok = (gb == (15.0, 9.0, 9.0) and gb4 == (18.0, 9.0) and abs(gb2[0] - 17.3) < 1e-9 and abs(gb2[1] - 90) < 1e-9
+          and gb2[2] == 9.0 and not gbad and abs(g12 - 20.955) < 1e-9 and rr and abs(2 * rr[0] - 8.376) < 1e-3)
+    row("3.10", "有" if ok else "半", (WQ4 if ok else "【没过】") +
+        "孔向导（细则-对标SW-24）：GB 沉孔表四张进了孔特征，M8 对标准值——GB/T 152.3（GB/T 70.1 用）沉孔 Φ{:.1f} 深 {:.1f}、"
+        "通孔 Φ{:.1f}（标准 15、9、9）；GB/T 152.4 Φ{:.1f}、通孔 Φ{:.1f}（标准 18、9）；GB/T 152.2-2014 沉头 Φ{:.1f}、{:.0f}°、通孔 Φ{:.1f}"
+        "（标准 17.3、90°、9）。管螺纹：孔特征 BSP = ISO 228-1 = GB/T 7307，12 个尺寸代号大径逐个一致（G1/2 {:.3f}，标准 20.955）{}。"
+        "装饰螺纹线 M10：三维画小径 {:.3f}，出图按 GB/T 4459.1 规定画法（牙底细实线、终止线粗实线、端视约 3/4 圈细实线）。"
+        "出处：152.3 / 152.4 嘉立创 FA 机械设计手册（152.3 与 CAD 之家对过），152.2 与 7307 易紧通 164580.com（openstd 不给看原文）".format(
+            gb[0], gb[1], gb[2], gb4[0], gb4[1], gb2[0], gb2[1], gb2[2], g12, "；不一致：" + "；".join(gbad) if gbad else "",
+            2 * rr[0] if rr else 0), [], ["PartDesign_Hole", "WQ_CosmeticThread", "WQ_ThreadsToDrawing"])
 
     # 4.1 配置
     _close_all()

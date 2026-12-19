@@ -636,8 +636,9 @@ def test_internal_thread_in_hole():
 
 # ---------------------------------------------------------------- 3.10 GB 柱头孔、装饰螺纹线
 def test_gb_counterbore_tables_in_hole_feature():
-    """3.10：问渠把 GB/T 152.3 两张柱头孔表（Eddie 给的整理稿，未与原文核对）装进孔特征。逐行核：
-    选 GB 表后孔特征的沉孔直径 d2、深度 t 和表一致；孔特征自己的通孔直径（ISO 273 中等）和表里的 d1 一致。"""
+    """3.10：问渠把 GB/T 152.3 两张柱头孔表、152.4 鱼眼坑表、152.2 沉头孔表装进孔特征。逐行核：
+    选 GB 表后孔特征的沉孔直径 d2、深度 t（锥角）和表一致；孔特征自己的通孔直径（ISO 273 中等）和表里的 d1 一致。
+    M8 另对标准原值（手写）：152.3 Φ15 深 9；152.4 Φ18；152.2 Φ17.3、90°；通孔都是 Φ9。"""
     from wenquest import holes
 
     holes.install()
@@ -660,6 +661,37 @@ def test_gb_counterbore_tables_in_hole_feature():
             assert abs(h.Diameter.Value - d1) < 1e-9, (name, nominal, h.Diameter.Value, d1)
             checked += 1
     assert checked == 25
+    for nominal, (d1, d2, _d3) in holes.GB_152_4.items():
+        h.ThreadSize = holes.coarse_name(nominal)
+        h.HoleCutType = holes.NAME_152_4
+        assert abs(h.HoleCutDiameter.Value - d2) < 1e-9 and abs(h.Diameter.Value - d1) < 1e-9, nominal
+    for nominal, (dh, dc, _t) in holes.GB_152_2.items():
+        h.ThreadSize = holes.coarse_name(nominal)
+        h.HoleCutType = holes.NAME_152_2
+        assert abs(h.HoleCutDiameter.Value - dc) < 1e-9 and abs(h.Diameter.Value - dh) < 1e-9, nominal
+        assert abs(h.HoleCutCountersinkAngle.Value - 90) < 1e-9
+    h.ThreadSize = holes.coarse_name("M8")
+    for name, want in ((holes.TABLES[0][1], (15.0, 9.0)), (holes.NAME_152_4, (18.0, None)), (holes.NAME_152_2, (17.3, None))):
+        h.HoleCutType = name
+        assert abs(h.HoleCutDiameter.Value - want[0]) < 1e-9 and abs(h.Diameter.Value - 9.0) < 1e-9, name
+        assert want[1] is None or abs(h.HoleCutDepth.Value - want[1]) < 1e-9
+
+
+def test_pipe_thread_g_matches_gbt7307():
+    """3.10 管螺纹：孔特征的 BSP（ISO 228-1）就是 GB/T 7307 的 G 螺纹：12 个尺寸代号的大径逐个一致；
+    GB 表自身 d − d1 = 1.280654 P（基本牙型）。G1/2 手写标准值：大径 20.955、螺距 1.814、小径 18.631。"""
+    from wenquest import holes
+
+    doc = new_doc("PipeG")
+    body = doc.addObject("PartDesign::Body", "Body")
+    h = body.newObject("PartDesign::Hole", "Hole")
+    h.ThreadType = "BSP"
+    for size, (_n, P, d, _d2, d1) in holes.PIPE_G.items():
+        assert size in h.getEnumerationsOfProperty("ThreadSize")
+        h.ThreadSize = size
+        assert abs(h.ThreadDiameter.Value - d) < 1e-9, size
+        assert abs(d - d1 - 1.280654 * P) < 2e-3, size
+    assert holes.PIPE_G["1/2"][1:3] == (1.814, 20.955) and holes.PIPE_G["1/2"][4] == 18.631
 
 
 def test_cosmetic_thread_3d_and_drawing():
