@@ -37,13 +37,72 @@ def test_library_lists_iso_din_by_category():
     _need_plugin()
     bolts = [t for t, _n in stdparts.standards("bolt")]
     assert "ISO4017" in bolts and "ISO4762" in bolts and "DIN933" in bolts
-    assert all(t.startswith(("ISO", "DIN")) for t in bolts)
+    assert all(t.startswith(("GB", "ISO", "DIN")) for t in bolts)
+    assert bolts[:3] == ["GB5782", "GB5783", "GB70.1"]  # 国标排在前面
     assert "ISO4032" in [t for t, _n in stdparts.standards("nut")]
     assert "ISO7089" in [t for t, _n in stdparts.standards("washer")]
     assert stdparts.standards("pin")
     assert "M8" in stdparts.sizes("ISO4017") and "30" in stdparts.lengths("ISO4017", "M8")
     assert stdparts.lengths("ISO4032", "M8") == []
     assert stdparts.pretty("ISO4017") == "ISO 4017"
+
+
+# 国标原值（GB/T 5782-2025、5783-2025、6170-2015、97.1-2002、70.1-2008，来自 164580.com 的 GB 页；
+# GB/T 276-2013 来自国家标准全文公开系统原文表 6、7、8）。这里手写标准值，不从数据文件读，防止抄错一起错。
+GB_EXPECT = {
+    "M8": {"k": 5.3, "s": 13, "m": 6.8, "h": 1.6, "dc": 16, "d1": 8.4, "dk": 13, "k70": 8, "s70": 6},
+    "M12": {"k": 7.5, "s": 18, "m": 10.8, "h": 2.5, "dc": 24, "d1": 13, "dk": 18, "k70": 12, "s70": 10},
+    "M20": {"k": 12.5, "s": 30, "m": 18, "h": 3, "dc": 37, "d1": 21, "dk": 30, "k70": 20, "s70": 17},
+}
+BEARING_EXPECT = {"6000": (10, 26, 8), "6204": (20, 47, 14), "6310": (50, 110, 27)}
+
+
+def test_gb_fasteners_match_standard_values():
+    """细则-对标SW-24 验收②：M8、M12、M20 的国标螺栓、螺母、垫圈、内六角螺钉尺寸与标准一致。"""
+    from wenquest import stdparts
+
+    _need_plugin()
+    doc = new_doc()
+    asm = _asm(doc)
+    for size, x in GB_EXPECT.items():
+        b = stdparts.insert(doc, "GB5782", size, "60", container=asm)
+        bb = b.Shape.BoundBox
+        assert abs(bb.ZMin + 60) < 1e-6 and abs(bb.ZMax - x["k"]) < 1e-6 and abs(bb.YLength - x["s"]) < 1e-6, size
+        assert b.WQStandardPart == "GB/T 5782-2025 {}×60".format(size)
+        f = stdparts.insert(doc, "GB5783", size, "40", container=asm)
+        assert abs(f.Shape.BoundBox.ZMax - x["k"]) < 1e-6 and abs(f.Shape.BoundBox.YLength - x["s"]) < 1e-6
+        n = stdparts.insert(doc, "GB6170", size, container=asm)
+        assert abs(n.Shape.BoundBox.ZLength - x["m"]) < 1e-6 and abs(n.Shape.BoundBox.YLength - x["s"]) < 1e-6, size
+        w = stdparts.insert(doc, "GB97.1", size, container=asm)
+        assert abs(w.Shape.BoundBox.ZLength - x["h"]) < 1e-6 and abs(w.Shape.BoundBox.XLength - x["dc"]) < 1e-6
+        assert x["d1"] / 2 in _circle_radii(w.Shape, 0.0)
+        c = stdparts.insert(doc, "GB70.1", size, "50", container=asm)
+        cb = c.Shape.BoundBox
+        assert abs(cb.ZMax - x["k70"]) < 1e-6 and abs(cb.XLength - x["dk"]) < 1e-6, size
+        assert stdparts.table_row("GB70.1", size)["s_mean"] == pytest.approx(x["s70"], abs=0.2)
+    doc.recompute()
+    assert all(o.isValid() for o in asm.Group)
+
+
+def test_gb276_bearings_match_standard():
+    """细则-对标SW-24 验收③：6000、6204、6310 的 d、D、B 与 GB/T 276-2013 一致，不靠紧固件插件。"""
+    from wenquest import bearings, stdparts
+
+    assert ("GB276" in [t for t, _n in stdparts.standards("bearing")])
+    codes = stdparts.sizes("GB276")
+    assert len(codes) == 56 + 48 + 42 and codes[0] == "604"  # 10 系列 56、02 系列 48、03 系列 42
+    doc = new_doc()
+    asm = _asm(doc)
+    for code, (d, D, B) in BEARING_EXPECT.items():
+        o = stdparts.insert(doc, "GB276", code, container=asm)
+        bb = o.Shape.BoundBox
+        assert abs(bb.XLength - D) < 1e-6 and abs(bb.YLength - D) < 1e-6 and abs(bb.ZLength - B) < 1e-6, code
+        radii = [e.Curve.Radius for e in o.Shape.Edges if e.Curve.__class__.__name__ == "Circle"
+                 and abs(e.Curve.Center.x) < 1e-6 and abs(e.Curve.Center.y) < 1e-6]  # 轴线上的圆（不算钢球）
+        assert abs(min(radii) - d / 2) < 1e-6, code
+        assert o.WQStandardPart == bearings.label(code) and o in asm.Group
+        assert (o.WQ_d.Value, o.WQ_D.Value, o.WQ_B.Value) == (d, D, B)
+    assert stdparts.lengths("GB276", "6204") == []
 
 
 def test_insert_bolt_nut_washer_sizes_match_plugin_tables():

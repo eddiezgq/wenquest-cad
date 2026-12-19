@@ -1890,11 +1890,46 @@ def asm_rows_wq5():
     ok = abs(bb.ZMin + 30) < 1e-6 and abs(bb.ZMax - tb["k"]) < 1e-6 and abs(bb.YLength - tb["s"]) < 1e-6 \
         and abs(nut.Shape.BoundBox.ZLength - tn["m"]) < 1e-6 and abs(wsh.Shape.BoundBox.ZLength - tw["h"]) < 1e-6
     s = shot("5_13_std", d)
-    row("5.13", "半", (WQ5 if ok else "【没过】") +
-        "标准件库（紧固件插件 V0.6.02 的 ISO、DIN 表）：ISO 4017 M8×30 杆长 {:.3f}、头高 {:.3f}、对边 {:.3f}；ISO 4032 M8 高 {:.3f}；"
-        "ISO 7089 M8 厚 {:.3f}，和插件表一致；轴承还没接（AI 零件库核过的数据接进来前不放），所以保持“半”"
-        .format(-bb.ZMin, bb.ZMax, bb.YLength, nut.Shape.BoundBox.ZLength, wsh.Shape.BoundBox.ZLength),
-        [s], ["WQ_StandardParts"])
+    # 细则-对标SW-24：国标紧固件（M8、M12、M20）和 GB/T 276 深沟球轴承（6000、6204、6310），对标准原值（手写，不读数据文件）
+    gbx = {"M8": (5.3, 13, 6.8, 1.6, 16, 13, 8), "M12": (7.5, 18, 10.8, 2.5, 24, 18, 12),
+           "M20": (12.5, 30, 18, 3, 37, 30, 20)}
+    gbad, gbnote = [], []
+    d2 = new_doc("Std513GB")
+    asm2 = d2.addObject("Assembly::AssemblyObject", "Assembly")
+    xo = 0.0
+    for size, (k, sw, m, h, dc, dk, k70) in gbx.items():
+        pl = lambda dx: FreeCADPlacement(V(xo + dx, 0, 0))  # noqa: E731
+        b = stdparts.insert(d2, "GB5782", size, "60", placement=pl(0), container=asm2)
+        n = stdparts.insert(d2, "GB6170", size, placement=pl(40), container=asm2)
+        w = stdparts.insert(d2, "GB97.1", size, placement=pl(80), container=asm2)
+        c = stdparts.insert(d2, "GB70.1", size, "50", placement=pl(120), container=asm2)
+        gb_, nb, wb, cb = (o.Shape.BoundBox for o in (b, n, w, c))
+        got = (gb_.ZMax, gb_.YLength, nb.ZLength, wb.ZLength, wb.XLength, cb.XLength, cb.ZMax)
+        want = (k, sw, m, h, dc, dk, k70)
+        if any(abs(g - t) > 1e-6 for g, t in zip(got, want)):
+            gbad.append("{} 实测 {} 应为 {}".format(size, tuple(round(g, 3) for g in got), want))
+        gbnote.append("{}：螺栓头高 {:g}、对边 {:g}，螺母高 {:g}，垫圈厚 {:g}、外径 {:g}，内六角头径 {:g}、头高 {:g}"
+                      .format(size, *[round(g, 3) for g in got]))
+        xo += 200
+    brg = {"6000": (10, 26, 8), "6204": (20, 47, 14), "6310": (50, 110, 27)}
+    for i, (code, (dd, DD, BB)) in enumerate(brg.items()):
+        o = stdparts.insert(d2, "GB276", code, placement=FreeCADPlacement(V(150 * i, 200, 0)), container=asm2)
+        ob = o.Shape.BoundBox
+        rr = min(e.Curve.Radius for e in o.Shape.Edges if e.Curve.__class__.__name__ == "Circle"
+                 and abs(e.Curve.Center.x - 150 * i) < 1e-6 and abs(e.Curve.Center.y - 200) < 1e-6)
+        got = (2 * rr, ob.XLength, ob.ZLength)
+        if any(abs(g - t) > 1e-6 for g, t in zip(got, (dd, DD, BB))):
+            gbad.append("{} 实测 d、D、B = {} 应为 {}".format(code, tuple(round(g, 3) for g in got), (dd, DD, BB)))
+        gbnote.append("{}：d {:g}、D {:g}、B {:g}".format(code, *[round(g, 3) for g in got]))
+    d2.recompute()
+    s2 = shot("5_13_gb", d2)
+    gb_ok = not gbad and all(o.isValid() for o in asm2.Group)
+    row("5.13", "有" if ok and gb_ok else "半", (WQ5 if ok and gb_ok else "【没过】") +
+        "标准件库：ISO 4017 M8×30 杆长 {:.3f}、头高 {:.3f}、对边 {:.3f}；ISO 4032 M8 高 {:.3f}；ISO 7089 M8 厚 {:.3f}，和插件表一致。"
+        .format(-bb.ZMin, bb.ZMax, bb.YLength, nut.Shape.BoundBox.ZLength, wsh.Shape.BoundBox.ZLength) +
+        "国标（细则-对标SW-24）GB/T 5782-2025、6170-2015、97.1-2002、70.1-2008 与标准值对照——" + "；".join(gbnote) +
+        ("。不一致：" + "；".join(gbad) if gbad else "，全部一致。"),
+        [s, s2], ["WQ_StandardParts"])
     _close_all()
     d = new_doc("Smart514")
     asm = d.addObject("Assembly::AssemblyObject", "Assembly")

@@ -1,9 +1,16 @@
 """标准件库（细则-对标SW-5 第 5 步，对标表 5.13）。
 
 用紧固件插件（FreeCAD Fasteners，LGPL-2.1，随安装包带）的 ISO、DIN 表和建模：按“类型 → 标准 → 规格 → 长度”选，插进装配。
-尺寸全来自插件的表（FsData），问渠不抄、不改数值；界面照 ISO、DIN 的名字显示，不写 GB（国标原文拿不到，12-04 Eddie）。
-轴承：紧固件插件没有；问渠 AI 零件库里核过来源的轴承数据接进来之前不放（5.13 保持“半”）。
-插件没装时，这个模块的函数报“没带紧固件插件”，命令灰掉。
+ISO、DIN 的尺寸全来自插件的表（FsData），问渠不改。
+
+国标（细则-对标SW-24，12-18）：
+- 紧固件 GB/T 5782-2025、5783-2025、6170-2015、97.1-2002、70.1-2008：这几本修改/等效采用 ISO，
+  国家标准全文公开系统不给看原文（“涉及版权保护”），尺寸取自公开的紧固件标准数据库 164580.com（易紧通）
+  的 GB 页，转成插件的列格式放在 stdparts_data/gb*def.csv（转换脚本、原表留档在 docs/对标实测/国标/）。
+  GB 表里没有、插件建模又要的列（如 70.1 的 b、lf、v）用插件 ISO 表的值，见 GB_SUPPLEMENTED。
+  建模借用对应 ISO 件的建模函数（GB 和 ISO 的结构相同），尺寸用 GB 表。
+- 轴承 GB/T 276-2013 深沟球轴承：外形尺寸从国家标准全文公开系统原文抄的，见 bearings.py。
+插件没装时，紧固件函数报“没带紧固件插件”；轴承不靠插件。
 """
 
 import FreeCAD
@@ -17,8 +24,23 @@ CATEGORIES = [
     ("nut", "螺母", "Nuts", ["Nut"]),
     ("washer", "垫圈", "Washers", ["Washer"]),
     ("pin", "销", "Pins", ["Pins"]),
+    ("bearing", "轴承", "Bearings", []),
 ]
-PREFIXES = ("ISO", "DIN")
+PREFIXES = ("GB", "ISO", "DIN")
+
+# GB 类型码: (借用建模的 ISO 类型, 标准号, 名称, 数据文件)
+GB = {
+    "GB5782": ("ISO4014", "GB/T 5782-2025", "六角头螺栓 A级和B级", "gb5782def.csv"),
+    "GB5783": ("ISO4017", "GB/T 5783-2025", "六角头螺栓 全螺纹 A级和B级", "gb5783def.csv"),
+    "GB70.1": ("ISO4762", "GB/T 70.1-2008", "内六角圆柱头螺钉", "gb70_1def.csv"),
+    "GB6170": ("ISO4032", "GB/T 6170-2015", "1型六角螺母", "gb6170def.csv"),
+    "GB97.1": ("ISO7089", "GB/T 97.1-2002", "平垫圈 A级", "gb97_1def.csv"),
+}
+# GB 表里没有、用插件 ISO 表补的列（规格超出 GB 给出范围的“/”格也用 ISO 值）
+GB_SUPPLEMENTED = {"GB5782": ["b3（M16、M18 等表里为“/”的格）", "b1、b2（M56、M64 表里为“/”的格）"],
+                   "GB70.1": ["b", "lf", "r", "v", "dw"]}
+BEARING = "GB276"
+_registered = []
 
 
 def available():
@@ -32,11 +54,81 @@ def available():
 def _cmds():
     import FastenersCmd
 
+    register_gb()
     return FastenersCmd
+
+
+def _gb_maker(name):
+    """建模：临时把 baseType 换成对应的 ISO 类型，调插件的 ISO 建模函数；dimTable 已经是 GB 表的行。"""
+    import ScrewMaker
+
+    def make(self, fa):
+        gb = fa.baseType
+        if name == "designator":
+            length = getattr(fa, "calc_len", None)
+            return "{} {}{}".format(GB[gb][1], fa.Diameter,
+                                    "×{:g}".format(float(length)) if length and float(length) > 0 else "")
+        iso = GB[gb][0]
+        fn = ScrewMaker.screwTables[iso][1]
+        if not hasattr(self, fn):
+            import importlib
+
+            setattr(type(self), fn, getattr(importlib.import_module("FsFunctions.FS" + fn), fn))
+        fa.baseType = iso
+        try:
+            return getattr(self, fn)(fa)
+        finally:
+            fa.baseType = gb
+
+    return make
+
+
+def register_gb():
+    """把 GB 表登记进紧固件插件（FsData、建模表、命令表、图标），只做一次。"""
+    if _registered:
+        return
+    import os
+    import re
+
+    import FastenerBase
+    import FastenersCmd
+    import FSAliases
+    import FSutils
+    import ScrewMaker
+
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stdparts_data")
+    for typ, (iso, std, name, fn) in GB.items():
+        tables = FSutils.csv2dict(os.path.join(here, fn), typ + "def", fieldsnamed=True)
+        for tn, tab in tables.items():
+            if tn == "titles":
+                FastenerBase.FsTitles.update(tab)
+            else:
+                FastenerBase.FsData[tn] = tab
+        # 长度系列、长度范围：GB/T 5782、5783、70.1 的长度系列与 ISO 相同（GB/T 3106 = ISO 888），用插件的
+        for k in list(FastenerBase.FsData):
+            m = re.fullmatch(iso + r"([a-z]+)", k)
+            if m and m.group(1) != "def" and typ + m.group(1) not in FastenerBase.FsData:
+                FastenerBase.FsData[typ + m.group(1)] = FastenerBase.FsData[k]
+                if k in FastenerBase.FsTitles:
+                    FastenerBase.FsTitles[typ + m.group(1)] = FastenerBase.FsTitles[k]
+        mk, ds = "wqGBmake_" + typ.replace(".", "_"), "wqGBdesig_" + typ.replace(".", "_")
+        setattr(ScrewMaker.FSScrewMaker, mk, _gb_maker("make"))
+        setattr(ScrewMaker.FSScrewMaker, ds, _gb_maker("designator"))
+        fam = ScrewMaker.screwTables[iso][0]
+        ScrewMaker.screwTables[typ] = (fam, mk, ds)
+        row = list(FastenersCmd.FSScrewCommandTable[iso])
+        row[FastenersCmd.CMD_HELP] = name
+        FastenersCmd.FSScrewCommandTable[typ] = tuple(row)
+        FSAliases.FSIconAliases[typ] = FSAliases.FSIconAliases.get(iso, iso)
+    _registered.append(True)
 
 
 def standards(category):
     """某类的标准：[(类型码 ISO4017, 显示名 “ISO 4017 Hex head screw - …”)]，按标准号排。"""
+    if category == "bearing":
+        from . import bearings
+
+        return [(BEARING, "{} 深沟球轴承 60000 型（10、02、03 系列）".format(bearings.STD))]
     fc = _cmds()
     groups = [g for k, _z, _e, g in CATEGORIES if k == category][0]
     out = []
@@ -53,20 +145,32 @@ def standards(category):
         import re
 
         m = re.match(r"([A-Z]+)(\d+)(.*)", t[0])
-        return (m.group(1), int(m.group(2)), m.group(3)) if m else (t[0], 0, "")
+        return (PREFIXES.index(m.group(1)) if m.group(1) in PREFIXES else 9, int(m.group(2)), m.group(3)) \
+            if m else (9, 0, t[0])
 
     return sorted(out, key=key)
 
 
 def pretty(typ):
-    """ISO4017 → ISO 4017。"""
+    """ISO4017 → ISO 4017；GB5782 → GB/T 5782-2025。"""
     import re
 
+    if typ in GB:
+        return GB[typ][1]
+    if typ == BEARING:
+        from . import bearings
+
+        return bearings.STD
     m = re.match(r"([A-Z]+)(\d.*)", typ)
     return "{} {}".format(m.group(1), m.group(2)) if m else typ
 
 
 def _table(typ):
+    if typ == BEARING:
+        from . import bearings
+
+        return bearings.load()
+    register_gb()
     from FastenerBase import FsData
 
     for suffix in ("def", "head"):
@@ -76,7 +180,12 @@ def _table(typ):
 
 
 def table_row(typ, size):
-    """插件表里这一规格的一行：{列名: 值}。"""
+    """插件表里这一规格的一行：{列名: 值}（轴承：d、D、B、r）。"""
+    if typ == BEARING:
+        from . import bearings
+
+        return dict(bearings.load()[size])
+    register_gb()
     from FastenerBase import FsData, FsTitles
 
     for suffix in ("def", "head"):
@@ -92,7 +201,10 @@ def sizes(typ):
 
 
 def lengths(typ, size):
-    """标准长度（mm 字符串）；没有长度的（螺母、垫圈）返回 []。"""
+    """标准长度（mm 字符串）；没有长度的（螺母、垫圈、轴承）返回 []。"""
+    if typ == BEARING:
+        return []
+    register_gb()
     import ScrewMaker
 
     try:
@@ -102,11 +214,20 @@ def lengths(typ, size):
 
 
 def label(typ, size, length=None):
+    if typ == BEARING:
+        from . import bearings
+
+        return bearings.label(size)
     return "{} {}{}".format(pretty(typ), size, "×{}".format(length) if length else "")
 
 
 def insert(doc, typ, size, length=None, placement=None, container=None):
-    """建一颗标准件（紧固件插件的对象），放进 container（装配体），返回对象。"""
+    """建一颗标准件（紧固件插件的对象；轴承是问渠自己建的实体），放进 container（装配体），返回对象。"""
+    if typ == BEARING:
+        from . import bearings
+
+        return bearings.insert(doc, size, placement, container)
+    register_gb()
     import FastenersCmd
 
     a = doc.addObject("Part::FeaturePython", typ)
@@ -176,7 +297,7 @@ def ask_part():
         typ = std.currentData()
         if typ:
             size.addItems(sizes(typ))
-            i = size.findText("M8")
+            i = size.findText("M8") if typ != BEARING else size.findText("6204")
             if i >= 0:
                 size.setCurrentIndex(i)
         fill_len()
@@ -209,8 +330,8 @@ ASK = {"part": ask_part}
 class StandardPartsCommand:
     def GetResources(self):
         return {"MenuText": tr("标准件库", "Standard Parts"),
-                "ToolTip": tr("螺栓、螺钉、螺母、垫圈、销（ISO、DIN 表，来自紧固件插件）：按类型 → 标准 → 规格 → 长度选，插进装配",
-                              "Bolts, nuts, washers, pins (ISO, DIN): pick and insert into the assembly")}
+                "ToolTip": tr("螺栓、螺钉、螺母、垫圈、销（GB、ISO、DIN）和深沟球轴承（GB/T 276）：按类型 → 标准 → 规格 → 长度选，插进装配",
+                              "Bolts, nuts, washers, pins (GB, ISO, DIN) and deep groove ball bearings (GB/T 276): pick and insert")}
 
     def IsActive(self):
         return FreeCAD.ActiveDocument is not None and available()
