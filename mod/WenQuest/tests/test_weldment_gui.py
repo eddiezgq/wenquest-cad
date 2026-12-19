@@ -62,8 +62,34 @@ def test_profile_library_areas_match_hand():
     assert kinds == ["H", "U", "L", "T", "RH", "C"]
     assert "IPE" in profiles.categories("H") and "HEA" in profiles.categories("H")
     assert "Eurocode timber" not in [p["category"] for p in profiles.load()]
+    assert all(not p.get("gb") for p in profiles.load() if p["category"] in ("IPE", "HEA", "UPE"))
     # 表里的数原样用：IPE200 宽 100、高 200、腹板 5.6、翼缘 8.5
     assert profiles.find("IPE200")["dims"] == {"width": 100.0, "height": 200.0, "web": 5.6, "flange": 8.5}
+
+
+def test_gb706_profiles_match_standard_table():
+    """细则-对标SW-24 验收第 1 条：GB/T 706-2026 五张表（工字钢、斜腿槽钢、平行腿槽钢、等边、不等边角钢）逐行：
+    三维截面（带斜翼缘、r1、r2）的面积对标准表截面积差 < 0.5 %，每米重量（7.85 g/cm³）对理论重量差 < 0.5 %
+    （表里重量只到 3 位有效数字，取 0.6 %）；表 5 公式算的面积和截面面积差 < 0.1 %。本机纯几何核算：最大差 0.045 %。"""
+    from wenquest import profiles
+
+    gb = [p for p in profiles.load() if p.get("gb")]
+    assert [sum(1 for p in gb if p["gb"] == t) for t in ("A1", "A2", "A3", "A4", "A5")] == [45, 41, 38, 144, 71]
+    for p in gb:
+        a = profiles.area(p) / 100.0
+        assert abs(a / p["A_cm2"] - 1) < 0.005, (p["name"], a, p["A_cm2"])
+        assert abs(profiles.math_area(p) / 100.0 / a - 1) < 0.001, p["name"]
+        if p.get("m_kgm"):
+            assert abs(a * 0.785 / p["m_kgm"] - 1) < 0.006, (p["name"], a * 0.785, p["m_kgm"])
+    spot = {"I10": 14.33, "I20a": 35.55, "I40a": 86.07, "[8": 10.24, "[20a": 28.83, "[40a": 75.04,
+            "PC20a": 29.04, "∠50×5": 4.803, "∠100×10": 19.26, "∠200×20": 76.51, "∠160×100×10": 25.32}
+    for name, A in spot.items():
+        assert abs(profiles.area(profiles.find(name)) / 100.0 / A - 1) < 0.005, name
+    assert profiles.categories("H")[0] == "GB/T 706-2026 工字钢"
+    assert "GB/T 706-2026" in profiles.label(profiles.find("I20a"))
+    f = profiles.face(profiles.find("I20a"))
+    assert abs(f.BoundBox.XLength - 100) < 1e-6 and abs(f.BoundBox.YLength - 200) < 1e-6
+    assert any(e.Curve.__class__.__name__ == "Circle" for e in f.Edges)  # 有圆角
 
 
 # ---------------------------------------------------------------- 2 结构构件、拐角

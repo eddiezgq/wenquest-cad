@@ -2000,9 +2000,31 @@ def part_rows_wq6():
     hand = {"IPE200": 2724.8, "RHS60x40x4": 736.0, "ISA50x50x5": 475.0, "UPE80": 964.0}
     got = {n: round(profiles.area(profiles.find(n)), 4) for n in hand}
     ok = all(abs(got[n] - hand[n]) < 1e-6 for n in hand)
-    row("8.3", "半", (WQ6 if ok else "【没过】") +
-        "型材库（FreeCAD BIM 型材表，{} 个规格：工字钢、槽钢、角钢、T 型钢、矩形管、圆管）：截面积 {}（手算 {}）；"
-        "没有 GB 表、截面无圆角，所以保持“半”".format(len(profiles.load()), got, hand), [], ["WQ_StructuralMember"])
+    # 第二十四轮（细则-对标SW-24）：GB/T 706-2026 五张表逐行对标准截面积
+    gb = [p for p in profiles.load() if p.get("gb")]
+    errs = {}
+    for p in gb:
+        e = abs(profiles.area(p) / 100.0 / p["A_cm2"] - 1)
+        errs[p["gb"]] = max(errs.get(p["gb"], 0.0), e)
+    spot = {"I10": 14.33, "I20a": 35.55, "I40a": 86.07, "[8": 10.24, "[20a": 28.83, "[40a": 75.04,
+            "∠50×5": 4.803, "∠100×10": 19.26, "∠200×20": 76.51}
+    sg = {n: round(profiles.area(profiles.find(n)) / 100.0, 3) for n in spot}
+    gok = len(gb) == 339 and all(v < 0.005 for v in errs.values())
+    gd = new_doc("GB706")
+    gsk = lines(gd, "GBBeam", [(0, 0, 0), (1000, 0, 0)])
+    gm = weldment.structural_member(gd, [(gsk, [])], profiles.find("I20a"))
+    gmass = gm.Shape.Volume * 7.85e-6
+    gok = gok and abs(gmass / 27.9 - 1) < 0.005
+    gs = shot("8_3_gb706", gd)
+    row("8.3", "有" if (ok and gok) else ("半" if ok else "错"),
+        ((WQ6 if ok else "【没过】") +
+         "型材库（FreeCAD BIM 型材表，{} 个规格）：截面积 {}（手算 {}）；".format(len(profiles.load()) - len(gb), got, hand) +
+         ("第二十四轮服务器实测（细则-对标SW-24）：" if gok else "【第二十四轮没过】") +
+         "国标 GB/T 706-2026 五张表 {} 个规格（工字钢 45、斜腿槽钢 41、平行腿槽钢 38、等边角钢 144、不等边角钢 71，"
+         "从国家标准全文公开系统原文抄），截面带斜翼缘、内圆角 r1、腿端圆角 r2，截面积对标准表最大差 {}；"
+         "抽查 {}（标准 {}）；I20a 结构构件 1 m 重 {:.2f} kg（标准理论重量 27.9）".format(
+             len(gb), {k: "{:.3f} %".format(v * 100) for k, v in sorted(errs.items())}, sg, spot, gmass)),
+        [gs], ["WQ_StructuralMember"])
 
 
 WQ7 = "服务器实测通过（细则-对标SW-7）："
