@@ -367,6 +367,8 @@ def light_props(kind, bb, floor=True):
         meshes.append(("floor", P, [(0, 1, 2), (0, 2, 3)], None))
         lines += ["scene.materials.floor_mat.type = matte",
                   "scene.materials.floor_mat.kd = {} {} {}".format(*floor_kd)]
+        if kind.startswith("hdri:"):  # 环境图场景：地面只接阴影、透出环境图（阴影捕捉）
+            lines += ["scene.materials.floor_mat.shadowcatcher.enable = 1"]
     return lines, meshes
 
 
