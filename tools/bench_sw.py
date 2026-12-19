@@ -1915,7 +1915,7 @@ def asm_rows_wq5():
     for i, (code, (dd, DD, BB)) in enumerate(brg.items()):
         o = stdparts.insert(d2, "GB276", code, placement=FreeCADPlacement(V(150 * i, 200, 0)), container=asm2)
         ob = o.Shape.BoundBox
-        rr = min(e.Curve.Radius for e in o.Shape.Edges if e.Curve.__class__.__name__ == "Circle"
+        rr = min(e.Curve.Radius for e in o.Shape.Edges if not e.isDegenerated() and e.Curve.__class__.__name__ == "Circle"
                  and abs(e.Curve.Center.x - 150 * i) < 1e-6 and abs(e.Curve.Center.y - 200) < 1e-6)
         got = (2 * rr, ob.XLength, ob.ZLength)
         if any(abs(g - t) > 1e-6 for g, t in zip(got, (dd, DD, BB))):
