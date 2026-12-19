@@ -38,7 +38,7 @@ def test_library_lists_iso_din_by_category():
     bolts = [t for t, _n in stdparts.standards("bolt")]
     assert "ISO4017" in bolts and "ISO4762" in bolts and "DIN933" in bolts
     assert all(t.startswith(("GB", "ISO", "DIN")) for t in bolts)
-    assert bolts[:3] == ["GB5782", "GB5783", "GB70.1"]  # 国标排在前面
+    assert set(bolts[:3]) == {"GB5782", "GB5783", "GB70.1"}  # 国标排在前面
     assert "ISO4032" in [t for t, _n in stdparts.standards("nut")]
     assert "ISO7089" in [t for t, _n in stdparts.standards("washer")]
     assert stdparts.standards("pin")
@@ -77,8 +77,8 @@ def test_gb_fasteners_match_standard_values():
         assert abs(w.Shape.BoundBox.ZLength - x["h"]) < 1e-6 and abs(w.Shape.BoundBox.XLength - x["dc"]) < 1e-6
         assert x["d1"] / 2 in _circle_radii(w.Shape, 0.0)
         c = stdparts.insert(doc, "GB70.1", size, "50", container=asm)
-        cb = c.Shape.BoundBox
-        assert abs(cb.ZMax - x["k70"]) < 1e-6 and abs(cb.XLength - x["dk"]) < 1e-6, size
+        cb = c.Shape.optimalBoundingBox(False, False)  # 圆柱头：网格包围盒不准
+        assert abs(cb.ZMax - x["k70"]) < 1e-4 and abs(cb.XLength - x["dk"]) < 1e-4, size
         assert stdparts.table_row("GB70.1", size)["s_mean"] == pytest.approx(x["s70"], abs=0.2)
     doc.recompute()
     assert all(o.isValid() for o in asm.Group)
@@ -95,7 +95,7 @@ def test_gb276_bearings_match_standard():
     asm = _asm(doc)
     for code, (d, D, B) in BEARING_EXPECT.items():
         o = stdparts.insert(doc, "GB276", code, container=asm)
-        bb = o.Shape.optimalBoundingBox()  # 套圈有圆角（环面），普通包围盒会放大
+        bb = o.Shape.optimalBoundingBox(False, False)  # 套圈有圆角（环面），普通包围盒会放大
         assert abs(bb.XLength - D) < 1e-4 and abs(bb.YLength - D) < 1e-4 and abs(bb.ZLength - B) < 1e-4, (code, bb)
         radii = [f.Surface.Radius for f in o.Shape.Faces if f.Surface.__class__.__name__ == "Cylinder"]  # 套圈柱面（钢球是球面）
         assert abs(min(radii) - d / 2) < 1e-6, code

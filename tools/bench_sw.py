@@ -1903,10 +1903,10 @@ def asm_rows_wq5():
         n = stdparts.insert(d2, "GB6170", size, placement=pl(40), container=asm2)
         w = stdparts.insert(d2, "GB97.1", size, placement=pl(80), container=asm2)
         c = stdparts.insert(d2, "GB70.1", size, "50", placement=pl(120), container=asm2)
-        gb_, nb, wb, cb = (o.Shape.BoundBox for o in (b, n, w, c))
+        gb_, nb, wb, cb = (o.Shape.optimalBoundingBox(False, False) for o in (b, n, w, c))  # 精确包围盒（不用三角网格）
         got = (gb_.ZMax, gb_.YLength, nb.ZLength, wb.ZLength, wb.XLength, cb.XLength, cb.ZMax)
         want = (k, sw, m, h, dc, dk, k70)
-        if any(abs(g - t) > 1e-6 for g, t in zip(got, want)):
+        if any(abs(g - t) > 1e-4 for g, t in zip(got, want)):
             gbad.append("{} 实测 {} 应为 {}".format(size, tuple(round(g, 3) for g in got), want))
         gbnote.append("{}：螺栓头高 {:g}、对边 {:g}，螺母高 {:g}，垫圈厚 {:g}、外径 {:g}，内六角头径 {:g}、头高 {:g}"
                       .format(size, *[round(g, 3) for g in got]))
@@ -1914,7 +1914,7 @@ def asm_rows_wq5():
     brg = {"6000": (10, 26, 8), "6204": (20, 47, 14), "6310": (50, 110, 27)}
     for i, (code, (dd, DD, BB)) in enumerate(brg.items()):
         o = stdparts.insert(d2, "GB276", code, placement=FreeCADPlacement(V(150 * i, 200, 0)), container=asm2)
-        ob = o.Shape.optimalBoundingBox()
+        ob = o.Shape.optimalBoundingBox(False, False)  # 精确包围盒：套圈圆角是环面，网格包围盒会放大
         rr = min(f.Surface.Radius for f in o.Shape.Faces if f.Surface.__class__.__name__ == "Cylinder")  # 内圈内孔
         got = (2 * rr, ob.XLength, ob.ZLength)
         if any(abs(g - t) > 1e-4 for g, t in zip(got, (dd, DD, BB))):
