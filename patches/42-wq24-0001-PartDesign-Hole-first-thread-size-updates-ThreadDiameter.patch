@@ -1,0 +1,14 @@
+diff --git a/src/Mod/PartDesign/App/FeatureHole.cpp b/src/Mod/PartDesign/App/FeatureHole.cpp
+--- a/src/Mod/PartDesign/App/FeatureHole.cpp
++++ b/src/Mod/PartDesign/App/FeatureHole.cpp
+@@ -1206,7 +1206,9 @@
+ {
+     int threadType = ThreadType.getValue();
+     int threadSize = ThreadSize.getValue();
+-    if (threadType > 0 && threadSize > 0) {
++    // The first size of every thread type has index 0 (M1, G 1/16, #1 ...). "threadSize > 0" skipped it,
++    // so ThreadDiameter kept the previous size's value and a modelled thread was cut at the wrong diameter.
++    if (threadType > 0 && threadSize >= 0) {
+         ThreadDiameter.setValue(threadDescription[threadType][threadSize].diameter);
+     }
+     if (auto opt = determineDiameter()) {

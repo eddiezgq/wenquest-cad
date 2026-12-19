@@ -39,3 +39,4 @@
 39-cam14-0001-CAM-Surface-V-bit-half-angle-in-radians-for-OpenCamLib.patch	CAM book ch14/0001: CAM-Surface-V-bit-half-angle-in-radians-for-OpenCamLib
 40-cam14-0002-CAM-Surface-tapered-ball-nose-keeps-its-taper.patch	CAM book ch14/0002: CAM-Surface-tapered-ball-nose-keeps-its-taper
 41-cam14-0003-CAM-Waterline-and-Surface-say-what-their-sampling-does.patch	CAM book ch14/0003: CAM-Waterline-and-Surface-say-what-their-sampling-does
+42-wq24-0001-PartDesign-Hole-first-thread-size-updates-ThreadDiameter.patch	细则-对标SW-24: 孔特征每种螺纹的第一个规格（M1、G 1/16 …）不更新 ThreadDiameter，建模螺纹用错直径

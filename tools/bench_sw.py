@@ -1270,10 +1270,11 @@ def part_rows_wq4():
     ho.HoleCutType = "None"
     ho.ThreadType = "BSP"
     gbad = []
-    for size, (_n, _P, dd, _d2, _d1) in holes.PIPE_G.items():
+    for size, (_n, _P, dd, _d2, _d1) in list(holes.PIPE_G.items())[1:] + list(holes.PIPE_G.items())[:1]:
         ho.ThreadSize = size
         if abs(ho.ThreadDiameter.Value - dd) > 1e-9:
-            gbad.append("G{} 大径 {} 应为 {}".format(size, ho.ThreadDiameter.Value, dd))
+            gbad.append("G{} 大径 {} 应为 {}（FreeCAD 1.1.4 孔特征第一个规格不更新 ThreadDiameter，补丁 42 已加，"
+                        "下一版安装包生效）".format(size, ho.ThreadDiameter.Value, dd))
     ho.ThreadSize = "1/2"
     g12 = ho.ThreadDiameter.Value
     d2 = new_doc("Cosm4")
