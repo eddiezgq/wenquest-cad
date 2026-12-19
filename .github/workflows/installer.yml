@@ -222,6 +222,10 @@ jobs:
           Copy-Item -Recurse "$env:GITHUB_WORKSPACE\kit\mod\WenQuest" $WQ
           Remove-Item -Recurse -Force "$WQ\tests" -ErrorAction SilentlyContinue
           if (-not (Test-Path "$WQ\InitGui.py")) { throw "问渠界面层没装上" }
+          # 渲染场景库（细则-对标SW-25，1.12）：6 张 Poly Haven 环境图（CC0，2K .hdr），不进 git，打包时下载、核字节数
+          $env:PYTHONUTF8 = "1"
+          & "$Env\python.exe" -c "import sys; sys.path.insert(0, r'$WQ'); from wenquest import hdri; [hdri.fetch(h[0], r'$WQ\Resources\hdri') for h in hdri.HDRIS]"
+          if ($LASTEXITCODE -ne 0) { throw "HDRI 环境图没下载到" }
           # 对标 SolidWorks 第五轮（docs/细则-对标SW-5.md）：照原样带的插件（addons.txt，提交号写死）和问渠钣金扩展（GPL）
           foreach ($line in Get-Content "$env:GITHUB_WORKSPACE\kit\addons.txt" -Encoding UTF8) {
             if ($line -match '^\s*(#|$)') { continue }

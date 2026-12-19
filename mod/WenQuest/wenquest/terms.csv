@@ -325,3 +325,4 @@ WQ_InspectionResults,,,,取回检验结果,Inspection Results,检验结果;首�
 WQ_QualityServer,,,,质量服务器,Quality Server,质量服务器;令牌,问渠自定
 WQ_SketchPicture,,草图图片,Sketch Picture,草图图片,Sketch Picture,草图;图片;描图;底图,SolidWorks 帮助「草图图片」(Sketch Picture)（细则-对标SW-25；页码待核）
 WQ_ScalePicture,,,,图片定比例,Scale Picture,草图;图片;比例;缩放,问渠自起名（SolidWorks 在草图图片属性里拖动定比例）
+WQ_Decal,,贴图,Decal,贴图,Decal,贴图;标志;铭牌;标签;logo,SolidWorks 帮助「贴图」(Decals)（细则-对标SW-25；页码待核）

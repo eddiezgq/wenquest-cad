@@ -326,6 +326,7 @@ AI = [
 # 渲染（第九轮）
 RENDER = [
     "WQ_Appearance",
+    "WQ_Decal",  # 贴图（第二十五轮 1.12）
     "|",
     "WQ_Render",
     "WQ_Turntable",

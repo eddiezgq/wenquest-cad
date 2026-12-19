@@ -3337,6 +3337,32 @@ def part_187():
     _round_tests("187", ["test_round187_gui.py"], {}, "")
 
 
+WQ25_ROWS = {
+    "1.12": (["test_decal_mesh_and_3d_view", "test_decal_render_colors", "test_hdri_scene_library_renders"],
+             "新加“贴图”（渲染页）：方块顶面贴 40 宽的图 → 四角 (30,20)…(70,40)、离面 0.01，3D 视图俯视截图左下绿、右下蓝、"
+             "透明处是方块本色，体积不变；均匀光渲染贴图颜色和图片差 < 10 %、透明处 0.5。场景库：6 张 Poly Haven 环境图（CC0，2K）"
+             "下载核字节数、都进了场景表、每张都渲染出图且各不相同，环境旋转 180° 画面变了。和 SolidWorks 的差别："
+             "贴图只能贴平面和圆柱面、没有凹凸贴图；场景库 6 个（SolidWorks 自带更多）"),
+    "2.9": (["test_sketch_picture_on_plane_scaled_by_line_and_follows_sketch"],
+            "新加“草图图片”下拉（草图页：草图图片 / 图片定比例）：XZ 草图里插 200 × 100 像素的图 → 宽 100、高 50、落在草图平面上；"
+            "沿图画 40 长的线定比例 50 → 图宽 125、线长 50、图上原终点离起点 50（误差 < 0.1 %）；实体挪动旋转后图片跟着草图走。"
+            "和 SolidWorks 的差别：没有自动描边"),
+}
+
+
+def part_rows_wq25():
+    """第二十五轮（细则-对标SW-25）：贴图与场景库 1.12、草图图片 2.9。环境图装包里没有（0.20.0 之后才带）时先下载。"""
+    try:
+        from wenquest import hdri
+
+        for h in hdri.HDRIS:
+            hdri.fetch(h[0])
+    except Exception:                                # noqa: BLE001
+        log("25 wq", "HDRI", traceback.format_exc())
+    _round_tests("25 wq", ["test_round25_gui.py"], WQ25_ROWS,
+                 "第二十五轮服务器实测通过（细则-对标SW-25，装好的问渠 CAD 里跑界面测试，命令区点按钮）：")
+
+
 def part_rows_wq21():
     """第二十一轮（细则-对标SW-21）：装配与工程图 5 行。"""
     _round_tests("21 wq", ["test_round21_gui.py"], WQ21_ROWS,
@@ -3564,6 +3590,10 @@ def main():
             part_rows_wq21()
         except Exception:                            # noqa: BLE001
             log("21 wq", "ERROR", traceback.format_exc())
+        try:
+            part_rows_wq25()
+        except Exception:                            # noqa: BLE001
+            log("25 wq", "ERROR", traceback.format_exc())
         try:
             part_187()
         except Exception:                            # noqa: BLE001

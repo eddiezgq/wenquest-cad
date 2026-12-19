@@ -286,6 +286,18 @@ def camera_props(cam, w, h, bb=None):
 # ---------------------------------------------------------------- 场景（灯光、地面、背景）
 SCENES = [("studio", "摄影棚", "Studio"), ("outdoor", "室外", "Outdoor"), ("white", "白底产品照", "White product"),
           ("furnace", "均匀光（检验用）", "Uniform (test)")]
+ENV = {"rotation": 0.0, "gain": 1.0}  # 环境图的旋转（度）、亮度；渲染窗口里调
+
+
+def scene_list():
+    """渲染窗口的场景下拉：原有 3 种 + 已装的环境图。[(键, 中文, 英文)]"""
+    from . import hdri
+
+    out = [x for x in SCENES if x[0] != "furnace"]
+    for k in hdri.available():
+        h = hdri.H[k]
+        out.append(("hdri:" + k, "环境：" + h[1], "HDRI: " + h[2]))
+    return out
 
 
 def light_props(kind, bb, floor=True):
@@ -323,6 +335,20 @@ def light_props(kind, bb, floor=True):
                   "scene.lights.sun.type = sun", "scene.lights.sun.dir = 0.3 -0.4 0.86",
                   "scene.lights.sun.turbidity = 2.2", "scene.lights.sun.gain = 0.00008 0.00008 0.00008"]
         floor_kd = (0.45, 0.45, 0.42)
+    elif kind.startswith("hdri:"):  # 环境图（第二十五轮 1.12）
+        from . import hdri
+
+        key = kind[5:]
+        f = hdri.path(key)
+        if f is None:
+            raise IOError(tr("没找到环境图文件：", "HDRI file not found: ") + hdri.filename(key))
+        g = ENV.get("gain", 1.0)
+        a = math.radians(ENV.get("rotation", 0.0))
+        ca, sa = math.cos(a), math.sin(a)
+        lines += ["scene.lights.env.type = infinite", 'scene.lights.env.file = "{}"'.format(f.replace("\\", "/")),
+                  "scene.lights.env.gamma = 1.0", "scene.lights.env.gain = {0} {0} {0}".format(g),
+                  "scene.lights.env.transformation = {} {} 0 0 {} {} 0 0 0 0 1 0 0 0 0 1".format(ca, sa, -sa, ca)]
+        floor_kd = (0.5, 0.5, 0.5)
     elif kind == "white":
         lines += ["scene.lights.env.type = constantinfinite", "scene.lights.env.color = 1 1 1",
                   "scene.lights.env.gain = 1.25 1.25 1.25",
@@ -429,12 +455,24 @@ def build(items, cam, w, h, scene="studio", quality="preview", denoise=True, flo
     for name, P, T, mlines in extra_meshes:
         lines += mlines
         meshes.append((name, P, T, None, name + "_mat"))
+    uvs = {}
+    if items:  # 贴图（第二十五轮 1.12）：带透明的图片纹理
+        from . import decal
+
+        try:
+            doc = items[0].obj.Document
+            for name, P, T, N, UV, mlines in decal.render_meshes(doc, S):
+                lines += mlines
+                meshes.append((name, P, T, N, name + "_mat"))
+                uvs[name] = UV
+        except Exception as e:
+            FreeCAD.Console.PrintWarning("WenQuest render: decals skipped: {}\n".format(e))
     sp = lc.Properties()
     sp.SetFromString("\n".join(lines))
     sc = lc.Scene()
     sc.Parse(sp)
     for name, P, T, N, mname in meshes:
-        sc.DefineMesh(name + "_shape", P, T, N, None, None, None)
+        sc.DefineMesh(name + "_shape", P, T, N, uvs.get(name), None, None)
         op = lc.Properties()
         op.SetFromString("scene.objects.{0}.shape = {0}_shape\nscene.objects.{0}.material = {1}".format(name, mname))
         sc.Parse(op)
@@ -697,7 +735,18 @@ class RenderDialog:
         lay = W.QVBoxLayout(d)
         row = W.QHBoxLayout()
         self.scene = W.QComboBox()
-        self.scene.addItems([tr(z, e) for k, z, e in SCENES if k != "furnace"])
+        self.scenes = scene_list()
+        self.scene.addItems([tr(z, e) for k, z, e in self.scenes])
+        self._thumbs()
+        self.rot = W.QSpinBox()
+        self.rot.setObjectName("env_rotation")
+        self.rot.setRange(-180, 180)
+        self.rot.setSuffix("°")
+        self.gain = W.QDoubleSpinBox()
+        self.gain.setObjectName("env_gain")
+        self.gain.setRange(0.05, 20.0)
+        self.gain.setSingleStep(0.1)
+        self.gain.setValue(1.0)
         self.quality = W.QComboBox()
         self.quality.addItems([tr(z, e) for _k, z, e in QUALITY_NAMES])
         self.res = W.QComboBox()
@@ -706,7 +755,8 @@ class RenderDialog:
         self.denoise.setChecked(True)
         self.floor = W.QCheckBox(tr("地面", "Floor"))
         self.floor.setChecked(True)
-        for lab, w in ((tr("场景", "Scene"), self.scene), (tr("质量", "Quality"), self.quality),
+        for lab, w in ((tr("场景", "Scene"), self.scene), (tr("环境旋转", "Env. rotation"), self.rot),
+                       (tr("环境亮度", "Env. brightness"), self.gain), (tr("质量", "Quality"), self.quality),
                        (tr("分辨率", "Resolution"), self.res)):
             row.addWidget(W.QLabel(lab))
             row.addWidget(w)
@@ -739,6 +789,19 @@ class RenderDialog:
         self.timer.timeout.connect(self.tick)
         d.finished.connect(lambda *_a: self.stop())
 
+    def _thumbs(self):
+        """环境图场景带缩略图（有缩略图文件时）。"""
+        from PySide import QtCore, QtGui
+
+        from . import hdri
+
+        self.scene.setIconSize(QtCore.QSize(64, 32))
+        for i, (k, _z, _e) in enumerate(self.scenes):
+            if k.startswith("hdri:"):
+                t = hdri.path(k[5:], "thumb")
+                if t:
+                    self.scene.setItemIcon(i, QtGui.QIcon(t))
+
     def show(self):
         self.dlg.show()
         return self
@@ -746,7 +809,8 @@ class RenderDialog:
     def start(self):
         self.stop()
         w, h = RESOLUTIONS[self.res.currentIndex()]
-        scene = [k for k, _z, _e in SCENES if k != "furnace"][self.scene.currentIndex()]
+        scene = self.scenes[self.scene.currentIndex()][0]
+        ENV["rotation"], ENV["gain"] = float(self.rot.value()), float(self.gain.value())
         q = QUALITY_NAMES[self.quality.currentIndex()][0]
         self.size = (w, h)
         self.status.setText(tr("正在准备场景…", "Preparing scene…"))
@@ -866,3 +930,6 @@ def register():
     Gui.addCommand("WQ_Appearance", AppearanceCmd())
     Gui.addCommand("WQ_Render", RenderCmd())
     Gui.addCommand("WQ_Turntable", TurntableCmd())
+    from .decal import DecalCommand
+
+    Gui.addCommand("WQ_Decal", DecalCommand())
