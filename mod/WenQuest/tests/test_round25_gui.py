@@ -242,8 +242,11 @@ def test_hdri_scene_library_renders(tmp_path, monkeypatch):
         a = r.rgb()
         r.stop()
         assert a.mean() > 0.01 and a.std() > 0.005, k
-        means[k] = float(a.mean())
-    assert len(set(round(m, 3) for m in means.values())) == len(means)
+        means[k] = a
+    ks = list(means)
+    for i in range(len(ks)):  # 两两比整张图（平均亮度可能碰巧相近，画面不会一样）
+        for j in range(i + 1, len(ks)):
+            assert abs(means[ks[i]] - means[ks[j]]).mean() > 0.01, (ks[i], ks[j])
     k0 = hdri.HDRIS[0][0]
     imgs = []
     for rot in (0.0, 180.0):
