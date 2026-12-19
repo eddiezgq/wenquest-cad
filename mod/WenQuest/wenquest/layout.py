@@ -105,6 +105,7 @@ SKETCH = [
     "WQ_SketchText",
     ("下拉", "块", "Blocks", "WQ_MakeBlock", ["WQ_MakeBlock", "WQ_InsertBlock", "WQ_SaveBlock"]),
     "WQ_Sketch3D",
+    ("下拉", "草图图片", "Sketch Picture", "WQ_SketchPicture", ["WQ_SketchPicture", "WQ_ScalePicture"]),  # 第二十五轮 2.9
 ]
 
 EVALUATE = [

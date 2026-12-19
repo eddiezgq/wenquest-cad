@@ -323,3 +323,5 @@ WQ_ExportCharacteristics,,,,导出特性清单,Export Characteristics,特性清�
 WQ_SendCharacteristics,,,,推送到质量服务器,Send to Quality,质量;推送;特性清单,问渠自定
 WQ_InspectionResults,,,,取回检验结果,Inspection Results,检验结果;首件;上色,问渠自定
 WQ_QualityServer,,,,质量服务器,Quality Server,质量服务器;令牌,问渠自定
+WQ_SketchPicture,,草图图片,Sketch Picture,草图图片,Sketch Picture,草图;图片;描图;底图,SolidWorks 帮助「草图图片」(Sketch Picture)（细则-对标SW-25；页码待核）
+WQ_ScalePicture,,,,图片定比例,Scale Picture,草图;图片;比例;缩放,问渠自起名（SolidWorks 在草图图片属性里拖动定比例）

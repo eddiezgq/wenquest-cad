@@ -387,6 +387,10 @@ def register():
 
     Gui.addCommand("WQ_CosmeticThread", CosmeticThreadCommand())
     Gui.addCommand("WQ_ThreadsToDrawing", ThreadsToDrawingCommand())
+    from .sketch_image import CalibrateCommand, InsertCommand
+
+    Gui.addCommand("WQ_SketchPicture", InsertCommand())
+    Gui.addCommand("WQ_ScalePicture", CalibrateCommand())
     from .configs import ComponentConfigurationCommand, ConfigurationManagerCommand
 
     Gui.addCommand("WQ_ConfigurationManager", ConfigurationManagerCommand())
