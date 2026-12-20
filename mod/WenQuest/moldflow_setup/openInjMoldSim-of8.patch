@@ -12,10 +12,11 @@ index 6023308..1f91518 100644
              inline scalar s(const scalar p, const scalar T) const;
  
 diff --git a/applications/solvers/multiphase/openInjMoldSim/Make/files b/applications/solvers/multiphase/openInjMoldSim/Make/files
-index 3a1c4dc..dda2224 100644
+index 3a1c4dc..60aa3cc 100644
 --- a/applications/solvers/multiphase/openInjMoldSim/Make/files
 +++ b/applications/solvers/multiphase/openInjMoldSim/Make/files
-@@ -1,3 +1,6 @@
+@@ -1,3 +1,7 @@
++wqMoldCompliance/wqMoldCompliancePointPatchScalarField.C
 +mojWallHeatFlux/mojTemperatureCoupledBase.C
 +mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.C
 +compressibleTransportModel/compressibleTransportModel.C
@@ -23,17 +24,18 @@ index 3a1c4dc..dda2224 100644
  mojTwoPhaseMixtureThermo/mojTwoPhaseMixtureThermo.C
  crossWlfInSorodno/mojRhoThermo.C
 diff --git a/applications/solvers/multiphase/openInjMoldSim/Make/options b/applications/solvers/multiphase/openInjMoldSim/Make/options
-index 64d207e..61d083e 100644
+index 64d207e..fef758b 100644
 --- a/applications/solvers/multiphase/openInjMoldSim/Make/options
 +++ b/applications/solvers/multiphase/openInjMoldSim/Make/options
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,7 @@
  EXE_INC = \
 +    -I./compressibleTransportModel \
 +    -I./mojWallHeatFlux \
++    -I./wqMoldCompliance \
      -I./mojTwoPhaseMixtureThermo \
      -I./crossWlfInSorodno \
      -I./mojConstTransport \
-@@ -6,24 +8,23 @@ EXE_INC = \
+@@ -6,24 +9,27 @@ EXE_INC = \
      -I./polymerPVT \
      -I./CfdOL/hTabular\
      -I./mojThermo \
@@ -50,6 +52,8 @@ index 64d207e..61d083e 100644
      -I$(LIB_SRC)/finiteVolume/lnInclude \
      -I$(LIB_SRC)/meshTools/lnInclude \
 -    -I$(LIB_SRC)/transportModels/twoPhaseMixture/lnInclude \
++    -I$(LIB_SRC)/dynamicMesh/lnInclude \
++    -I$(LIB_SRC)/dynamicFvMesh/lnInclude \
      -I$(LIB_SRC)/thermophysicalModels/specie/lnInclude
  
  EXE_LIBS = \
@@ -64,7 +68,10 @@ index 64d207e..61d083e 100644
 +    -lmomentumTransportModels \
 +    -lfluidThermoMomentumTransportModels \
      -lfiniteVolume \
-     -lmeshTools
+-    -lmeshTools
++    -lmeshTools \
++    -ldynamicMesh \
++    -ldynamicFvMesh
 diff --git a/applications/solvers/multiphase/openInjMoldSim/UEqn.H b/applications/solvers/multiphase/openInjMoldSim/UEqn.H
 index d818249..5d15c49 100644
 --- a/applications/solvers/multiphase/openInjMoldSim/UEqn.H
@@ -738,10 +745,10 @@ index 5922bf2..aa5c3b5 100644
  // ************************************************************************* //
 diff --git a/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.C b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.C
 new file mode 100644
-index 0000000..3915288
+index 0000000..6b65629
 --- /dev/null
 +++ b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.C
-@@ -0,0 +1,546 @@
+@@ -0,0 +1,569 @@
 +/*---------------------------------------------------------------------------*\
 +  =========                 |
 +  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
@@ -814,6 +821,7 @@ index 0000000..3915288
 +    mode_(fixedHeatFlux),
 +    Q_(0),
 +    Ta_(),
++    hpr_(),
 +    relaxation_(1),
 +    emissivity_(0),
 +    qrRelaxation_(1),
@@ -840,6 +848,7 @@ index 0000000..3915288
 +    mode_(operationModeNames.read(dict.lookup("mode"))),
 +    Q_(0),
 +    Ta_(),
++    hpr_(),
 +    relaxation_(dict.lookupOrDefault<scalar>("relaxation", 1)),
 +    emissivity_(dict.lookupOrDefault<scalar>("emissivity", 0)),
 +    qrRelaxation_(dict.lookupOrDefault<scalar>("qrRelaxation", 1)),
@@ -865,6 +874,13 @@ index 0000000..3915288
 +        {
 +            h_ = scalarField("h", dict, p.size());
 +            Ta_ = Function1<scalar>::New("Ta", dict);
++
++            // WQ26: optional pressure-dependent heat transfer coefficient h(p)
++            // (Krebelj, externalWallHeatFluxTemperatureP, GPL-3.0)
++            if (dict.found("hpr"))
++            {
++                hpr_ = Function1<scalar>::New("hpr", dict);
++            }
 +
 +            if (dict.found("thicknessLayers"))
 +            {
@@ -921,6 +937,7 @@ index 0000000..3915288
 +    mode_(ptf.mode_),
 +    Q_(ptf.Q_),
 +    Ta_(ptf.Ta_, false),
++    hpr_(ptf.hpr_, false),
 +    relaxation_(ptf.relaxation_),
 +    emissivity_(ptf.emissivity_),
 +    qrRelaxation_(ptf.qrRelaxation_),
@@ -966,6 +983,7 @@ index 0000000..3915288
 +    q_(tppsf.q_),
 +    h_(tppsf.h_),
 +    Ta_(tppsf.Ta_, false),
++    hpr_(tppsf.hpr_, false),
 +    relaxation_(tppsf.relaxation_),
 +    emissivity_(tppsf.emissivity_),
 +    qrPrevious_(tppsf.qrPrevious_),
@@ -990,6 +1008,7 @@ index 0000000..3915288
 +    q_(tppsf.q_),
 +    h_(tppsf.h_),
 +    Ta_(tppsf.Ta_, false),
++    hpr_(tppsf.hpr_, false),
 +    relaxation_(tppsf.relaxation_),
 +    emissivity_(tppsf.emissivity_),
 +    qrPrevious_(tppsf.qrPrevious_),
@@ -1130,6 +1149,13 @@ index 0000000..3915288
 +                    }
 +                }
 +            }
++            if (hpr_.valid())
++            {
++                // WQ26: h from the wall pressure
++                const fvPatchScalarField& pw =
++                    patch().lookupPatchField<volScalarField, scalar>("p");
++                h_ = hpr_->value(pw);
++            }
 +            scalarField hp(1/(1/h_ + totalSolidRes));
 +
 +            const scalar Ta = Ta_->value(this->db().time().timeOutputValue());
@@ -1239,6 +1265,10 @@ index 0000000..3915288
 +        {
 +            writeEntry(os, "h", h_);
 +            writeEntry(os, Ta_());
++            if (hpr_.valid())
++            {
++                writeEntry(os, hpr_());
++            }
 +
 +            if (relaxation_ < 1)
 +            {
@@ -1290,10 +1320,10 @@ index 0000000..3915288
 +// ************************************************************************* //
 diff --git a/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.H b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.H
 new file mode 100644
-index 0000000..dbd58aa
+index 0000000..44cfc83
 --- /dev/null
 +++ b/applications/solvers/multiphase/openInjMoldSim/mojWallHeatFlux/mojExternalWallHeatFluxTemperatureFvPatchScalarField.H
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,290 @@
 +/*---------------------------------------------------------------------------*\
 +  =========                 |
 +  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
@@ -1445,6 +1475,9 @@ index 0000000..dbd58aa
 +
 +        //- Ambient temperature [K]
 +        autoPtr<Function1<scalar>> Ta_;
++
++        //- Optional heat transfer coefficient as a function of wall pressure [W/m^2/K] (WQ26)
++        autoPtr<Function1<scalar>> hpr_;
 +
 +        //- Relaxation for the wall temperature (thermal inertia)
 +        scalar relaxation_;
@@ -1971,6 +2004,82 @@ index 0000000..86b91e4
 +#endif
 +
 +// ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/openInjMoldSim.C b/applications/solvers/multiphase/openInjMoldSim/openInjMoldSim.C
+index cc69f6a..eb9540a 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/openInjMoldSim.C
++++ b/applications/solvers/multiphase/openInjMoldSim/openInjMoldSim.C
+@@ -36,6 +36,8 @@ Description
+ \*---------------------------------------------------------------------------*/
+ 
+ #include "fvCFD.H"
++#include "dynamicFvMesh.H"
++#include "CorrectPhi.H"
+ #include "MULES.H"
+ #include "subCycle.H"
+ #include "mojRhoThermo.H"
+@@ -53,14 +55,13 @@ int main(int argc, char *argv[])
+     Info << "openInjMoldSim v7.1" << endl;
+     #include "setRootCase.H"
+     #include "createTime.H"
+-    #include "createMesh.H"
+-
+-    pimpleControl pimple(mesh);
+-
+-    #include "createTimeControls.H"
++    #include "createDynamicFvMesh.H"   // WQ26: mold compliance (staticFvMesh when no dynamicMeshDict)
++    #include "initContinuityErrs.H"
++    #include "createDyMControls.H"
+     #include "createFields.H"
+     #include "CourantNo.H"
+     #include "setInitialDeltaT.H"
++    #include "createUfIfPresent.H"
+ 
+     // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+ 
+@@ -68,7 +69,10 @@ int main(int argc, char *argv[])
+ 
+     while (runTime.run())
+     {
+-        #include "createTimeControls.H"
++        #include "readDyMControls.H"
++
++        volScalarField divU("divU0", fvc::div(fvc::absolute(phi, U)));
++
+         #include "CourantNo.H"
+         #include "setDeltaT.H"
+ 
+@@ -79,6 +83,31 @@ int main(int argc, char *argv[])
+         // --- Pressure-velocity PIMPLE corrector loop
+         while (pimple.loop())
+         {
++            if (pimple.firstPimpleIter() || moveMeshOuterCorrectors)
++            {
++                mesh.update();
++
++                if (mesh.changing())
++                {
++                    gh = (g & mesh.C()) - ghRef;
++                    ghf = (g & mesh.Cf()) - ghRef;
++
++                    if (correctPhi)
++                    {
++                        phi = mesh.Sf() & Uf();
++                        #include "wqCorrectPhi.H"
++                        fvc::makeRelative(phi, U);
++                    }
++
++                    mixture.correct();
++
++                    if (checkMeshCourantNo)
++                    {
++                        #include "meshCourantNo.H"
++                    }
++                }
++            }
++
+             #include "alphaEqnsSubCycle.H"
+ 
+             // correct interface on first PIMPLE corrector
 diff --git a/applications/solvers/multiphase/openInjMoldSim/openInjMoldSimF/UEqn.H b/applications/solvers/multiphase/openInjMoldSim/openInjMoldSimF/UEqn.H
 index e5f69a4..78ffe0b 100644
 --- a/applications/solvers/multiphase/openInjMoldSim/openInjMoldSimF/UEqn.H
@@ -1984,3 +2093,293 @@ index e5f69a4..78ffe0b 100644
        - fvc::div(elSigDev)
        - fvc::div(StressFiber)
        + fvc::grad(pAux)//Kristjan: auxiliary pressure for pMin equilibrium
+diff --git a/applications/solvers/multiphase/openInjMoldSim/openInjMoldSimF/openInjMoldSimF.C b/applications/solvers/multiphase/openInjMoldSim/openInjMoldSimF/openInjMoldSimF.C
+index eed536b..e207c07 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/openInjMoldSimF/openInjMoldSimF.C
++++ b/applications/solvers/multiphase/openInjMoldSim/openInjMoldSimF/openInjMoldSimF.C
+@@ -60,6 +60,7 @@ int main(int argc, char *argv[])
+     #include "createTimeControls.H"
+     #include "createFields.H"
+     #include "createFieldsFiber.H" //NEW - Kerstin
++    autoPtr<surfaceVectorField> Uf;   // WQ26: shared pEqn.H expects Uf (static mesh: empty)
+     #include "CourantNo.H"
+     #include "setInitialDeltaT.H"
+ 
+diff --git a/applications/solvers/multiphase/openInjMoldSim/pEqn.H b/applications/solvers/multiphase/openInjMoldSim/pEqn.H
+index 83f28aa..b0ae4f0 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/pEqn.H
++++ b/applications/solvers/multiphase/openInjMoldSim/pEqn.H
+@@ -9,7 +9,7 @@
+     (
+         "phiHbyA",
+         (fvc::interpolate(HbyA) & mesh.Sf())
+-      + fvc::interpolate(rho*rAU)*fvc::ddtCorr(U, phi)
++      + fvc::interpolate(rho*rAU)*fvc::ddtCorr(U, phi, Uf)
+     );
+ 
+     surfaceScalarField phig
+@@ -32,6 +32,9 @@
+         )/(mesh.magSf().boundaryField()*rAUf.boundaryField())
+     );
+ 
++    // WQ26: make the fluxes relative to the mesh motion
++    fvc::makeRelative(phiHbyA, U);
++
+     tmp<fvScalarMatrix> p_rghEqnComp1;
+     tmp<fvScalarMatrix> p_rghEqnComp2;
+ 
+@@ -122,6 +125,9 @@
+ 
+     K = 0.5*magSqr(U);
+ 
++    // WQ26: correct Uf if the mesh is moving
++    fvc::correctUf(Uf, U, fvc::absolute(phi, U));
++
+     Info<< "max(U) " << max(mag(U)).value() << endl;
+     Info<< "min(p_rgh) " << min(p_rgh).value() << endl;
+ }
+diff --git a/applications/solvers/multiphase/openInjMoldSim/wqCorrectPhi.H b/applications/solvers/multiphase/openInjMoldSim/wqCorrectPhi.H
+new file mode 100644
+index 0000000..8391239
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/wqCorrectPhi.H
+@@ -0,0 +1,13 @@
++// WQ26: mold compliance (moving cavity wall), from OpenFOAM compressibleInterFoam
++CorrectPhi
++(
++    U,
++    phi,
++    p,
++    dimensionedScalar("rAUf", dimTime/rho.dimensions(), 1),
++    divU,
++    pimple,
++    true
++);
++
++#include "continuityErrs.H"
+diff --git a/applications/solvers/multiphase/openInjMoldSim/wqMoldCompliance/wqMoldCompliancePointPatchScalarField.C b/applications/solvers/multiphase/openInjMoldSim/wqMoldCompliance/wqMoldCompliancePointPatchScalarField.C
+new file mode 100644
+index 0000000..b0e8e32
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/wqMoldCompliance/wqMoldCompliancePointPatchScalarField.C
+@@ -0,0 +1,123 @@
++/*---------------------------------------------------------------------------*\
++    WenQuest CAD (细则-对标SW-26) - part of the openInjMoldSim patch, GPL-3.0.
++    See the header for the model.
++\*---------------------------------------------------------------------------*/
++
++#include "wqMoldCompliancePointPatchScalarField.H"
++#include "pointPatchFields.H"
++#include "addToRunTimeSelectionTable.H"
++#include "volFields.H"
++
++Foam::wqMoldCompliancePointPatchScalarField::wqMoldCompliancePointPatchScalarField
++(
++    const pointPatch& p,
++    const DimensionedField<scalar, pointMesh>& iF
++)
++:
++    fixedValuePointPatchField<scalar>(p, iF),
++    compliance_(0),
++    relax_(0.05),
++    pRef_(1e5),
++    pName_("p")
++{}
++
++
++Foam::wqMoldCompliancePointPatchScalarField::wqMoldCompliancePointPatchScalarField
++(
++    const pointPatch& p,
++    const DimensionedField<scalar, pointMesh>& iF,
++    const dictionary& dict
++)
++:
++    fixedValuePointPatchField<scalar>(p, iF, dict),
++    compliance_(readScalar(dict.lookup("compliance"))),
++    relax_(dict.lookupOrDefault<scalar>("relax", 0.05)),
++    pRef_(dict.lookupOrDefault<scalar>("pRef", 1e5)),
++    pName_(dict.lookupOrDefault<word>("p", "p"))
++{}
++
++
++Foam::wqMoldCompliancePointPatchScalarField::wqMoldCompliancePointPatchScalarField
++(
++    const wqMoldCompliancePointPatchScalarField& ptf,
++    const pointPatch& p,
++    const DimensionedField<scalar, pointMesh>& iF,
++    const pointPatchFieldMapper& mapper
++)
++:
++    fixedValuePointPatchField<scalar>(ptf, p, iF, mapper),
++    compliance_(ptf.compliance_),
++    relax_(ptf.relax_),
++    pRef_(ptf.pRef_),
++    pName_(ptf.pName_)
++{}
++
++
++Foam::wqMoldCompliancePointPatchScalarField::wqMoldCompliancePointPatchScalarField
++(
++    const wqMoldCompliancePointPatchScalarField& ptf,
++    const DimensionedField<scalar, pointMesh>& iF
++)
++:
++    fixedValuePointPatchField<scalar>(ptf, iF),
++    compliance_(ptf.compliance_),
++    relax_(ptf.relax_),
++    pRef_(ptf.pRef_),
++    pName_(ptf.pName_)
++{}
++
++
++void Foam::wqMoldCompliancePointPatchScalarField::updateCoeffs()
++{
++    if (this->updated())
++    {
++        return;
++    }
++
++    const volScalarField& p = this->db().lookupObject<volScalarField>(pName_);
++    const label patchi = this->patch().index();
++    const scalarField& areas = p.mesh().boundary()[patchi].magSf();
++    const scalarField& pw = p.boundaryField()[patchi];
++
++    const scalar meanP = gSum(areas*pw)/max(gSum(areas), vSmall) - pRef_;
++
++    // previous displacement of this wall (uniform)
++    scalar dOld = 0;
++    {
++        const scalar n = returnReduce(scalar(this->size()), sumOp<scalar>());
++        dOld = returnReduce(sum(*this), sumOp<scalar>())/max(n, scalar(1));
++    }
++
++    const scalar d = relax_*compliance_*meanP + (1 - relax_)*dOld;
++
++    Info<< "WQmold t= " << this->db().time().value()
++        << " p= " << meanP << " d= " << d << endl;
++
++    Field<scalar>::operator=(d);
++
++    fixedValuePointPatchField<scalar>::updateCoeffs();
++}
++
++
++void Foam::wqMoldCompliancePointPatchScalarField::write(Ostream& os) const
++{
++    pointPatchField<scalar>::write(os);
++    writeEntry(os, "compliance", compliance_);
++    writeEntry(os, "relax", relax_);
++    writeEntry(os, "pRef", pRef_);
++    if (pName_ != "p")
++    {
++        writeEntry(os, "p", pName_);
++    }
++    writeEntry(os, "value", *this);
++}
++
++
++namespace Foam
++{
++    makePointPatchTypeField
++    (
++        pointPatchScalarField,
++        wqMoldCompliancePointPatchScalarField
++    );
++}
+diff --git a/applications/solvers/multiphase/openInjMoldSim/wqMoldCompliance/wqMoldCompliancePointPatchScalarField.H b/applications/solvers/multiphase/openInjMoldSim/wqMoldCompliance/wqMoldCompliancePointPatchScalarField.H
+new file mode 100644
+index 0000000..efc5d8b
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/wqMoldCompliance/wqMoldCompliancePointPatchScalarField.H
+@@ -0,0 +1,91 @@
++/*---------------------------------------------------------------------------*\
++    WenQuest CAD (细则-对标SW-26) - part of the openInjMoldSim patch, GPL-3.0.
++
++    Mold compliance for injection molding: the cavity wall moves out
++    (along the motion-solver component) by
++        d = compliance * (area-averaged wall pressure - pRef),
++    low-pass filtered with factor relax per mesh update:
++        d_new = relax*compliance*meanP + (1 - relax)*d_old.
++    After Krebelj, Halilovic, Mole, Int J Adv Manuf Technol 103 (2019) 1175-1184,
++    openInjMoldDyMSimAmClr tutorials (compliance 0.75e-12 m/Pa, relax 0.05).
++
++    Usage (pointDisplacementz):
++        wallUp { type wqMoldCompliance; compliance 0.75e-12; value uniform 0; }
++    Optional: relax (0.05), pRef (1e5 Pa), p (p).
++\*---------------------------------------------------------------------------*/
++
++#ifndef wqMoldCompliancePointPatchScalarField_H
++#define wqMoldCompliancePointPatchScalarField_H
++
++#include "fixedValuePointPatchField.H"
++
++namespace Foam
++{
++
++class wqMoldCompliancePointPatchScalarField
++:
++    public fixedValuePointPatchField<scalar>
++{
++    scalar compliance_;
++    scalar relax_;
++    scalar pRef_;
++    word pName_;
++
++public:
++
++    TypeName("wqMoldCompliance");
++
++    wqMoldCompliancePointPatchScalarField
++    (
++        const pointPatch&,
++        const DimensionedField<scalar, pointMesh>&
++    );
++
++    wqMoldCompliancePointPatchScalarField
++    (
++        const pointPatch&,
++        const DimensionedField<scalar, pointMesh>&,
++        const dictionary&
++    );
++
++    wqMoldCompliancePointPatchScalarField
++    (
++        const wqMoldCompliancePointPatchScalarField&,
++        const pointPatch&,
++        const DimensionedField<scalar, pointMesh>&,
++        const pointPatchFieldMapper&
++    );
++
++    wqMoldCompliancePointPatchScalarField
++    (
++        const wqMoldCompliancePointPatchScalarField&,
++        const DimensionedField<scalar, pointMesh>&
++    );
++
++    virtual autoPtr<pointPatchField<scalar>> clone() const
++    {
++        return autoPtr<pointPatchField<scalar>>
++        (
++            new wqMoldCompliancePointPatchScalarField(*this)
++        );
++    }
++
++    virtual autoPtr<pointPatchField<scalar>> clone
++    (
++        const DimensionedField<scalar, pointMesh>& iF
++    ) const
++    {
++        return autoPtr<pointPatchField<scalar>>
++        (
++            new wqMoldCompliancePointPatchScalarField(*this, iF)
++        );
++    }
++
++    virtual void updateCoeffs();
++
++    virtual void write(Ostream&) const;
++};
++
++} // End namespace Foam
++
++#endif

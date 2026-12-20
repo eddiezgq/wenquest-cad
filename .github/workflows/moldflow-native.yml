@@ -27,6 +27,9 @@ on:
       fillpack_versions:
         description: fill_pack 用哪几个 OpenFOAM 版本（空格分开，如 "8" 或 "7 8"）
         default: "8"
+      fillpack_variants:
+        description: fill_pack 变体（空格分开；base / amc_rigid / amc_cpl，可加 :na=1200:nc=32；见 tools/moldflow_fillpack26.py，细则-26）
+        default: "base"
       cool:
         description: Linux 上跑模具冷却测试（gmsh + CalculiX，细则-对标SW-23 第三步）
         type: boolean
@@ -70,6 +73,8 @@ jobs:
           for v in 7 8; do
             git clone -q --depth 1 --branch "${{ inputs.ref }}" https://github.com/krebeljk/openInjMoldSim.git src$v
             if [ $v = 8 ] && [ -f kit/mod/WenQuest/moldflow_setup/openInjMoldSim-of8.patch ]; then (cd src$v && patch -p1 < ../kit/mod/WenQuest/moldflow_setup/openInjMoldSim-of8.patch) > $W/out/patch.txt 2>&1; echo "patch rc=$?" >> $W/out/patch.txt; fi
+            # 细则-26：OpenFOAM 7 版打问渠的模具变形补丁（OpenFOAM 8 版已含在上面的补丁里）
+            if [ $v = 7 ] && [ -f kit/mod/WenQuest/moldflow_setup/openInjMoldSim-of7-wq26.patch ]; then (cd src$v && patch -p1 < ../kit/mod/WenQuest/moldflow_setup/openInjMoldSim-of7-wq26.patch) >> $W/out/patch.txt 2>&1; echo "patch7 rc=$?" >> $W/out/patch.txt; fi
             ( source /opt/openfoam$v/etc/bashrc
               # OpenFOAM 8 版只编问渠用的主求解器（openInjMoldSimF 纤维版、mojLibForces 测试库没移植）
               cd src$v/applications/solvers/multiphase/openInjMoldSim && if [ $v = 7 ]; then ./Allwmake; else wmake; fi > $W/out/build$v.txt 2>&1; echo "build rc=$?" >> $W/out/build$v.txt
@@ -123,14 +128,19 @@ jobs:
       - name: fill_pack 充填 + 保压到 6 s，和实测型腔压力比（细则-对标SW-23 第三节第 2 条）
         if: inputs.fillpack
         shell: bash
-        timeout-minutes: 90
+        timeout-minutes: 225
         run: |
           set +e +o pipefail
           W=$GITHUB_WORKSPACE
           apt-get install -y -qq python3-pip > /dev/null; pip3 install -q numpy
+          # 细则-26：作者 2019 论文分支（GPL-3.0）的算例数据，固定到核对过的版本
+          git clone -q https://github.com/krebeljk/openInjMoldDyMSimAmClr.git amc && (cd amc && git checkout -q 453583ee6335)
           for v in ${{ inputs.fillpack_versions }}; do
-            ( bash kit/tools/moldflow_fillpack.sh /opt/openfoam$v/etc/bashrc $v $W/src$v $W/out )
-            python3 kit/tools/moldflow_fillpack_compare.py $W/out/fillpack-probes-of$v.txt $W/out/fillpack-exp.txt | tee $W/out/fillpack-compare-of$v.txt
+            for var in ${{ inputs.fillpack_variants }}; do
+              TAG=$v; [ "$var" != base ] && TAG="$v-${var//:/_}"
+              ( bash kit/tools/moldflow_fillpack.sh /opt/openfoam$v/etc/bashrc $v $W/src$v $W/out "" "$var" $W/amc/tutorials/pureTait )
+              python3 kit/tools/moldflow_fillpack_compare.py $W/out/fillpack-probes-of$TAG.txt $W/out/fillpack-exp.txt | tee $W/out/fillpack-compare-of$TAG.txt
+            done
           done
           true
       - uses: actions/upload-artifact@v4
