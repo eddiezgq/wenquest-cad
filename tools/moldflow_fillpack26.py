@@ -5,6 +5,8 @@
   base       原样（现在的模型）
   amc_rigid  材料数据、壁面换热 h(p) 换成作者 2019 论文分支的 pureTait 算例（平衡态 Tait），模具刚性
   amc_cpl    同上，加模具变形（上壁按 柔度 × 壁面平均压力 外移，柔度 0.75e-12 m/Pa，作者算例值）
+  amr_rigid  作者材料 + h(p) + 比容随冷却速率松弛（作者 relaxVolume 算例的 taitTg，PS 松弛时间 2 s），刚性模
+  amr_cpl    同上，加模具变形（= 作者 relaxVolume 算例）
 可加 :na=1200:nc=32 改网格（如 amc_cpl:na=1200:nc=32；作者算例用 1200 × 32，fill_pack 原样 600 × 16）。
 """
 import argparse
@@ -34,6 +36,15 @@ boundaryField
     outlet       { type slip; }
     frontAndBack { type empty; }
 }
+'''
+VFSOLVER = '''
+    "(vf|vfFinal)"
+    {
+        solver          smoothSolver;
+        smoother        GaussSeidel;
+        tolerance       1e-08;
+        relTol          0;
+    }
 '''
 SOLVERS = '''
     "pcorr.*"
@@ -102,9 +113,19 @@ def main():
     for f in os.listdir("org0"):
         wr("org0/" + f, rd("org0/" + f).replace("    walls\n", '    "wall.*"\n'))
     wr("AllRun", rd("AllRun").replace("boundaryField.walls.h", "boundaryField.wallUp.h"))
-    if name.startswith("amc"):
+    if name.startswith(("amc", "amr")):
         for f in ("constant/thermophysicalProperties.poly", "constant/cpTable", "constant/solidificationProperties"):
             shutil.copy(os.path.join(a.amc, f), f)
+        if name.startswith("amr"):
+            # 作者 relaxVolume 算例 = pureTait 换成 taitTg 状态方程 + mojHeRhoTgThermo（两个算例其余文件相同）
+            shutil.copy(os.path.join(a.amc, "..", "relaxVolume", "constant", "thermophysicalProperties.poly"),
+                        "constant/thermophysicalProperties.poly")
+            s = rd("system/fvSchemes")
+            k = s.index("{", s.index("divSchemes"))
+            wr("system/fvSchemes", s[:k + 1] + "\n    div(phi,vf)      Gauss upwind;   // 自由体积输运（细则-26）" + s[k + 1:])
+            s = rd("system/fvSolution0")
+            k = s.index("{", s.index("solvers"))
+            wr("system/fvSolution0", s[:k + 1] + VFSOLVER + s[k + 1:])
         t = rd("org0/T")
         t = t.replace("h               uniform 1.25e3;",
                       "h               uniform 2.5e3;\n        hpr             table ((0 1019.52) (1e8 5383.56));")

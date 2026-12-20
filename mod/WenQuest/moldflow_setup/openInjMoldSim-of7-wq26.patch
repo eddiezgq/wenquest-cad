@@ -34,6 +34,434 @@ index 64d207e..9562c42 100644
 +    -lmeshTools \
 +    -ldynamicMesh \
 +    -ldynamicFvMesh
+diff --git a/applications/solvers/multiphase/openInjMoldSim/crossWlfInSorodno/mojHeRhoTgThermo.C b/applications/solvers/multiphase/openInjMoldSim/crossWlfInSorodno/mojHeRhoTgThermo.C
+new file mode 100644
+index 0000000..8a136e1
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/crossWlfInSorodno/mojHeRhoTgThermo.C
+@@ -0,0 +1,261 @@
++/*---------------------------------------------------------------------------*\
++  =========                 |
++  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
++   \\    /   O peration     |
++    \\  /    A nd           | Copyright (C) 2011-2012 OpenFOAM Foundation
++     \\/     M anipulation  |
++-------------------------------------------------------------------------------
++License
++    This file is part of OpenFOAM.
++
++    OpenFOAM is free software: you can redistribute it and/or modify it
++    under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    OpenFOAM is distributed in the hope that it will be useful, but WITHOUT
++    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++    for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
++
++\*---------------------------------------------------------------------------*/
++
++#include "mojHeRhoTgThermo.H"
++#include "fvm.H"
++#include "fvc.H"
++#include "fvMatrices.H"
++#include "surfaceFields.H"
++
++// * * * * * * * * * * * * * Private Member Functions  * * * * * * * * * * * //
++
++template<class BasicPsiThermo, class MixtureType>
++void Foam::mojHeRhoTgThermo<BasicPsiThermo, MixtureType>::calculate()
++{
++    //const scalarField& hCells = this->he(); //Kristjan: governed by TEqn
++    const scalarField& pCells = this->p_;
++    const scalarField& shrRateCells = this->shrRate_;
++
++    // WQ26: glassy volume, equilibrium free volume and relaxation time
++    volScalarField vfeq("vfeq", vf_);
++    volScalarField vg("vg", vf_);
++    volScalarField tauRlx
++    (
++        IOobject("tauRlx", this->T_.mesh().time().timeName(), this->T_.mesh()),
++        this->T_.mesh(),
++        dimensionedScalar(dimTime, 1.0)
++    );
++    const dimensionedScalar tauMin = 10.0*this->T_.mesh().time().deltaT();
++    scalarField& vfeqCells = vfeq.primitiveFieldRef();
++    scalarField& vgCells = vg.primitiveFieldRef();
++    scalarField& tauCells = tauRlx.primitiveFieldRef();
++
++    scalarField& TCells = this->T_.primitiveFieldRef();
++    scalarField& psiCells = this->psi_.primitiveFieldRef();
++    scalarField& muCells = this->mu_.primitiveFieldRef();
++    scalarField& alphaCells = this->alpha_.primitiveFieldRef();
++
++    forAll(TCells, celli)
++    {
++        const typename MixtureType::thermoType& mixture_ =
++            this->cellMixture(celli);
++
++        //TCells[celli] = mixture_.THE //Kristjan: governed by TEqn
++        //(
++        //    hCells[celli],
++        //    pCells[celli],
++        //    TCells[celli]
++        //);
++
++        psiCells[celli] = mixture_.psi(pCells[celli], TCells[celli]);
++        vfeqCells[celli] = mixture_.vfeq(pCells[celli], TCells[celli]);
++        vgCells[celli] = mixture_.vg(pCells[celli], TCells[celli]);
++        tauCells[celli] = mixture_.tauRlx(pCells[celli], TCells[celli]);
++
++        muCells[celli] = mixture_.mu(pCells[celli], TCells[celli], shrRateCells[celli]);
++
++        alphaCells[celli] = mixture_.alphah(pCells[celli], TCells[celli]);
++    }
++
++    volScalarField::Boundary& pBf =
++        this->p_.boundaryFieldRef();
++
++    volScalarField::Boundary& TBf =
++        this->T_.boundaryFieldRef();
++
++    volScalarField::Boundary& shrRateBf =
++        this->shrRate_.boundaryFieldRef();
++
++    volScalarField::Boundary& psiBf =
++        this->psi_.boundaryFieldRef();
++
++    volScalarField::Boundary& muBf =
++        this->mu_.boundaryFieldRef();
++
++    volScalarField::Boundary& alphaBf =
++        this->alpha_.boundaryFieldRef();
++
++    volScalarField::Boundary& vfeqBf = vfeq.boundaryFieldRef();
++    volScalarField::Boundary& vgBf = vg.boundaryFieldRef();
++    volScalarField::Boundary& tauBf = tauRlx.boundaryFieldRef();
++
++    forAll(this->T_.boundaryField(), patchi)
++    {
++        fvPatchScalarField& pp = pBf[patchi];
++        fvPatchScalarField& pvfeq = vfeqBf[patchi];
++        fvPatchScalarField& pvg = vgBf[patchi];
++        fvPatchScalarField& ptau = tauBf[patchi];
++        fvPatchScalarField& pT = TBf[patchi];
++	fvPatchScalarField& pshrRate = shrRateBf[patchi];
++	//fvPatchScalarField& pU = shrRate.boundaryField()[patchi]; // tukaj boundary
++
++        fvPatchScalarField& ppsi = psiBf[patchi];
++
++        //fvPatchScalarField& ph = this->he().boundaryField()[patchi];//Kristjan: governed by TEqn
++
++
++        fvPatchScalarField& pmu = muBf[patchi];
++        fvPatchScalarField& palpha = alphaBf[patchi];
++
++        if (pT.fixesValue())
++        {
++            forAll(pT, facei)
++            {
++                const typename MixtureType::thermoType& mixture_ =
++                    this->patchFaceMixture(patchi, facei);
++
++                //ph[facei] = mixture_.HE(pp[facei], pT[facei]);//Kristjan: governed by TEqn
++
++
++                ppsi[facei] = mixture_.psi(pp[facei], pT[facei]);
++                pvfeq[facei] = mixture_.vfeq(pp[facei], pT[facei]);
++                pvg[facei] = mixture_.vg(pp[facei], pT[facei]);
++                ptau[facei] = mixture_.tauRlx(pp[facei], pT[facei]);
++                pmu[facei] = mixture_.mu(pp[facei], pT[facei], pshrRate[facei]);
++                palpha[facei] = mixture_.alphah(pp[facei], pT[facei]);
++            }
++        }
++        else
++        {
++            forAll(pT, facei)
++            {
++                const typename MixtureType::thermoType& mixture_ =
++                    this->patchFaceMixture(patchi, facei);
++
++                //pT[facei] = mixture_.THE(ph[facei], pp[facei], pT[facei]);//Kristjan: governed by TEqn
++
++                ppsi[facei] = mixture_.psi(pp[facei], pT[facei]);
++                pvfeq[facei] = mixture_.vfeq(pp[facei], pT[facei]);
++                pvg[facei] = mixture_.vg(pp[facei], pT[facei]);
++                ptau[facei] = mixture_.tauRlx(pp[facei], pT[facei]);
++                pmu[facei] = mixture_.mu(pp[facei], pT[facei], pshrRate[facei]);
++                palpha[facei] = mixture_.alphah(pp[facei], pT[facei]);
++            }
++        }
++    }
++
++    // WQ26: volume relaxation  Dvf/Dt = -(vf - vfeq)/tau
++    const surfaceScalarField& phi =
++        this->T_.db().objectRegistry::template lookupObject<surfaceScalarField>("phi");
++
++    fvScalarMatrix vfEqn
++    (
++        fvm::ddt(vf_)
++      + fvm::div(phi, vf_)
++      + fvm::SuSp(-fvc::div(phi), vf_)
++     ==
++      - (vf_ - vfeq)/max(tauRlx, tauMin)
++    );
++    vfEqn.relax();
++    vfEqn.solve();
++
++    // density from glassy + free volume
++    this->rho_ = scalar(1)/(vg + vf_);
++}
++
++
++// * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
++
++template<class BasicPsiThermo, class MixtureType>
++Foam::mojHeRhoTgThermo<BasicPsiThermo, MixtureType>::mojHeRhoTgThermo
++(
++    const fvMesh& mesh,
++    const word& phaseName
++)
++:
++    mojHeThermo<BasicPsiThermo, MixtureType>(mesh, phaseName),
++    vf_
++    (
++        IOobject
++        (
++            "vf",
++            mesh.time().timeName(),
++            mesh,
++            IOobject::READ_IF_PRESENT,
++            IOobject::AUTO_WRITE
++        ),
++        mesh,
++        dimensionedScalar(dimensionSet(-1, 3, 0, 0, 0), 0),
++        "zeroGradient"
++    )
++{
++    if (max(vf_).value() < vSmall) // not a restart: start in equilibrium
++    {
++        const scalarField& pCells = this->p_;
++        const scalarField& TCells = this->T_;
++        scalarField& vfCells = vf_.primitiveFieldRef();
++
++        forAll(TCells, celli)
++        {
++            vfCells[celli] =
++                this->cellMixture(celli).vfeq(pCells[celli], TCells[celli]);
++        }
++
++        volScalarField::Boundary& vfBf = vf_.boundaryFieldRef();
++        forAll(vfBf, patchi)
++        {
++            const fvPatchScalarField& pp = this->p_.boundaryField()[patchi];
++            const fvPatchScalarField& pT = this->T_.boundaryField()[patchi];
++            fvPatchScalarField& pvf = vfBf[patchi];
++
++            forAll(pT, facei)
++            {
++                pvf[facei] =
++                    this->patchFaceMixture(patchi, facei).vfeq(pp[facei], pT[facei]);
++            }
++        }
++    }
++
++    calculate();
++}
++
++
++// * * * * * * * * * * * * * * * * Destructor  * * * * * * * * * * * * * * * //
++
++template<class BasicPsiThermo, class MixtureType>
++Foam::mojHeRhoTgThermo<BasicPsiThermo, MixtureType>::~mojHeRhoTgThermo()
++{}
++
++
++// * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
++
++template<class BasicPsiThermo, class MixtureType>
++void Foam::mojHeRhoTgThermo<BasicPsiThermo, MixtureType>::correct()
++{
++    if (debug)
++    {
++        Info<< "entering mojHeRhoTgThermo<MixtureType>::correct()" << endl;
++    }
++
++    calculate();
++
++    if (debug)
++    {
++        Info<< "exiting mojHeRhoTgThermo<MixtureType>::correct()" << endl;
++    }
++}
++
++
++// ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/crossWlfInSorodno/mojHeRhoTgThermo.H b/applications/solvers/multiphase/openInjMoldSim/crossWlfInSorodno/mojHeRhoTgThermo.H
+new file mode 100644
+index 0000000..a513e42
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/crossWlfInSorodno/mojHeRhoTgThermo.H
+@@ -0,0 +1,115 @@
++/*---------------------------------------------------------------------------*\
++  =========                 |
++  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
++   \\    /   O peration     |
++    \\  /    A nd           | Copyright (C) 2011-2013 OpenFOAM Foundation
++     \\/     M anipulation  |
++-------------------------------------------------------------------------------
++License
++    This file is part of OpenFOAM.
++
++    OpenFOAM is free software: you can redistribute it and/or modify it
++    under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    OpenFOAM is distributed in the hope that it will be useful, but WITHOUT
++    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++    for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
++
++Class
++    Foam::mojHeRhoTgThermo
++
++Description
++    Energy for a mixture based on density
++
++Description
++    Like mojHeRhoThermo, but the density lags the equilibrium Tait value:
++    v = vg(p,T) + vf, Dvf/Dt = -(vf - vfeq(p,T))/max(tauRlx(p,T), 10 dt).
++    Ported to OpenFOAM 7/8 by WenQuest CAD (细则-对标SW-26) from
++    Krebelj, openInjMoldDyMSimAmClr (GPL-3.0).
++
++SourceFiles
++    mojHeRhoTgThermo.C
++
++\*---------------------------------------------------------------------------*/
++
++#ifndef mojHeRhoTgThermo_H
++#define mojHeRhoTgThermo_H
++
++#include "mojRhoThermo.H"
++#include "mojHeThermo.H"
++#include "volFields.H"
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++namespace Foam
++{
++
++/*---------------------------------------------------------------------------*\
++                         Class mojHeRhoTgThermo Declaration
++\*---------------------------------------------------------------------------*/
++
++template<class BasicPsiThermo, class MixtureType>
++class mojHeRhoTgThermo
++:
++    public mojHeThermo<BasicPsiThermo, MixtureType>
++{
++    // Private Member Functions
++
++        //- Free specific volume [m^3/kg] (WQ26, after Krebelj et al. 2019)
++        volScalarField vf_;
++
++        //- Calculate the thermo variables
++        void calculate();
++
++        //- Construct as copy (not implemented)
++        mojHeRhoTgThermo(const mojHeRhoTgThermo<BasicPsiThermo, MixtureType>&);
++
++
++public:
++
++    //- Runtime type information
++    TypeName("mojHeRhoTgThermo");
++
++
++    // Constructors
++
++        //- Construct from mesh and phase name
++        mojHeRhoTgThermo
++        (
++            const fvMesh&,
++            const word& phaseName
++        );
++
++
++    //- Destructor
++    virtual ~mojHeRhoTgThermo();
++
++
++    // Member functions
++
++        //- Update properties
++        virtual void correct();
++};
++
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++} // End namespace Foam
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++#ifdef NoRepository
++#   include "mojHeRhoTgThermo.C"
++#endif
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++#endif
++
++// ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/mojThermos.C b/applications/solvers/multiphase/openInjMoldSim/mojThermos.C
+index 4983a2f..ab10ed4 100644
+--- a/applications/solvers/multiphase/openInjMoldSim/mojThermos.C
++++ b/applications/solvers/multiphase/openInjMoldSim/mojThermos.C
+@@ -44,6 +44,7 @@ License
+ #include "mojConstTransport.H"
+ #include "sutherlandTransport.H"
+ #include "polymerPVT.H"
++#include "taitTg.H"   // WQ26
+ #include "crossWLFTransport.H"
+ #include "crossWLFTransportTTC.H"
+ 
+@@ -55,6 +56,7 @@ License
+ 
+ #include "heRhoThermo.H"
+ #include "mojHeRhoThermo.H"
++#include "mojHeRhoTgThermo.H"   // WQ26
+ #include "pureMixture.H"
+ 
+ // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+@@ -151,6 +153,19 @@ mojMakeThermo
+     specie
+ );
+ 
++// WQ26: specific volume relaxation (Krebelj et al. 2019, openInjMoldDyMSimAmClr)
++mojMakeThermo
++(
++    mojRhoThermo,
++    mojHeRhoTgThermo,
++    pureMixture,
++    crossWLFTransportTTC,
++    sensibleInternalEnergy,
++    hTabularThermo,
++    taitTg,
++    specie
++);
++
+ // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+ 
+ } // End namespace Foam
 diff --git a/applications/solvers/multiphase/openInjMoldSim/openInjMoldSim.C b/applications/solvers/multiphase/openInjMoldSim/openInjMoldSim.C
 index cc69f6a..eb9540a 100644
 --- a/applications/solvers/multiphase/openInjMoldSim/openInjMoldSim.C
@@ -155,6 +583,928 @@ index 83f28aa..b0ae4f0 100644
      Info<< "max(U) " << max(mag(U)).value() << endl;
      Info<< "min(p_rgh) " << min(p_rgh).value() << endl;
  }
+diff --git a/applications/solvers/multiphase/openInjMoldSim/polymerPVT/taitTg.C b/applications/solvers/multiphase/openInjMoldSim/polymerPVT/taitTg.C
+new file mode 100644
+index 0000000..fa927bb
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/polymerPVT/taitTg.C
+@@ -0,0 +1,162 @@
++/*---------------------------------------------------------------------------*\
++modified from: OpenFOAM-3.0.0/src/thermophysicalModels/specie/transport/sutherland/sutherlandTransport.C
++  =========                 |
++  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
++   \\    /   O peration     |
++    \\  /    A nd           | Copyright (C) 2011-2013 OpenFOAM Foundation
++     \\/     M anipulation  |
++-------------------------------------------------------------------------------
++License
++    This file is part of OpenFOAM.
++
++    OpenFOAM is free software: you can redistribute it and/or modify it
++    under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    OpenFOAM is distributed in the hope that it will be useful, but WITHOUT
++    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++    for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
++
++\*---------------------------------------------------------------------------*/
++
++#include "taitTg.H"
++#include "IOstreams.H"
++
++// * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
++
++template<class Specie>
++Foam::taitTg<Specie>::taitTg(Istream& is)
++:
++    Specie(is),
++    D2_(readScalar(is)),
++    D3_(readScalar(is)),
++    A1_(readScalar(is)),
++    A2_(readScalar(is)),
++    tauRlx_(readScalar(is)),
++    b1m_(readScalar(is)),
++    b2m_(readScalar(is)),
++    b3m_(readScalar(is)),
++    b4m_(readScalar(is)),
++    b1s_(readScalar(is)),
++    b2s_(readScalar(is)),
++    b3s_(readScalar(is)),
++    b4s_(readScalar(is)),
++    b5_(readScalar(is)),
++    b6_(readScalar(is)),
++    b10_(readScalar(is))
++{
++    is.check("taitTg<Specie>::taitTg(Istream& is)");
++}
++
++
++template<class Specie>
++Foam::taitTg<Specie>::taitTg(const dictionary& dict)
++:
++    Specie(dict),
++    D2_(readScalar(dict.subDict("equationOfState").lookup("D2"))),
++    D3_(readScalar(dict.subDict("equationOfState").lookup("D3"))),
++    A1_(readScalar(dict.subDict("equationOfState").lookup("A1"))),
++    A2_(readScalar(dict.subDict("equationOfState").lookup("A2"))),
++    tauRlx_(readScalar(dict.subDict("equationOfState").lookup("tauRlx"))),
++    b1m_(readScalar(dict.subDict("equationOfState").lookup("b1m"))),
++    b2m_(readScalar(dict.subDict("equationOfState").lookup("b2m"))),
++    b3m_(readScalar(dict.subDict("equationOfState").lookup("b3m"))),
++    b4m_(readScalar(dict.subDict("equationOfState").lookup("b4m"))),
++    b1s_(readScalar(dict.subDict("equationOfState").lookup("b1s"))),
++    b2s_(readScalar(dict.subDict("equationOfState").lookup("b2s"))),
++    b3s_(readScalar(dict.subDict("equationOfState").lookup("b3s"))),
++    b4s_(readScalar(dict.subDict("equationOfState").lookup("b4s"))),
++    b5_(readScalar(dict.subDict("equationOfState").lookup("b5"))),
++    b6_(readScalar(dict.subDict("equationOfState").lookup("b6"))),
++    b10_(readScalar(dict.subDict("equationOfState").lookup("b10")))
++{
++    Info << "TaitTg:"    << endl;
++    Info <<   "D2       " << D2_
++         << "\nD3       " << D3_
++         << "\nA1       " << A1_
++         << "\nA2       " << A2_
++         << "\ntauRlx   " << tauRlx_
++         << "\nb1m      " << b1m_
++         << "\nb2m      " << b2m_
++         << "\nb3m      " << b3m_
++         << "\nb4m      " << b4m_
++         << "\nb1s      " << b1s_
++         << "\nb2s      " << b2s_
++         << "\nb3s      " << b3s_
++         << "\nb4s      " << b4s_
++         << "\nb5       " << b5_
++         << "\nb6       " << b6_
++         << "\nb10;     " << b10_
++         << endl;
++}
++
++
++// * * * * * * * * * * * * * * * Podatki * * * * * * * * * * * * * //
++template<class Specie>
++Foam::scalar Foam::taitTg<Specie>::C_ = 0.0894; // to se pozneje posplosi
++
++// * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
++
++template<class Specie>
++void Foam::taitTg<Specie>::write(Ostream& os) const
++{
++    Specie::write(os);
++
++    dictionary dict("equationOfState");
++    dict.add("D2", D2_);
++    dict.add("D3", D3_);
++    dict.add("A1", A1_);
++    dict.add("A2", A2_);
++    dict.add("tauRlx", tauRlx_);
++    dict.add("b1m", b1m_);
++    dict.add("b2m", b2m_);
++    dict.add("b3m", b3m_);
++    dict.add("b4m", b4m_);
++    dict.add("b1s", b1s_);
++    dict.add("b2s", b2s_);
++    dict.add("b3s", b3s_);
++    dict.add("b4s", b4s_);
++    dict.add("b5", b5_);
++    dict.add("b6", b6_);
++    dict.add("b10", b10_);
++
++
++    os  << indent << dict.dictName() << dict;
++}
++
++
++// * * * * * * * * * * * * * * * Ostream Operator  * * * * * * * * * * * * * //
++
++template<class Specie>
++Foam::Ostream& Foam::operator<<(Ostream& os, const taitTg<Specie>& pf)
++{
++    os  << static_cast<const Specie&>(pf)
++        << token::SPACE << pf.D2_
++        << token::SPACE << pf.D3_
++        << token::SPACE << pf.A1_
++        << token::SPACE << pf.A2_
++        << token::SPACE << pf.tauRlx_
++        << token::SPACE << pf.b1m_
++        << token::SPACE << pf.b2m_
++        << token::SPACE << pf.b3m_
++        << token::SPACE << pf.b4m_
++        << token::SPACE << pf.b1s_
++        << token::SPACE << pf.b2s_
++        << token::SPACE << pf.b3s_
++        << token::SPACE << pf.b4s_
++        << token::SPACE << pf.b5_
++        << token::SPACE << pf.b6_
++        << token::SPACE << pf.b10_;
++
++
++    os.check("Ostream& operator<<(Ostream&, const taitTg<Specie>&)");
++    return os;
++}
++
++
++// ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/polymerPVT/taitTg.H b/applications/solvers/multiphase/openInjMoldSim/polymerPVT/taitTg.H
+new file mode 100644
+index 0000000..50c2798
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/polymerPVT/taitTg.H
+@@ -0,0 +1,301 @@
++/*---------------------------------------------------------------------------*\
++modified from: OpenFOAM-3.0.0/src/thermophysicalModels/specie/transport/sutherland/sutherlandTransport.H
++ =========                 |
++  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
++   \\    /   O peration     |
++    \\  /    A nd           | Copyright (C) 2012-2015 OpenFOAM Foundation
++     \\/     M anipulation  |
++-------------------------------------------------------------------------------
++License
++    This file is part of OpenFOAM.
++
++    OpenFOAM is free software: you can redistribute it and/or modify it
++    under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    OpenFOAM is distributed in the hope that it will be useful, but WITHOUT
++    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++    for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
++
++Class
++    Foam::taitTg
++
++Description
++    Perfect gas equation of state.
++
++SourceFiles
++    taitTgI.H
++    taitTg.C
++
++\*---------------------------------------------------------------------------*/
++
++#ifndef taitTg_H
++#define taitTg_H
++
++#include "autoPtr.H"
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++namespace Foam
++{
++
++// Forward declaration of friend functions and operators
++
++template<class Specie> class taitTg;
++
++template<class Specie>
++inline taitTg<Specie> operator+
++(
++    const taitTg<Specie>&,
++    const taitTg<Specie>&
++);
++
++template<class Specie>
++inline taitTg<Specie> operator-
++(
++    const taitTg<Specie>&,
++    const taitTg<Specie>&
++);
++
++template<class Specie>
++inline taitTg<Specie> operator*
++(
++    const scalar,
++    const taitTg<Specie>&
++);
++
++template<class Specie>
++inline taitTg<Specie> operator==
++(
++    const taitTg<Specie>&,
++    const taitTg<Specie>&
++);
++
++template<class Specie>
++Ostream& operator<<
++(
++    Ostream&,
++    const taitTg<Specie>&
++);
++
++
++/*---------------------------------------------------------------------------*\
++                           Class taitTg Declaration
++\*---------------------------------------------------------------------------*/
++
++template<class Specie>
++class taitTg
++:
++    public Specie
++{
++    // Private data
++
++        // WLF coefficients
++        scalar  D2_, D3_, A1_, A2_;
++
++        // volume relaxation time
++        scalar tauRlx_;
++
++        //- Fluid constant
++        scalar b1m_;
++        scalar b2m_;
++        scalar b3m_;
++        scalar b4m_;
++        scalar b1s_;
++        scalar b2s_;
++        scalar b3s_;
++        scalar b4s_;
++        scalar b5_;
++        scalar b6_;
++        scalar b10_;
++        static scalar C_;// definicija v .C // univerzalna konstanta v Taitovi enacbi
++
++public:
++
++    // Constructors
++
++        //- Construct from components
++        inline taitTg
++        (
++            const Specie& sp,
++            const scalar D2_,
++            const scalar D3_,
++            const scalar A1_,
++            const scalar A2_,
++            const scalar tauRlx_,
++            const scalar b1m,
++            const scalar b2m,
++            const scalar b3m,
++            const scalar b4m,
++            const scalar b1s,
++            const scalar b2s,
++            const scalar b3s,
++            const scalar b4s,
++            const scalar b5,
++            const scalar b6,
++            const scalar b10
++        );
++
++        //- Construct from Istream
++        taitTg(Istream&);
++
++        //- Construct from dictionary
++        taitTg(const dictionary& dict);
++
++        //- Construct as named copy
++        inline taitTg(const word& name, const taitTg&);
++
++        //- Construct and return a clone
++        inline autoPtr<taitTg> clone() const;
++
++        // Selector from Istream
++        inline static autoPtr<taitTg> New(Istream& is);
++
++        // Selector from dictionary
++        inline static autoPtr<taitTg> New(const dictionary& dict);
++
++
++    // Member functions
++
++        //- Return the instantiated type name
++        static word typeName()
++        {
++            return "taitTg<" + word(Specie::typeName_()) + '>';
++        }
++
++
++        // Fundamental properties
++
++            //- Is the equation of state is incompressible i.e. rho != f(p)
++            static const bool incompressible = false;
++
++            //- Is the equation of state is isochoric i.e. rho = const
++            static const bool isochoric = false;
++
++            //- Return fluid constant [J/(kg K)]
++            inline scalar R() const;
++
++            //- Return density [kg/m^3]
++            inline scalar rho(scalar p, scalar T) const;
++
++            //- Return glassy specific volume [kg/m^3]
++            inline scalar vg(scalar p, scalar T) const;
++
++            //- Return equilibrium specific volume [kg/m^3]
++            inline scalar veq(scalar p, scalar T) const;
++
++            //- Return equilibrium free specific volume [kg/m^3]
++            inline scalar vfeq(scalar p, scalar T) const;
++
++            //- Volume relaxation time [s]
++            inline scalar tauRlx(scalar p, scalar T) const;
++
++            //- Return enthalpy departure [J/kg]
++            inline scalar H(const scalar p, const scalar T) const;
++
++            //- Return Cp departure [J/(kg K]
++            inline scalar Cp(scalar p, scalar T) const;
++
++            //- Return entropy [J/(kg K)]
++            inline scalar S(const scalar p, const scalar T) const;
++
++            //- Return compressibility rho/p [s^2/m^2]
++            inline scalar psi(scalar p, scalar T) const;
++
++            //- Return compression factor []
++            inline scalar Z(scalar p, scalar T) const;
++
++            //- Return (cp - cv) [J/(kmol K]
++            inline scalar CpMCv(scalar p, scalar T) const;
++
++            //- Return coef. of vol. therm. expansion [J/(kmol K]
++            inline scalar cTExp(scalar p, scalar T) const;
++
++
++        // IO
++
++            //- Write to Ostream
++            void write(Ostream& os) const;
++
++
++    // Member operators
++
++        inline void operator+=(const taitTg&);
++        inline void operator-=(const taitTg&);
++
++        inline void operator*=(const scalar);
++
++
++    // Friend operators
++
++        friend taitTg operator+ <Specie>
++        (
++            const taitTg&,
++            const taitTg&
++        );
++
++        friend taitTg operator- <Specie>
++        (
++            const taitTg&,
++            const taitTg&
++        );
++
++        friend taitTg operator* <Specie>
++        (
++            const scalar s,
++            const taitTg&
++        );
++
++        friend taitTg operator== <Specie>
++        (
++            const taitTg&,
++            const taitTg&
++        );
++
++
++    // Ostream Operator
++
++        friend Ostream& operator<< <Specie>
++        (
++            Ostream&,
++            const taitTg&
++        );
++
++    // Izracun Entropije
++private:
++
++            //- Solidification interpolation to continuity
++            inline scalar interpolation
++            (
++                 scalar vS
++                ,scalar vM
++                ,scalar p
++                ,scalar T
++            ) const;
++
++
++};
++
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++} // End namespace Foam
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++#include "taitTgI.H"
++
++#ifdef NoRepository
++#   include "taitTg.C"
++#endif
++
++// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
++
++#endif
++
++// ************************************************************************* //
+diff --git a/applications/solvers/multiphase/openInjMoldSim/polymerPVT/taitTgI.H b/applications/solvers/multiphase/openInjMoldSim/polymerPVT/taitTgI.H
+new file mode 100644
+index 0000000..cb46a30
+--- /dev/null
++++ b/applications/solvers/multiphase/openInjMoldSim/polymerPVT/taitTgI.H
+@@ -0,0 +1,441 @@
++/*---------------------------------------------------------------------------*\
++modified from: OpenFOAM-3.0.0/src/thermophysicalModels/specie/transport/sutherland/sutherlandTransportI.H
++  =========                 |
++  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
++   \\    /   O peration     |
++    \\  /    A nd           | Copyright (C) 2012-2015 OpenFOAM Foundation
++     \\/     M anipulation  |
++-------------------------------------------------------------------------------
++License
++    This file is part of OpenFOAM.
++
++    OpenFOAM is free software: you can redistribute it and/or modify it
++    under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    OpenFOAM is distributed in the hope that it will be useful, but WITHOUT
++    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++    for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with OpenFOAM.  If not, see <http://www.gnu.org/licenses/>.
++
++\*---------------------------------------------------------------------------*/
++
++#include "taitTg.H"
++#include "specie.H"
++
++// * * * * * * * * * * * * * Private Member Functions  * * * * * * * * * * * //
++
++template<class Specie>
++inline Foam::taitTg<Specie>::taitTg
++(
++    const Specie& sp,
++    const scalar D2,
++    const scalar D3,
++    const scalar A1,
++    const scalar A2,
++    const scalar tauRlx,
++    const scalar b1m,
++    const scalar b2m,
++    const scalar b3m,
++    const scalar b4m,
++    const scalar b1s,
++    const scalar b2s,
++    const scalar b3s,
++    const scalar b4s,
++    const scalar b5,
++    const scalar b6,
++    const scalar b10
++)
++:
++    Specie(sp),
++    D2_(D2),
++    D3_(D3),
++    A1_(A1),
++    A2_(A2),
++    tauRlx_(tauRlx),
++    b1m_(b1m),
++    b2m_(b2m),
++    b3m_(b3m),
++    b4m_(b4m),
++    b1s_(b1s),
++    b2s_(b2s),
++    b3s_(b3s),
++    b4s_(b4s),
++    b5_(b5),
++    b6_(b6),
++    b10_(b10)
++{}
++
++
++// * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
++
++template<class Specie>
++inline Foam::taitTg<Specie>::taitTg
++(
++    const word& name,
++    const taitTg<Specie>& pf
++)
++:
++    Specie(name, pf),
++    D2_(pf.D2_),
++    D3_(pf.D3_),
++    A1_(pf.A1_),
++    A2_(pf.A2_),
++    tauRlx_(pf.tauRlx_),
++    b1m_(pf.b1m_),
++    b2m_(pf.b2m_),
++    b3m_(pf.b3m_),
++    b4m_(pf.b4m_),
++    b1s_(pf.b1s_),
++    b2s_(pf.b2s_),
++    b3s_(pf.b3s_),
++    b4s_(pf.b4s_),
++    b5_(pf.b5_),
++    b6_(pf.b6_),
++    b10_(pf.b10_)
++{}
++
++
++template<class Specie>
++inline Foam::autoPtr<Foam::taitTg<Specie> >
++Foam::taitTg<Specie>::clone() const
++{
++    return autoPtr<taitTg<Specie> >(new taitTg<Specie>(*this));
++}
++
++
++template<class Specie>
++inline Foam::autoPtr<Foam::taitTg<Specie> >
++Foam::taitTg<Specie>::New(Istream& is)
++{
++    return autoPtr<taitTg<Specie> >(new taitTg<Specie>(is));
++}
++
++
++template<class Specie>
++inline Foam::autoPtr<Foam::taitTg<Specie> >
++Foam::taitTg<Specie>::New
++(
++    const dictionary& dict
++)
++{
++    return autoPtr<taitTg<Specie> >(new taitTg<Specie>(dict));
++}
++
++
++// * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::R() const
++{
++        Info << "POZOR: klic R() v taitTgI.H" << endl; // ce se to pjavi v izpisu simulacije bo treba preveriti, kaj so posledice te funkcije
++    //return R_;
++    return 1;
++}
++
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::rho(scalar p, scalar T) const // mathematica export fim_01_01_E_04_02
++{
++    scalar spec_volS;
++    scalar spec_volM;
++    scalar spec_vol;
++
++    //melt
++     spec_volM = (b1m_+b2m_*(-b5_+T))*(1-C_*log(1+p*pow(b3m_,-1)*exp(b4m_*(-b5_+T))));
++    //solid
++     spec_volS = (b1s_+b2s_*(-b5_+T))*(1-C_*log(1+p*pow(b3s_,-1)*exp(b4s_*(-b5_+T))));
++
++     spec_vol = interpolation(
++          spec_volS
++         ,spec_volM
++         ,p
++         ,T
++     );
++    return 1.0/spec_vol;
++}
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::vg(scalar p, scalar T) const
++{
++    return (b1s_+b2s_*(-b5_+T))*(1-C_*log(1+p*pow(b3s_,-1)*exp(b4s_*(-b5_+T))));
++}
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::veq(scalar p, scalar T) const
++{
++    return scalar(1)/rho(p, T);
++}
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::vfeq(scalar p, scalar T) const
++{
++
++    return veq(p, T) - vg(p, T);
++}
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::tauRlx(scalar p, scalar T) const
++{
++    if(A2_+T-D2_ > VSMALL)
++    {
++        // limit exponent to 40 before exponentiation (returns ~1e17)
++        return exp(
++                min(40,
++                    -(A1_*(T-D2_-D3_*p))/(A2_+T-D2_))
++                ) * tauRlx_;
++    }
++    else
++    {
++        return VGREAT;
++    }
++}
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::cTExp(scalar p, scalar T) const // num. der.
++{
++    scalar spec_volS;
++    scalar spec_volSp;
++    scalar spec_volSm;
++    scalar spec_volM;
++    scalar spec_volMp;
++    scalar spec_volMm;
++    scalar coefThermExp;
++
++    scalar dT = 2.0; //[K]
++
++    //melt
++     spec_volMp = (b1m_+b2m_*(-b5_+T+dT))*(1-C_*log(1+p*pow(b3m_,-1)*exp(b4m_*(-b5_+T+dT))));
++     spec_volMm = (b1m_+b2m_*(-b5_+T-dT))*(1-C_*log(1+p*pow(b3m_,-1)*exp(b4m_*(-b5_+T-dT))));
++     spec_volM  = (b1m_+b2m_*(-b5_+T   ))*(1-C_*log(1+p*pow(b3m_,-1)*exp(b4m_*(-b5_+T   ))));
++    //solid
++     spec_volSp = (b1s_+b2s_*(-b5_+T+dT))*(1-C_*log(1+p*pow(b3s_,-1)*exp(b4s_*(-b5_+T+dT))));
++     spec_volSm = (b1s_+b2s_*(-b5_+T-dT))*(1-C_*log(1+p*pow(b3s_,-1)*exp(b4s_*(-b5_+T-dT))));
++     spec_volS  = (b1s_+b2s_*(-b5_+T   ))*(1-C_*log(1+p*pow(b3s_,-1)*exp(b4s_*(-b5_+T   ))));
++
++     coefThermExp = interpolation( // this eliminates crystallization effect on thermal volume change
++          (spec_volSp-spec_volSm)/(spec_volS*2.0*dT)
++         ,(spec_volMp-spec_volMm)/(spec_volM*2.0*dT)
++         ,p
++         ,T
++     );
++    return coefThermExp;
++}
++
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::H(scalar p, scalar T) const // WQ26 (OpenFOAM 8 interface, as polymerPVT)
++{
++    return 0;
++}
++
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::Cp(scalar p, scalar T) const // WQ26 (OpenFOAM 8 interface, as polymerPVT)
++{
++    return 0;
++}
++
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::S(scalar p, scalar T) const // POZOR - NI TESTIRANO
++{
++    NotImplemented;//kristjan
++
++    return 0.0;
++}
++
++// A (b1m_+b2m_*(T-b5_))
++// B (b3m_*exp(-b4m_*(T-b5_)))
++ 
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::psi(scalar p, scalar T) const
++{
++    if (p < scalar(10.0)) //majhen tlak
++    {
++        Info << "Pozor! Majhen tlak, nevarnost deljenja z 0 v enacbi stanja, funkcija psi. p=" << p << " Pa" << endl;
++    }
++
++    return C_*exp(b4s_*(-b5_+T))*pow(b1s_+b2s_*(-b5_+T),-1)*pow(-1+C_*log(1+p*pow(b3s_,-1)*exp(b4s_*(-b5_+T))),-2)*pow(b3s_+p*exp(b4s_*(-b5_+T)),-1);
++}
++
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::Z(scalar p, scalar T) const
++{
++    Info << "POZOR: Z(p, T) v taitTgI.H" << endl; // ce se to pjavi v izpisu simulacije bo treba preveriti, kaj so posledice te funkcije
++    return 1;
++}
++
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::CpMCv(scalar p, scalar T) const //fim_01_01_I_00_02_cpMcv_01 - MMA generated
++{
++    scalar cpmcvMy;
++    scalar cpmcvMol;
++    scalar Td = b10_; //[K] crystallization range
++    scalar T0 = b5_ + b6_*p; //Tait solidification temperature
++    scalar Tm = T0 - Td; //lower band limit
++
++    if ( T > T0 )//melt
++    {
++        cpmcvMy = T*pow(C_,-1)*exp(-(b4m_*T))*(b3m_*exp(b4m_*b5_)+p*exp(b4m_*T))*pow(b1m_+b2m_*(-b5_+T),-1)*pow(-b2m_+b2m_*C_*log(1+p*pow(b3m_,-1)*exp(b4m_*(-b5_+T)))+b4m_*C_*p*(b1m_+b2m_*(-b5_+T))*exp(b4m_*T)*pow(b3m_*exp(b4m_*b5_)+p*exp(b4m_*T),-1),2);
++    }
++    else if ( T < Tm)//solid
++    {
++        cpmcvMy  = T*pow(C_,-1)*exp(-(b4s_*T))*(b3s_*exp(b4s_*b5_)+p*exp(b4s_*T))*pow(b1s_+b2s_*(-b5_+T),-1)*pow(-b2s_+b2s_*C_*log(1+p*pow(b3s_,-1)*exp(b4s_*(-b5_+T)))+b4s_*C_*p*(b1s_+b2s_*(-b5_+T))*exp(b4s_*T)*pow(b3s_*exp(b4s_*b5_)+p*exp(b4s_*T),-1),2);
++    }
++    else
++    {
++        cpmcvMy = -(T*pow(b10_,-3)*pow(-6*b6_*(b5_+b6_*p-T)*(-b10_+b5_+b6_*p-T)*(b1m_+b2m_*(-b5_+T))*(-1+C_*log(1+p*pow(b3m_,-1)*exp(b4m_*(-b5_+T))))+6*b6_*(b5_+b6_*p-T)*(-b10_+b5_+b6_*p-T)*(b1s_+b2s_*(-b5_+T))*(-1+C_*log(1+p*pow(b3s_,-1)*exp(b4s_*(-b5_+T))))-C_*(b10_+2*(b5_+b6_*p-T))*(b1m_+b2m_*(-b5_+T))*exp(b4m_*T)*pow(b10_-b5_-b6_*p+T,2)*pow(b3m_*exp(b4m_*b5_)+p*exp(b4m_*T),-1)+C_*(-3*b10_+2*(b5_+b6_*p-T))*(b1s_+b2s_*(-b5_+T))*exp(b4s_*T)*pow(b5_+b6_*p-T,2)*pow(b3s_*exp(b4s_*b5_)+p*exp(b4s_*T),-1),-1)*pow(6*(b5_+b6_*p-T)*(-b10_+b5_+b6_*p-T)*(b1m_+b2m_*(-b5_+T))*(-1+C_*log(1+p*pow(b3m_,-1)*exp(b4m_*(-b5_+T))))-6*(b5_+b6_*p-T)*(-b10_+b5_+b6_*p-T)*(b1s_+b2s_*(-b5_+T))*(-1+C_*log(1+p*pow(b3s_,-1)*exp(b4s_*(-b5_+T))))+b2s_*(-3*b10_+2*(b5_+b6_*p-T))*(-1+C_*log(1+p*pow(b3s_,-1)*exp(b4s_*(-b5_+T))))*pow(b5_+b6_*p-T,2)+b2m_*(b10_+2*(b5_+b6_*p-T))*(1-C_*log(1+p*pow(b3m_,-1)*exp(b4m_*(-b5_+T))))*pow(b10_-b5_-b6_*p+T,2)-b4m_*C_*p*(b10_+2*(b5_+b6_*p-T))*(b1m_+b2m_*(-b5_+T))*exp(b4m_*T)*pow(b10_-b5_-b6_*p+T,2)*pow(b3m_*exp(b4m_*b5_)+p*exp(b4m_*T),-1)+b4s_*C_*p*(-3*b10_+2*(b5_+b6_*p-T))*(b1s_+b2s_*(-b5_+T))*exp(b4s_*T)*pow(b5_+b6_*p-T,2)*pow(b3s_*exp(b4s_*b5_)+p*exp(b4s_*T),-1),2));
++    }
++
++     cpmcvMol = cpmcvMy; // WQ26: OpenFOAM 8 works per kg
++    //Info << "cpmcvM[J/(kmol K)]=" << cpmcvMol << " p=" << p << " T=" << T << endl;
++    return cpmcvMol;
++}
++
++template<class Specie>
++inline Foam::scalar Foam::taitTg<Specie>::interpolation(scalar vS ,scalar vM ,scalar p ,scalar T) const
++{
++    scalar Td = b10_; //[K] crystallization range
++    scalar T0 = b5_ + b6_*p; //Tait solidification temperature
++    scalar Tm = T0 - Td; //lower band limit
++
++    if ( T > T0 )//melt
++    {
++        return vM;
++    }
++    else if ( T < Tm)
++    {
++        return vS;
++    }
++    else
++    {
++        scalar var = (T-T0)/b10_;
++        scalar weig = 3.0*pow(var,2) + 2.0*pow(var,3);
++        return (1.0 - weig) * vM + weig * vS;
++    }
++
++}
++// * * * * * * * * * * * * * * * Member Operators  * * * * * * * * * * * * * //
++/*
++template<class Specie>
++inline void Foam::taitTg<Specie>::operator+=
++(
++    const taitTg<Specie>& pf
++)
++{
++    scalar molr1 = this->nMoles();
++
++    Specie::operator+=(pf);
++
++    molr1 /= this->nMoles();
++    scalar molr2 = pf.nMoles()/this->nMoles();
++
++    R_ = 1.0/(molr1/R_ + molr2/pf.R_);
++    rho0_ = molr1*rho0_ + molr2*pf.rho0_;
++}
++
++
++template<class Specie>
++inline void Foam::taitTg<Specie>::operator-=
++(
++    const taitTg<Specie>& pf
++)
++{
++    scalar molr1 = this->nMoles();
++
++    Specie::operator-=(pf);
++
++    molr1 /= this->nMoles();
++    scalar molr2 = pf.nMoles()/this->nMoles();
++
++    R_ = 1.0/(molr1/R_ - molr2/pf.R_);
++    rho0_ = molr1*rho0_ - molr2*pf.rho0_;
++}
++
++
++template<class Specie>
++inline void Foam::taitTg<Specie>::operator*=(const scalar s)
++{
++    Specie::operator*=(s);
++}
++
++
++// * * * * * * * * * * * * * * * Friend Operators  * * * * * * * * * * * * * //
++
++template<class Specie>
++inline Foam::taitTg<Specie> Foam::operator+
++(
++    const taitTg<Specie>& pf1,
++    const taitTg<Specie>& pf2
++)
++{
++    scalar nMoles = pf1.nMoles() + pf2.nMoles();
++    scalar molr1 = pf1.nMoles()/nMoles;
++    scalar molr2 = pf2.nMoles()/nMoles;
++
++    return taitTg<Specie>
++    (
++        static_cast<const Specie&>(pf1)
++      + static_cast<const Specie&>(pf2),
++        1.0/(molr1/pf1.R_ + molr2/pf2.R_),
++        molr1*pf1.rho0_ + molr2*pf2.rho0_
++    );
++}
++
++
++template<class Specie>
++inline Foam::taitTg<Specie> Foam::operator-
++(
++    const taitTg<Specie>& pf1,
++    const taitTg<Specie>& pf2
++)
++{
++    scalar nMoles = pf1.nMoles() + pf2.nMoles();
++    scalar molr1 = pf1.nMoles()/nMoles;
++    scalar molr2 = pf2.nMoles()/nMoles;
++
++    return taitTg<Specie>
++    (
++        static_cast<const Specie&>(pf1)
++      - static_cast<const Specie&>(pf2),
++        1.0/(molr1/pf1.R_ - molr2/pf2.R_),
++        molr1*pf1.rho0_ - molr2*pf2.rho0_
++    );
++}
++
++
++template<class Specie>
++inline Foam::taitTg<Specie> Foam::operator*
++(
++    const scalar s,
++    const taitTg<Specie>& pf
++)
++{
++    return taitTg<Specie>
++    (
++        s*static_cast<const Specie&>(pf),
++        pf.R_,
++        pf.rho0_
++    );
++}
++
++
++template<class Specie>
++inline Foam::taitTg<Specie> Foam::operator==
++(
++    const taitTg<Specie>& pf1,
++    const taitTg<Specie>& pf2
++)
++{
++    return pf2 - pf1;
++}
++*/
++
++// ************************************************************************* //
 diff --git a/applications/solvers/multiphase/openInjMoldSim/wqCorrectPhi.H b/applications/solvers/multiphase/openInjMoldSim/wqCorrectPhi.H
 new file mode 100644
 index 0000000..8391239
