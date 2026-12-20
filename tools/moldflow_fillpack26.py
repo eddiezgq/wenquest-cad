@@ -112,7 +112,17 @@ def main():
     wr("system/blockMeshDict", BLOCKS % (na, nc))
     for f in os.listdir("org0"):
         wr("org0/" + f, rd("org0/" + f).replace("    walls\n", '    "wall.*"\n'))
-    wr("AllRun", rd("AllRun").replace("boundaryField.walls.h", "boundaryField.wallUp.h"))
+    # 保压时出气口封成壁面：原样把壁面的 h 抄给出气口；h(p) 时壁面写出的 h 是逐面的、抄不过去，改成出气口也给 h(p)
+    run = rd("AllRun")
+    old = ('    local buff=$(foamDictionary $1 -entry boundaryField.walls.h -value)\n'
+           '    foamDictionary $1 -entry boundaryField.outlet.h -set "$buff"')
+    assert old in run, "AllRun copy_bcT changed upstream"
+    if name.startswith(("amc", "amr")):
+        new = ('    foamDictionary $1 -entry boundaryField.outlet.h -set "uniform 2.5e3"\n'
+               '    foamDictionary $1 -entry boundaryField.outlet.hpr -set "table ((0 1019.52) (1e8 5383.56))"')
+    else:
+        new = old.replace("boundaryField.walls.h", "boundaryField.wallUp.h")
+    wr("AllRun", run.replace(old, new))
     if name.startswith(("amc", "amr")):
         for f in ("constant/thermophysicalProperties.poly", "constant/cpTable", "constant/solidificationProperties"):
             shutil.copy(os.path.join(a.amc, f), f)
