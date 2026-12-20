@@ -129,6 +129,8 @@ DEFAULTS = {
     "p_max": 150.0,       # MPa（flow 模式的压力上限，超了报短射）
     "end_time": None,     # s；None = flow / time 模式按 1.3 × V/Q，pressure 模式 30 s（充满就停）
     "h_mold": 1250.0,     # W/(m²K)，熔体到模壁的换热系数（openInjMoldSim 算例取值）
+    "mold_compliance": 0.0,  # µm/MPa，模具柔度（细则-对标SW-26）：0 = 刚性；> 0 时开模方向那半模整体外移 柔度 × 该半模壁面平均压力
+    "h_mold_p": False,    # True：模壁换热系数随压力变（Delaunay 等，1020 → 5384 W/m²K（0 → 100 MPa）；OpenFOAM 8 / Windows 版生效）
     "mold_split": None,   # 两半模不同模温：{"axis": "z", "at": 分型面坐标 mm, "T_b": 坐标 > at 那半模的模温 °C}（另一半用 T_mold）
     "gate_r": None,       # mm；None = 1.5 格
     # 浇口 gates、出气口 vents：[(x, y, z[, nx, ny, nz[, r[, cos]]])]，mm；法向朝外（给了就只选和它夹角余弦 ≥ cos（默认 0.9）的面），
@@ -297,6 +299,13 @@ mergeTolerance 1e-6;
                 cs = g[7] if len(g) > 7 else 0.9
                 acts.append(f"    {{ name {nm}; type faceSet; action subset; source normalToFace; sourceInfo {{ normal {vec(g[3:6])}; cos {cs}; }} }}")
             patches.append(f"    {{ name {nm}; patchInfo {{ type {'symmetry' if kind == 'sym' else 'patch'}; }} constructFrom set; set {nm}; }}")
+    if s.get("mold_compliance", 0) > 0 and not s.get("mold_split"):
+        # 模具变形（细则-对标SW-26）只加在开模方向那半模上：没分两半模时按零件包围盒中间分，两半模温一样
+        d = np.abs(np.array(s.get("open_dir") or (0, 0, 1), dtype=float))
+        ax = "xyz"[int(np.argmax(d))]
+        plo, phi_ = _bbox_from_stl(s["stl"])
+        k = "xyz".index(ax)
+        s["mold_split"] = {"axis": ax, "at": float((plo[k] + phi_[k]) / 2), "T_b": s["T_mold"]}
     ms = s.get("mold_split")
     if ms:
         # 两半模不同模温（细则-对标SW-23 冷却接回）：沿开模方向 axis、坐标 > at 的壁面面归“B 半模”（wallsB）
@@ -335,6 +344,11 @@ mergeTolerance 1e-6;
         _write(tp, txt)
     _write_fields(s, case)
     _write_control(s, case)
+    tp = os.path.join(case, "constant", "thermophysicalProperties.poly")
+    if os.path.exists(tp) and re.search(r"^\s*equationOfState\s+taitTg\s*;", open(tp, encoding="utf-8").read(), flags=re.MULTILINE):
+        _add_relaxation(case)
+    if s.get("mold_compliance", 0) > 0:
+        _add_mold_compliance(s, case)
     _write(os.path.join(case, "setup.json"), json.dumps(s, ensure_ascii=False, indent=1))
     _write(os.path.join(case, "Allrun"), ALLRUN.format(np=s["nproc"]))
     os.chmod(os.path.join(case, "Allrun"), 0o755)
@@ -355,7 +369,19 @@ runApplication checkMesh
 mkdir -p 0 && cp 0.orig/* 0/
 runApplication -s C postProcess -func writeCellCentres -time 0
 runApplication -s V postProcess -func writeCellVolumes -time 0
+# 续算前把时间精度设够（细则-对标SW-26 查出的“偶发退出 rc 17”）：时间步很小时 OpenFOAM 会自动多写几位时间目录名
+# （如 1.0109821429），续算时按 controlDict 的 timePrecision 找 1.010982143，找不到就退出
+fixprec() {{
+  local t d
+  t=$(foamListTimes -latestTime 2>/dev/null | tail -n 1)
+  d=$(echo "$t" | tr -d '.' | sed 's/^0*//')
+  case "$t" in *e*|*E*|"") return ;; esac
+  if [ ${{#d}} -gt "$(foamDictionary system/controlDict -entry timePrecision -value)" ]; then
+    foamDictionary system/controlDict -entry timePrecision -set ${{#d}} > /dev/null
+  fi
+}}
 solver() {{
+  fixprec
   if [ {np} -gt 1 ]; then
     rm -rf processor*
     runApplication -s "$1" decomposePar -force || exit 16
@@ -392,6 +418,86 @@ step done
 """
 
 
+# ---------------------------------------------------------------- 细则-对标SW-26：模具变形、比容松弛
+
+FV_SOLVERS_DYM = """
+    pcorrFinal
+    {
+        $pcorr;
+    }
+
+    "cellDisplacement.*"
+    {
+        solver          PCG;
+        preconditioner  DIC;
+        tolerance       1e-08;
+        relTol          0;
+    }
+"""
+FV_SOLVER_VF = """
+    "(vf|vfFinal)"
+    {
+        solver          smoothSolver;
+        smoother        GaussSeidel;
+        tolerance       1e-08;
+        relTol          0;
+    }
+"""
+
+
+def _into_dict(path, key, text):
+    """把 text 插进 OpenFOAM 字典文件里 key 那一节的末尾（花括号配对）。"""
+    with open(path, encoding="utf-8") as f:
+        s = f.read()
+    k = s.index("{", re.search(rf"^{key}\b", s, flags=re.MULTILINE).start())
+    depth = 0
+    for m in range(k, len(s)):
+        depth += {"{": 1, "}": -1}.get(s[m], 0)
+        if depth == 0:
+            break
+    _write(path, s[:m] + text + s[m:])
+
+
+def _add_relaxation(case):
+    """比容松弛材料（状态方程 taitTg，Krebelj 2019）：自由体积 vf 的输运格式和解法。"""
+    _into_dict(os.path.join(case, "system", "fvSchemes"), "divSchemes", "    div(phi,vf)     Gauss upwind;\n")
+    _into_dict(os.path.join(case, "system", "fvSolution"), "solvers", FV_SOLVER_VF)
+
+
+def _add_mold_compliance(s, case):
+    """模具变形：B 半模（开模方向那一侧，wallsB）沿开模方向整体外移 = 柔度 × 壁面平均表压（求解器里的 wqMoldCompliance），
+    网格只沿这一个方向动（displacementComponentLaplacian）。壁面速度跟着墙走（movingWallVelocity）。"""
+    ax = s["mold_split"]["axis"]
+    _write(os.path.join(case, "constant", "dynamicMeshDict"), foam("dictionary", "constant", "dynamicMeshDict", f"""dynamicFvMesh   dynamicMotionSolverFvMesh;
+motionSolverLibs ("libfvMotionSolvers.so");
+motionSolver    displacementComponentLaplacian;
+displacementComponentLaplacianCoeffs {{ component {ax}; diffusivity uniform; applyPointLocation off; }}
+"""))
+    sym = "".join(f"    sym{i} {{ type symmetry; }}\n" for i in range(len(s.get("symmetry", []))))
+    _write(os.path.join(case, "0.orig", "pointDisplacement" + ax), foam("pointScalarField", "0", "pointDisplacement" + ax, f"""dimensions      [0 1 0 0 0 0 0];
+internalField   uniform 0;
+boundaryField
+{{
+    ".*"   {{ type slip; }}
+    walls  {{ type fixedValue; value uniform 0; }}
+    wallsB
+    {{
+        type            wqMoldCompliance;
+        compliance      {s["mold_compliance"] * 1e-12:.9g};   // m/Pa（{s["mold_compliance"]:g} µm/MPa）
+        value           uniform 0;
+    }}
+{sym}}}
+"""))
+    u = os.path.join(case, "0.orig", "U")
+    with open(u, encoding="utf-8") as f:
+        t = f.read()
+    for pn in ("walls", "wallsB"):
+        t = t.replace(f"    {pn}\n    {{\n        type fixedValue;\n        value uniform (0 0 0);\n",
+                      f"    {pn}\n    {{\n        type movingWallVelocity;\n        value uniform (0 0 0);\n")
+    _write(u, t)
+    _into_dict(os.path.join(case, "system", "fvSolution"), "solvers", FV_SOLVERS_DYM)
+
+
 def _bc(walls, inlet, vent, s, extra="", wall_b=None):
     pats = [("walls", walls)] + ([("wallsB", wall_b or walls)] if s.get("mold_split") else [])
     pats += [(f"inlet{i}", inlet[i] if isinstance(inlet, list) else inlet) for i in range(len(s["gates"]))]
@@ -405,7 +511,11 @@ def _wall_T(s, T_mold=None):
     Tm = s["T_mold"] if T_mold is None else T_mold
     return [("type", WALL_BC), ("kappaMethod", "lookup"), ("mode", "coefficient"), ("Ta", f"uniform {Tm + 273.15}"),
             ("h", f"uniform {s['h_mold']}"), ("value", f"uniform {s['T_melt'] + 273.15}"), ("kappa", "mojKappaOut"),
-            ("Qr", "none"), ("relaxation", "1")]
+            ("Qr", "none"), ("relaxation", "1")] + ([("hpr", H_MOLD_P)] if s.get("h_mold_p") else [])
+
+
+# 模壁换热系数随压力（Delaunay、Lenczner、Jarny 等的实测，Krebelj 等 2019 / 2020 的算例用它；Pa → W/(m²K)，线性）
+H_MOLD_P = "table ((0 1019.52) (1e8 5383.56))"
 
 
 def _write_fields(s, case):
@@ -661,6 +771,27 @@ def available():
     if r.returncode == 0 and out and out[0].endswith(("openInjMoldSim", "openInjMoldSim.exe")):
         return True, "OpenFOAM " + (out[-1] if len(out) > 1 else "?")
     return False, (r.stderr or r.stdout or "").strip()[-400:] or f"rc={r.returncode}"
+
+
+def solver_tag():
+    """求解器旁的问渠版本标记（安装脚本写的 openInjMoldSim.wq；旧版没有，返回空串）。wq26 起有模具变形、比容松弛。"""
+    try:
+        import tempfile
+
+        with _plain_dll_search():
+            r = subprocess.run(command(tempfile.gettempdir(), 'cat "$(dirname "$(which openInjMoldSim)")/openInjMoldSim.wq"'),
+                               capture_output=True, text=True, timeout=60, **_no_window())
+        return (r.stdout or "").strip() if r.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def needs_wq26(s):
+    """这个设置要不要 wq26 版求解器（模具变形、比容松弛材料）。"""
+    if s.get("mold_compliance", 0) > 0:
+        return True
+    m = materials().get(s.get("material"), {})
+    return bool(m.get("relaxation"))
 
 
 def _no_window():

@@ -15,6 +15,7 @@ if (-not $have) {
 $sh = (Join-Path $here "setup-moldflow.sh")
 $wslPath = "/mnt/" + $sh.Substring(0, 1).ToLower() + $sh.Substring(2).Replace("\", "/")
 Write-Host "在 $Distro 里装 OpenFOAM 7、编译 openInjMoldSim（几十分钟）……"
-wsl.exe -d $Distro -u root -- bash -c "tr -d '\r' < '$wslPath' > /tmp/wq-setup-moldflow.sh && bash /tmp/wq-setup-moldflow.sh"
+$wslPatch = $wslPath -replace 'setup-moldflow\.sh$', 'openInjMoldSim-of7-wq26.patch'
+wsl.exe -d $Distro -u root -- bash -c "tr -d '\r' < '$wslPath' > /tmp/wq-setup-moldflow.sh && cp '$wslPatch' /tmp/openInjMoldSim-of7-wq26.patch && bash /tmp/wq-setup-moldflow.sh"
 if ($LASTEXITCODE -ne 0) { throw "安装失败（退出码 $LASTEXITCODE）" }
 Write-Host "装好了。回到问渠 CAD，“填充分析”页点“计算”。"

@@ -92,6 +92,8 @@ EXTRA_PROPS = [  # (类型, 名字, 组, 说明, 缺省)；老文件打开时补
     ("App::PropertyFloat", "PackPressure", "Pack", "保压压力 MPa（0 = 切换时浇口压力的 80 %）", 0.0),
     ("App::PropertyFloat", "CoolTime", "Pack", "保压后冷却时间 s", 0.0),
     ("App::PropertyFloat", "EjectTemperature", "Pack", "顶出温度 °C（0 = 不报冷到顶出的时间）", 0.0),
+    ("App::PropertyFloat", "MoldCompliance", "Pack", "模具柔度 µm/MPa（0 = 刚性；参考：Krebelj 实验模具 0.75）：开模方向那半模按 柔度 × 平均压力 外移", 0.0),
+    ("App::PropertyBool", "HeatTransferPressure", "Pack", "模壁换热系数随压力变（Delaunay 等实测，1020 → 5384 W/m²K；OpenFOAM 8 / Windows 版生效）", False),
     ("App::PropertyFloat", "MoldTemperatureB", "Cool", "B 半模（开模方向那一侧）模温 °C（0 = 和模具温度一样）", 0.0),
     ("App::PropertyFloat", "PartingPlane", "Cool", "分型面在开模方向上的坐标 mm（分两半模）", 0.0),
     ("App::PropertyVectorList", "ChannelPoints", "Cool", "水路经过的点（mm）", None),
@@ -306,6 +308,11 @@ def build_setup(fill, cell=None):
                       "T_eject": fill.EjectTemperature or None}
     if fill.MoldTemperatureB and abs(fill.MoldTemperatureB - fill.MoldTemperature) > 0.5:
         kw["mold_split"] = {"axis": open_axis(fill), "at": fill.PartingPlane, "T_b": fill.MoldTemperatureB}
+    if fill.MoldCompliance > 0:  # 细则-对标SW-26：模具变形加在开模方向那半模（按分型面分）
+        kw["mold_compliance"] = fill.MoldCompliance
+        kw.setdefault("mold_split", {"axis": open_axis(fill), "at": fill.PartingPlane, "T_b": fill.MoldTemperature})
+    if fill.HeatTransferPressure:
+        kw["h_mold_p"] = True
     s = MF.make_setup(**kw)
     if MF.estimate(shape.Volume, cell)[0] < 4000:
         s["nproc"] = 1
@@ -319,6 +326,9 @@ def build_setup(fill, cell=None):
 def start(fill, cell=None, on_done=None):
     """写算例、后台开算；每秒看一次进度。返回 Popen。"""
     s, d = build_setup(fill, cell)
+    if MF.needs_wq26(s) and "wq26" not in MF.solver_tag():
+        raise ValueError(tr("模具变形、比容松弛材料要新版求解器（问渠补丁 wq26），现在装的是旧版。请重新运行一次\n{}\n（会自动重编，十几分钟）。",
+                            "Mold compliance / volume-relaxation materials need the new solver (WenQuest patch wq26). Re-run once:\n{}").format(SETUP_PS1))
     MF.write_case(s, d)
     fill.CaseDir = d
     fill.Summary = ""
@@ -846,6 +856,18 @@ def cmd_pack():
             if v is None:
                 return f
             setattr(f, prop, v)
+        # 细则-对标SW-26：模具变形（保压后段压力主要靠它）
+        v = ASK["number"](tr("保压冷却", "Packing / cooling"),
+                          tr("模具柔度（0 = 刚性；参考 0.75）", "Mold compliance (0 = rigid; e.g. 0.75)"), f.MoldCompliance, "µm/MPa")
+        if v is None:
+            return f
+        f.MoldCompliance = max(0.0, v)
+        if f.MoldCompliance > 0:
+            opts = [tr("系数不变", "Constant coefficient"), tr("随压力变（Delaunay 等实测）", "Pressure-dependent (Delaunay et al.)")]
+            c = ASK["choice"](tr("保压冷却", "Packing / cooling"), tr("模壁换热：", "Wall heat transfer:"), opts,
+                              1 if f.HeatTransferPressure else 0)
+            if c is not None:
+                f.HeatTransferPressure = (c == opts[1])
         return f
     return _err(go)
 

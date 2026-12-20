@@ -20,7 +20,8 @@ jobs:
         run: |
           $sh = (Resolve-Path mod\WenQuest\moldflow_setup\setup-moldflow.sh).Path
           $w = "/mnt/" + $sh.Substring(0, 1).ToLower() + $sh.Substring(2).Replace("\", "/")
-          wsl.exe -d Ubuntu -u root -- bash -c "tr -d '\r' < '$w' > /tmp/s.sh && bash /tmp/s.sh"
+          $wp = $w -replace 'setup-moldflow\.sh$', 'openInjMoldSim-of7-wq26.patch'
+          wsl.exe -d Ubuntu -u root -- bash -c "tr -d '\r' < '$w' > /tmp/s.sh && cp '$wp' /tmp/openInjMoldSim-of7-wq26.patch && bash /tmp/s.sh"
           if ($LASTEXITCODE -ne 0) { throw "setup 失败 $LASTEXITCODE" }
       - name: 算直条（中网格，6 格壁厚）
         shell: pwsh

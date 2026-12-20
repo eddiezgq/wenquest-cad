@@ -206,6 +206,11 @@ def test_fill_pack_channels_cool_buttons(tmp_path, _clean):
     f.MoldTemperatureB = f.MoldTemperature + 20
     s, _d = G.build_setup(f)
     assert s["mold_split"] == {"axis": "z", "at": 1.0, "T_b": f.MoldTemperature + 20}
+    # 细则-对标SW-26：模具柔度、换热随压力写进设置（柔度加在开模方向那半模）
+    f.MoldCompliance, f.HeatTransferPressure = 0.75, True
+    s, _d = G.build_setup(f)
+    assert s["mold_compliance"] == 0.75 and s["h_mold_p"] and s["mold_split"]["axis"] == "z"
+    f.MoldCompliance, f.HeatTransferPressure = 0.0, False
     try:
         MC.gmsh_exe(), MC.ccx_exe()
     except RuntimeError:

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: 求解器容器
         run: |
-          cp mod/WenQuest/moldflow_setup/setup-moldflow.sh tools/moldflow/
+          cp mod/WenQuest/moldflow_setup/setup-moldflow.sh mod/WenQuest/moldflow_setup/openInjMoldSim-of7-wq26.patch tools/moldflow/
           docker build -q -t oims:7.1 tools/moldflow
           docker run --rm oims:7.1 bash -c "source /opt/openfoam7/etc/bashrc; which openInjMoldSim"
       - uses: mamba-org/setup-micromamba@v2

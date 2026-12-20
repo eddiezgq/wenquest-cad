@@ -1,0 +1,9 @@
+{
+ "name": "聚苯乙烯 PS（Styron 678E，比容松弛）",
+ "name_en": "Polystyrene PS (Styron 678E, volume relaxation)",
+ "source": "Krebelj, Halilovič, Mole, The cooling rate dependence of the specific volume in amorphous plastic injection molding, Int J Adv Manuf Technol 103 (2019) 1175–1184；参数取自作者公开的算例 openInjMoldDyMSimAmClr v1.0 tutorials/relaxVolume（GPL-3.0，Zenodo 10.5281/zenodo.4308518）：比容随冷却速率松弛（taitTg，松弛时间 2 s、WLF 平移），重新拟合的两域 Tait、比热（线性）、固化参数；粘度 Cross-WLF 同 Vietri 2011；导热表同 openInjMoldSim fill_pack。作者用同一模具实测型腔压力验证（问渠复现见 docs/细则-对标SW-26.md）",
+ "family": "PS",
+ "T_melt_C": 230,
+ "T_mold_C": 50,
+ "relaxation": true
+}

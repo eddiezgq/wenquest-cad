@@ -444,3 +444,72 @@ def test_real_material_cold_mold_fills(tmp_path):
     r = MF.results(case)
     ft = r["summary"]["fill_time_s"]
     assert ft is not None and 1.0 <= ft < 1.1, ft
+
+
+# ---------------------------------------------------------------- 细则-对标SW-26：模具变形、比容松弛
+
+def test_case_files_mold_compliance_and_relaxation(tmp_path):
+    """模具柔度 > 0：开模方向（z）那半模（没分两半模时按包围盒中间分）带 wqMoldCompliance、网格只沿 z 动、壁面速度跟墙走；
+    勾上换热随压力：壁面温度边界带 h(p) 表；比容松弛材料：自由体积 vf 的格式和解法。"""
+    stl = box_stl(str(tmp_path / "b.stl"), 20, 10, 2)
+    s = MF.make_setup(stl=stl, inside=(10.1, 5.1, 1.1), gates=[(0, 5, 1, -1, 0, 0, 3)], cell=0.5, volume=400,
+                      material="ps_styron678e_relax", Q=2.0, mold_compliance=0.75, h_mold_p=True)
+    case = MF.write_case(s, str(tmp_path / "c"))
+    rd = lambda *p: open(os.path.join(case, *p), encoding="utf-8").read()  # noqa: E731
+    assert s["mold_split"] == {"axis": "z", "at": 1.0, "T_b": s["T_mold"]}
+    assert "component z;" in rd("constant", "dynamicMeshDict")
+    pd = rd("0.orig", "pointDisplacementz")
+    assert "wqMoldCompliance" in pd and "compliance      7.5e-13;" in pd
+    u = rd("0.orig", "U")
+    assert u.count("movingWallVelocity") == 2
+    assert '"cellDisplacement.*"' in rd("system", "fvSolution") and '"(vf|vfFinal)"' in rd("system", "fvSolution")
+    assert "div(phi,vf)" in rd("system", "fvSchemes")
+    assert rd("0.orig", "T").count(MF.H_MOLD_P) == 2  # walls、wallsB
+    assert MF.needs_wq26(s)
+    # 缺省：刚性、常数换热、平衡态材料——和原来的算例一样
+    t = MF.make_setup(stl=stl, inside=(10.1, 5.1, 1.1), gates=[(0, 5, 1, -1, 0, 0, 3)], cell=0.5, volume=400, Q=2.0)
+    c2 = MF.write_case(t, str(tmp_path / "d"))
+    assert not os.path.exists(os.path.join(c2, "constant", "dynamicMeshDict"))
+    assert "cellDisplacement" not in open(os.path.join(c2, "system", "fvSolution"), encoding="utf-8").read()
+    assert "hpr" not in open(os.path.join(c2, "0.orig", "T"), encoding="utf-8").read()
+    assert not MF.needs_wq26(t) and t.get("mold_split") is None
+
+
+def _pack_strip(tmp_path, name, material="ps_styron678e", **kw):
+    stl = box_stl(str(tmp_path / (name + ".stl")), 40, 2, 2)
+    s = MF.make_setup(stl=stl, inside=(20.013, 1.011, 1.007), gates=[(0, 1, 1, -1, 0, 0)], vents=[],
+                      cell=MF.cell_size(2.0, "coarse"), volume=160, material=material, T_melt=230.0, T_mold=230.0,
+                      Q=0.16, nproc=1, pack={"stages": [[0.5, 20.0]], "cool": 0.0}, **kw)
+    case = MF.write_case(s, str(tmp_path / name))
+    assert MF.run(case, timeout=3 * 3600) == 0, open(os.path.join(case, "log.wq"), encoding="utf-8", errors="replace").read()[-2000:]
+    return case
+
+
+@need_solver
+def test_mold_compliance_adds_volume(tmp_path):
+    """细则-对标SW-26：等温聚苯乙烯直条（40 × 2 × 2 mm）保压 20 MPa。模具柔度 0.75 µm/MPa 时上半模（z > 1）沿 z 外移
+    d = 柔度 × 上半模壁面平均表压；型腔多出顶面积 × d（40 × 2 mm² × d），装的料也按这个比例多（和刚性模比）。
+    手算：d ≈ 0.75e-12 × 20e6 = 15 µm，多 80 × 0.015 = 1.2 mm³ = 0.75 %。"""
+    rigid = MF.pack_results(_pack_strip(tmp_path, "rigid"))
+    case = _pack_strip(tmp_path, "cpl", mold_compliance=0.75)
+    cpl = MF.pack_results(case)
+    log = "".join(open(os.path.join(case, f), encoding="utf-8", errors="replace").read()
+                  for f in sorted(os.listdir(case)) if f.startswith("log.openInjMoldSim"))
+    import re
+    last = re.findall(r"WQmold t= (\S+) p= (\S+) d= (\S+)", log)[-1]
+    p_gauge, d = float(last[1]), float(last[2])
+    assert abs(d / (0.75e-12 * p_gauge) - 1) < 0.03, (d, p_gauge)  # 壁面位移 = 柔度 × 平均表压（低通滤波已追上）
+    assert 15e6 < p_gauge < 25e6, p_gauge
+    dv = 40 * 2 * d * 1e3 / 160.0  # 多出的体积 / 型腔体积
+    gain = cpl["mass_pack_g"] / rigid["mass_pack_g"] - 1
+    assert abs(gain - dv) < 0.2 * dv, (gain, dv)
+
+
+@need_solver
+def test_relaxation_material_isothermal_pack_matches_tait(tmp_path):
+    """比容松弛材料（Krebelj 2019，taitTg）：料温 = 模温 230 °C，远在玻璃化转变以上，自由体积就是平衡值，
+    保压 20 MPa 后的质量应和两域 Tait 熔体比容算的一样（差 < 2 %，同平衡态材料的保压质量测试）。"""
+    case = _pack_strip(tmp_path, "rlx", material="ps_styron678e_relax")
+    pr = MF.pack_results(case)
+    want = MF.total_volume(case) / MF.tait_v(MF.tait_params(case), 503.15, 20e6) * 1e3
+    assert abs(pr["mass_pack_g"] / want - 1) < 0.02, (pr["mass_pack_g"], want)

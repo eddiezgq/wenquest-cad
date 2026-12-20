@@ -11,7 +11,9 @@ set +u
 # blueCFD 要 WM_OSTYPE=MSwindows、WM_TARGET_ARCH=mingw_w64 才认得系统（默认当成 POSIX，报不支持）
 source "$BRC" WM_OSTYPE=MSwindows WM_MPLIB=MSMPI WM_TARGET_ARCH=mingw_w64 > /dev/null 2>&1
 case "$WM_OPTIONS" in mingw*) ;; *) echo "OpenFOAM 环境没设好：WM_OPTIONS=$WM_OPTIONS"; exit 2;; esac
-if [ -x "$FOAM_USER_APPBIN/openInjMoldSim.exe" ] && [ "$FORCE" != 1 ]; then echo "openInjMoldSim 已装好：$FOAM_USER_APPBIN"; exit 0; fi
+# 版本标记（细则-对标SW-26 起）：旧版没有标记，自动重编
+WQTAG=wq26
+if [ -x "$FOAM_USER_APPBIN/openInjMoldSim.exe" ] && [ "$FORCE" != 1 ] && [ "$(cat "$FOAM_USER_APPBIN/openInjMoldSim.wq" 2>/dev/null)" = "$WQTAG" ]; then echo "openInjMoldSim 已装好：$FOAM_USER_APPBIN（$WQTAG）"; exit 0; fi
 rm -rf "$WORK"
 git clone -q --depth 1 --branch "$REF" https://github.com/krebeljk/openInjMoldSim.git "$WORK" || { echo "拉源码失败"; exit 3; }
 (cd "$WORK" && patch -p1 < "$HERE/openInjMoldSim-of8.patch") > "$WORK/patch.log" 2>&1 || { cat "$WORK/patch.log"; exit 4; }
@@ -20,7 +22,7 @@ cd "$WORK/applications/solvers/multiphase/openInjMoldSim" || exit 5
 # 求解器照 Linux 写的是 X.H：本目录没有 X.H、而 OpenFOAM 的 lnInclude 里有 X.T.H 的，把 #include "X.H" 改成 "X.T.H"
 export LC_ALL=C
 T=$(mktemp -d)
-for d in OpenFOAM finiteVolume meshTools thermophysicalModels/basic thermophysicalModels/specie twoPhaseModels/interfaceProperties twoPhaseModels/twoPhaseMixture MomentumTransportModels/momentumTransportModels MomentumTransportModels/compressible OSspecific/MSwindows; do
+for d in OpenFOAM finiteVolume meshTools dynamicMesh dynamicFvMesh fvMotionSolver thermophysicalModels/basic thermophysicalModels/specie twoPhaseModels/interfaceProperties twoPhaseModels/twoPhaseMixture MomentumTransportModels/momentumTransportModels MomentumTransportModels/compressible OSspecific/MSwindows; do
   ls "$FOAM_SRC/$d/lnInclude" 2>/dev/null | grep '\.T\.H$'
 done | sed 's/\.T\.H$//' | sort -u > "$T/th"
 find . -name '*.[CH]' | sed 's#.*/##; s/\.[CH]$//' | sort -u > "$T/local"
@@ -30,4 +32,5 @@ echo "编译 openInjMoldSim（十几分钟）……"
 wmake > "$WORK/build.log" 2>&1
 if [ ! -x "$FOAM_USER_APPBIN/openInjMoldSim.exe" ]; then grep -n -B2 -A6 "error" "$WORK/build.log" | head -60; tail -20 "$WORK/build.log"; exit 6; fi
 ls -la "$FOAM_USER_APPBIN/openInjMoldSim.exe"
+echo "$WQTAG" > "$FOAM_USER_APPBIN/openInjMoldSim.wq"
 echo "openInjMoldSim 装好了（OpenFOAM $WM_PROJECT_VERSION，blueCFD）"
