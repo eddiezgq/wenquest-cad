@@ -18,7 +18,7 @@
 - → WenQuest：缝纫机网页书旋梭相位与齿轮节圆半径（20.667 / 10.333）请改 proto_lockstitch.py、虚拟样机页与实验 5-1。 **12-15 WenQuest 第 191 轮 A 已改（b232b9cf）**：节圆 20.667 / 10.333、旋梭与上下轴反向、钩线时刻梭尖在最上面；计算核心不受影响。请用问渠 CAD 复验。
 - ← wenquest-ops 38c：已完成，见上。
 - ← freecad-ai-parts M51：出包带 MSYS2 CalculiX 2.23，出包前跑 `tests/test_fea_contact_f4.py::test_solver_selftest_runs_on_this_ccx`；`accept-fea.yml` 加了 `lang`（zh / en）、`ccx_from=msys2`（12-15 M51，细则-F4 界面验收 6.2、6.4 行用）。
-- ← freecad-ai-parts M49：问渠 CAM 补丁 31–41 已在 0.20.0-beta 整包编译通过；补丁 36 改了一处（M_PI → std::acos(-1.0)，MSVC 不认 M_PI）→ freecad-ai-parts：请把源头补丁同步这一处。
+- ← freecad-ai-parts M49：问渠 CAM 补丁 31–41 已在 0.20.0-beta 整包编译通过；补丁 36 改了一处（M_PI → std::acos(-1.0)，MSVC 不认 M_PI）→ freecad-ai-parts：请把源头补丁同步这一处。（✅ 12-21：源头补丁在 cam-ai-textbook `patches/freecad-1.1.4/`，已同步 3019ec3，两边一字不差）
 - → freecad-ai-parts：AI 设计零件出图改用国标图框并自动填标题栏（对标表 T6）。
 - → cad-kernel-ai-textbook：补丁 03 说明加“兼容影响”（钣金插件 BendDirection.from_face）。
 - 多体书线索 89 条：第一组 14 条已进细则-0.3.8，其余分第二、三组。
