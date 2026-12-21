@@ -1364,3 +1364,178 @@ def _ccx_path():
     from test_round19_gui import _ccx
 
     return _ccx()
+
+
+# ---------------------------------------------------------------- 第 6 步：加工（问渠CAM，freecad-ai-parts）
+FAP_DIR = os.environ.get("WQ_FAP_DIR", "")      # 问渠CAM 源码（安装包里随 AI 工作台装好；本机测试指到 freecad-ai-parts）
+
+
+def _cam():
+    import sys
+
+    if FAP_DIR and FAP_DIR not in sys.path:
+        sys.path.insert(0, FAP_DIR)
+    try:
+        from analysis import cam  # noqa: F401
+        from freecad_addon.core import cam_study
+        from freecad_addon.fc import cam_doc
+    except ImportError as e:
+        pytest.skip("没有问渠CAM：%s" % e)
+    return cam_study, cam_doc
+
+
+def _shaft_for_lathe(body):
+    """车削件要轴线沿 Z、过原点，右端 Z 最大（问渠CAM 约定）：上轴 x → z（带轮端在右）。"""
+    import FreeCAD
+
+    sh = body.Shape.copy()
+    sh.rotate(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(0, 1, 0), -90)
+    return sh
+
+
+def test_s6_upper_shaft_turning():
+    """上轴车削（问渠CAM，示例数控车床 EX-LATHE、FANUC）：右端、调头左端两个程序，一夹一顶；切削仿真无过切、
+    车出的轮廓对编程轮廓差 ≤ 0.01 mm；整机仿真通过、出正式程序（未知项逐条确认后写进程序头）。
+    读轮廓时问渠CAM 把轴段量短了（卡点 22）：段长按图纸手填（turn_part 的文字输入，界面里同一个框）。"""
+    S, cam_doc = _cam()
+    doc = new_doc("LS101Cam")
+    body = make_upper_shaft(doc)
+    sh = _shaft_for_lathe(body)
+    ft = cam_doc.turn_features(sh)
+    read = [L for _d, L in ft["segments"]]
+    print("CAM read segments", ft["segments"], "sum", sum(read))
+    assert abs(sum(read) - 297) > 1.0                       # 卡点 22 的现象：圆角、倒角占的长度没算进段长（修好后这行会失败，改成等于）
+    segs = ", ".join("%gx%g" % (d, L) for d, L in SEGS)
+    part = S.turn_part(item="上轴 LS-101", segments=segs, chamfer=CHAMFER, machine="EX-LATHE", kienzle="C45E")
+    d = S.draft(part)
+    st = d["setup"]
+    st["post"] = "fanuc"
+    st["machine_sim"]["chuck"] = {"jaw_len": 15.0, "jaw_d": 80.0}
+    st["tailstock"] = True                                   # Ø16 × 297 细长轴（长径比 19）：一夹一顶（问渠CAM 自己提示的）
+    r = S.run(st)
+    ids = [u["id"] for u in S.unconfirmed(r)]
+    if ids:                                                  # 未知项逐条看过（都列在结果里），确认后再算：写进程序头
+        r = S.run({**st, "ack_unknowns": ids})
+    data = r["data"]
+    print("CAM verdict", data["verdict"], "time", round(data["total_time_s"], 1), "unknowns", data.get("unknowns"))
+    assert data["verdict"] != "error"
+    os.makedirs(OUT, exist_ok=True)
+    progs = []
+    for p in data["programs"]:
+        sim, rel = p["sim"], p["release"]
+        print("CAM prog", p["title"], "sim", sim, "released", bool(rel))
+        assert sim["under_mm"] <= 0.0 + 1e-9                 # 没有过切
+        assert sim["dev_max_mm"] <= 0.01, sim                # 车出的轮廓对编程轮廓
+        assert rel and rel.get("text") and not p.get("not_for_machine")
+        fn = os.path.join(OUT, "LS-101_O%04d_%s.nc" % (p["number"], "right" if "右" in p["title"] else "left"))
+        with open(fn, "w", encoding="utf-8") as f:
+            f.write(rel["text"])
+        progs.append(fn)
+    assert len(progs) == 2
+    # 编程轮廓对零件图：各段直径、台阶位置（距右端）
+    tgt = data["programs"][0]["target"]
+    xs = [0.0]
+    for _d, L in reversed(SEGS):
+        xs.append(xs[-1] + L)
+    steps = sorted({round(-z, 3) for z, _r in tgt if 0.6 < -z < 296})
+    print("CAM target steps from right", steps)
+    assert all(any(abs(s_ - x) < 1e-6 for x in xs) for s_ in steps), (steps, xs)
+    STATS["turn"] = dict(time_s=data["total_time_s"], dev=[p["sim"]["dev_max_mm"] for p in data["programs"]], files=progs)
+
+
+def test_s6_housing_milling():
+    """机壳前轴承座局部铣削（问渠CAM，示例立式加工中心 EX-VMC、FANUC）：毛坯是铸件本身（只铣加工面），
+    轴承孔 Ø32 × 10、通孔 Ø20、M5 柱头孔 × 4、M3 底孔 × 3 从凸台一侧一次装夹；平口钳夹底板两侧。"""
+    S, cam_doc = _cam()
+    from analysis.cam import machines
+    from analysis.cam import tools as TL
+    from freecad_addon.fc import cam_fc
+
+    doc = new_doc("F01Cam")
+    hb = make_housing(doc)
+    shape = hb.Shape.copy()
+    bb = shape.BoundBox
+    print("CAM housing bbox", bb)
+    lib = TL.load()
+    # 示例刀具库没有 Ø16 立铣刀、Ø5.5 / Ø2.5 钻头（卡点 23）：按库里同类示例刀抄一份、只改直径，标“示例（虚构）”——
+    # 和示例库本身一样只作演示；正式加工换成车间自己的刀具库
+    import copy
+    import json
+
+    base = {t["id"]: t for t in lib["tools"]}
+    extra = []
+    for src, nid, dia, num in (("EM10", "EM16", 16.0, 31), ("DR6.6", "DR5.5", 5.5, 32), ("DR6.6", "DR2.5", 2.5, 33)):
+        t = copy.deepcopy(base[src])
+        t.update(id=nid, number=num, diameter_mm=dia, name="Ø%g %s（示例，虚构，按 %s 抄）" % (dia, "立铣刀" if "EM" in src else "钻头", src))
+        if "shank_diameter_mm" in t:
+            t["shank_diameter_mm"] = dia
+        if t.get("holder"):
+            t["holder"]["profile_mm"][0][0] = max(t["holder"]["profile_mm"][0][0], dia / 2 + 2)
+            t["holder"]["profile_mm"][1][0] = t["holder"]["profile_mm"][0][0]
+        t["source"] = {"kind": "example", "ref": "虚构示例（平缝机实战补，按 %s 抄）" % src}
+        extra.append(t)
+    lib = {**lib, "tools": lib["tools"] + extra}
+    os.makedirs(OUT, exist_ok=True)
+    lib_path = os.path.join(OUT, "tools_ls_demo.json")
+    with open(lib_path, "w", encoding="utf-8") as f:
+        json.dump(lib, f, ensure_ascii=False, indent=1)
+    lib = TL.load(lib_path)
+    plan = cam_doc.mill_plan(shape, lib, "K", profile=False, max_rpm=float(machines.get("EX-VMC")["max_rpm"]))
+    # 毛坯 = 铸件（ADR-0286 毛坯模型）：轴承孔、通孔铸成 Ø16 通孔，其余孔不铸、全部实心；底面是铸件面不加工
+    import FreeCAD
+    import Part
+
+    zt = bb.ZMax
+    fill = Part.makeCylinder(HB["bore"] / 2, zt, FreeCAD.Vector(0, 0, 0))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            fill = fill.fuse(Part.makeCylinder(5.0, HB["bt"], FreeCAD.Vector(sx * HB["bolt"][0], sy * HB["bolt"][1], 0)))
+    for k in range(3):
+        a = math.radians(90 + 120 * k)
+        fill = fill.fuse(Part.makeCylinder(1.5, zt, FreeCAD.Vector(HB["pcd"] / 2 * math.cos(a), HB["pcd"] / 2 * math.sin(a), 0)))
+    casting = shape.fuse(fill.common(Part.makeBox(200, 200, zt, FreeCAD.Vector(-100, -100, 0)).common(
+        shape.fuse(fill).removeSplitter()))).removeSplitter()
+    casting = casting.cut(Part.makeCylinder(8.0, zt + 1, FreeCAD.Vector(0, 0, -0.5))).removeSplitter()
+    print("CAM casting volume", casting.Volume, "part", shape.Volume)
+    print("CAM plan ops", [(o.get("type"), o.get("title"), (o.get("tool") or {}).get("id")) for o in plan["ops"]])
+    print("CAM plan notes", plan["notes"])
+    # 工序顺序：问渠CAM 把同轴的 Ø32 沉孔排在 Ø20 螺旋铣孔后面，螺旋铣孔快移下到 Ø32 孔底就扎进还没铣的料里
+    # （整机仿真报“快移撞到工件 9.5 mm”，卡点 24）——像用户在加工树里拖一下，把 Ø32 沉孔挪到 Ø20 前面
+    ops = list(plan["ops"])
+    big = [o for o in ops if o.get("type") == "cbore" and "Ø32" in (o.get("title") or "")]
+    hel = [o for o in ops if o.get("type") == "helix"]
+    if big and hel:
+        ops.remove(big[0])
+        ops.insert(ops.index(hel[0]), big[0])
+    prog, stock = cam_fc.program(shape, ops, stock_shape=casting)
+    print("CAM stock", stock)
+    lengths = {o["tool"]["id"]: 120.0 for o in plan["ops"]}
+    ms = {"work_offset_mm": [0.0, 0.0, 40.0], "fixtures": S.vise_jaws(stock, 8, jaw_t=3.0, parallel_h=20.0), "tool_library": lib_path,   # 垫铁 3 mm 薄板：让开四角 M5 通孔 "tool_library": lib_path,
+          "tools": {str(o["number"]): {"tool": o["tool"]["id"], "length_mm": lengths[o["tool"]["id"]]} for o in ops}}
+    from freecad_addon.fc import cam_objects as CO
+
+    stock = {**stock, "top_triangles": CO._part_triangles(casting, zt)}   # 界面里“毛坯模型”同样这样传（cam_objects）
+    setup = {"mode": "program", "machine": "EX-VMC", "item": "机壳前轴承座局部 F-01", "kienzle": "GJL250", "program": prog,
+             "stock": stock, "machine_sim": ms, "post": "fanuc", "target_triangles": CO._part_triangles(shape, zt)}
+    r = S.run(setup)
+    ids = [u["id"] for u in S.unconfirmed(r)]
+    if ids:
+        r = S.run({**setup, "ack_unknowns": ids})
+    data = r["data"]
+    print("CAM mill verdict", data["verdict"], "time", round(data["total_time_s"], 1), "unknowns", data.get("unknowns"))
+    assert data["verdict"] != "error"
+    p = data["programs"][0]
+    sim = p["sim"]
+    print("CAM mill sim", sim, [(c["level"], c["text"][:120]) for c in p["checks"] if c["level"] in ("error", "warn")])
+    assert sim["over_cells"] == 0                            # 没有过切
+    # 残留最多 0.751 mm：三个 M3 盲孔底。钻头钻出 118° 锥底，模型孔底是平的——Ø2.5 的钻尖高 1.25 / tan59° = 0.751，正好对上；
+    # 不是少铣（254 格 × 0.204² ≈ 10.6 mm²，三个 Ø2.5 孔底共 14.7 mm²，格子落在孔边上的不算）
+    assert abs(sim["dev_max_mm"] - 1.25 / math.tan(math.radians(59))) < 0.01 and sim["under_cells"] < 360, sim
+    rel = p["release"]
+    assert rel and rel.get("text") and not p.get("not_for_machine")
+    fn = os.path.join(OUT, "F-01_O%04d_mill.nc" % p["number"])
+    with open(fn, "w", encoding="utf-8") as f:
+        f.write(rel["text"])
+    kinds = [o.get("type") for o in ops]
+    assert kinds.count("drill") == 2 and "helix" in kinds and kinds.count("cbore") == 2 and "pocket" in kinds, kinds
+    STATS["mill"] = dict(time_s=data["total_time_s"], ops=[(o.get("type"), o["tool"]["id"]) for o in ops], file=fn, sim=sim)
