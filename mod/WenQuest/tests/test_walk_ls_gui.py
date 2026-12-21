@@ -7,6 +7,8 @@
 中心距 55、厚 6、上端凸台 R8 孔 Ø6.6、下端凸台 R5.5 孔 Ø4.8、杆身 14 → 8 的梯形。
 机壳前轴承座局部 F-01（示意）：书里机壳只有外形，本轮按 6201（Ø32 × 10）配一个铸造轴承座——底板 70 × 50 × 10、凸台 Ø44 高 18
 （拔模 1°、根部圆角 R2）、轴承孔 Ø32 深 10 + 通孔 Ø20、两条筋厚 4、底板 4 个 GB/T 152.3 M5 柱头孔、凸台端面 3 个 M3 螺纹孔装轴承盖。
+针杆曲柄盘（示意）：照虚拟样机 upper_shaft() 的盘 R22 × 9、平衡块半圆环 R13–30（在销的对面）、曲柄销 Ø6.4 在 R15.5、
+伸出 9；轴孔 Ø10，M4 紧定螺钉（ISO 4027 锥端，即 GB/T 78）径向顶在上轴铣平面上。
 书里没写、本轮按国标补的工艺结构标“示意”：两端和 Ø10 → Ø12 台阶倒角 C0.5（GB/T 6403.4）、两处紧定螺钉平面深 0.5。"""
 
 import math
@@ -381,3 +383,81 @@ def test_s1_bearing_housing():
         assert abs(math.hypot(c.x, c.y) - HB["pcd"] / 2) < 1e-6 and abs(f.BoundBox.ZLength - 6) < 1e-6
     _shot("s1_bearing_housing")
     _save(doc, "F-01_bearing_seat")
+
+
+# ---------------------------------------------------------------- 针杆曲柄盘（示意）
+CR = dict(r=22.0, t=9.0, cw_in=13.0, cw_out=30.0, pin_d=6.4, pin_r=15.5, pin_l=9.0, bore=10.0)
+
+
+def _yz(body):
+    return [f for f in body.Origin.OriginFeatures if f.Role == "YZ_Plane"][0]
+
+
+def make_crank(doc):
+    """曲柄盘：轴线 = x（与上轴一致），盘在局部 x 0..9；曲柄销朝 −x 伸出、在 +y；平衡块在 −y；M4 螺纹孔沿 +z 打到轴孔。"""
+    import Part
+    from FreeCAD import Placement, Rotation, Vector
+
+    c = CR
+    body = doc.addObject("PartDesign::Body", "Crank")
+    body.Label = "针杆曲柄盘（示意）"
+
+    def sk_yz(name, x=0.0):
+        sk = body.newObject("Sketcher::SketchObject", name)
+        sk.AttachmentSupport = (_yz(body), [""])
+        sk.MapMode = "FlatFace"
+        if x:
+            sk.AttachmentOffset = Placement(Vector(0, 0, x), Rotation())
+        return sk
+
+    # YZ 草图：草图 x = 世界 y，草图 y = 世界 z，法向 = 世界 +x
+    sk = sk_yz("SkDisc")
+    sk.addGeometry(Part.Circle(Vector(0, 0, 0), Vector(0, 0, 1), c["r"]))
+    disc = body.newObject("PartDesign::Pad", "Disc")
+    disc.Profile, disc.Length = sk, c["t"]
+    sk2 = sk_yz("SkCounterweight")
+    # 半圆环在世界 −y 一侧：草图 x < 0
+    a, b = c["cw_in"], c["cw_out"]
+    sk2.addGeometry(Part.ArcOfCircle(Part.Circle(Vector(0, 0, 0), Vector(0, 0, 1), b), math.pi / 2, 3 * math.pi / 2))
+    sk2.addGeometry(Part.LineSegment(Vector(0, -b, 0), Vector(0, -a, 0)))
+    sk2.addGeometry(Part.ArcOfCircle(Part.Circle(Vector(0, 0, 0), Vector(0, 0, 1), a), math.pi / 2, 3 * math.pi / 2))
+    sk2.addGeometry(Part.LineSegment(Vector(0, a, 0), Vector(0, b, 0)))
+    cw = body.newObject("PartDesign::Pad", "Counterweight")
+    cw.Profile, cw.Length = sk2, c["t"]
+    sk3 = sk_yz("SkPin")
+    sk3.addGeometry(Part.Circle(Vector(c["pin_r"], 0, 0), Vector(0, 0, 1), c["pin_d"] / 2))
+    pin = body.newObject("PartDesign::Pad", "Pin")
+    pin.Profile, pin.Length, pin.Reversed = sk3, c["pin_l"], True
+    sk4 = sk_yz("SkBore", c["t"])
+    sk4.addGeometry(Part.Circle(Vector(0, 0, 0), Vector(0, 0, 1), c["bore"] / 2))
+    bore = body.newObject("PartDesign::Pocket", "Bore")
+    bore.Profile, bore.Type = sk4, "ThroughAll"
+    doc.recompute()
+    # M4 紧定螺钉孔：XY 草图抬到 z = r，孔沿 −z 打到轴孔（深 r − 5 + 1）
+    from wenquest import holes
+
+    sk5 = _sketch(body, "SkSetScrew", c["r"])
+    sk5.addGeometry(Part.Circle(Vector(c["t"] / 2, 0, 0), Vector(0, 0, 1), 2.0))
+    h = body.newObject("PartDesign::Hole", "SetScrewHole")
+    h.Profile = sk5
+    h.ThreadType = "ISOMetricProfile"
+    h.ThreadSize = holes.coarse_name("M4")
+    h.Threaded = True
+    h.Depth = c["r"] - c["bore"] / 2 + 1
+    doc.recompute()
+    return body
+
+
+def test_s1_crank():
+    """曲柄盘：曲柄销中心在 R15.5（= 书里曲柄半径 r）、销径 6.4，轴孔 Ø10，M4 螺纹孔通到轴孔，一整块实体。"""
+    doc = new_doc("Crank")
+    body = make_crank(doc)
+    bad = [(o.Name, o.getStatusString()) for o in body.Group if not o.isValid()]
+    assert not bad, bad
+    sh = body.Shape
+    assert len(sh.Solids) == 1
+    pin = [f for f in sh.Faces if f.Surface.TypeId == "Part::GeomCylinder" and abs(2 * f.Surface.Radius - CR["pin_d"]) < 1e-6]
+    assert pin and abs(math.hypot(pin[0].Surface.Center.y, pin[0].Surface.Center.z) - CR["pin_r"]) < 1e-6
+    assert any(f.Surface.TypeId == "Part::GeomCylinder" and abs(2 * f.Surface.Radius - 10) < 1e-6 for f in sh.Faces)
+    _shot("s1_crank")
+    _save(doc, "crank_disc")
