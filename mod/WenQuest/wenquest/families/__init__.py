@@ -173,8 +173,8 @@ def check(parts):
         for b in names[i + 1:]:
             if parts[a].distToShape(parts[b])[0] > 1e-3:
                 continue
-            try:
-                v = parts[a].common(parts[b]).Volume
+            try:  # 两个方向各算一次取小的：OCC 偶尔把薄壳的一圈错判成“在里面”，只在一个方向上出现
+                v = min(parts[a].common(parts[b]).Volume, parts[b].common(parts[a]).Volume)
             except Exception:
                 v = float("inf")
             if v > CHECK_OVERLAP_MM3:

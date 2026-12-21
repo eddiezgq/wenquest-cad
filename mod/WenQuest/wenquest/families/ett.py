@@ -24,6 +24,9 @@ SUB = {"spigot": ("len_per_id", "len_min_mm", "len_max_mm", "tip_od_per_id"),
                  "channel_d_mm")}
 ISO5356_D_MM, ISO5356_AT_MM, ISO5356_TAPER = 15.47, 10.0, 1 / 40.0
 LUER_TAPER = 0.06
+# 套囊内壁和管外壁之间的粘接间隙（整个套囊外移这么多，套囊直径大 0.04 mm）：截面插值在颈部最多凹进约 13 µm，
+# 间隙小于这个就会和管身互相穿透（细则第五节）
+BOND_GAP_MM = 0.02
 LOOKS = {"Tube": ("glass_tinted", (0.84, 0.92, 0.97)), "Cuff": ("glass_tinted", (0.90, 0.95, 0.99)),
          "InflationLine": ("glass_tinted", (0.84, 0.92, 0.97)), "PilotBalloon": ("glass_tinted", (0.90, 0.95, 0.99)),
          "Connector": ("plastic_glossy", (0.86, 0.87, 0.86)), "Valve": ("plastic_glossy", (0.06, 0.28, 0.66))}
@@ -241,37 +244,24 @@ def _cuff(Part, frame, arc, pipe, tube, R, OD, CD, CT, s_a, s_b):
         ps.makeSolid()
         return ps.shape()
 
-    outer = shell(r_out)
+    g = BOND_GAP_MM
+    cuff = shell(lambda s_: r_out(s_) + g).cut(shell(lambda s_: r_out(s_) - CT + g))
 
     def good(sh):
         try:
             sh.check(True)
         except Exception:
             return False
-        return len(sh.Solids) == 1 and sh.common(tube).Volume <= 0.05
+        return len(sh.Solids) == 1
 
-    # 内壁和管外壁留粘接间隙（0.5 µm 起）。截面插值偶尔让颈部凹进管身，按代价从小到大试：
-    # ① 加大间隙重做；② 按管身去掉细条；③ 用管外壁圆管去切（带模糊容差，小规格才用得上；大规格很慢，放最后）
-    cuffs = [outer.cut(shell(lambda s_, g=gap: max(OD / 2 + g, r_out(s_) - CT))) for gap in (0.0005, 0.005, 0.02)]
-    for c in cuffs:
-        if good(c):
-            return c
-    for c in cuffs:
+    if not good(cuff):  # 少见：布尔运算出了坏面，按管身再切一刀
         try:
-            cb = c.cut(tube).removeSplitter()
+            cb = cuff.cut(tube).removeSplitter()
+            if good(cb):
+                return cb
         except Exception:
-            continue
-        if good(cb):
-            return cb
-    tool = pipe(arc(s_a - 1, s_b + 1, R), OD / 2)
-    for fz in (None, 1e-4, 1e-3, 5e-3):
-        try:
-            tr = (cuffs[0].cut(tool) if fz is None else cuffs[0].cut([tool], fz)).removeSplitter()
-        except Exception:
-            continue
-        if good(tr):
-            return tr
-    return cuffs[0]  # 都不行就交出原样，由 check() 报出来，不插入
+            pass
+    return cuff
 
 
 def _connector(fam, Part, V, App, end_frame, Ls, r_base, r_tip, r_bore):

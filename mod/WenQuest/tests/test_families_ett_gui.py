@@ -10,6 +10,19 @@ from fcutil import close_all, new_doc
 
 pytestmark = pytest.mark.gui
 DEMO = os.path.join(os.path.dirname(__file__), "data", "enterprise_demo")
+# 生成几何和语言无关，又要一两分钟：CI 的界面测试跑中文、英文、小屏三遍，几何只在中文那遍算
+geometry = pytest.mark.skipif(os.environ.get("WQ_LANG", "").startswith("English"),
+                              reason="几何和语言无关，只在中文那遍算")
+_BUILT = {}
+
+
+def _build(fam, size, variant):
+    from wenquest import families as F
+
+    key = (size, variant)
+    if key not in _BUILT:
+        _BUILT[key] = F.build(fam, size, variant, use_cache=False)
+    return _BUILT[key]
 
 
 @pytest.fixture(autouse=True)
@@ -42,11 +55,10 @@ def _frame(meta, s):
     return V(R * math.sin(th), R - R * math.cos(th), 0), V(math.cos(th), math.sin(th), 0)
 
 
+@geometry
 @pytest.mark.parametrize("size", [4.0, 8.0])
 def test_cuffed_sizes_valid_and_match_table(lib, size):
-    from wenquest import families as F
-
-    parts, meta = F.build(lib, size, "cuffed", use_cache=False)
+    parts, meta = _build(lib, size, "cuffed")
     assert set(parts) == {"Tube", "Cuff", "Connector", "InflationLine", "PilotBalloon", "Valve"}
     assert meta["check"]["ok"], meta["check"]
     row = lib.row(size)
@@ -59,20 +71,19 @@ def test_cuffed_sizes_valid_and_match_table(lib, size):
     assert abs(meta["eye_area"] / meta["lumen_area"] - 0.85) < 1e-9  # 演示表 eye_area_ratio
 
 
+@geometry
 def test_eye_die_rule_and_uncuffed(lib):
-    from wenquest import families as F
-
-    parts, meta = F.build(lib, 9.0, "uncuffed", use_cache=False)
+    parts, meta = _build(lib, 9.0, "uncuffed")
     assert set(parts) == {"Tube", "Connector"} and meta["check"]["ok"]
     assert meta["eye_die_id"] == 8.0  # 演示表：9 号用 8 号的墨菲孔模具
     assert meta["eye_area"] / meta["lumen_area"] < 0.85
 
 
+@geometry
 def test_connector_iso5356_taper(lib):
-    from wenquest import families as F
     from wenquest.families import ett
 
-    parts, meta = F.build(lib, 4.0, "uncuffed", use_cache=False)
+    parts, meta = _build(lib, 9.0, "uncuffed")
     con = parts["Connector"]
     cone = [f for f in con.Faces if f.Surface.__class__.__name__ == "Cone" and f.Surface.Radius > 7]
     assert cone, "机器端锥面"
@@ -80,6 +91,7 @@ def test_connector_iso5356_taper(lib):
     assert abs(math.tan(math.radians(abs(half))) * 2 - ett.ISO5356_TAPER) < 1e-6  # 1:40（直径）
 
 
+@geometry
 def test_insert_and_cache(lib):
     from wenquest import families as F
 
@@ -90,3 +102,14 @@ def test_insert_and_cache(lib):
     assert all(getattr(o, "WQAppearance", "") for o in grp.Group)
     _p, meta = F.build(lib, 4.0, "cuffed")
     assert meta["from_cache"] and meta["check"]["ok"]
+
+
+def test_dialog_lists_enterprise_family(lib):
+    from wenquest import stdparts
+
+    if not stdparts.available():
+        pytest.skip("没带紧固件插件（WQ_ADDONS）")
+    typs = [t for t, _n in stdparts.standards("enterprise")]
+    assert typs == [stdparts.FAM + "DEMO-ETT"]
+    assert stdparts.sizes(typs[0]) == ["4", "8", "9"]
+    assert len(stdparts.lengths(typs[0], "8")) == 2  # 型式：带囊 / 无囊
