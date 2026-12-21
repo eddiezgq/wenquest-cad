@@ -1685,3 +1685,183 @@ def test_s7_decal_on_planar_extrusion_face():
     pts, tris, uvs, nors = decal.mesh(dc)
     assert len(pts) == 4 and all(abs(p.y) < 0.02 for p in pts)          # 贴在 y = 0 的面上（离面 0.01）
     assert abs((pts[1] - pts[0]).Length - 40.0) < 1e-6
+
+
+# ---------------------------------------------------------------- 第 8 步：交付包
+PKG_FILES = {   # 交付包里的文件：(放进哪个文件夹, 说明)
+    "LS-101_upper_shaft.FCStd": ("1_零件 Parts", "上轴 LS-101 / upper shaft"),
+    "N-02_needle_rod.FCStd": ("1_零件 Parts", "针杆连杆 N-02 / needle rod"),
+    "crank_disc.FCStd": ("1_零件 Parts", "曲柄盘 LS-102 / crank disc"),
+    "F-01_bearing_seat.FCStd": ("1_零件 Parts", "机壳前轴承座局部 F-01 / bearing seat"),
+    "upper_shaft_assembly.FCStd": ("2_装配 Assembly", "上轴部件 LS-100（关节可转）/ upper shaft assembly"),
+    "LS-101_上轴.pdf": ("3_图纸 Drawings", "上轴零件图 / part drawing"),
+    "LS-101_上轴.dxf": ("3_图纸 Drawings", "上轴零件图 DXF（无偏差，卡点 16）/ part drawing DXF"),
+    "LS-101_drawing.FCStd": ("3_图纸 Drawings", "零件图源文件 / drawing source"),
+    "LS-100_上轴部件.pdf": ("3_图纸 Drawings", "装配图 / assembly drawing"),
+    "LS-100_assembly_drawing.FCStd": ("3_图纸 Drawings", "装配图源文件 / drawing source"),
+    "LS-101_O1001_right.nc": ("5_加工 NC", "上轴车削 右端（示例车床，FANUC）/ turning, right end"),
+    "LS-101_O1002_left.nc": ("5_加工 NC", "上轴车削 调头左端 / turning, left end"),
+    "F-01_O6001_mill.nc": ("5_加工 NC", "轴承座铣削（示例加工中心，FANUC）/ bearing seat milling"),
+    "tools_ls_demo.json": ("5_加工 NC", "示例刀具库（虚构）/ demo tool library (fictional)"),
+    "WQ-LS_render.png": ("6_渲染 Render", "WQ-LS 整机产品图 / product render"),
+}
+STEP_OF = {"LS-101_upper_shaft.FCStd": "LS-101_上轴.step", "N-02_needle_rod.FCStd": "N-02_针杆连杆.step",
+           "crank_disc.FCStd": "LS-102_曲柄盘.step", "F-01_bearing_seat.FCStd": "F-01_轴承座.step",
+           "upper_shaft_assembly.FCStd": "LS-100_上轴部件.step"}
+
+
+def _solids_of(doc):
+    """文档里要导出的形体：实体（Body）的结果；装配时取装配体整体。"""
+    asm = [o for o in doc.Objects if o.TypeId == "Assembly::AssemblyObject"]
+    if asm:
+        return [asm[0]]
+    bodies = [o for o in doc.Objects if o.TypeId == "PartDesign::Body"]
+    return bodies[-1:] if bodies else [o for o in doc.Objects if hasattr(o, "Shape") and o.Shape.Solids][-1:]
+
+
+def test_s8_delivery_package():
+    """交付包：零件 / 装配 FCStd 与 STEP、图纸 PDF / DXF、明细表 Excel、分析报告、G 代码、渲染图、说明；
+    逐个打开查：FCStd 能打开、重算无错；STEP 读回体积对原件（≤ 0.01 %）；Excel 能读、行数对；G 代码有程序头。"""
+    import shutil
+    import zipfile
+
+    import FreeCAD
+    import Import
+    import Part
+
+    missing = [f for f in PKG_FILES if not os.path.exists(os.path.join(OUT, f))]
+    if missing:
+        pytest.skip("前面几步的产出还没有：%s（先跑 test_s1…s7）" % missing)
+    pkg = os.path.join(OUT, "LS-walk-delivery")
+    shutil.rmtree(pkg, ignore_errors=True)
+    rows = []
+    for f, (sub, what) in PKG_FILES.items():
+        os.makedirs(os.path.join(pkg, sub), exist_ok=True)
+        shutil.copy2(os.path.join(OUT, f), os.path.join(pkg, sub, f))
+        rows.append((sub, f, what))
+    # STEP：每个零件、上轴部件各一个；读回比体积
+    vols = {}
+    for f, step in STEP_OF.items():
+        doc = FreeCAD.openDocument(os.path.join(OUT, f), True)
+        doc.recompute()
+        bad = [o.Name for o in doc.Objects if hasattr(o, "isValid") and not o.isValid()
+               and o.TypeId.startswith(("PartDesign", "Part::"))]
+        assert not bad, (f, bad)
+        objs = _solids_of(doc)
+        sub = PKG_FILES[f][0]
+        path = os.path.join(pkg, sub, step)
+        Import.export(objs, path)
+        v0 = sum(s.Volume for o in objs for s in o.Shape.Solids)
+        v1 = sum(s.Volume for s in Part.read(path).Solids)
+        assert v0 > 0 and abs(v1 - v0) / v0 < 1e-4, (f, v0, v1)
+        vols[step] = v0
+        rows.append((sub, step, "STEP（%.0f mm³）" % v0))
+        FreeCAD.closeDocument(doc.Name)
+    # 明细表 Excel（和装配图上的明细栏同一份数据）
+    from wenquest import bom
+
+    doc = FreeCAD.openDocument(os.path.join(OUT, "LS-100_assembly_drawing.FCStd"), True)
+    asm = bom.assembly_of(doc)
+    brows = bom.rows_of(asm)
+    FreeCAD.closeDocument(doc.Name)
+    try:
+        import openpyxl
+    except ImportError:
+        openpyxl = None
+    xlsx = os.path.join(pkg, "4_明细表 BOM", "LS-100_明细表.xlsx")
+    os.makedirs(os.path.dirname(xlsx), exist_ok=True)
+    head = ["序号 No.", "代号 Code", "名称 Name", "数量 Qty", "材料 Material", "单件质量 kg", "总计 kg", "备注 Note"]
+    if openpyxl is not None:
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "LS-100"
+        ws.append(head)
+        for r in brows:
+            ws.append([r["no"], r["code"], r["name"], r["qty"], r["material"],
+                       float(r["unit"]) if r["unit"] else None, float(r["total"]) if r["total"] else None, r["note"]])
+        for col, wd in zip("ABCDEFGH", (8, 16, 22, 8, 14, 12, 10, 12)):
+            ws.column_dimensions[col].width = wd
+        wb.save(xlsx)
+        assert openpyxl.load_workbook(xlsx).active.max_row == len(brows) + 1
+    else:                                                    # 没有 openpyxl 时出 CSV（Excel 能直接打开）
+        import csv
+
+        xlsx = xlsx[:-5] + ".csv"
+        with open(xlsx, "w", newline="", encoding="utf-8-sig") as fh:
+            w = csv.writer(fh)
+            w.writerow(head)
+            for r in brows:
+                w.writerow([r["no"], r["code"], r["name"], r["qty"], r["material"], r["unit"], r["total"], r["note"]])
+    rows.append(("4_明细表 BOM", os.path.basename(xlsx), "明细表 %d 行 / BOM" % len(brows)))
+    # G 代码：有程序头、示例机床标记
+    for f in ("LS-101_O1001_right.nc", "LS-101_O1002_left.nc", "F-01_O6001_mill.nc"):
+        text = open(os.path.join(OUT, f), encoding="utf-8").read()
+        assert text.startswith("%") and "WENQUEST CAM" in text and "EXAMPLE MACHINE" in text and text.rstrip().endswith("%"), f
+    # 分析报告、说明
+    rep = os.path.join(pkg, "分析报告 Analysis.md")
+    with open(rep, "w", encoding="utf-8") as fh:
+        fh.write(ANALYSIS_MD)
+    with open(os.path.join(pkg, "README.md"), "w", encoding="utf-8") as fh:
+        fh.write(README_HEAD)
+        fh.write("| 文件夹 Folder | 文件 File | 内容 Contents |\n| --- | --- | --- |\n")
+        for sub, f, what in rows:
+            fh.write("| %s | %s | %s |\n" % (sub, f, what))
+        fh.write(README_TAIL)
+    z = os.path.join(OUT, "LS-walk-delivery.zip")
+    if os.path.exists(z):
+        os.remove(z)
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+        for root, _d, files in os.walk(pkg):
+            for f in files:
+                p = os.path.join(root, f)
+                zf.write(p, os.path.relpath(p, OUT))
+    with zipfile.ZipFile(z) as zf:
+        names = zf.namelist()
+        assert zf.testzip() is None
+    print("PKG", z, os.path.getsize(z), len(names), "files")
+    assert len(names) == len(PKG_FILES) + len(STEP_OF) + 3
+
+
+README_HEAD = """# 平缝机上轴部件 · 问渠 CAD 全流程实战交付包 / Lockstitch upper-shaft unit — WenQuest CAD end-to-end delivery
+
+一个工程师拿到《机械设计》33.11 的上轴 LS-101，在问渠 CAD 里从草图一路做到加工程序和产品图的全部产出。
+Everything an engineer produced in WenQuest CAD for the LS-101 upper shaft of *Machine Design* 33.11 — from sketches to NC programs and a product render.
+
+- 打开 FCStd 用问渠 CAD（或 FreeCAD 1.1）；STEP 任何 CAD 都能读；图纸看 PDF（DXF 没有上下偏差，见卡点 16）。
+  Open FCStd with WenQuest CAD (or FreeCAD 1.1); STEP opens in any CAD; read drawings from the PDF (the DXF lacks tolerances).
+- **G 代码是示例机床、示例刀具库编的，参数虚构，不能直接上机床**；换成自己的机床、刀具重算。
+  **NC programs were made for a fictional example machine and tool library — do not run them on a real machine**; recompute with your own machine and tools.
+- 装配里的紧定螺钉是紧固件插件（Fasteners）对象：问渠 CAD 自带；纯 FreeCAD 没装插件时它显示不出来，看 STEP 即可。
+  The set screw in the assembly is a Fasteners add-on object (bundled with WenQuest CAD); in plain FreeCAD without the add-on, use the STEP.
+- 只有上轴写了材料（45 钢，书里给的）和重量；其余零件书里没给材料，明细表空着，不编。
+  Only the shaft has a material (C45, from the book) and mass; other materials are not given in the book and are left blank.
+- 数据出处：尺寸、载荷取自《机械设计》33.11；轴承尺寸 GB/T 276；配合 GB/T 1800 / GB/T 275；标“示意”的是书里没给、按常用值取的。
+  Sources: dimensions and loads from *Machine Design* 33.11; bearing GB/T 276; fits GB/T 1800 / GB/T 275; items marked “示意 (indicative)” are common values where the book gives none.
+
+"""
+README_TAIL = """
+详细过程、26 个卡点及修法见 wenquest-cad 仓库 `docs/细则-平缝机全流程实战.md`。
+Full record and the 26 issues found (with fixes) are in `docs/细则-平缝机全流程实战.md` of the wenquest-cad repository.
+"""
+ANALYSIS_MD = """# 分析报告 / Analysis report — 上轴 LS-101
+
+## 1 有限元（CalculiX，二阶四面体，约 11.6 万节点）/ FEA
+| 项目 Item | 问渠 CAD | 对照 Reference | 差 Diff |
+| --- | --- | --- | --- |
+| 轴身 x = 60 表面弯曲应力 / bending stress at x = 60 | 14.37 MPa | 梁理论 M/W 14.40 MPa | −0.2 % |
+| 一阶固有频率 / 1st natural frequency | 626.7 Hz | 阶梯梁（E 210 GPa、ρ 7800）635.6 Hz | −1.4 % |
+| 最大等效应力 / peak von Mises | 91.6 MPa @ 截面 I（Ø10→Ø12 圆角，x = 21.7） | 名义 47.5 MPa → Kt ≈ 1.93 | — |
+
+载荷：5000 r/min 上止点曲柄力 424.17 N（33.11），加在曲柄座外圆；支承：两个轴承位中点一圈棱边铰支、轴向限一点。
+Load: crank force 424.17 N at TDC, 5000 r/min (33.11) on the crank seat; supports: hinge rings at the two bearing mid-planes, one point fixed axially.
+
+## 2 加工仿真（问渠CAM）/ Machining simulation
+| 程序 Program | 机床 Machine | 时间 Time | 结果 Result |
+| --- | --- | --- | --- |
+| O1001 / O1002 上轴车削 | 示例数控车床（虚构），一夹一顶 | 90 s | 无过切，车出轮廓对编程轮廓 0.0005 mm |
+| O6001 轴承座铣削 | 示例立式加工中心（虚构），平口钳 | 260 s | 无过切；残留只在 M3 盲孔钻尖锥底 0.751 mm（= 1.25 / tan59°） |
+
+## 3 装配 / Assembly
+上轴部件 7 种零件：转动 0–176° 曲柄销始终在 R15.5 圆上；干涉只有已知三处（螺纹名义重叠；虚拟样机针杆与连杆同平面——教材模型问题，已报 WenQuest）。
+Seven part types; crank turns 0–176° with the pin on the R15.5 circle; interferences only at the three known spots.
+"""
