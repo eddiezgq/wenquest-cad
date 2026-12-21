@@ -1902,7 +1902,11 @@ def enterprise_ett():
     from wenquest import stdparts
 
     try:
-        src = os.path.join(os.path.dirname(stdparts.__file__), "..", "tests", "data", "enterprise_demo")
+        # 装好的问渠 CAD 里不带 tests：演示表从检出的仓库（本脚本在 kit/tools）取
+        here = os.path.dirname(os.path.abspath(__file__))
+        src = [p for p in (os.path.join(here, "..", "mod", "WenQuest", "tests", "data", "enterprise_demo"),
+                           os.path.join(os.path.dirname(stdparts.__file__), "..", "tests", "data", "enterprise_demo"))
+               if os.path.isdir(p)][0]
         lib = os.path.join(tempfile.mkdtemp(), "lib")
         shutil.copytree(src, lib)
         os.environ["WQ_ENTERPRISE_LIB"] = lib
