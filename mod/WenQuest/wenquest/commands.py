@@ -73,7 +73,17 @@ class RestoreDefaults:
     def Activated(self):
         done = defaults.apply(FreeCAD.ParamGet, defaults.set_shortcut_freecad, force=True)
         _apply_navigation_now()
+        _apply_units_now(done)
         FreeCAD.Console.PrintMessage(tr("已恢复：", "Restored: ") + ", ".join(done) + "\n")
+
+
+def _apply_units_now(done):
+    """单位制参数只在下次启动时读：写了就当场切过去（否则第一次打开的工程图偏差还是按 µm 印）。"""
+    if "UserSchema" in done:
+        try:
+            FreeCAD.Units.setSchema(FreeCAD.ParamGet(defaults.UNITS).GetInt("UserSchema", 0))
+        except Exception:
+            pass
 
 
 def _apply_navigation_now():
@@ -421,4 +431,5 @@ def first_run():
     done = defaults.apply(FreeCAD.ParamGet, defaults.set_shortcut_freecad)
     if old == 0:  # 老用户升级只补新项，不动他的导航方式
         _apply_navigation_now()
+    _apply_units_now(done)
     return done

@@ -43,7 +43,8 @@ def test_first_run_writes_solidworks_defaults():
     done = defaults.apply(p, lambda c, k: keys.setdefault(c, k) is not None)
     assert p(defaults.GENERAL)["AutoloadModule"] == WORKBENCH
     assert p(defaults.VIEW)["NavigationStyle"] == "Gui::SolidWorksNavigationStyle"
-    assert p(defaults.UNITS)["UserSchema"] == 0
+    assert p(defaults.UNITS)["UserSchema"] == 6                      # mm 显示（0.005 不变成 5 µm）
+    assert p(defaults.TD_STANDARDS)["LineStandard"] == 2             # ISO 128 线型
     assert keys["Std_ViewFront"] == "Ctrl+1" and keys["Std_AlignToSelection"] == "Ctrl+8"
     assert keys["WQ_ViewOrientation"] == "Space"
     assert p(PARAM_PATH)["DefaultsVersion"] == defaults.VERSION
@@ -191,17 +192,27 @@ def test_gb_title_block_fields_are_editable_and_autofilled():
 
 
 def test_upgrading_from_version_1_only_adds_the_new_items():
-    """老用户（第 1 版缺省已写）升级：只补第 2、3 版新加的项，他自己改过的旧设置不动。"""
+    """老用户（第 1 版缺省已写）升级：只补第 2–4 版新加的项，他自己改过的旧设置不动。"""
     p = FakeParams()
     p(PARAM_PATH)["DefaultsVersion"] = 1
     p(defaults.VIEW)["NavigationStyle"] = "Gui::BlenderNavigationStyle"
     keys = {}
     done = defaults.apply(p, lambda c, k: keys.setdefault(c, k) is not None)
-    assert done == ["SyncView", "SketchEdgeColor", "FullyConstraintElementColor", "SketchVertexColor"] and keys == {}
+    assert done == ["SyncView", "SketchEdgeColor", "FullyConstraintElementColor", "SketchVertexColor",
+                    "UserSchema", "LineStandard", "CenterLineStyle"] and keys == {}
     assert p(defaults.TREEVIEW)["SyncView"] is False
     assert p(defaults.VIEW)["NavigationStyle"] == "Gui::BlenderNavigationStyle"
     assert p(PARAM_PATH)["DefaultsVersion"] == defaults.VERSION
     assert defaults.apply(p, None) == []
+
+
+def test_upgrading_from_version_3_sets_mm_display_and_iso_lines():
+    """第 4 版（平缝机实战卡点 10、11）：公差 0.005 按 mm 显示、工程图线型 ISO 128。"""
+    p = FakeParams()
+    p(PARAM_PATH)["DefaultsVersion"] = 3
+    p(defaults.UNITS)["UserSchema"] = 0
+    assert defaults.apply(p, None) == ["UserSchema", "LineStandard", "CenterLineStyle"]
+    assert (p(defaults.UNITS)["UserSchema"], p(defaults.TD_STANDARDS)["LineStandard"], p(defaults.TD_DECOR)["CenterLineStyle"]) == (6, 2, 4)
 
 
 def test_new_install_turns_off_tree_view_sync():
@@ -238,7 +249,7 @@ def test_upgrading_from_version_2_sets_solidworks_sketch_colours():
     p(PARAM_PATH)["DefaultsVersion"] = 2
     p(defaults.TREEVIEW)["SyncView"] = True  # 用户自己改回来的
     done = defaults.apply(p, None)
-    assert done == ["SketchEdgeColor", "FullyConstraintElementColor", "SketchVertexColor"]
+    assert done == ["SketchEdgeColor", "FullyConstraintElementColor", "SketchVertexColor", "UserSchema", "LineStandard", "CenterLineStyle"]
     assert p(defaults.VIEW)["SketchEdgeColor"] == 0x0000FFFF and p(defaults.VIEW)["FullyConstraintElementColor"] == 0x000000FF
     assert p(defaults.TREEVIEW)["SyncView"] is True
 

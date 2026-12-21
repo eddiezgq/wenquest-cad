@@ -680,3 +680,423 @@ def test_s3_upper_assembly_turns():
     doc.recompute()
     asm.solve()
     _shot("s3_upper_assembly_90deg")
+
+
+# ---------------------------------------------------------------- 第 4 步：上轴零件图（A3 国标图框）
+# 公差取值：轴承位 Ø12j5——GB/T 275 深沟球轴承、正常负荷、轴径 ≤ 18 取 j5（GB/T 1800.2：j5 在 10–18 为 +0.005 / −0.003）；
+# 轴承位圆柱度 0.003、轴肩端面圆跳动 0.008——GB/T 275 表 7（0 级轴承、10–18 档）；Ø10h6（0 / −0.009）是曲柄、带轮座的设计取值；
+# 粗糙度 Ra0.8（轴承位）、Ra1.6（其余配合面）为示意（GB/T 275 表 8 公开资料读不全，待核）。
+FITS = {12: ("j5", 0.005, -0.003), 10: ("h6", 0.0, -0.009)}
+
+
+def _vertex_at(view, x, y, tol=1e-3):
+    i = 0
+    while True:
+        try:
+            v = view.getVertexByIndex(i)
+        except Exception:
+            v = None
+        if v is None:
+            if i > 400:
+                break
+            i += 1
+            continue
+        if abs(v.Point.x - x) < tol and abs(v.Point.y - y) < tol:
+            return "Vertex%d" % i
+        i += 1
+    raise LookupError((view.Name, x, y))
+
+
+def _material(name):
+    import Materials
+
+    mm = Materials.MaterialManager()
+    for uuid, m in mm.Materials.items():
+        if m.Name == name:
+            return mm.getMaterial(uuid)
+    raise LookupError(name)
+
+
+def _vertex_low(view, x, tol=1e-3):
+    """视图里 x 处、轴下沿最低的那个顶点（段界：端面、台阶）。"""
+    best = None
+    for i in range(400):
+        try:
+            p = view.getVertexByIndex(i)
+        except Exception:
+            continue
+        if p is not None and abs(p.Point.x - x) < tol and (best is None or p.Point.y < best[1]):
+            best = (i, p.Point.y)
+    if best is None:
+        raise LookupError((view.Name, x))
+    return "Vertex%d" % best[0]
+
+
+def _edge_where(view, pred):
+    for i in range(400):
+        try:
+            e = view.getEdgeByIndex(i)
+        except Exception:
+            continue
+        if e is not None and pred(e):
+            return "Edge%d" % i
+    raise LookupError(view.Name)
+
+
+def _dim(view, typ, refs, fmt, over=None, under=None, name="Dim"):
+    doc = view.Document
+    d = doc.addObject("TechDraw::DrawViewDimension", name)
+    d.Type = typ
+    d.References2D = [(view, refs)]
+    d.MeasureType = "Projected"
+    view.findParentPage().addView(d)
+    d.FormatSpec = fmt
+    if over is not None:
+        # 和 FreeCAD“孔轴配合”命令写法一样（它的表里没有 j5，卡点 9，只能手填偏差）
+        d.EqualTolerance = False
+        d.OverTolerance, d.UnderTolerance = over, under
+        d.FormatSpecOverTolerance = _tol_fmt(over)
+        d.FormatSpecUnderTolerance = _tol_fmt(under)
+    doc.recompute()
+    return d
+
+
+def make_shaft_drawing(doc, body):
+    """主视图 1:1（轴线水平、铣平面朝上）+ A-A 移出断面（曲柄座平面）；尺寸、公差、基准、形位公差、粗糙度、技术要求、标题栏。"""
+    import FreeCAD
+    import TechDraw  # noqa: F401
+
+    # 问渠缺省第 4 版（卡点 10、11 的修法）：mm 显示、ISO 128 线型。服务器上是新装，启动时已写；本机测试环境照样补一次
+    from wenquest import commands as _cmds
+    from wenquest import defaults as _defs
+
+    _cmds._apply_units_now(_defs.apply(FreeCAD.ParamGet, None))
+    assert FreeCAD.Units.getSchema() == 6
+
+    from wenquest import custprops, drawing, gdt, newdoc
+
+    custprops.set_text(body, Description="上轴", PartNumber="LS-101")
+    body.ShapeMaterial = _material("Steel-1C45")            # 卡点 10：材料库没有国标牌号“45”，只能选等同的欧标 1C45
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    v = doc.addObject("TechDraw::DrawViewPart", "Main")
+    page.addView(v)
+    v.Source = [body]
+    v.Direction, v.XDirection = FreeCAD.Vector(0, -1, 0), FreeCAD.Vector(1, 0, 0)
+    v.ScaleType, v.Scale = "Custom", 1.0
+    v.X, v.Y = 205.0, 200.0
+    doc.recompute()
+    pump(0.5)
+    half = sum(L for _d, L in SEGS) / 2                      # 视图坐标原点在轴的中点
+    xs = [-half]
+    for _d_, L in SEGS:
+        xs.append(xs[-1] + L)                              # 段界：0、22、32、247、257、297（相对轴端）
+    dims = {}
+    # 总长、链式长度（下方一排）
+    lx = {k: _vertex_low(v, x) for k, x in enumerate(xs)}
+    dims["L297"] = _dim(v, "DistanceX", [lx[0], lx[5]], "%.0f", name="L297")
+    dims["L297"].X, dims["L297"].Y = 0.0, -34.0            # 界面里拖到轮廓下面：总长在外、分段在里（GB/T 4458.4）
+    for k, (a, b) in enumerate(((0, 1), (1, 2), (3, 4), (4, 5))):
+        dims["L%d" % k] = _dim(v, "DistanceX", [lx[a], lx[b]], "%.0f", name="L%d" % k)
+        dims["L%d" % k].X, dims["L%d" % k].Y = (xs[a] + xs[b]) / 2, -22.0
+    # 直径（带配合代号与偏差）
+    # 曲柄座 Ø10 段上面被铣平面占了（2–20），左边又挤着剖切符号和跳动框：Ø10h6 标到 A-A 断面上（见下）
+    for nm, x, d in (("D_brg1", xs[1] + 7.5, 12), ("D_body", 0.0, 16),
+                     ("D_brg2", xs[3] + 5, 12), ("D_pulley", xs[4] + 12, 10)):
+        top = _edge_where(v, lambda e, x=x, r=d / 2: e.Curve.TypeId == "Part::GeomLine" and abs(e.Vertexes[0].Point.y - r) < 1e-6
+                          and min(e.Vertexes[0].Point.x, e.Vertexes[-1].Point.x) < x < max(e.Vertexes[0].Point.x, e.Vertexes[-1].Point.x))
+        bot = _edge_where(v, lambda e, x=x, r=d / 2: e.Curve.TypeId == "Part::GeomLine" and abs(e.Vertexes[0].Point.y + r) < 1e-6
+                          and min(e.Vertexes[0].Point.x, e.Vertexes[-1].Point.x) < x < max(e.Vertexes[0].Point.x, e.Vertexes[-1].Point.x))
+        fit = FITS.get(d)
+        fmt = "⌀%.0f" + (fit[0] if fit else "")
+        dims[nm] = _dim(v, "DistanceY", [top, bot], fmt, *(fit[1:] if fit else (None, None)), name=nm)
+        dims[nm].X, dims[nm].Y = x, 22.0                   # 尺寸线落在该段上、数字拖到轮廓上方
+    # 基准、形位公差（GB/T 275 表 7）
+    brg1_bot = dims["D_brg1"].References2D[0][1][1]
+    brg2_bot = dims["D_brg2"].References2D[0][1][1]
+    syms = [gdt.add_datum(v, brg1_bot, "A"), gdt.add_datum(v, brg2_bot, "B")]
+    syms.append(gdt.add_tolerance(v, dims["D_brg1"].References2D[0][1][0], "cylindricity", "0.003", offset=(18.0, 30.0)))
+    syms.append(gdt.add_tolerance(v, dims["D_brg2"].References2D[0][1][0], "cylindricity", "0.003", offset=(40.0, 30.0)))
+    # 轴肩端面（Ø16 两端的台阶面）对 A-B 的轴向圆跳动 0.008
+    for x0, off in ((xs[2], (30.0, 24.0)), (xs[3], (30.0, 14.0))):   # 左边的框再往上挪，让开剖切符号
+        sh = _edge_where(v, lambda e, x0=x0: abs(e.Vertexes[0].Point.x - x0) < 1e-6 and abs(e.Vertexes[-1].Point.x - x0) < 1e-6
+                         and abs(abs(e.Vertexes[0].Point.y) - 8) < 1e-6)
+        syms.append(gdt.add_tolerance(v, sh, "circular_runout", "0.008", datums=("A-B",), offset=off))
+    # A-A 移出断面：曲柄座铣平面中部（距轴端 11），按 GB/T 4458.6 画在剖切位置下方
+    sec = doc.addObject("TechDraw::DrawViewSection", "SectionA")
+    page.addView(sec)
+    sec.BaseView, sec.Source = v, [body]
+    sec.SectionNormal = FreeCAD.Vector(-1, 0, 0)
+    sec.Direction = FreeCAD.Vector(-1, 0, 0)
+    sec.XDirection = FreeCAD.Vector(0, -1, 0)               # 视线 −x、水平 −y：断面图里上方是 z（铣平面朝上）
+    sec.SectionOrigin = FreeCAD.Vector(11, 0, 0)
+    sec.SectionSymbol = "A"
+    sec.ScaleType, sec.Scale = "Custom", 2.0               # 小断面放大 2:1 才看得清
+    sec.X, sec.Y = 70.0, 135.0
+    doc.recompute()
+    pump(0.5)
+    # FreeCAD 的剖视图把剖切面后面看得见的 Ø12、Ø16 轮廓也画上了（GB/T 4458.6 叫“剖视”）；移出断面只画切到的那块。
+    # TechDraw 没有“只画断面”的开关（卡点 12）：照用户能做的办法——零件 → 截面切一片，单独出视图再打剖面线；
+    # 剖视图本身留着（藏起来）只为主视图上的剖切符号“A ↔ A”
+    import Part
+
+    face = Part.Face(Part.Wire(body.Shape.slice(FreeCAD.Vector(1, 0, 0), 11.0)[0]))
+    slice_ = doc.addObject("Part::Feature", "SliceA")
+    slice_.Shape = face
+    slice_.Visibility = False
+    cut = doc.addObject("TechDraw::DrawViewPart", "CutA")
+    page.addView(cut)
+    cut.Source = [slice_]
+    cut.Direction, cut.XDirection = sec.Direction, sec.XDirection
+    cut.ScaleType, cut.Scale = "Custom", 2.0
+    cut.X, cut.Y = sec.X, sec.Y
+    sec.X = -400.0                                         # 藏到图框外（Visibility=False 会连剖切符号一起藏掉）
+    doc.recompute()
+    doc.recompute()
+    pump(0.5)
+    sec = cut
+    # 断面里铣平面到对面圆周 9.5：圆的最低点不是顶点，加一个装饰点（卡点 12）
+    import FreeCAD as _F
+
+    # 视图原点在这片截面图形的中心，不在轴线上：用截面里唯一那条直线（铣平面）反推轴线位置
+    flat = _edge_where(sec, lambda e: e.Curve.TypeId == "Part::GeomLine")
+    cz = 4.5 - sec.getEdgeByIndex(int(flat[4:])).Vertexes[0].Point.y
+    cv = sec.makeCosmeticVertex(_F.Vector(0, -5.0 - cz, 0))
+    dims["Flat"] = _dim(sec, "DistanceY", [flat, "Vertex%d" % _cosmetic_index(sec, cv)], "%.1f", name="Flat")
+    dims["Flat"].X = 22.0                                  # 数字挪出圆外
+    # 剖面线：45° 细实线、间距 1.2（图上 2.4），GB/T 4457.5 金属。只有截面一片的视图 TechDraw 认不出“面”，
+    # 剖面线（SVG 的、几何的都试了）挂不上（卡点 12）：按圆 r5、铣平面 z=4.5 算出每条线的两端，画成装饰线
+    import math as _m
+
+    step = 1.2 * _m.sqrt(2)
+    k = -7.0
+    while k < 7.0:
+        disc = 50.0 - k * k
+        if disc > 0:
+            x1, x2 = (-k - _m.sqrt(disc)) / 2, (-k + _m.sqrt(disc)) / 2
+            x2 = min(x2, 4.5 - k)
+            if x2 - x1 > 0.05:
+                sec.makeCosmeticLine(_F.Vector(x1, x1 + k - cz, 0), _F.Vector(x2, x2 + k - cz, 0), 1, 0.18)
+        k += step
+    doc.recompute()
+    # 断面里的 Ø10h6：截面那段圆弧（断面视图还多画了后面 Ø12、Ø16 的圆，卡点 12）——挑半径最小的
+    arcs = [(i, e) for i in range(200) for e in [_edge_or_none(sec, i)]
+            if e is not None and "Circle" in e.Curve.TypeId and e.Curve.Radius > 1.0]
+    i_arc = min(arcs, key=lambda t: t[1].Curve.Radius)[0]
+    dims["D_crank"] = _dim(sec, "Diameter", ["Edge%d" % i_arc], "⌀%.0f" + FITS[10][0], *FITS[10][1:], name="D_crank")
+    dims["D_crank"].X, dims["D_crank"].Y = -27.0, 20.0
+    dims["Flat"].X, dims["Flat"].Y = 12.0, 0.0
+    import FreeCAD as _F  # noqa: F811
+
+    # 轴线（细点画线，GB/T 4457.4 / ISO 128 04 号线），两端伸出轮廓 3 mm。FreeCAD 的“两线中心线”只盖住所选两条线、
+    # 伸出量两头对称，“两点中心线”画成竖线；装饰线的线型 Python 设不了（卡点 11）：按国标尺寸一段段画（长划 18、间隔 2.5、点 0.5）
+    _chain(v, (-(half + 3.0), 0.0), (half + 3.0, 0.0), 1.0)
+    # 断面的十字中心线：只有截面这一片时“面中心线”命令报错（卡点 11），同样画两条装饰线，伸出圆 2 mm
+    for a, b in (((-7.0, -cz), (7.0, -cz)), ((0.0, -cz - 7.0), (0.0, -cz + 7.0))):
+        _chain(sec, a, b, 2.0, dash=5.0)                   # 小圆的十字线：长划短一些，交点落在长划上
+    # 表面粗糙度（GB/T 131）：两轴承座 Ra0.8、曲柄座和带轮座 Ra1.6，其余 Ra3.2 写在标题栏上方。
+    # 取值是课程设计常用值（示意）：GB/T 275 表 8 公开渠道读不到原表
+    # 轴承座两边紧挨 Ø16 台阶，符号放不下：按 GB/T 131-2006 标在 Ø12 尺寸线上（转 90°，从右读）
+    # 带轮座同理（右边轮廓上是跳动框）
+    finishes = [_finish(v, "Ra0.8", 0, 0), _finish(v, "Ra0.8", 0, 0), _finish(v, "Ra1.6", 0, 0), _finish(v, "Ra1.6", 0, 0)]
+    for f, nm in zip(finishes[:2] + finishes[3:], ("D_brg1", "D_brg2", "D_pulley")):
+        dims[nm].Y = 44.0                                  # 数字再往上拖，腾出尺寸线
+        _put_tip(f, (float(dims[nm].X) + 5.0, 15.0), 90.0)  # 尺寸数字在线的左边约 5 mm，尖端顶到尺寸线上
+    # 曲柄座 Ø10：主视图上面是铣平面、左边是剖切符号，放不下——在 A-A 断面上用带箭头的指引线引出（GB/T 131-2006 6.2）
+    lead = doc.addObject("TechDraw::DrawLeaderLine", "FinishLeader")
+    page.addView(lead)
+    lead.LeaderParent = sec
+    r45 = 5.0 * 0.7071                                     # 圆弧左下 45° 那一点（零件 mm；指引线的坐标跟着视图比例 2:1 放大）
+    lead.X, lead.Y = -r45, -r45 - cz
+    lead.WayPoints = [_F.Vector(0, 0, 0), _F.Vector(-4, 4, 0), _F.Vector(-28, 4, 0)]   # 折点 y 向下为正（Qt 坐标，卡点 15）
+    doc.recompute()
+    finishes[2].Owner = sec
+    # 指引线起点跟着视图比例放大、折点不放大（卡点 15）；横线在 x −11…−35、y = 2(−r45−cz)−4（图纸 mm）
+    _put_tip(finishes[2], (2 * -r45 - 26.0, 2 * (-r45 - cz) - 4.0))
+    rest = _finish(v, "Ra3.2", 0, 0)                       # 其余表面：标题栏附近（GB/T 131-2006 6.4）
+    _put_tip(rest, (185.0, -115.0))
+    # 断面上方“A-A 2:1”（TechDraw 剖视图自带的标签不按国标写，卡点 12）
+    cap = doc.addObject("TechDraw::DrawViewAnnotation", "SectionCaption")
+    cap.Text = ["A-A  2:1"]
+    page.addView(cap)
+    cap.X, cap.Y = float(sec.X), float(sec.Y) + 22.0
+    # 技术要求
+    note = doc.addObject("TechDraw::DrawViewAnnotation", "TechReq")
+    note.Text = ["技术要求", "1. 调质处理 220～250 HBW（45 钢，《机械设计》33.11）。", "2. 未注倒角 C0.5；台阶圆角 R0.5。",
+                 "3. 未注尺寸公差按 GB/T 1804-m。", "4. 紧定螺钉平面深 0.5（示意）。"]
+    page.addView(note)
+    note.X, note.Y = 115.0, 80.0
+    for a in (note, cap):                                   # 中文统一一种字体（缺省 osifont 没有汉字，逐字回退成两种字形，卡点 13）
+        a.Font = _cjk_font()
+        a.TextSize = 3.5
+    doc.recompute()
+    drawing.autofill_title_block(page)
+    doc.recompute()
+    return page, v, dims, syms + finishes + [rest]
+
+
+FIN_SCALE = 2.0            # 对话框出的符号字高约 1.8 mm；放大 2 倍到 3.5 号字（GB/T 131 附录：h = 3.5）
+FIN_TIP = (-12.6, -6.4)     # 符号尖端相对符号中心（mm，放大后，未旋转）：SVG 150×64 px，尖端在 (12, 64)
+
+
+def _put_tip(sym, tip, rot=0.0):
+    """把粗糙度符号的尖端放到 tip（视图坐标），rot=90 时符号从右往左读、尖端朝右（标在竖直尺寸线上）。"""
+    import math as _m
+
+    dx, dy = FIN_TIP
+    c, s_ = _m.cos(_m.radians(rot)), _m.sin(_m.radians(rot))
+    ox, oy = c * dx - s_ * dy, s_ * dx + c * dy
+    sym.ScaleType, sym.Scale, sym.Rotation = "Custom", FIN_SCALE, rot
+    sym.X, sym.Y = tip[0] - ox, tip[1] - oy
+    sym.Document.recompute()
+
+
+def _finish(view, ra, x, y):
+    """像用户一样：选视图 → 命令区“表面粗糙度” → 下拉框挑 Ra → 确定；再拖到 (x, y)。"""
+    import FreeCADGui as Gui
+    from PySide import QtGui
+    from test_round15b_gui import _click, _task_ok
+
+    W = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+    doc = view.Document
+    before = {o.Name for o in doc.Objects}
+    def ra_combos():
+        out = []
+        for w in W.QApplication.allWidgets():
+            try:
+                if isinstance(w, W.QComboBox) and any(w.itemText(i).startswith("Ra") for i in range(w.count())):
+                    out.append(w)
+            except RuntimeError:
+                pass
+        return out
+
+    try:
+        import shiboken6 as _sb
+    except ImportError:
+        import shiboken2 as _sb
+
+    def key(w):
+        return _sb.getCppPointer(w)[0]                 # Python 包装的 id 会被复用，认 C++ 地址
+
+    old = {key(w) for w in ra_combos()}
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, view.Name)
+    _click("annotate", "TechDraw_SurfaceFinishSymbols")
+    pump(1.0)
+    assert Gui.Control.activeDialog()
+    combos = [w for w in ra_combos() if key(w) not in old]   # 上一个对话框的下拉框还没销毁：只认新的；第一个是 Ra 上限
+    cb = combos[0]
+    cb.setCurrentIndex([i for i in range(cb.count()) if cb.itemText(i).replace(" ", "").replace(",", ".") == ra][0])
+    pump(0.3)
+    _task_ok()
+    pump(4.0)                                      # 问渠命令区把写法改成 ISO 的“Ra 0,8”
+    sym = [o for o in doc.Objects if o.Name not in before and o.TypeId == "TechDraw::DrawViewSymbol"][0]
+    sym.X, sym.Y = x, y
+    doc.recompute()
+    return sym
+
+
+def _chain(view, a, b, scale, dash=18.0, gap=2.5, dot=0.5):
+    """细点画线：图纸上长划 dash、间隔 gap、点 dot（mm）；a、b 是视图坐标（零件 mm），scale 是视图比例。
+    两头都是长划，中点落在长划中间。"""
+    import math as _m
+
+    import FreeCAD as _F
+
+    L = _m.hypot(b[0] - a[0], b[1] - a[1]) * scale        # 图纸长度
+    period = dash + 2 * gap + dot
+    n = max(1, round((L - dash) / period))
+    d = (L - n * (2 * gap + dot)) / (n + 1)               # 把长划拉匀，正好铺满
+    ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L          # 每图纸 mm 对应的零件坐标增量
+    t = 0.0
+    for k in range(2 * n + 1):
+        seg = d if k % 2 == 0 else dot
+        if k % 2 == 1:
+            t += gap
+        p1 = _F.Vector(a[0] + ux * t, a[1] + uy * t, 0)
+        p2 = _F.Vector(a[0] + ux * (t + seg), a[1] + uy * (t + seg), 0)
+        view.makeCosmeticLine(p1, p2, 1, 0.25)
+        t += seg + (gap if k % 2 == 1 else 0.0)
+    view.Document.recompute()
+
+
+def _tol_fmt(t):
+    # 和 FreeCAD“孔轴配合”命令（TaskHoleShaftFit.py）一字不差；单位制是“标准”时 0.005 mm 印成“+5”，问渠缺省第 4 版改成 mm 后正常（卡点 10）
+    return "(+%-0.6w)" if t > 0 else ("(%-0.6w)" if t < 0 else "( %-0.6w)")
+
+
+def _cjk_font():
+    """有仿宋用仿宋（GB/T 14691 长仿宋体；Windows 自带 FangSong），没有就用 Noto Sans CJK SC。"""
+    try:
+        from PySide import QtGui
+
+        fams = set(QtGui.QFontDatabase().families()) if hasattr(QtGui, "QFontDatabase") else set()
+    except Exception:
+        fams = set()
+    for f in ("FangSong", "仿宋", "Noto Sans CJK SC", "Noto Serif CJK SC"):
+        if f in fams:
+            return f
+    return "Noto Sans CJK SC"
+
+
+def _edge_or_none(view, i):
+    try:
+        return view.getEdgeByIndex(i)
+    except Exception:
+        return None
+
+
+def _cosmetic_index(view, tag):
+    """装饰点在视图顶点表里的编号（它排在模型顶点后面）。"""
+    p = view.getCosmeticVertex(tag).Point
+    best = None
+    for i in range(400):
+        try:
+            q = view.getVertexByIndex(i)
+        except Exception:
+            continue
+        if q is not None and (q.Point - p).Length < 1e-6:
+            best = i
+    if best is None:
+        raise LookupError(tag)
+    return best
+
+
+def test_s4_upper_shaft_drawing():
+    """上轴零件图：每段长度、直径都标上且数值和模型一致；轴承位 Ø12j5（+0.005 / −0.003）、Ø10h6（0 / −0.009）；
+    基准 A、B，圆柱度 0.003 × 2，轴肩轴向圆跳动 0.008 × 2（对 A-B）；标题栏图名“上轴”、代号 LS-101、比例 1:1；导出 PDF、DXF。"""
+    doc = new_doc("LS101Drawing")
+    body = make_upper_shaft(doc)
+    page, v, dims, syms = make_shaft_drawing(doc, body)
+    want = {"L297": 297, "L0": 22, "L1": 10, "L2": 10, "L3": 40, "D_crank": 10, "D_brg1": 12, "D_body": 16, "D_brg2": 12,
+            "D_pulley": 10, "Flat": 9.5}
+    got = {k: round(float(d.getRawValue()), 6) for k, d in dims.items()}
+    assert got == want, got
+    assert (dims["D_brg1"].OverTolerance.Value, dims["D_brg1"].UnderTolerance.Value) == (0.005, -0.003)
+    assert "j5" in dims["D_brg1"].FormatSpec and "h6" in dims["D_crank"].FormatSpec
+    assert not dims["D_brg1"].EqualTolerance                    # 不是 ±，而是 (+0.005)/(-0.003)
+    sec = page.Document.getObject("CutA")
+    # 轴线 1 条；断面：十字 2 条 + 剖面线（r5、间距 1.2 → 9 条）。线型是 ISO 线号，Python 读不到，看导出的图
+    assert len(v.CosmeticEdges) >= 25 and len(sec.CosmeticEdges) >= 9 + 6, (len(v.CosmeticEdges), len(sec.CosmeticEdges))
+    assert len(syms) == 11 and all(s.isValid() for s in syms)
+    ras = sorted(s.Symbol.split(">Ra ")[1].split("<")[0] for s in syms[6:])
+    assert ras == ["0,8", "0,8", "1,6", "1,6", "3,2"], ras
+    et = page.Template.EditableTexts
+    assert (et["title"], et.get("drawing_number"), et["scale"].replace(" ", "")) == ("上轴", "LS-101", "1:1"), et
+    import TechDraw
+    import TechDrawGui
+
+    import FreeCAD
+
+    os.makedirs(OUT, exist_ok=True)
+    pdf, dxf = os.path.join(OUT, "LS-101_上轴.pdf"), os.path.join(OUT, "LS-101_上轴.dxf")
+    TechDrawGui.exportPageAsPdf(page, pdf)
+    TechDraw.writeDXFPage(page, dxf)
+    assert os.path.getsize(pdf) > 10000 and os.path.getsize(dxf) > 10000
+    import shutil
+    import subprocess
+
+    if shutil.which("pdftotext"):                              # 图上印出来的字（卡点 10 的回归）
+        txt = subprocess.run(["pdftotext", pdf, "-"], capture_output=True, text=True).stdout
+        assert "(+0.005)" in txt and "(-0.003)" in txt and "(-0.009)" in txt and "A-A" in txt, txt[:400]
+    _save(doc, "LS-101_drawing")

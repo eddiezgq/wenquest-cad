@@ -7,7 +7,7 @@
 
 from . import PARAM_PATH, WORKBENCH
 
-VERSION = 3
+VERSION = 4
 
 # 启动时在后台加载：命令区要用这些工作台的命令，不用再切工作台（FreeCAD 自己的 BackgroundAutoloadModules 机制）
 PRELOAD = [
@@ -45,6 +45,8 @@ PARTDESIGN = "User parameter:BaseApp/Preferences/Mod/PartDesign"
 TECHDRAW = "User parameter:BaseApp/Preferences/Mod/TechDraw/General"
 OVERLAY_RIGHT = "User parameter:BaseApp/MainWindow/DockWindows/OverlayRight"
 TREEVIEW = "User parameter:BaseApp/Preferences/TreeView"
+TD_STANDARDS = "User parameter:BaseApp/Preferences/Mod/TechDraw/Standards"
+TD_DECOR = "User parameter:BaseApp/Preferences/Mod/TechDraw/Decorations"
 
 # 颜色：FreeCAD 参数里存成 0xRRGGBBAA
 SW_UNDER = 0x0000FFFF   # 欠定义：蓝
@@ -58,7 +60,9 @@ def plan():
         (GENERAL, "String", "BackgroundAutoloadModules", ",".join(PRELOAD)),
         (VIEW, "String", "NavigationStyle", NAVIGATION),
         (VIEW, "Bool", "ZoomAtCursor", True),
-        (UNITS, "Int", "UserSchema", 0),  # 标准（mm、kg、s、°）；FreeCAD 没有 SolidWorks 的 mm-g-s
+        # 6 =“小零件 / 数控（mm、mm/min）”：长度一律按 mm 显示，和 SolidWorks 一样。原来用 0（标准），
+        # 小于 0.01 mm 的量会换成 µm 显示——工程图上 Ø12j5 的偏差 0.005 mm 印成了“+5”（平缝机实战卡点 10）
+        (UNITS, "Int", "UserSchema", 6),
         # 点实体、双击工程图时 FreeCAD 会自己切到零件设计 / 工程图工作台，命令区就没了：关掉
         (PARTDESIGN, "Bool", "SwitchToWB", False),
         (TECHDRAW, "Bool", "SwitchToWB", False),
@@ -78,6 +82,11 @@ _ADDED = [
     ((VIEW, "Unsigned", "SketchEdgeColor", SW_UNDER), 3),
     ((VIEW, "Unsigned", "FullyConstraintElementColor", SW_FULL), 3),
     ((VIEW, "Unsigned", "SketchVertexColor", SW_UNDER), 3),
+    # 第 4 版起（细则-平缝机全流程实战，卡点 10、11）：单位制见上；工程图线型按 ISO 128（= GB/T 4457.4），
+    # 中心线 04 号细点画线（FreeCAD 缺省 ANSI，中心线画成长短划）
+    ((UNITS, "Int", "UserSchema", 6), 4),
+    ((TD_STANDARDS, "Int", "LineStandard", 2), 4),
+    ((TD_DECOR, "Int", "CenterLineStyle", 4), 4),
 ]
 
 # FreeCAD 自带的几套主题（首次启动时套用“FreeCAD Light”）会写草图颜色，可能在问渠写完以后才写，把颜色盖回去。
