@@ -1890,6 +1890,47 @@ def part_rows_wq5():
                 sh.Volume) + WQ4_END, [s], ["SheetMetal_FromSolid"])
 
 
+
+def enterprise_ett():
+    """企业零件库（docs/细则-企业零件库-气管插管.md）：用仓库里的虚构演示表插 8 号带囊、9 号无囊，校验、截面对表、截图。
+    结果记在 results.json 的 EL-ETT（不是对标表的行）。"""
+    import math
+    import shutil
+    import tempfile
+
+    from wenquest import families as F
+    from wenquest import stdparts
+
+    try:
+        src = os.path.join(os.path.dirname(stdparts.__file__), "..", "tests", "data", "enterprise_demo")
+        lib = os.path.join(tempfile.mkdtemp(), "lib")
+        shutil.copytree(src, lib)
+        os.environ["WQ_ENTERPRISE_LIB"] = lib
+        typ = [t for t, _n in stdparts.standards("enterprise")][0]
+        _close_all()
+        d = new_doc("EnterpriseETT")
+        g8 = stdparts.insert(d, typ, "8", "带囊")
+        g9 = stdparts.insert(d, typ, "9", "无囊", placement=FreeCADPlacement(App.Vector(0, 120, 0)))
+        fam = F.families()[0][0]
+        _p, m8 = F.build(fam, 8.0, "cuffed")
+        row8 = fam.row(8.0)
+        R = m8["bend_R"]
+        sm = (m8["cuff_end"] + m8["d_exit"]) / 2
+        c = App.Vector(R * math.sin(sm / R), R - R * math.cos(sm / R), 0)
+        t = App.Vector(math.cos(sm / R), math.sin(sm / R), 0)
+        tube = [o for o in g8.Group if o.Name.startswith("Tube")][0].Shape
+        rs = [(p - c).Length for w in tube.slice(t, t.dot(c)) for p in w.discretize(90)]
+        got = (2 * min(rs), 2 * max(rs))
+        ok = len(g8.Group) == 6 and len(g9.Group) == 2 and m8["check"]["ok"] and \
+            abs(got[0] - row8["id_mm"]) < 0.02 and abs(got[1] - row8["od_mm"]) < 0.02
+        s = shot("EL_ett", d)
+        row("EL-ETT", "有" if ok else "错", "企业零件库：演示表 8 号带囊 6 个零件、9 号无囊 2 个零件；校验 {}；8 号管身截面实测 "
+            "内径 {:.3f}、外径 {:.3f}（表 {:g}、{:g}）".format(m8["check"], got[0], got[1], row8["id_mm"], row8["od_mm"]),
+            [s], ["WQ_StandardParts"])
+    except Exception:                                # noqa: BLE001
+        RESULTS["EL-ETT"] = {"status": "错", "note": "企业零件库实测出错：" + traceback.format_exc()[-600:], "shots": []}
+        log("EL-ETT", "ERROR", traceback.format_exc())
+
 def asm_rows_wq5():
     """第五轮：5.13 标准件库、5.14 智能扣件。"""
     import JointObject
@@ -1948,6 +1989,7 @@ def asm_rows_wq5():
         "国标（细则-对标SW-24）GB/T 5782-2025、6170-2015、97.1-2002、70.1-2008 与标准值对照——" + "；".join(gbnote) +
         ("。不一致：" + "；".join(gbad) if gbad else "，全部一致。"),
         [s, s2], ["WQ_StandardParts"])
+    enterprise_ett()
     _close_all()
     d = new_doc("Smart514")
     asm = d.addObject("Assembly::AssemblyObject", "Assembly")
