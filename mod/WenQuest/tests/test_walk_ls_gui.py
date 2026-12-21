@@ -776,7 +776,7 @@ def make_shaft_drawing(doc, body):
     from wenquest import custprops, drawing, gdt, newdoc
 
     custprops.set_text(body, Description="上轴", PartNumber="LS-101")
-    body.ShapeMaterial = _material("Steel-1C45")            # 卡点 10：材料库没有国标牌号“45”，只能选等同的欧标 1C45
+    body.ShapeMaterial = _material("Steel-1C45")            # 卡点 14：材料库没有国标牌号“45”，只能选等同的欧标 1C45
     _d, page = newdoc.new_drawing(doc=doc)
     pump(0.3)
     v = doc.addObject("TechDraw::DrawViewPart", "Main")
@@ -1100,3 +1100,56 @@ def test_s4_upper_shaft_drawing():
         txt = subprocess.run(["pdftotext", pdf, "-"], capture_output=True, text=True).stdout
         assert "(+0.005)" in txt and "(-0.003)" in txt and "(-0.009)" in txt and "A-A" in txt, txt[:400]
     _save(doc, "LS-101_drawing")
+
+
+def test_s4_upper_assembly_drawing():
+    """上轴部件装配图：俯视（看得见针杆、连杆、曲柄、上轴、两个 6201）、自动零件序号、GB/T 10609.2 明细栏、标题栏；
+    导出 PDF。明细栏的行和装配里的零件一一对上（同一种零件合并、数量对）。"""
+    pytest.importorskip("FastenersCmd")
+    import FreeCAD
+
+    from wenquest import bom, custprops, drawing, newdoc
+
+    doc = new_doc("UpperAsmDrawing")
+    asm, links = build_upper_assembly(doc)
+    parts = {k: links[k].getLinkedObject(True) for k in ("Housing", "Shaft", "Crank", "Rod")}
+    custprops.set_text(parts["Shaft"], Description="上轴", PartNumber="LS-101")
+    custprops.set_text(parts["Crank"], Description="曲柄盘", PartNumber="LS-102")
+    custprops.set_text(parts["Rod"], Description="针杆连杆", PartNumber="N-02")
+    custprops.set_text(parts["Housing"], Description="机壳（前轴承座局部）", PartNumber="F-01")
+    parts["Shaft"].ShapeMaterial = _material("Steel-1C45")
+    if "NeedleBar" in links:                                   # STEP 导进来名字是 COMPOUND：改名（用户也得这么做）
+        custprops.set_text(links["NeedleBar"].getLinkedObject(True), Description="针杆（虚拟样机）")
+    custprops.set_text(asm, Description="上轴部件", PartNumber="LS-100")
+    doc.recompute()
+    _d, page = newdoc.new_drawing(doc=doc)
+    v = doc.addObject("TechDraw::DrawViewPart", "AsmTop")
+    page.addView(v)
+    v.Source = [asm]
+    v.Direction, v.XDirection = FreeCAD.Vector(0, 0, 1), FreeCAD.Vector(1, 0, 0)   # 俯视：上轴水平、针杆竖直
+    v.ScaleType, v.Scale = "Custom", 1.0
+    v.X, v.Y = 215.0, 185.0
+    doc.recompute()
+    pump(1.0)
+    sym, rows = bom.place_bom(page, asm)
+    balloons = bom.place_balloons(page, asm, v)
+    drawing.autofill_title_block(page)
+    doc.recompute()
+    pump(1.0)
+    got = [(r["no"], r["code"], r["name"], r["qty"], r["material"]) for r in rows]
+    want = [(1, "F-01", "机壳（前轴承座局部）", 1, ""), (2, "LS-101", "上轴", 1, "Steel-1C45"), (3, "LS-102", "曲柄盘", 1, ""),
+            (4, "N-02", "针杆连杆", 1, ""), (5, "GB/T 276-2013", "深沟球轴承 6201", 2, ""), (6, "ISO 4027", "M4×16", 1, "")]
+    if "NeedleBar" in links:
+        want.append((7, "", "针杆（虚拟样机）", 1, ""))
+    assert got == want, got                                    # 两颗 6201 合成一行、数量 2（卡点 17）
+    assert rows[1]["unit"] == "0.3923"
+    assert sorted(int(b.Text) for b in balloons) == list(range(1, len(want) + 1))
+    et = page.Template.EditableTexts
+    assert (et["title"], et.get("drawing_number")) == ("上轴部件", "LS-100"), et
+    os.makedirs(OUT, exist_ok=True)
+    import TechDrawGui
+
+    pdf = os.path.join(OUT, "LS-100_上轴部件.pdf")
+    TechDrawGui.exportPageAsPdf(page, pdf)
+    assert os.path.getsize(pdf) > 10000
+    _save(doc, "LS-100_assembly_drawing")

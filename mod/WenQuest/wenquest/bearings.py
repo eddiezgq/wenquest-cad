@@ -83,7 +83,8 @@ def insert(doc, code, placement=None, container=None):
 
     obj = doc.addObject("Part::Feature", "Bearing_" + code.replace("/", "_"))
     obj.Shape = shape(code)
-    obj.Label = "{} {}".format(code, STD)
+    # 名字不以数字结尾：FreeCAD 给重名的标签末尾数字加 1，第二颗会变成“GB/T 276-2014”（平缝机实战卡点 17）
+    obj.Label = "{}（{}）".format(code, STD)
     p = load()[code]
     for k, tip in (("d", "内径"), ("D", "外径"), ("B", "宽度")):
         obj.addProperty("App::PropertyLength", "WQ_" + k, "WenQuest", tip)

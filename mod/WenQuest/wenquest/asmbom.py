@@ -62,8 +62,11 @@ def _info(target):
 def _grouped(container):
     """直接下级合并：[(目标, 是子装配, 数量, 第一个实例)]，按第一次出现排序。"""
     order, count, first = [], {}, {}
+    from . import bom
+
     for inst, t, sub in _children(container):
-        k = (t.Document.Name, t.Name)
+        std = "" if sub else bom.standard_name(t)
+        k = ("std", std) if std else (t.Document.Name, t.Name)   # 同规格标准件各是一个对象：按规格合并
         if k not in count:
             order.append((k, t, sub))
             count[k], first[k] = 0, inst
@@ -73,6 +76,8 @@ def _grouped(container):
 
 def rows(asm, kind="indented"):
     """[{level: '1' / '1.2', depth, name, number, qty, assembly}]。"""
+    from . import bom
+
     if kind not in KINDS:
         raise ValueError(kind)
     out = []
@@ -84,7 +89,8 @@ def rows(asm, kind="indented"):
                 if sub:
                     walk(_sub_container(inst, t), mult * n)
                 else:
-                    k = (t.Document.Name, t.Name)
+                    std = bom.standard_name(t)
+                    k = ("std", std) if std else (t.Document.Name, t.Name)
                     if k not in tot:
                         order.append(k)
                         tot[k], tgt[k] = 0, t

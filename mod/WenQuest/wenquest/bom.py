@@ -54,7 +54,28 @@ def _instances(container):
 
 
 def part_name(obj):
+    std = standard_name(obj)
+    if std:
+        return std
     return obj.Document.Label if obj.Label in ("Body", "实体", "Assembly", "装配体", "装配") else obj.Label
+
+
+def split_standard(text):
+    """“深沟球轴承 6201 GB/T 276-2013” → ("GB/T 276-2013", "深沟球轴承 6201")；“ISO 4027 M4×16” → ("ISO 4027", "M4×16")。"""
+    import re
+
+    m = re.search(r"\b(GB/T|GB|ISO|DIN|JB/T)\s*[0-9][0-9.]*(?:-[0-9]{4})?", text or "")
+    if not m:
+        return "", text or ""
+    rest = (text[:m.start()] + text[m.end():]).replace("（）", "").strip()
+    return m.group(0), " ".join(rest.split())
+
+
+def standard_name(obj):
+    """标准件的规格名（问渠标准件库插入时记的，如“深沟球轴承 6201 GB/T 276-2013”）；不是标准件返回空。
+    同一规格插了几颗是几个对象：明细表按这个名字合并、数量相加（平缝机实战卡点 17）。"""
+    v = getattr(obj, "WQStandardPart", "")
+    return v.strip() if isinstance(v, str) else ""
 
 
 def rows_of(asm):
@@ -66,7 +87,8 @@ def rows_of(asm):
         # 实例用了配置（各自带参数）：链接指向副本，原件在 LinkCopyOnChangeSource；按“原件 + 配置”分行
         part = configs.source_of(o) if o.TypeId == "App::Link" else target
         cfg = configs.config_of_link(o) if o.TypeId == "App::Link" else None
-        key = "{}#{}".format(part.Document.Name, part.Name) + ("#" + cfg if cfg else "")
+        std = standard_name(part)
+        key = ("std#" + std) if std and not cfg else "{}#{}".format(part.Document.Name, part.Name) + ("#" + cfg if cfg else "")
         if key not in count:
             order.append((key, part))
             count[key] = 0
@@ -93,7 +115,10 @@ def rows_of(asm):
                 total = "{:.4g}".format(kg * count[key])
             except Exception:
                 pass
-        name = cp.get("Description", part_name(part)) + (" " + conf[key] if conf[key] else "")  # 国标明细栏没有“规格”栏，配置名写在名称后
+        name = cp.get("Description", part_name(part)) + (" " + conf[key] if conf[key] else "")
+        std_code, std_rest = split_standard(standard_name(part))
+        if std_code and not code and "Description" not in cp:   # 国标明细栏：标准件的代号栏写标准号，名称栏写名称和规格
+            code, name = std_code, std_rest  # 国标明细栏没有“规格”栏，配置名写在名称后
         rows.append({"no": i + 1, "key": key, "code": code, "name": name, "qty": count[key],
                      "material": mat or "", "unit": unit, "total": total, "note": "", "instance": inst[key].Name})
     return rows
