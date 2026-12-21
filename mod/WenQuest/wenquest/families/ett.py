@@ -225,45 +225,58 @@ def _cuff(Part, frame, arc, pipe, tube, R, OD, CD, CT, s_a, s_b):
         k = 0.5 - 0.5 * math.cos(math.pi * k)
         return OD / 2 + CT + k * (CD / 2 - OD / 2 - CT)
 
-    ks = [i / 10 for i in range(11)]
-    ss = [s_a + coll * i / 3 for i in range(4)] + [s_a + coll + trans * k for k in ks[1:]]
-    ss += [s_b - coll - trans * (1 - k) for k in ks[:-1]] + [s_b - coll + coll * i / 3 for i in range(4)]
-    b0, b1 = s_a + coll + trans, s_b - coll - trans
-    nb = max(1, int((b1 - b0) / 3.0))
-    ss += [b0 + (b1 - b0) * i / nb for i in range(nb + 1)]
-    ss = sorted(set(round(x, 4) for x in ss))
-    def shell(rfun, ext=0.0):
-        """沿弯管中心线扫掠；ext > 0 时两端各伸出 ext（内腔用：两端打通，免得和外形的端面重合）。"""
-        ps = Part.BRepOffsetAPI.MakePipeShell(Part.Wire(arc(s_a - ext, s_b + ext, R)))
-        ps.setFrenetMode(True)
+    def sections(step):
+        ks = [i / 10 for i in range(11)]
+        ss = [s_a + coll * i / 3 for i in range(4)] + [s_a + coll + trans * k for k in ks[1:]]
+        ss += [s_b - coll - trans * (1 - k) for k in ks[:-1]] + [s_b - coll + coll * i / 3 for i in range(4)]
+        b0, b1 = s_a + coll + trans, s_b - coll - trans
+        nb = max(1, int((b1 - b0) / step))
+        ss += [b0 + (b1 - b0) * i / nb for i in range(nb + 1)]
+        return sorted(set(round(x, 4) for x in ss))
+
+    def shell(ss, rfun, ext=0.0):
+        """一串垂直于中心线的圆放样成实体（截面一直在中心线上）；ext > 0 时两端各伸出 ext（内腔用：两端打通）。
+        用放样不用 MakePipeShell：后者在 7.5 号上把实体分成几块。"""
+        secs = []
         for s_ in ([s_a - ext] if ext else []) + ss + ([s_b + ext] if ext else []):
             c_, t_, _ = frame(s_)
-            ps.add(Part.Wire(Part.makeCircle(rfun(min(max(s_, s_a), s_b)), c_, t_)), False, False)
-        ps.build()
-        ps.makeSolid()
-        return ps.shape()
+            secs.append(Part.Wire(Part.makeCircle(rfun(min(max(s_, s_a), s_b)), c_, t_)))
+        return Part.makeLoft(secs, True, False)
 
     g = BOND_GAP_MM
-    # 内腔 = 插值内壁 ∪ 精确圆管（半径 = 管外径/2 + 间隙）：插值在颈部会凹进 0.1 mm 左右，并上精确圆管后，
-    # 套囊材料一定在管外壁 g 以外，不会穿进管身
-    inner = shell(lambda s_: r_out(s_) - CT + g, ext=0.5).fuse(pipe(arc(s_a - 1, s_b + 1, R), OD / 2 + g / 2))  # 半个间隙：不和插值内壁的颈部面重合
-    cuff = shell(lambda s_: r_out(s_) + g).cut(inner).removeSplitter()
 
     def good(sh):
         try:
             sh.check(True)
         except Exception:
             return False
-        return len(sh.Solids) == 1
-
-    if not good(cuff):  # 少见：布尔运算出了坏面，按管身再切一刀
-        try:
-            cb = cuff.cut(tube).removeSplitter()
-            if good(cb):
-                return cb
+        if len(sh.Solids) != 1:
+            return False
+        try:  # 两个方向取小（见 families.check）
+            return min(sh.common(tube).Volume, tube.common(sh).Volume) <= 0.05
         except Exception:
-            pass
-    return cuff
+            return False
+
+    # 外形 = 插值外壁 ∪ 精确圆管（颈部外半径少 10 µm）：插值外壁在颈部也会凹进 0.1 mm 以上，凹到内腔以下时套囊会断成几截。
+    # 内腔 = 插值内壁 ∪ 精确圆管（管外径/2 + 半个间隙）：套囊材料一定在管外壁以外；内腔两端伸出、打通，免得和外形端面重合。
+    # 布尔运算偶尔出坏面：换一组伸出量 / 圆管半径，再不行换一套截面间距重做（细则第五节）
+    first = None
+    for step in (3.0, 2.0):
+        ss = sections(step)
+        outer = shell(ss, lambda s_: r_out(s_) + g).fuse(pipe(arc(s_a + 0.01, s_b - 0.01, R), OD / 2 + CT + g * 0.5))
+        for ext, off in ((0.5, 0.5), (0.8, 0.5), (0.5, 0.6), (0.3, 0.4)):
+            inner = shell(ss, lambda s_: r_out(s_) - CT + g, ext=ext).fuse(
+                pipe(arc(s_a - 1, s_b + 1, R), OD / 2 + g * off))
+            cuff = outer.cut(inner).removeSplitter()
+            if len(cuff.Solids) > 1:  # 布尔结果偶尔在截面过渡处分成几块（共面相接）：合成一个
+                try:
+                    cuff = cuff.Solids[0].multiFuse(cuff.Solids[1:]).removeSplitter()
+                except Exception:
+                    pass
+            first = first or cuff
+            if good(cuff):
+                return cuff
+    return first  # 都不行就交出第一次的结果，由 check() 报出来，不插入
 
 
 def _connector(fam, Part, V, App, end_frame, Ls, r_base, r_tip, r_bore):
