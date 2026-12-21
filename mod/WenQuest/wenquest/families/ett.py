@@ -232,20 +232,22 @@ def _cuff(Part, frame, arc, pipe, tube, R, OD, CD, CT, s_a, s_b):
     nb = max(1, int((b1 - b0) / 3.0))
     ss += [b0 + (b1 - b0) * i / nb for i in range(nb + 1)]
     ss = sorted(set(round(x, 4) for x in ss))
-    spine = Part.Wire(arc(s_a, s_b, R))
-
-    def shell(rfun):
-        ps = Part.BRepOffsetAPI.MakePipeShell(spine)
+    def shell(rfun, ext=0.0):
+        """沿弯管中心线扫掠；ext > 0 时两端各伸出 ext（内腔用：两端打通，免得和外形的端面重合）。"""
+        ps = Part.BRepOffsetAPI.MakePipeShell(Part.Wire(arc(s_a - ext, s_b + ext, R)))
         ps.setFrenetMode(True)
-        for s_ in ss:
+        for s_ in ([s_a - ext] if ext else []) + ss + ([s_b + ext] if ext else []):
             c_, t_, _ = frame(s_)
-            ps.add(Part.Wire(Part.makeCircle(rfun(s_), c_, t_)), False, False)
+            ps.add(Part.Wire(Part.makeCircle(rfun(min(max(s_, s_a), s_b)), c_, t_)), False, False)
         ps.build()
         ps.makeSolid()
         return ps.shape()
 
     g = BOND_GAP_MM
-    cuff = shell(lambda s_: r_out(s_) + g).cut(shell(lambda s_: r_out(s_) - CT + g))
+    # 内腔 = 插值内壁 ∪ 精确圆管（半径 = 管外径/2 + 间隙）：插值在颈部会凹进 0.1 mm 左右，并上精确圆管后，
+    # 套囊材料一定在管外壁 g 以外，不会穿进管身
+    inner = shell(lambda s_: r_out(s_) - CT + g, ext=0.5).fuse(pipe(arc(s_a - 1, s_b + 1, R), OD / 2 + g / 2))  # 半个间隙：不和插值内壁的颈部面重合
+    cuff = shell(lambda s_: r_out(s_) + g).cut(inner).removeSplitter()
 
     def good(sh):
         try:
