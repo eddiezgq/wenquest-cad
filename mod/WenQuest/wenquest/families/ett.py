@@ -10,7 +10,7 @@ s 沿中心线从尖端量到机器端。墨菲孔在 -Z 侧管壁。
 
 import math
 
-VERSION = 1
+VERSION = 2  # 2：接头改一次旋转成形（12-21）
 VARIANTS = {"cuffed": ("带囊", "Cuffed"), "uncuffed": ("无囊", "Uncuffed")}
 COLUMNS = ("size", "id_mm", "od_mm", "length_mm", "cuff_d_mm", "cuff_vol_ml", "cuff_hole_from_tip_mm",
            "line_exit_from_tip_mm", "cuff_end_max_from_tip_mm")
@@ -287,17 +287,23 @@ def _connector(fam, Part, V, App, end_frame, Ls, r_base, r_tip, r_bore):
     if own:
         con = Part.read(own)
     else:
-        O, A = V(0, 0, 0), V(0, 0, 1)
+        # 机器端锥、法兰、插入段和内孔一次旋转成形（不做布尔，几个 FreeCAD 版本结果一致）；两片翼另外并上，
+        # 翼从法兰里面伸出去，不和法兰端面共面
         r_free = (ISO5356_D_MM - ISO5356_AT_MM * ISO5356_TAPER) / 2
         r_root = (ISO5356_D_MM + (cl - ISO5356_AT_MM) * ISO5356_TAPER) / 2
-        cone = Part.makeCone(r_free, r_root, cl, V(0, 0, -fl - cl), A)
-        cone = cone.cut(Part.makeCylinder(float(c["cone_bore_mm"]) / 2, cl + 0.01, V(0, 0, -fl - cl - 0.005), A))
-        flange = Part.makeCylinder(float(c["flange_od_mm"]) / 2, fl, V(0, 0, -fl), A)
+        rcb, rf = float(c["cone_bore_mm"]) / 2, float(c["flange_od_mm"]) / 2
+        z0 = -fl - cl
+        prof = [(rcb, z0), (r_free, z0), (r_root, -fl), (rf, -fl), (rf, 0.0), (r_base, 0.0), (r_tip, Ls),
+                (r_bore, Ls), (r_bore, -fl), (rcb, -fl)]
+        poly = Part.makePolygon([V(r, 0, z) for r, z in prof] + [V(prof[0][0], 0, prof[0][1])])
+        con = Part.Face(poly).revolve(V(0, 0, 0), V(0, 0, 1), 360)
         ws, ww = float(c["wing_span_mm"]), float(c["wing_width_mm"])
-        flange = flange.fuse(Part.makeBox(ws, ww, fl, V(-ws / 2, -ww / 2, -fl)))
-        spig = Part.makeCone(r_base, r_tip, Ls, O, A)
-        con = cone.fuse(flange).fuse(spig)
-        con = con.cut(Part.makeCylinder(r_bore, Ls + fl + 0.02, V(0, 0, -fl - 0.01), A)).removeSplitter()
+        r_in = max(r_bore + 0.3, rf - 1.0)  # 翼的根埋进法兰 1 mm，碰不到内孔
+        if ws / 2 > rf:
+            for sgn in (1, -1):
+                x0 = r_in if sgn > 0 else -ws / 2
+                con = con.fuse(Part.makeBox(ws / 2 - r_in, ww, fl - 0.02, V(x0, -ww / 2, -fl + 0.01)))
+        con = con.removeSplitter()
     ce, te, _ = end_frame
     con.Placement = App.Placement(ce, App.Rotation(V(0, 0, 1), te * -1)).multiply(con.Placement)
     return con
