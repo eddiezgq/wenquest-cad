@@ -1539,3 +1539,149 @@ def test_s6_housing_milling():
     kinds = [o.get("type") for o in ops]
     assert kinds.count("drill") == 2 and "helix" in kinds and kinds.count("cbore") == 2 and "pocket" in kinds, kinds
     STATS["mill"] = dict(time_s=data["total_time_s"], ops=[(o.get("type"), o["tool"]["id"]) for o in ops], file=fn, sim=sim)
+
+
+# ---------------------------------------------------------------- 第 7 步：整机产品图（问渠渲染，LuxCoreRender）
+WQLS_DIR = os.environ.get("WQ_WQLS_DIR", "")    # WQ-LS 整机 STEP（WenQuest factory/digital/web/public/wqls/step，机床坐标、已装好）
+LOGO_SVG = ('<svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#1c9c8f"/>'
+            '<path d="M5 11c4 0 6-3 11-3s7 3 11 3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>'
+            '<path d="M5 21c4 0 6 3 11 3s7-3 11-3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>'
+            '<circle cx="9" cy="16" r="1.8" fill="#e8a50b"/><circle cx="16" cy="16" r="1.8" fill="#fff"/>'
+            '<circle cx="23" cy="16" r="1.8" fill="#fff"/></svg>')    # 官网 site/cn/assets/logo.svg
+
+
+def _logo_png(path, h=320):
+    """问渠标（官网 logo.svg）+ “问渠 WenQuest” 字样，透明底 PNG。"""
+    from PySide import QtCore, QtGui
+
+    try:
+        from PySide import QtSvg
+    except ImportError:
+        from PySide6 import QtSvg
+    f = QtGui.QFont(_cjk_font())
+    f.setPixelSize(int(h * 0.56))
+    f.setBold(True)
+    text = "问渠 WenQuest"
+    tw = QtGui.QFontMetrics(f).horizontalAdvance(text) if hasattr(QtGui.QFontMetrics(f), "horizontalAdvance") \
+        else QtGui.QFontMetrics(f).width(text)
+    w = int(h * 1.18 + tw + h * 0.12)                     # 按字的实际宽度定图宽（第一版定死 4.6 h，“WenQuest”被截成“WenQue”）
+    img = QtGui.QImage(w, h, QtGui.QImage.Format_ARGB32)
+    img.fill(QtCore.Qt.transparent)
+    p = QtGui.QPainter(img)
+    p.setRenderHint(QtGui.QPainter.Antialiasing)
+    QtSvg.QSvgRenderer(QtCore.QByteArray(LOGO_SVG.encode())).render(p, QtCore.QRectF(0, 0, h, h))
+    p.setFont(f)
+    p.setPen(QtGui.QColor("#1d2a30"))
+    p.drawText(QtCore.QRectF(h * 1.18, 0, w - h * 1.18, h), int(QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft), text)
+    p.end()
+    img.save(path)
+    return path
+
+
+def build_machine_scene(doc):
+    """WQ-LS 整机：机壳上件、下件（油盘）、上轴、下轴、针杆等，按机床坐标原样放；外观按零件；机臂正面贴问渠标。"""
+    import glob
+
+    import Part
+
+    from wenquest import decal, render
+
+    objs = {}
+    for f in sorted(glob.glob(os.path.join(WQLS_DIR, "*.step"))):
+        name = os.path.splitext(os.path.basename(f))[0].replace("-", "_")
+        o = doc.addObject("Part::Feature", name)
+        o.Shape = Part.read(f)
+        objs[name] = o
+    doc.recompute()
+    paint = (0.86, 0.85, 0.81)                                  # 机壳暖白漆
+    for k, o in objs.items():
+        if k == "HSG_LS_U":
+            render.set_appearance(o, "car_paint", paint)
+        elif k == "HSG_LS_L":
+            render.set_appearance(o, "plastic_matte", (0.10, 0.11, 0.12))
+        else:
+            render.set_appearance(o, "chrome")
+    hu = objs["HSG_LS_U"]
+    # 立柱正面（朝前 −y 的最大平面；铸件上它是“拉伸曲面”，卡点 25 修好后才贴得上）贴标
+    cands = []
+    for i, f in enumerate(hu.Shape.Faces):
+        if f.Area > 5000 and decal.is_planar(f):
+            u, v = f.Surface.parameter(f.CenterOfMass)
+            if f.normalAt(u, v).y < -0.99:
+                cands.append((f.Area, i))
+    area, fi = max(cands)
+    logo = _logo_png(os.path.join(OUT, "wenquest_logo_decal.png"))
+    dc = decal.make(hu, "Face%d" % (fi + 1), logo, width=float(os.environ.get("WQ_LOGO_W", "100")),
+                    angle=float(os.environ.get("WQ_LOGO_ANGLE", "0")))
+    doc.recompute()
+    # 面的形心靠立柱右边圆角，标的右半截落到转角后面（12-21 第一张图“WenQue”被切）：挪到立柱平直段中间
+    f = hu.Shape.Faces[fi]
+    pts = decal.mesh(dc)[0]
+    xs = [p.x for p in pts]
+    want = f.BoundBox.XMin + 0.45 * (f.BoundBox.XMax - f.BoundBox.XMin)
+    du = want - (min(xs) + max(xs)) / 2
+    ux = pts[1] - pts[0]
+    dc.OffsetU = float(dc.OffsetU) + du * (1 if ux.x >= 0 else -1)
+    doc.recompute()
+    pts = decal.mesh(dc)[0]
+    assert f.BoundBox.XMin + 5 < min(p.x for p in pts) and max(p.x for p in pts) < f.BoundBox.XMax - 5
+    return objs, dc
+
+
+def _machine_camera(bb, az=-34.0, el=12.0, dist=2.9, fov=28.0):
+    import FreeCAD
+
+    c = bb.Center - FreeCAD.Vector(0, 0, 0.12 * (bb.ZMax - bb.ZMin))     # 往下看一点：底座整块入画
+    r = bb.DiagonalLength / 2
+    a, e = math.radians(az), math.radians(el)
+    d = FreeCAD.Vector(math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))   # 从前偏左上方看
+    pos = c + d * (r * dist)
+    return {"type": "perspective", "pos": pos, "dir": (c - pos).normalize(), "up": FreeCAD.Vector(0, 0, 1), "fov": fov}
+
+
+def test_s7_machine_render():
+    if not WQLS_DIR or not os.path.isdir(WQLS_DIR):
+        pytest.skip("没有 WQ-LS 整机 STEP（WQ_WQLS_DIR）")
+    from wenquest import render
+
+    if not render.available():
+        pytest.skip("没装渲染引擎 pyluxcore")
+    doc = new_doc("WQLSRender")
+    objs, dc = build_machine_scene(doc)
+    items = render.scene_items(doc)
+    bb = render.bbox(items)
+    w, h = int(os.environ.get("WQ_RENDER_W", "960")), int(os.environ.get("WQ_RENDER_H", "540"))
+    spp = int(os.environ.get("WQ_RENDER_SPP", "48"))
+    cam = _machine_camera(bb)
+    cfg, info = render.build(items, cam, w, h, os.environ.get("WQ_RENDER_SCENE", "studio"), "high", True, True,
+                             spp=spp, seconds=int(os.environ.get("WQ_RENDER_SECONDS", "900")))
+    r = render.Render(cfg, w, h).start().wait(timeout=1800)
+    out = os.path.join(OUT, "WQ-LS_render.png")
+    r.save(out)
+    img = r.image()
+    print("RENDER", w, h, spp, info, "mean", img.mean(), "file", out)
+    assert img.mean() > 20 and img.std() > 10                    # 不是全黑 / 全白
+    _save(doc, "WQ-LS_render_scene")
+
+
+def test_s7_decal_on_planar_extrusion_face():
+    """卡点 25：直线轮廓拉出来的“拉伸曲面”其实是平面，贴图要贴得上（铸件机壳的立柱正面就是这种面）。"""
+    import FreeCAD
+    import Part
+
+    from wenquest import decal
+
+    doc = new_doc("DecalExtr")
+    bs = Part.BSplineCurve()
+    bs.interpolate([FreeCAD.Vector(x, 0, 0) for x in (0, 30, 70, 100)])   # 轮廓是 B 样条（导进来的铸件常这样），其实是直的
+    face = bs.toShape().extrude(FreeCAD.Vector(0, 0, 60))
+    assert face.Surface.__class__.__name__ == "SurfaceOfExtrusion" and decal.is_planar(face)
+    o = doc.addObject("Part::Feature", "Wall")
+    o.Shape = face
+    doc.recompute()
+    os.makedirs(OUT, exist_ok=True)
+    logo = _logo_png(os.path.join(OUT, "logo_t.png"), h=64)
+    dc = decal.make(o, "Face1", logo, width=40.0)
+    pts, tris, uvs, nors = decal.mesh(dc)
+    assert len(pts) == 4 and all(abs(p.y) < 0.02 for p in pts)          # 贴在 y = 0 的面上（离面 0.01）
+    assert abs((pts[1] - pts[0]).Length - 40.0) < 1e-6

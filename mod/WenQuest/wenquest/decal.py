@@ -22,6 +22,17 @@ LIFT = 0.01  # mm（3D 显示）
 RENDER_LIFT = 0.1  # mm：LuxCore 场景用米，自交容差约 1e-5 m，贴图离面要大于它，否则透明处发黑
 
 
+def is_planar(face, tol=1e-6):
+    """平面，或者其实是平的面：铸件、拉伸出来的面常是“拉伸曲面”（SurfaceOfExtrusion，轮廓是直线时就是平面）。
+    平缝机实战卡点 25：WQ-LS 机壳立柱正面 2.3 万 mm² 是这种面，原来只认 Plane，贴不上。"""
+    if face.Surface.__class__.__name__ == "Plane":
+        return True
+    try:
+        return face.findPlane(tol) is not None
+    except Exception:
+        return False
+
+
 def _support_frame(obj):
     """(面 face（全局坐标）, 全局位置)。"""
     src, subs = obj.Support
@@ -71,7 +82,7 @@ def mesh(obj, lift=LIFT):
     s = face.Surface
     name = s.__class__.__name__
     u0, u1, v0, v1 = face.ParameterRange
-    if name == "Plane":
+    if name == "Plane" or (name != "Cylinder" and is_planar(face)):
         c = face.CenterOfMass
         uu, vv = s.parameter(c)
         n = face.normalAt(uu, vv)
@@ -290,7 +301,7 @@ class DecalCommand:
             for n in s.SubElementNames:
                 if n.startswith("Face"):
                     f = s.Object.Shape.getElement(n)
-                    if f.Surface.__class__.__name__ in ("Plane", "Cylinder"):
+                    if f.Surface.__class__.__name__ == "Cylinder" or is_planar(f):
                         return s.Object, n
         return None
 
