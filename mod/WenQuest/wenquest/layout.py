@@ -49,6 +49,8 @@ FEATURES = [
     ("下拉", "边界", "Boundary", "WQ_BoundaryBoss", ["WQ_BoundaryBoss", "WQ_BoundaryCut"]),
     ("下拉", "变形", "Deform", "WQ_Wrap", ["WQ_Wrap", "WQ_Dome", "WQ_Flex", "WQ_Deform"]),
     "|",
+    ("下拉", "设计库", "Design Library", "WQ_ShaftWizard",
+     ["WQ_ShaftWizard", "PartDesign_InvoluteGear", "PartDesign_Sprocket"]),  # 平缝机全流程实战：3.18 原来只能用程序调
     "PartDesign_Body",
     "WQ_ConfigurationManager",
     "WQ_DesignTable",

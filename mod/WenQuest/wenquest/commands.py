@@ -387,6 +387,9 @@ def register():
 
     Gui.addCommand("WQ_CosmeticThread", CosmeticThreadCommand())
     Gui.addCommand("WQ_ThreadsToDrawing", ThreadsToDrawingCommand())
+    from .designlib import ShaftWizardCommand
+
+    Gui.addCommand("WQ_ShaftWizard", ShaftWizardCommand())
     from .sketch_image import CalibrateCommand, InsertCommand
 
     Gui.addCommand("WQ_SketchPicture", InsertCommand())

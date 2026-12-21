@@ -326,3 +326,6 @@ WQ_QualityServer,,,,质量服务器,Quality Server,质量服务器;令牌,问渠
 WQ_SketchPicture,,草图图片,Sketch Picture,草图图片,Sketch Picture,草图;图片;描图;底图,SolidWorks 帮助「草图图片」(Sketch Picture)（细则-对标SW-25；页码待核）
 WQ_ScalePicture,,,,图片定比例,Scale Picture,草图;图片;比例;缩放,问渠自起名（SolidWorks 在草图图片属性里拖动定比例）
 WQ_Decal,,贴图,Decal,贴图,Decal,贴图;标志;铭牌;标签;logo,SolidWorks 帮助「贴图」(Decals)（细则-对标SW-25；页码待核）
+WQ_ShaftWizard,轴设计向导,设计库「轴」,Shaft (Design Library),轴向导,Shaft Wizard,轴;阶梯轴;轴向导,平缝机全流程实战（细则第七节 1、2 条）
+PartDesign_InvoluteGear,渐开线齿轮,设计库「齿轮」,Gear (Design Library),渐开线齿轮,Involute Gear,齿轮;渐开线,平缝机全流程实战（3.18 进命令区）
+PartDesign_Sprocket,链轮,设计库「链轮」,Sprocket (Design Library),链轮,Sprocket,链轮,平缝机全流程实战（3.18 进命令区）
