@@ -5,6 +5,8 @@
 Ø10×22（针杆曲柄座）、Ø12×10（前轴承位）、Ø16×215（轴身）、Ø12×10（后轴承位）、Ø10×40（带轮 / 手轮 / 电机转子），
 台阶 Ø12 → Ø16 过渡圆角 R0.5；针杆连杆 N-02 ——《缝纫机设计与制造》虚拟样机 proto_lockstitch.py 的 needle_rod()：
 中心距 55、厚 6、上端凸台 R8 孔 Ø6.6、下端凸台 R5.5 孔 Ø4.8、杆身 14 → 8 的梯形。
+机壳前轴承座局部 F-01（示意）：书里机壳只有外形，本轮按 6201（Ø32 × 10）配一个铸造轴承座——底板 70 × 50 × 10、凸台 Ø44 高 18
+（拔模 1°、根部圆角 R2）、轴承孔 Ø32 深 10 + 通孔 Ø20、两条筋厚 4、底板 4 个 GB/T 152.3 M5 柱头孔、凸台端面 3 个 M3 螺纹孔装轴承盖。
 书里没写、本轮按国标补的工艺结构标“示意”：两端和 Ø10 → Ø12 台阶倒角 C0.5（GB/T 6403.4）、两处紧定螺钉平面深 0.5。"""
 
 import math
@@ -165,3 +167,217 @@ def test_s1_shaft_wizard_button_puts_shaft_in_body():
     assert not designlib.loose_shafts(doc)
     assert objs[0].getParentGeoFeatureGroup().TypeId == "PartDesign::Body"
     Gui.Control.closeDialog()
+
+
+# ---------------------------------------------------------------- 针杆连杆 N-02
+ROD_L, ROD_T = 55.0, 6.0          # 中心距、厚（proto_lockstitch.needle_rod）
+ROD_AREA_UNION = 766.2328         # 梯形 (±7, 0)–(±4, −55) ∪ 圆 R8 ∪ 圆 R5.5 的面积（shapely 16384 边形离线算，误差 < 1e-4）
+
+
+def _xy(body):
+    return [f for f in body.Origin.OriginFeatures if f.Role == "XY_Plane"][0]
+
+
+def _sketch(body, name, z=0.0):
+    sk = body.newObject("Sketcher::SketchObject", name)
+    sk.AttachmentSupport = (_xy(body), [""])
+    sk.MapMode = "FlatFace"
+    if z:
+        from FreeCAD import Placement, Rotation, Vector
+
+        sk.AttachmentOffset = Placement(Vector(0, 0, z), Rotation())
+    return sk
+
+
+def make_rod(doc):
+    """针杆连杆：梯形杆身凸台 6 → 两端凸台 6 → 孔向导两个通孔 Ø6.6、Ø4.8。"""
+    import Part
+    from FreeCAD import Vector
+
+    body = doc.addObject("PartDesign::Body", "Rod")
+    body.Label = "N-02 针杆连杆"
+    sk = _sketch(body, "SkShank")
+    pts = [Vector(-7, 0, 0), Vector(7, 0, 0), Vector(4, -ROD_L, 0), Vector(-4, -ROD_L, 0)]
+    for i in range(4):
+        sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+    pad = body.newObject("PartDesign::Pad", "Shank")
+    pad.Profile, pad.Length = sk, ROD_T
+    sk2 = _sketch(body, "SkBosses")
+    sk2.addGeometry(Part.Circle(Vector(0, 0, 0), Vector(0, 0, 1), 8))
+    sk2.addGeometry(Part.Circle(Vector(0, -ROD_L, 0), Vector(0, 0, 1), 5.5))
+    pad2 = body.newObject("PartDesign::Pad", "Bosses")
+    pad2.Profile, pad2.Length = sk2, ROD_T
+    doc.recompute()
+    for nm, y, d in (("PinHoleTop", 0, 6.6), ("PinHoleBottom", -ROD_L, 4.8)):
+        sk3 = _sketch(body, "Sk" + nm, ROD_T)
+        sk3.addGeometry(Part.Circle(Vector(0, y, 0), Vector(0, 0, 1), d / 2))
+        h = body.newObject("PartDesign::Hole", nm)
+        h.Profile = sk3
+        h.Diameter = d
+        h.DepthType = "ThroughAll"
+        h.Threaded = False
+        doc.recompute()
+    return body
+
+
+def test_s1_needle_rod():
+    """针杆连杆 N-02：体积 = (并集面积 − 两孔) × 厚；两孔中心距 55，孔径 6.6 / 4.8。"""
+    doc = new_doc("N02")
+    body = make_rod(doc)
+    for o in body.Group:
+        assert o.isValid(), (o.Name, o.getStatusString())
+    want = (ROD_AREA_UNION - math.pi * 3.3 ** 2 - math.pi * 2.4 ** 2) * ROD_T
+    assert abs(body.Shape.Volume - want) < 0.01, (body.Shape.Volume, want)
+    holes = sorted((f for f in body.Shape.Faces if f.Surface.TypeId == "Part::GeomCylinder" and f.Surface.Radius < 3.5),
+                   key=lambda f: f.Surface.Radius)
+    assert [round(2 * f.Surface.Radius, 6) for f in holes] == [4.8, 6.6]
+    assert abs((holes[1].Surface.Center - holes[0].Surface.Center).Length - ROD_L) < 1e-6 or \
+        abs(abs(holes[1].Surface.Center.y - holes[0].Surface.Center.y) - ROD_L) < 1e-6
+    _shot("s1_needle_rod")
+    _save(doc, "N-02_needle_rod")
+
+
+# ---------------------------------------------------------------- 机壳前轴承座局部（铸件，示意）
+HB = dict(bx=70.0, by=50.0, bt=10.0, boss_d=44.0, boss_h=18.0, draft=1.0, fil=2.0, bore=32.0, bore_t=10.0, thru=20.0,
+          rib_t=4.0, rib_h=12.0, bolt=(28.0, 18.0), pcd=38.0)
+
+
+def _xz(body):
+    return [f for f in body.Origin.OriginFeatures if f.Role == "XZ_Plane"][0]
+
+
+def make_housing(doc):
+    import Part
+    from FreeCAD import Vector
+
+    from wenquest import holes, rib
+
+    holes.install()
+    h_ = HB
+    body = doc.addObject("PartDesign::Body", "Housing")
+    body.Label = "F-01 前轴承座（局部，示意）"
+    sk = _sketch(body, "SkBase")
+    x, y = h_["bx"] / 2, h_["by"] / 2
+    pts = [Vector(-x, -y, 0), Vector(x, -y, 0), Vector(x, y, 0), Vector(-x, y, 0)]
+    for i in range(4):
+        sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+    base = body.newObject("PartDesign::Pad", "Base")
+    base.Profile, base.Length = sk, h_["bt"]
+    sk2 = _sketch(body, "SkBoss", h_["bt"])
+    sk2.addGeometry(Part.Circle(Vector(0, 0, 0), Vector(0, 0, 1), h_["boss_d"] / 2))
+    boss = body.newObject("PartDesign::Pad", "Boss")
+    boss.Profile, boss.Length = sk2, h_["boss_h"]
+    doc.recompute()
+    # 拔模 1°：凸台外圆柱面，中性面 = 底板上面（z = bt），越往上越细
+    cyl = [i for i, f in enumerate(boss.Shape.Faces, 1)
+           if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - h_["boss_d"] / 2) < 1e-6]
+    top_base = [i for i, f in enumerate(boss.Shape.Faces, 1)
+                if f.Surface.TypeId == "Part::GeomPlane" and abs(f.CenterOfMass.z - h_["bt"]) < 1e-6]
+    dr = body.newObject("PartDesign::Draft", "BossDraft")
+    dr.Base = (boss, ["Face%d" % cyl[0]])
+    dr.NeutralPlane = (boss, ["Face%d" % top_base[0]])
+    dr.Angle = h_["draft"]
+    doc.recompute()
+    if dr.Shape.BoundBox.ZMax > 0 and _cone_semi_angle(dr.Shape) is not None and \
+            _top_radius(dr.Shape, h_) > h_["boss_d"] / 2:   # 拔反了（越往上越粗）就反向
+        dr.Reversed = True
+        doc.recompute()
+    # 两条筋（XZ 草图里一条斜线，从凸台中部斜到底板边）
+    sk4 = body.newObject("Sketcher::SketchObject", "SkRibs")
+    sk4.AttachmentSupport = (_xz(body), [""])
+    sk4.MapMode = "FlatFace"
+    for sgn in (1, -1):
+        sk4.addGeometry(Part.LineSegment(Vector(sgn * 21.0, h_["bt"] + h_["rib_h"], 0), Vector(sgn * 33.0, h_["bt"], 0)))
+    doc.recompute()
+    rb = rib.rib(body, sk4, h_["rib_t"])
+    # 根部圆角 R2：凸台与底板上面的交线
+    edges = ["Edge%d" % i for i, e in enumerate(rb.Shape.Edges, 1)
+             if abs(e.BoundBox.ZMin - h_["bt"]) < 1e-6 and abs(e.BoundBox.ZMax - h_["bt"]) < 1e-6
+             and e.Curve.TypeId == "Part::GeomCircle"]
+    fil = body.newObject("PartDesign::Fillet", "RootFillet")
+    fil.Base, fil.Radius = (rb, edges), h_["fil"]
+    doc.recompute()
+    # 轴承孔 Ø32 深 10，通孔 Ø20
+    for nm, d, depth, z0 in (("Bore", h_["bore"], h_["bore_t"], h_["bt"] + h_["boss_h"]),
+                             ("Thru", h_["thru"], None, h_["bt"] + h_["boss_h"])):
+        sk5 = _sketch(body, "Sk" + nm, z0)
+        sk5.addGeometry(Part.Circle(Vector(0, 0, 0), Vector(0, 0, 1), d / 2))
+        pk = body.newObject("PartDesign::Pocket", nm)
+        pk.Profile = sk5
+        if depth:
+            pk.Length = depth
+        else:
+            pk.Type = "ThroughAll"
+        doc.recompute()
+    # 底板 4 个 GB/T 152.3 M5 柱头孔（孔向导）
+    sk6 = _sketch(body, "SkBolts", h_["bt"])
+    bx_, by_ = h_["bolt"]
+    for sx in (1, -1):
+        for sy in (1, -1):
+            sk6.addGeometry(Part.Circle(Vector(sx * bx_, sy * by_, 0), Vector(0, 0, 1), 2.75))
+    hb = body.newObject("PartDesign::Hole", "BoltHoles")
+    hb.Profile = sk6
+    hb.ThreadType = "ISOMetricProfile"
+    hb.ThreadSize = holes.coarse_name("M5")
+    hb.HoleCutType = holes.TABLES[0][1]          # GB/T 152.3 for GB/T 70.1
+    hb.DepthType = "ThroughAll"
+    doc.recompute()
+    # 凸台端面 3 个 M3 螺纹孔（PCD 38，深 6，装轴承盖）
+    sk7 = _sketch(body, "SkCover", h_["bt"] + h_["boss_h"])
+    for k in range(3):
+        a = math.radians(90 + 120 * k)
+        sk7.addGeometry(Part.Circle(Vector(h_["pcd"] / 2 * math.cos(a), h_["pcd"] / 2 * math.sin(a), 0), Vector(0, 0, 1), 1.25))
+    ht = body.newObject("PartDesign::Hole", "CoverHoles")
+    ht.Profile = sk7
+    ht.ThreadType = "ISOMetricProfile"
+    ht.ThreadSize = holes.coarse_name("M3")
+    ht.Threaded = True
+    ht.Depth = 6
+    doc.recompute()
+    return body
+
+
+def _cone_semi_angle(shape):
+    for f in shape.Faces:
+        if f.Surface.TypeId == "Part::GeomCone":
+            return math.degrees(f.Surface.SemiAngle)
+    return None
+
+
+def _top_radius(shape, h_):
+    z = h_["bt"] + h_["boss_h"]
+    rs = [e.Curve.Radius for e in shape.Edges if e.Curve.TypeId == "Part::GeomCircle"
+          and abs(e.BoundBox.ZMin - z) < 1e-6 and e.Curve.Radius > h_["pcd"] / 2 + 2]
+    return max(rs) if rs else 0
+
+
+def test_s1_bearing_housing():
+    """轴承座：拔模 1°（凸台顶圆半径 22 − 18·tan1° = 21.686）、轴承孔 Ø32 深 10、通孔 Ø20、
+    GB/T 152.3 M5 柱头孔（通孔 5.5、沉孔 Ø10 深 5.7）× 4、M3 螺纹孔 × 3、筋接上了（实体是一整块）。"""
+    from wenquest import holes
+
+    doc = new_doc("F01")
+    body = make_housing(doc)
+    bad = [(o.Name, o.getStatusString()) for o in body.Group if not o.isValid()]
+    assert not bad, bad
+    sh = body.Shape
+    assert len(sh.Solids) == 1
+    assert abs(abs(_cone_semi_angle(sh)) - HB["draft"]) < 1e-6, _cone_semi_angle(sh)
+    want_r = HB["boss_d"] / 2 - HB["boss_h"] * math.tan(math.radians(HB["draft"]))
+    assert abs(_top_radius(sh, HB) - want_r) < 1e-6, (_top_radius(sh, HB), want_r)
+    cyl = sorted({round(2 * f.Surface.Radius, 4) for f in sh.Faces if f.Surface.TypeId == "Part::GeomCylinder"})
+    d1, d2, t, _ = holes.TABLES[0][2]["M5"]
+    assert (d1, d2, t) == (5.5, 10.0, 5.7)
+    for d in (HB["bore"], HB["thru"], d1, d2):
+        assert d in cyl, (d, cyl)
+    bore = [f for f in sh.Faces if f.Surface.TypeId == "Part::GeomCylinder" and abs(2 * f.Surface.Radius - HB["bore"]) < 1e-6][0]
+    assert abs(bore.BoundBox.ZLength - HB["bore_t"]) < 1e-6
+    cb = [f for f in sh.Faces if f.Surface.TypeId == "Part::GeomCylinder" and abs(2 * f.Surface.Radius - d2) < 1e-6]
+    assert len(cb) == 4 and all(abs(f.BoundBox.ZLength - t) < 1e-6 for f in cb)
+    m3 = [f for f in sh.Faces if f.Surface.TypeId == "Part::GeomCylinder" and 1.0 < f.Surface.Radius <= 1.5]
+    assert len(m3) == 3, [2 * f.Surface.Radius for f in m3]
+    for f in m3:                                      # PCD 38、深 6
+        c = f.Surface.Center
+        assert abs(math.hypot(c.x, c.y) - HB["pcd"] / 2) < 1e-6 and abs(f.BoundBox.ZLength - 6) < 1e-6
+    _shot("s1_bearing_housing")
+    _save(doc, "F-01_bearing_seat")
