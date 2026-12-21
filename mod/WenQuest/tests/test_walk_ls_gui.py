@@ -461,3 +461,90 @@ def test_s1_crank():
     assert any(f.Surface.TypeId == "Part::GeomCylinder" and abs(2 * f.Surface.Radius - 10) < 1e-6 for f in sh.Faces)
     _shot("s1_crank")
     _save(doc, "crank_disc")
+
+
+# ---------------------------------------------------------------- 上轴部件（装配）
+LS_DIR = os.environ.get("WQ_LS_DIR", "")   # 虚拟样机 STEP（freecad-ai-parts examples/wenquest-mbd/06-lockstitch）
+XN_PROTO = -17.0                            # 虚拟样机里针杆所在的 x（STEP 的局部坐标沿用）
+ROD_X0 = -8.0                               # 连杆在 x −8..−2（套在曲柄销 x −9..0 上）
+X_BRG = (22.0, 247.0)                       # 两个 6201 的左端面 = 上轴前、后轴承位起点（33.11 SEGS）
+
+
+def build_upper_assembly(doc):
+    """上轴部件：轴承座接地；上轴、两个 6201（GB/T 276）、曲柄盘、M4 紧定螺钉（ISO 4027 = GB/T 78，问渠国标表里还没有，
+    见卡点 3）、针杆连杆、针杆（虚拟样机 STEP）。上轴轴线 = 世界 x，曲柄销在 +y（针杆上止点）。"""
+    from FreeCAD import Placement, Rotation, Vector
+
+    from wenquest import stdparts
+
+    shaft = make_upper_shaft(doc)
+    housing = make_housing(doc)
+    crank = make_crank(doc)
+    rod = make_rod(doc)
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    asm.Label = "上轴部件"
+
+    def link(name, obj, plc):
+        k = asm.newObject("App::Link", name)
+        k.LinkedObject = obj
+        k.Placement = plc
+        obj.Visibility = False
+        return k
+
+    rx = Rotation(Vector(0, 1, 0), 90)        # 局部 z → 世界 +x
+    links = {
+        "Housing": link("Housing", housing, Placement(Vector(50, 0, 0), Rotation(Vector(0, 1, 0), -90))),  # 局部 z → −x，台肩 z = 18 在 x = 32
+        "Shaft": link("Shaft", shaft, Placement()),
+        "Crank": link("Crank", crank, Placement(Vector(2, 0, 0), Rotation())),
+        "Rod": link("Rod", rod, Placement(Vector(ROD_X0, CR["pin_r"], 0), rx)),
+    }
+    for i, x in enumerate(X_BRG):
+        b = stdparts.insert(doc, stdparts.BEARING, "6201", placement=Placement(Vector(x, 0, 0), rx), container=asm)
+        links["Bearing%d" % (i + 1)] = b
+    # 紧定螺钉：曲柄盘轴向中点、沿 −z 顶到铣平面（z = 4.5）；M4 × 16，顶面沉在盘外缘下 1.5
+    ss = stdparts.insert(doc, "ISO4027", "M4", 16, placement=Placement(Vector(2 + CR["t"] / 2, 0, 4.5 + 16), Rotation()),
+                         container=asm)
+    links["SetScrew"] = ss
+    if LS_DIR and os.path.exists(os.path.join(LS_DIR, "step", "NeedleBar.step")):
+        import Import
+
+        before = set(o.Name for o in doc.Objects)
+        Import.insert(os.path.join(LS_DIR, "step", "NeedleBar.step"), doc.Name)
+        nb = [o for o in doc.Objects if o.Name not in before and hasattr(o, "Shape") and o.Shape.Solids][0]
+        x_mid = ROD_X0 + ROD_T / 2
+        links["NeedleBar"] = link("NeedleBar", nb,
+                                  Placement(Vector(x_mid - XN_PROTO, CR["pin_r"] - ROD_L, 0), Rotation()))
+    doc.recompute()
+    return asm, links
+
+
+def test_s3_upper_assembly_interference():
+    """上轴部件装好后两两干涉检查（问渠“干涉检查”同一套算法）。查出来的正好是这三处（细则第七节 3、4 条）：
+    ① 曲柄盘—M4 紧定螺钉：螺纹孔按底孔建模、螺钉按大径建模的名义重叠（约 π/4 × (4² − 3.3²) × 15 ≈ 60 mm³），不是真干涉；
+    ② 针杆—连杆、③ 针杆—曲柄销：虚拟样机里针杆和针杆连杆在同一平面，上止点时连杆竖直穿过针杆（教材模型的问题）。
+    其余没有干涉；配合面（轴承内孔—轴颈、外圈—座孔、曲柄孔—轴）是贴合；连杆孔 Ø6.6 套曲柄销 Ø6.4 间隙 0.1。"""
+    pytest.importorskip("FastenersCmd")
+    from wenquest import interference
+
+    doc = new_doc("UpperShaftAsm")
+    asm, links = build_upper_assembly(doc)
+    items = interference.items_of(asm)
+    assert len(items) >= 7, sorted(i.obj.Name for i in items)
+    bad = {frozenset((a.obj.Name, b.obj.Name)): v for a, b, v, _ in interference.interferences(items)}
+    n = {k: v.Name for k, v in links.items()}
+    ss = n["SetScrew"]
+    want = {frozenset((n["Crank"], ss))}
+    if "NeedleBar" in n:
+        want |= {frozenset((n["Rod"], n["NeedleBar"])), frozenset((n["Crank"], n["NeedleBar"]))}
+    assert set(bad) == want, {tuple(k): round(v, 3) for k, v in bad.items()}
+    v_thread = math.pi / 4 * (4 ** 2 - 3.3 ** 2) * 15
+    assert 0.8 * v_thread < bad[frozenset((n["Crank"], ss))] < 1.1 * v_thread, bad[frozenset((n["Crank"], ss))]
+    touch = {frozenset((a.obj.Name, b.obj.Name)) for a, b, v, _ in interference.interferences(items, include_touch=True)}
+    for pair in ((n["Shaft"], n["Bearing1"]), (n["Shaft"], n["Bearing2"]), (n["Housing"], n["Bearing1"]),
+                 (n["Shaft"], n["Crank"])):
+        assert frozenset(pair) in touch, (pair, touch)
+    rod = [i for i in items if i.obj.Name == n["Rod"]][0]
+    crk = [i for i in items if i.obj.Name == n["Crank"]][0]
+    assert abs(rod.shape.distToShape(crk.shape)[0] - 0.1) < 1e-6
+    _shot("s3_upper_assembly")
+    _save(doc, "upper_shaft_assembly")
