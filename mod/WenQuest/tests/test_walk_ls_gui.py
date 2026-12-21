@@ -24,6 +24,7 @@ pytestmark = pytest.mark.gui
 OUT = os.environ.get("WQ_WALK_OUT") or os.path.join(tempfile.gettempdir(), "wq-walk-ls")
 SEGS = [(10, 22), (12, 10), (16, 215), (12, 10), (10, 40)]   # (直径, 长度)，33.11
 FILLET, CHAMFER, FLAT = 0.5, 0.5, 0.5
+CHAMFER_STEP = 0.3   # Ø10 → Ø12 台阶外缘：台阶只宽 1，里面 R0.5 圆角、外面再倒 C0.5 就没有台阶面了（倒角失败），取 C0.3（示意）
 
 
 @pytest.fixture(autouse=True)
@@ -101,17 +102,22 @@ def make_upper_shaft(doc):
     z = [0]
     for d, L in SEGS:
         z.append(z[-1] + L)
-    # 台阶圆角 R0.5：Ø12 → Ø16 两处内角（轴向导的轴线是 x）
+    # 台阶圆角 R0.5（33.11：“前轴承两侧各有一个台阶，都只有 r = 0.5 的圆角”）：Ø12 → Ø16 两处、Ø10 → Ø12 两处内角
+    # （轴向导的轴线是 x）。12-21 有限元时才发现 Ø10 → Ø12 两处原来漏了（截面 I 成了尖角）
     fil = body.newObject("PartDesign::Fillet", "StepFillet")
-    fil.Base = (rev, _edges(rev.Shape, lambda e: _circle_at(e, z[2], 6) or _circle_at(e, z[3], 6)))
+    fil.Base = (rev, _edges(rev.Shape, lambda e: _circle_at(e, z[2], 6) or _circle_at(e, z[3], 6)
+                            or _circle_at(e, z[1], 5) or _circle_at(e, z[4], 5)))
     fil.Radius = FILLET
     doc.recompute()
-    # 倒角 C0.5：两端外缘、Ø10 → Ø12 台阶外缘
+    # 倒角 C0.5：两端外缘；Ø10 → Ø12 台阶外缘 C0.3（轴承从前端装进去的导入角）
     ch = body.newObject("PartDesign::Chamfer", "Chamfers")
     sh = fil.Shape
-    ch.Base = (fil, _edges(sh, lambda e: _circle_at(e, 0, 5) or _circle_at(e, z[5], 5)
-                           or _circle_at(e, z[1], 6) or _circle_at(e, z[4], 6)))
+    ch.Base = (fil, _edges(sh, lambda e: _circle_at(e, 0, 5) or _circle_at(e, z[5], 5)))
     ch.Size = CHAMFER
+    doc.recompute()
+    ch2 = body.newObject("PartDesign::Chamfer", "StepChamfers")
+    ch2.Base = (ch, _edges(ch.Shape, lambda e: _circle_at(e, z[1], 6) or _circle_at(e, z[4], 6)))
+    ch2.Size = CHAMFER_STEP
     doc.recompute()
     # 紧定螺钉平面（示意）：曲柄座 x 2..20、带轮座 x 270..290，深 0.5，在 +z 一侧
     import Part
@@ -142,7 +148,7 @@ def test_s1_upper_shaft():
         assert o.isValid(), (o.Name, o.getStatusString())
     v0 = sum(math.pi / 4 * d * d * L for d, L in SEGS)
     assert abs(v0 - 50359.73) < 0.01                 # π/4 × 64120
-    want = (v0 + 2 * _fillet_vol(6, FILLET) - 2 * _chamfer_vol(5, CHAMFER) - 2 * _chamfer_vol(6, CHAMFER)
+    want = (v0 + 2 * _fillet_vol(6, FILLET) + 2 * _fillet_vol(5, FILLET) - 2 * _chamfer_vol(5, CHAMFER) - 2 * _chamfer_vol(6, CHAMFER_STEP)
             - _flat_vol(5, FLAT, 18) - _flat_vol(5, FLAT, 20))   # 曲柄座平面长 18、带轮座 20
     got = body.Shape.Volume
     assert abs(got - want) < 0.01, (got, want)
@@ -922,7 +928,7 @@ def make_shaft_drawing(doc, body):
     cap.X, cap.Y = float(sec.X), float(sec.Y) + 22.0
     # 技术要求
     note = doc.addObject("TechDraw::DrawViewAnnotation", "TechReq")
-    note.Text = ["技术要求", "1. 调质处理 220～250 HBW（45 钢，《机械设计》33.11）。", "2. 未注倒角 C0.5；台阶圆角 R0.5。",
+    note.Text = ["技术要求", "1. 调质处理 220～250 HBW（45 钢，《机械设计》33.11）。", "2. 未注倒角 C0.5（轴颈前缘 C0.3）；台阶圆角 R0.5。",
                  "3. 未注尺寸公差按 GB/T 1804-m。", "4. 紧定螺钉平面深 0.5（示意）。"]
     page.addView(note)
     note.X, note.Y = 115.0, 80.0
@@ -1086,8 +1092,6 @@ def test_s4_upper_shaft_drawing():
     import TechDraw
     import TechDrawGui
 
-    import FreeCAD
-
     os.makedirs(OUT, exist_ok=True)
     pdf, dxf = os.path.join(OUT, "LS-101_上轴.pdf"), os.path.join(OUT, "LS-101_上轴.dxf")
     TechDrawGui.exportPageAsPdf(page, pdf)
@@ -1153,3 +1157,210 @@ def test_s4_upper_assembly_drawing():
     TechDrawGui.exportPageAsPdf(page, pdf)
     assert os.path.getsize(pdf) > 10000
     _save(doc, "LS-100_assembly_drawing")
+
+
+# ---------------------------------------------------------------- 第 5 步：上轴有限元（对《机械设计》33.11）
+F_CRANK = 424.1686800559085     # 33.11：5 000 r/min 时曲柄对上轴的最大力（上止点，Fy），ex33_11 的 F_max
+X_BRG_MID = (27.0, 252.0)       # 两个轴承位中点（简支点，33.11 梁模型）
+
+
+def beam_freqs(segs, supports, E, rho, h=1.0, n=3):
+    """阶梯轴欧拉梁（不计剪切、转动惯量），在 supports（x，mm）简支，E MPa、rho t/mm³ → 前 n 阶频率 Hz。
+    和 33.7 节 / 33.11 的梁单元同一种算法；E = 206 GPa、ρ = 7.85 时一阶 627.55 Hz（书里 nc0 = 37653 r/min）。"""
+    import numpy as np
+
+    L = sum(l for _d, l in segs)
+    xs = sorted({round(v, 9) for v in list(np.arange(0, L + 1e-9, h)) + list(supports)})
+
+    def d_at(x):
+        z = 0.0
+        for d, l in segs:
+            if z - 1e-9 <= x <= z + l + 1e-9:
+                return d
+            z += l
+        return segs[-1][0]
+
+    N = len(xs)
+    K, M = np.zeros((2 * N, 2 * N)), np.zeros((2 * N, 2 * N))
+    for e in range(N - 1):
+        le, d = xs[e + 1] - xs[e], d_at((xs[e] + xs[e + 1]) / 2)
+        I, A = math.pi * d ** 4 / 64, math.pi * d ** 2 / 4
+        k = E * I / le ** 3 * np.array([[12, 6 * le, -12, 6 * le], [6 * le, 4 * le ** 2, -6 * le, 2 * le ** 2],
+                                         [-12, -6 * le, 12, -6 * le], [6 * le, 2 * le ** 2, -6 * le, 4 * le ** 2]])
+        m = rho * A * le / 420 * np.array([[156, 22 * le, 54, -13 * le], [22 * le, 4 * le ** 2, 13 * le, -3 * le ** 2],
+                                            [54, 13 * le, 156, -22 * le], [-13 * le, -3 * le ** 2, -22 * le, 4 * le ** 2]])
+        ix = [2 * e, 2 * e + 1, 2 * e + 2, 2 * e + 3]
+        K[np.ix_(ix, ix)] += k
+        M[np.ix_(ix, ix)] += m
+    fixed = {2 * xs.index(round(s, 9)) for s in supports}
+    free = [i for i in range(2 * N) if i not in fixed]
+    Lc = np.linalg.cholesky(M[np.ix_(free, free)])
+    Li = np.linalg.inv(Lc)
+    w2 = np.sort(np.linalg.eigvalsh(Li @ K[np.ix_(free, free)] @ Li.T))
+    return [math.sqrt(max(v, 0.0)) / (2 * math.pi) for v in w2[:n]]
+
+
+def _split_for_bearing_bands(doc, body):
+    """FreeCAD 的有限元没有“轴承支承（铰支）”（卡点 20）：照用户能做的办法，用平面在两个轴承位中点把轴切开
+    （拆分成复合实体，网格在切面上是连着的），切出的那一圈棱边当铰支：只限这圈的径向（y、z），轴能在轴承里转。
+    限 1 mm 宽一圈面（书里“仿真与分析”的做法）时，面上两条边沿轴向不能错开，FreeCAD 里轴身弯矩比梁理论小 25 %（12-21 实测）。"""
+    import BOPTools.SplitAPI as S
+    import FreeCAD
+    import Part
+
+    planes = [Part.Plane(FreeCAD.Vector(x, 0, 0), FreeCAD.Vector(1, 0, 0)).toShape(-50, 50, -50, 50) for x in X_BRG_MID]
+    sh = S.slice(body.Shape, planes, "CompSolid")
+    obj = doc.addObject("Part::Feature", "ShaftFEA")
+    obj.Shape = sh
+    doc.recompute()
+    rings = []
+    for xc in X_BRG_MID:
+        rings.append(["Edge%d" % (i + 1) for i, e in enumerate(sh.Edges)
+                      if e.Curve.TypeId == "Part::GeomCircle" and abs(e.Curve.Radius - 6) < 1e-6
+                      and abs(e.BoundBox.XMin - xc) < 1e-6 and abs(e.BoundBox.XMax - xc) < 1e-6])
+    assert all(len(r) >= 1 for r in rings), rings
+    return obj, rings
+
+
+def _shaft_fea(kind, n_modes=4, size=2.0):
+    """上轴 LS-101：两个轴承位中点一圈棱边铰支（前圈一个点再限轴向），45 钢（材料库 Steel-1C45）；
+    static：曲柄座 Ø10 外圆上加 33.11 的最大曲柄力 424.17 N（沿铣平面法向）；modal：前 n 阶。"""
+    import ObjectsFem
+    from femmesh.gmshtools import GmshTools
+    from femtools import ccxtools
+
+    doc = new_doc("ShaftFea_" + kind)
+    body = make_upper_shaft(doc)
+    body.Visibility = False
+    obj, bands = _split_for_bearing_bands(doc, body)
+    an = ObjectsFem.makeAnalysis(doc, "Analysis")
+    sol = ObjectsFem.makeSolverCalculiXCcxTools(doc, "Solver")
+    sol.AnalysisType = "static" if kind == "static" else "frequency"
+    if kind == "modal":
+        sol.EigenmodesCount = n_modes
+    an.addObject(sol)
+    mat = ObjectsFem.makeMaterialSolid(doc, "Steel45")
+    mat.Material = dict(_material("Steel-1C45").Properties)
+    an.addObject(mat)
+    for i, refs in enumerate(bands):
+        c = ObjectsFem.makeConstraintDisplacement(doc, "Bearing%d" % (i + 1))
+        c.References = [(obj, tuple(refs))]
+        c.yFree = c.zFree = False
+        c.yDisplacement = c.zDisplacement = 0.0
+        an.addObject(c)
+    # 轴向只限一个点（前圈接缝上的顶点）：整圈都限轴向，圈的上下两边就不能沿轴向错开，轴在轴承里转不动，
+    # 简支成了固支——静力时轴身弯矩只剩 3 %（12-21 第一次就是这样）
+    e0 = obj.Shape.getElement(bands[0][0])
+    vx = min(range(len(obj.Shape.Vertexes)), key=lambda k: (obj.Shape.Vertexes[k].Point - e0.Vertexes[0].Point).Length)
+    c = ObjectsFem.makeConstraintDisplacement(doc, "Axial")
+    c.References = [(obj, ("Vertex%d" % (vx + 1),))]
+    c.xFree, c.xDisplacement = False, 0.0
+    an.addObject(c)
+    if kind == "static":
+        seat = ["Face%d" % (i + 1) for i, f in enumerate(obj.Shape.Faces)
+                if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 5) < 1e-6 and f.BoundBox.XMax <= 22 + 1e-6]
+        flat = ["Face%d" % (i + 1) for i, f in enumerate(obj.Shape.Faces)
+                if f.Surface.TypeId == "Part::GeomPlane" and abs(f.BoundBox.ZMin - 4.5) < 1e-6 and f.BoundBox.XMax <= 22]
+        f = ObjectsFem.makeConstraintForce(doc, "CrankForce")
+        f.References = [(obj, tuple(seat))]
+        f.Force = "%.10g N" % F_CRANK    # 只写数字时 FreeCAD 按 mN（内部单位 mm·kg/s²）——小了 1000 倍（卡点 21）
+        f.Direction = (obj, [flat[0]])
+        an.addObject(f)
+    mesh = ObjectsFem.makeMeshGmsh(doc, "Mesh")
+    mesh.Shape = obj
+    mesh.ElementOrder = "2nd"
+    mesh.CharacteristicLengthMax = size
+    an.addObject(mesh)
+    doc.recompute()
+    err = GmshTools(mesh).create_mesh()
+    assert not err, err
+    fea = ccxtools.FemToolsCcx(an, sol)
+    fea.update_objects()
+    fea.setup_working_dir()
+    fea.setup_ccx()
+    assert not fea.check_prerequisites(), fea.check_prerequisites()
+    fea.purge_results()
+    fea.write_inp_file()
+    fea.ccx_run()
+    fea.load_results()
+    res = [o for o in an.Group if o.isDerivedFrom("Fem::FemResultObject")]
+    assert res
+    info = {"nodes": mesh.FemMesh.NodeCount, "volumes": mesh.FemMesh.VolumeCount,
+            "seat_x": [f.CenterOfMass.x for f in obj.Shape.Faces if f.Surface.TypeId == "Part::GeomCylinder"
+                       and abs(f.Surface.Radius - 5) < 1e-6 and f.BoundBox.XMax <= 22 + 1e-6] if kind == "static" else None}
+    return doc, res, info
+
+
+def test_s5_beam_model_matches_book():
+    """对照用的梁模型和书里 33.11 同一种算法：E 206 GPa、ρ 7.85 光轴一阶 627.55 Hz（ex33_11：nc0 37653 r/min）。"""
+    f = beam_freqs(SEGS, X_BRG_MID, 206000.0, 7.85e-9)
+    assert abs(f[0] - 627.549) < 0.01 and abs(f[1] - 2331.87) < 0.1, f
+
+
+def test_s5_upper_shaft_static_and_modal():
+    """静力：两轴承铰支、曲柄座加 424.17 N，轴身 x = 60 处表面弯曲应力对梁理论 M/W（≤ 5 %）；
+    模态：一阶频率对阶梯梁（同一 E、ρ）≤ 5 %（书里同样的铰支圈有限元高约 4 %）。"""
+    if _ccx_path() is None:
+        pytest.skip("没有 CalculiX（ccx）")
+    import numpy as np
+
+    # ---- 静力
+    doc, res, info = _shaft_fea("static")
+    r = res[0]
+    xc = sum(info["seat_x"]) / len(info["seat_x"])             # 曲柄座受力面的形心（倒角让它偏离 11 一点）
+    xa, xb = X_BRG_MID
+    RB = -F_CRANK * (xc - xa) / (xb - xa)
+    RA = -F_CRANK - RB
+
+    def M_at(x):
+        return F_CRANK * max(x - xc, 0.0) + RA * max(x - xa, 0.0)
+
+    x0 = 60.0
+    sig_hand = abs(M_at(x0)) * 32 / (math.pi * 16 ** 3)
+    nodes = r.Mesh.FemMesh.Nodes
+    sxx = dict(zip(r.NodeNumbers, r.NodeStressXX))
+    top = [sxx[n] for n, p in nodes.items() if abs(p.x - x0) < 1.0 and p.z > 7.95]
+    bot = [sxx[n] for n, p in nodes.items() if abs(p.x - x0) < 1.0 and p.z < -7.95]
+    assert top and bot
+    s_fe = (np.mean(top) - np.mean(bot)) / 2
+    scale = 1.0                                                 # 结果里应力是 MPa、位移是 mm
+    s_fe = abs(s_fe)
+    err_s = (s_fe - sig_hand) / sig_hand
+    vm_max = max(r.vonMises) * scale
+    n_max = r.NodeNumbers[list(r.vonMises).index(max(r.vonMises))]
+    p_max = nodes[n_max]
+    # 最大应力在前轴承两侧的台阶圆角上：截面 I（x = 22，Ø10 → Ø12）或截面 II（x = 32，Ø12 → Ø16）
+    assert 20.5 < p_max.x < 22.5 or 31.0 < p_max.x < 33.0, p_max
+    sig_I = abs(M_at(22.0)) * 32 / (math.pi * 10 ** 3)          # 截面 I 名义弯曲应力
+    dmax = max(v.Length for v in r.DisplacementVectors)
+    print("FEA static: nodes %d, x_c %.3f, sigma(60) FE %.3f hand %.3f MPa (%.2f %%), vM max %.2f MPa, umax %.4g"
+          % (info["nodes"], xc, s_fe, sig_hand, err_s * 100, vm_max, dmax))
+    print("FEA static: peak vM at x = %.2f, nominal sigma at section I %.2f MPa -> Kt(FE) %.2f" % (p_max.x, sig_I, vm_max / sig_I))
+    STATS["static"] = dict(nodes=info["nodes"], x_c=xc, sigma_fe=s_fe, sigma_hand=sig_hand, err=err_s, vm_max=vm_max,
+                           x_peak=p_max.x, sigma_I=sig_I)
+    assert abs(err_s) <= 0.05, (s_fe, sig_hand)
+    close_all()
+    # ---- 模态
+    doc, res, info = _shaft_fea("modal")
+    fs = sorted(o.EigenmodeFrequency for o in res)
+    m = _material("Steel-1C45").Properties
+    import FreeCAD
+
+    E = FreeCAD.Units.Quantity(m["YoungsModulus"]).getValueAs("MPa").Value
+    rho = FreeCAD.Units.Quantity(m["Density"]).getValueAs("kg/mm^3").Value * 1e-3   # → t/mm³
+    fb = beam_freqs(SEGS, X_BRG_MID, E, rho)
+    err_f = (fs[0] - fb[0]) / fb[0]
+    print("FEA modal: nodes %d, f = %s Hz, beam %s Hz, f1 err %.2f %%" % (info["nodes"], [round(f, 1) for f in fs],
+                                                                       [round(f, 1) for f in fb], err_f * 100))
+    STATS["modal"] = dict(nodes=info["nodes"], f=fs, beam=fb, err=err_f)
+    assert abs(err_f) <= 0.05, (fs, fb)
+    _save(doc, "LS-101_fea_modal")
+
+
+STATS = {}
+
+
+def _ccx_path():
+    from test_round19_gui import _ccx
+
+    return _ccx()
