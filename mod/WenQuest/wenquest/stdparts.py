@@ -25,7 +25,9 @@ CATEGORIES = [
     ("washer", "垫圈", "Washers", ["Washer"]),
     ("pin", "销", "Pins", ["Pins"]),
     ("bearing", "轴承", "Bearings", []),
+    ("enterprise", "企业零件库", "Enterprise library", []),
 ]
+FAM = "FAM:"  # 企业零件库系列的类型码前缀（wenquest/families，细则-企业零件库-气管插管）
 PREFIXES = ("GB", "ISO", "DIN")
 # 插件加载时把分组名翻成界面语言（中文界面 “Hex head” → 中文），所以按插件里的变量取翻译后的名字，不能直接比英文
 GROUP_VARS = {"Hex head": "HexHeadGroup", "Hexagon socket": "HexagonSocketGroup",
@@ -127,8 +129,27 @@ def register_gb():
     _registered.append(True)
 
 
+def _family(typ):
+    from . import families
+
+    for fam, _d, _err in families.families():
+        if fam is not None and FAM + fam.key == typ:
+            return fam
+    raise KeyError(typ)
+
+
 def standards(category):
     """某类的标准：[(类型码 ISO4017, 显示名 “ISO 4017 Hex head screw - …”)]，按标准号排。"""
+    if category == "enterprise":
+        from . import families
+
+        out = []
+        for fam, d, err in families.families():
+            if fam is None:
+                FreeCAD.Console.PrintWarning("企业零件库 {} 用不了：{}\n".format(d, err))
+                continue
+            out.append((FAM + fam.key, tr(fam.name, fam.name_en)))
+        return out
     if category == "bearing":
         from . import bearings
 
@@ -201,6 +222,8 @@ def table_row(typ, size):
 
 def sizes(typ):
     """规格（M8 …），照插件表的顺序。"""
+    if typ.startswith(FAM):
+        return _family(typ).sizes()
     return [s for s in (_table(typ) or {})]
 
 
@@ -208,6 +231,9 @@ def lengths(typ, size):
     """标准长度（mm 字符串）；没有长度的（螺母、垫圈、轴承）返回 []。"""
     if typ == BEARING:
         return []
+    if typ.startswith(FAM):  # 企业零件库：第四级是型式（带囊 / 无囊……）
+        fam = _family(typ)
+        return [tr(*fam.gen.VARIANTS[v]) for v in fam.variants()]
     register_gb()
     import ScrewMaker
 
@@ -218,6 +244,9 @@ def lengths(typ, size):
 
 
 def label(typ, size, length=None):
+    if typ.startswith(FAM):
+        fam = _family(typ)
+        return "{} {} {}".format(fam.name, size, length or "").strip()
     if typ == BEARING:
         from . import bearings
 
@@ -231,6 +260,17 @@ def insert(doc, typ, size, length=None, placement=None, container=None):
         from . import bearings
 
         return bearings.insert(doc, size, placement, container)
+    if typ.startswith(FAM):
+        from . import families
+
+        fam = _family(typ)
+        names = {}
+        for v in fam.variants():  # 型式可以给中文名、英文名或键（界面语言不同，下拉框里显示的不同）
+            names.update({v: v, fam.gen.VARIANTS[v][0]: v, fam.gen.VARIANTS[v][1]: v})
+        if length and length not in names:
+            raise KeyError("{} 没有型式 {}".format(fam.name, length))
+        variant = names[length] if length else fam.variants()[0]
+        return families.insert(doc, fam, size, variant, placement, container)
     register_gb()
     import FastenersCmd
 
@@ -288,6 +328,7 @@ def ask_part():
     lay.addRow(tr("标准", "Standard"), std)
     lay.addRow(tr("规格", "Size"), size)
     lay.addRow(tr("长度", "Length"), length)
+    len_label = lay.labelForField(length)
     lay.addRow(tr("数量", "Count"), count)
 
     def fill_std():
@@ -301,7 +342,8 @@ def ask_part():
         typ = std.currentData()
         if typ:
             size.addItems(sizes(typ))
-            i = size.findText("M8") if typ != BEARING else size.findText("6204")
+            i = size.findText("6204") if typ == BEARING else size.findText("7.5") if typ.startswith(FAM) \
+                else size.findText("M8")
             if i >= 0:
                 size.setCurrentIndex(i)
         fill_len()
@@ -309,6 +351,8 @@ def ask_part():
     def fill_len():
         length.clear()
         typ, s = std.currentData(), size.currentText()
+        if len_label is not None:
+            len_label.setText(tr("型式", "Variant") if typ and typ.startswith(FAM) else tr("长度", "Length"))
         ls = lengths(typ, s) if typ and s else []
         length.addItems(ls)
         length.setEnabled(bool(ls))
