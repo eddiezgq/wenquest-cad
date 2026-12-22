@@ -107,7 +107,31 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: book-regress, path: "book-regress.*", retention-days: 30 }
+  # 12-22：编译（近 3 小时）之前先把打包时要从网上取的东西取一遍。起因：0.21.0-beta 编完 2 小时 43 分才在离线帮助这一步失败
+  # （课程第 31 课新加了 .nc、.txt 示例文件）。离线帮助的副本从这里传给打包步骤，编译期间课程再改也不影响。
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: kit }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: 课程网页的本机副本
+        run: python kit/tools/help_offline.py help && test -f help/wqcad/en/index.html
+      - name: 渲染场景的环境图
+        run: |
+          mkdir hdri
+          python -c "import sys; sys.path.insert(0, 'kit/mod/WenQuest'); from wenquest import hdri; [hdri.fetch(h[0], 'hdri') for h in hdri.HDRIS]"
+      - name: 两个固定提交都取得到
+        run: |
+          for x in "freecad-ai-parts ${{ inputs.ai_commit }}" "WenQuest ${{ inputs.apps_commit }}"; do
+            set -- $x; git init -q "t-$1"; git -C "t-$1" fetch -q --depth 1 --filter=blob:none "https://github.com/eddiezgq/$1.git" "$2"
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: help-copy, path: help, retention-days: 7 }
   build:
+    needs: preflight
     strategy:
       max-parallel: 1
       fail-fast: true
@@ -168,7 +192,10 @@ jobs:
         with:
           path: D:\wqcad\FreeCAD\build\release
           key: wqcad-build-${{ github.run_id }}-${{ matrix.leg }}
-          restore-keys: wqcad-build-${{ github.run_id }}-
+          # 本次运行的上一段；没有就用同一套补丁以前编完的结果（12-22）
+          restore-keys: |
+            wqcad-build-${{ github.run_id }}-
+            wqcad-full-fc114-${{ hashFiles('kit/patches/*.patch', 'kit/patches/series.txt', 'kit/patches/ondsel/**') }}
       - name: 依赖（pixi 环境）与配置
         if: steps.done.outputs.cache-hit != 'true'
         shell: pwsh
@@ -207,6 +234,16 @@ jobs:
         with:
           path: D:\wqcad\FreeCAD\build\release
           key: wqcad-build-${{ github.run_id }}-${{ matrix.leg }}
+      - name: 编完先存一份（补丁不变时，后面的步骤出错重打不用从头编，12-22）
+        if: steps.build.outputs.finished == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: D:\wqcad\FreeCAD\build\release
+          key: wqcad-full-fc114-${{ hashFiles('kit/patches/*.patch', 'kit/patches/series.txt', 'kit/patches/ondsel/**') }}
+      - uses: actions/download-artifact@v4
+        if: steps.build.outputs.finished == 'true'
+        with: { name: help-copy, path: help-copy }
       - name: 安装进环境、装 AI 工作台、品牌
         if: steps.build.outputs.finished == 'true'
         shell: pwsh
@@ -277,8 +314,9 @@ jobs:
           & "$Env\python.exe" -c "import sys; sys.path.insert(0, r'$M\lib'); import wq_license, freecad_addon; print('GATE-OK', bool(wq_license.KEYS['us']), bool(wq_license.KEYS['cn']))"
           if ($LASTEXITCODE -ne 0) { throw "AI 工作台字节码导入失败" }
           # 11-23（细则-帮助与培训 第十三节第 2 件）：“帮助与培训”打开的课程网页本机副本（课文、小测、动画离线；录屏在线取）
-          & "$Env\python.exe" "$env:GITHUB_WORKSPACE\kit\tools\help_offline.py" "$M\help"
-          if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$M\help\wqcad\en\index.html")) { throw "课程网页副本没做好" }
+          New-Item -ItemType Directory -Force "$M\help" | Out-Null
+          Copy-Item -Recurse -Force "$env:GITHUB_WORKSPACE\help-copy\*" "$M\help"
+          if (-not (Test-Path "$M\help\wqcad\en\index.html")) { throw "课程网页副本没做好" }
           "ccx:$(Test-Path "$Env\Library\bin\ccx.exe")"
           # 第 187 轮（docs/细则-第187轮-电子与轴承进问渠CAD.md）：问渠电子、问渠轴承、问渠凸轮在本机运行。程序在 WenQuest 仓库，
           # 按固定提交取、照 services/localapps/manifest.txt 打包进 Library\Mod\WenQuestApps；轴承网页先编好；装它们要的 Python 包
