@@ -2,7 +2,10 @@
 
 把零件的**驱动尺寸**放到工程图各视图上，每个尺寸只放一次：
 - 草图里的距离 / 水平距离 / 竖直距离 / 半径 / 直径约束（只取驱动的）；
-- 拉伸凸台、拉伸切除的深度（Length）。
+- 拉伸凸台、拉伸切除的深度（Length）；
+- 旋转凸台 / 旋转切除（细则-对标SW-27 第 1 项）：不照搬草图里的半径，按国标轴类习惯给——每段圆柱标**直径** ⌀，
+  长度按台肩排成链、最长一段空着不标（GB/T 4458.4 不注成封闭尺寸链），外面再标总长。
+- 数值为 0 的约束（只起定位作用）不标。
 放在哪个视图：草图尺寸放在“看向草图平面”的视图上（视图方向与草图法向平行）；拉伸深度放在“侧面看”的视图上
 （视图方向与拉伸方向垂直），优先主视图。视图里找不到对应的顶点 / 圆就不放，列在返回的报告里——不猜。
 
@@ -14,6 +17,8 @@ import FreeCAD
 
 V = FreeCAD.Vector
 TOL = 1e-4  # 视图坐标里认作同一点的距离（mm，已乘比例前后都够小）
+LINE_OFF = 1.0  # 数字中心到尺寸线 ÷ 字高（量导出的 PDF 得）
+DIA_PITCH = 16.0  # 直径尺寸沿轴向靠得比这近（图纸 mm）就错开一层
 GAP = 8.0  # 尺寸线离视图轮廓的距离（mm，图纸上）
 
 
@@ -101,13 +106,90 @@ def feature_items(body):
     return out
 
 
+def _profile(f):
+    prof = f.Profile[0] if isinstance(f.Profile, tuple) else f.Profile
+    return prof if prof is not None and hasattr(prof, "getGlobalPlacement") else None
+
+
+class RevItem:
+    """回转体的一个尺寸：kind = "rdia"（一段圆柱的直径）或 "rlen"（两个轴向位置之间的长度）。
+    轴向位置 t 从 base 沿 axis 量。"""
+
+    def __init__(self, kind, base, axis, t0, t1, value, source, radius=None, total=False):
+        self.kind, self.base, self.axis = kind, base, axis
+        self.t0, self.t1, self.value, self.source = t0, t1, value, source
+        self.radius, self.total = radius, total
+
+    def at(self, t):
+        return self.base + self.axis * t
+
+    def __repr__(self):
+        return "<{} {} {}>".format(self.kind, self.value, self.source)
+
+
+REV_TYPES = ("PartDesign::Revolution", "PartDesign::Groove")
+CONE_MIN = 3.0  # 锥面轴向长过这个数才在两头分段（短的当倒角，不进长度链）
+
+
+def revolve_items(body):
+    """旋转特征：每段圆柱的直径、台肩之间的长度链、总长。"""
+    out = []
+    bpl = body.getGlobalPlacement()
+    for f in body.Group:
+        if f.TypeId not in REV_TYPES or _profile(f) is None:
+            continue
+        base, axis = bpl.multVec(V(f.Base)), bpl.Rotation.multVec(V(f.Axis))
+        if axis.Length < 1e-9:
+            continue
+        axis.normalize()
+        prof = _profile(f)
+        pl = prof.getGlobalPlacement().multiply(prof.Placement.inverse())  # 草图形体已含自己的位置
+        cyl, cuts, ts = [], set(), []
+
+        def tr_(p):
+            d = pl.multVec(p) - base
+            t = d.dot(axis)
+            return t, (d - axis * t).Length
+
+        for e in prof.Shape.Edges:
+            (ta, ra), (tb, rb) = tr_(e.Vertexes[0].Point), tr_(e.Vertexes[-1].Point)
+            ts += [ta, tb]
+            if e.Curve.TypeId != "Part::GeomLine":
+                continue
+            if abs(ra - rb) < 1e-6 and abs(ta - tb) > 1e-6:
+                if ra > 1e-6:
+                    cyl.append((min(ta, tb), max(ta, tb), ra))
+            elif abs(ta - tb) < 1e-6 or abs(ta - tb) > CONE_MIN:
+                cuts.update((round(ta, 6), round(tb, 6)))
+        if not ts:
+            continue
+        for t0, t1, rad in sorted(cyl):
+            out.append(RevItem("rdia", base, axis, t0, t1, 2 * rad, "{}.⌀{:g}".format(f.Label, round(2 * rad, 4)), rad))
+        cuts.update((round(min(ts), 6), round(max(ts), 6)))
+        cuts = sorted(cuts)
+        segs = list(zip(cuts, cuts[1:]))
+        if len(segs) > 1:
+            skip = max(segs, key=lambda s_: s_[1] - s_[0])  # 最长一段空着：不注成封闭尺寸链
+            for a, b in segs:
+                if (a, b) != skip:
+                    out.append(RevItem("rlen", base, axis, a, b, b - a, "{}.L{:g}".format(f.Label, round(b - a, 4))))
+        out.append(RevItem("rlen", base, axis, cuts[0], cuts[-1], cuts[-1] - cuts[0],
+                           "{}.L{:g}".format(f.Label, round(cuts[-1] - cuts[0], 4)), total=True))
+    return out
+
+
 def part_items(body):
     items = []
+    revolved = {_profile(f).Name for f in body.Group if f.TypeId in REV_TYPES and _profile(f) is not None}
     for o in body.Group:
         if o.TypeId == "Sketcher::SketchObject":
-            items += sketch_items(o)
+            found = sketch_items(o)
+            if o.Name in revolved:  # 轮廓里的长度、半径由 revolve_items 按直径和段长给；圆弧半径照旧
+                found = [i for i in found if i.kind in ("r", "dia")]
+            items += found
     items += feature_items(body)
-    return items
+    items = [i for i in items if i.value is None or abs(i.value) > 1e-6]
+    return items + revolve_items(body)
 
 
 class ViewMap:
@@ -190,6 +272,49 @@ class ViewMap:
                 return i, v
         return None, None
 
+    def _axis_frame(self, it):
+        """回转体的轴在视图里的（原点, 单位方向, 横放?）；斜着或正对着看返回 None。"""
+        a, b = self.to_view(it.base), self.to_view(it.base + it.axis * 100)
+        d = b - a
+        if abs(d.Length - 100 * self.s) > 1e-3:
+            return None
+        d.normalize()
+        if min(abs(d.x), abs(d.y)) > 1e-6:
+            return None
+        return a, d, abs(d.x) > 0.5
+
+    def rev_edges(self, it):
+        """这段圆柱在侧视图里的上、下两条轮廓线的号；被别的特征切掉一截的，取落在这一段里的那一条。"""
+        fr = self._axis_frame(it)
+        if fr is None:
+            return None
+        o, d, _h = fr
+        n = V(-d.y, d.x, 0)
+        found = {}
+        for i, e in enumerate(self.edges):
+            if e.Curve.TypeId != "Part::GeomLine":
+                continue
+            p, q = [V(v.Point.x, v.Point.y, 0) - o for v in (e.Vertexes[0], e.Vertexes[-1])]
+            if abs(p.dot(n) - q.dot(n)) > 1e-4 or abs(abs(p.dot(n)) - it.radius) > 1e-3:
+                continue
+            t0, t1 = sorted((p.dot(d), q.dot(d)))
+            if t0 < it.t0 - 1e-3 or t1 > it.t1 + 1e-3:
+                continue
+            side = 1 if p.dot(n) > 0 else -1
+            if side not in found or t1 - t0 > found[side][1]:
+                found[side] = (i, t1 - t0)
+        return (found[1][0], found[-1][0]) if len(found) == 2 else None
+
+    def rev_vertex(self, it, t):
+        """轴向位置 t 处、图上最靠下（轴竖放时最靠右）的顶点：长度尺寸从这里引出。"""
+        fr = self._axis_frame(it)
+        if fr is None:
+            return None
+        o, d, horiz = fr
+        hit = [(v.y if horiz else -v.x, i) for i, v in enumerate(self.vx)
+               if abs((V(v.x, v.y, 0) - o).dot(d) - t) < 1e-3]
+        return min(hit)[1] if hit else None
+
     def circle(self, center, radius):
         q = self.to_view(center)
         tol = max(TOL, 1e-3 * self.s)
@@ -238,6 +363,9 @@ def _views(page):
 
 def candidate_views(item, views):
     """先放的视图在前。"""
+    if item.kind in ("rdia", "rlen"):
+        side = [v for v in views if _perpendicular(V(v.Direction), V(item.axis))]
+        return side + ([v for v in views if _parallel(V(v.Direction), V(item.axis))] if item.kind == "rdia" else [])
     if item.kind == "len":
         return [v for v in views if _perpendicular(v.Direction, item.normal)]
     first = [v for v in views if _parallel(v.Direction, item.normal)]
@@ -271,7 +399,10 @@ def insert_model_items(page, body=None):
             subs += [s] if isinstance(s, str) else list(s)
         if o.Type in ("Radius", "Diameter") and subs and subs[0].startswith("Edge"):
             seen.add((v0.Name, "E", int(subs[0][4:])))
+        elif len(subs) == 2 and all(s.startswith("Edge") for s in subs):  # 回转体直径：两条轮廓线
+            seen.add((v0.Name, o.Type, tuple(sorted(subs))))
         elif all(s.startswith("Vertex") for s in subs) and len(subs) == 2:
+            seen.add((v0.Name, o.Type, tuple(sorted(subs))))
             seen.add((v0.Name, o.Type, tuple(sorted(int(s[6:]) for s in subs))))
             try:
                 seen.add((v0.Name, o.Type, round(float(o.getRawValue()), 6)))
@@ -284,8 +415,16 @@ def insert_model_items(page, body=None):
             m = maps[v.Name]
             if not m.ok:
                 continue
-            if it.kind in ("r", "dia"):
-                ei = m.circle(it.p1, it.radius)
+            if it.kind in ("rdia", "rlen") and _perpendicular(V(v.Direction), V(it.axis)):
+                got = _place_rev(doc, page, v, m, it, seen, stack)
+                if got is None:
+                    continue
+                if got is not True:
+                    placed.append(got)
+                done = True
+                break
+            if it.kind in ("r", "dia", "rdia"):
+                ei = m.circle(it.at(it.t0) if it.kind == "rdia" else it.p1, it.radius)
                 if ei is None:
                     continue
                 key = (v.Name, "E", ei)
@@ -294,7 +433,7 @@ def insert_model_items(page, body=None):
                     break
                 dim = _dimension(doc, page, v, "Radius" if it.kind == "r" else "Diameter",
                                  [(v, "Edge{}".format(ei))])
-                q = m.to_view(it.p1)
+                q = m.to_view(it.at(it.t0) if it.kind == "rdia" else it.p1)
                 dim.X, dim.Y = m.k * (q.x + it.radius) + GAP * 0.7, m.k * (q.y + it.radius) + GAP * 0.7
             else:
                 i1, a = m.vertex(it.p1)
@@ -334,6 +473,64 @@ def insert_model_items(page, body=None):
     doc.recompute()
     _nudge(placed)
     return placed, missed
+
+
+def _line_off(dim):
+    """数字写在尺寸线上方：数字中心到尺寸线的距离（图纸 mm）。按它挪数字，尺寸线才落在这段圆柱中间。"""
+    try:
+        return float(dim.ViewObject.Fontsize) * LINE_OFF
+    except Exception:
+        return 0.0
+
+
+def _place_rev(doc, page, v, m, it, seen, stack):
+    """回转体的直径 / 长度放到侧视图上。返回尺寸对象；True = 图上已有；None = 这个视图里找不到对应的边。"""
+    fr = m._axis_frame(it)
+    if fr is None:
+        return None
+    o, d, horiz = fr
+    x0, y0, x1, y1 = [m.k * c for c in m.bbox]
+    mid = (o + d * ((it.t0 + it.t1) / 2)) * m.k
+    if it.kind == "rdia":
+        pair = m.rev_edges(it)
+        if pair is None:
+            return None
+        typ, refs = "DistanceY" if horiz else "DistanceX", ["Edge{}".format(i) for i in pair]
+    else:
+        pair = (m.rev_vertex(it, it.t0), m.rev_vertex(it, it.t1))
+        if None in pair:
+            return None
+        typ, refs = "DistanceX" if horiz else "DistanceY", ["Vertex{}".format(i) for i in pair]
+    key = (v.Name, typ, tuple(sorted(refs)))
+    if key in seen:
+        return True
+    seen.add(key)
+    dim = _dimension(doc, page, v, typ, [(v, r) for r in refs])
+    if it.kind == "rdia":
+        dim.FormatSpec = "⌀" + dim.FormatSpec
+        used = stack.setdefault((v.Name, "rdia"), [])  # 直径在轮廓上方；离得近的往外错一层
+        pos = mid.x if horiz else mid.y
+        lev = 0
+        while any(lv == lev and abs(p - pos) < DIA_PITCH for p, lv in used):
+            lev += 1
+        used.append((pos, lev))
+        if horiz:
+            dim.X, dim.Y = mid.x - _line_off(dim), y1 + GAP * (1 + lev)
+        else:
+            dim.X, dim.Y = x0 - GAP * (1 + lev), mid.y + _line_off(dim)
+    else:
+        axk = "x" if horiz else "y"  # 分段在里一排、总长在外一排
+        if it.total:
+            k = stack[(v.Name, axk)] + (1 if stack.pop((v.Name, "chain"), None) else 0)
+            stack[(v.Name, axk)] = k + 1
+        else:
+            stack[(v.Name, "chain")] = True
+            k = stack[(v.Name, axk)]
+        if horiz:
+            dim.X, dim.Y = mid.x, y0 - GAP * (1 + k)
+        else:
+            dim.X, dim.Y = x1 + GAP * (1 + k), mid.y
+    return dim
 
 
 def _nudge(dims):

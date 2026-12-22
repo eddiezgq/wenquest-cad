@@ -151,6 +151,100 @@ def test_model_items_bring_the_driving_dimensions_into_the_views():
     assert len([o for o in doc.Objects if o.TypeId == "TechDraw::DrawViewDimension"]) == 4
 
 
+def _step_shaft(doc, axis="x"):
+    """台阶轴 Ø10×22、Ø12×10、Ø16×60、Ø10×30（总长 122）：草图画半个轮廓、标半径和段长，旋转；台阶 R0.5、两端 C0.5，
+    左段铣深 0.5 的平面（x 2–20）。axis="z"：同一根轴竖着放。"""
+    import FreeCAD
+    import Part
+    import Sketcher
+
+    V = FreeCAD.Vector
+    segs = [(10, 22), (12, 10), (16, 60), (10, 30)]
+    body = doc.addObject("PartDesign::Body", "Shaft")
+    sk = body.newObject("Sketcher::SketchObject", "Profile")
+    pts, x = [V(0, 0, 0)], 0.0
+    for d, L in segs:
+        pts += [V(x, d / 2, 0), V(x + L, d / 2, 0)]
+        x += L
+    pts.append(V(x, 0, 0))
+    for p, q in zip(pts, pts[1:] + pts[:1]):
+        sk.addGeometry(Part.LineSegment(p, q))
+    sk.addConstraint(Sketcher.Constraint("DistanceX", 1, 1, 1, 2, 22.0))
+    sk.addConstraint(Sketcher.Constraint("DistanceY", 0, 1, 0, 2, 5.0))
+    sk.addConstraint(Sketcher.Constraint("DistanceX", -1, 1, 0, 1, 0.0))   # 只定位的 0 尺寸：不该进图
+    rev = body.newObject("PartDesign::Revolution", "Rev")
+    rev.Profile, rev.ReferenceAxis, rev.Angle = sk, (sk, ["H_Axis"]), 360
+    doc.recompute()
+
+    def ring(e, x_, r):
+        return (e.Curve.TypeId == "Part::GeomCircle" and abs(e.Curve.Radius - r) < 1e-6
+                and abs(e.BoundBox.XMin - x_) < 1e-6 and abs(e.BoundBox.XMax - x_) < 1e-6)
+
+    fil = body.newObject("PartDesign::Fillet", "F")
+    fil.Base = (rev, ["Edge%d" % i for i, e in enumerate(rev.Shape.Edges, 1)
+                      if ring(e, 22, 5) or ring(e, 32, 6) or ring(e, 92, 5)])
+    fil.Radius = 0.5
+    doc.recompute()
+    ch = body.newObject("PartDesign::Chamfer", "C")
+    ch.Base = (fil, ["Edge%d" % i for i, e in enumerate(fil.Shape.Edges, 1) if ring(e, 0, 5) or ring(e, 122, 5)])
+    ch.Size = 0.5
+    doc.recompute()
+    flat = body.newObject("Sketcher::SketchObject", "FlatSk")
+    flat.Placement = FreeCAD.Placement(V(0, 0, 4.5), FreeCAD.Rotation())
+    c = [V(2, -6, 0), V(20, -6, 0), V(20, 6, 0), V(2, 6, 0)]
+    for i in range(4):
+        flat.addGeometry(Part.LineSegment(c[i], c[(i + 1) % 4]))
+    pk = body.newObject("PartDesign::Pocket", "Flat")
+    pk.Profile, pk.Type, pk.Reversed = flat, "ThroughAll", True
+    if axis == "z":
+        body.Placement = FreeCAD.Placement(V(3, 4, 5), FreeCAD.Rotation(V(0, 1, 0), -90))
+    doc.recompute()
+    assert pk.isValid() and ch.isValid() and fil.isValid()
+    return body
+
+
+@pytest.mark.parametrize("axis", ["x", "z"])
+def test_model_items_give_a_turned_part_its_diameters_and_a_length_chain(axis):
+    """细则-对标SW-27 第 1 项（平缝机卡点 8）：轴给直径 ⌀（不给草图里的半径）；段长成链、最长的 60 空着，总长在最外；0 尺寸不进图。"""
+    from wenquest import drawing, modelitems, newdoc
+
+    doc = new_doc("Shaft")
+    _step_shaft(doc, axis)
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    drawing.standard_3_view(page)
+    pump(1.0)
+    placed, missed = modelitems.insert_model_items(page)
+    pump(0.5)
+    assert missed == [], missed
+    across, along = ("DistanceY", "DistanceX") if axis == "x" else ("DistanceX", "DistanceY")
+    dia = sorted(round(float(d.getRawValue()), 4) for d in placed if d.FormatSpec.startswith("⌀"))
+    assert dia == [10, 10, 12, 16]
+    assert all(d.Type == across for d in placed if d.FormatSpec.startswith("⌀"))
+    chain = [d for d in placed if not d.FormatSpec.startswith("⌀")]
+    assert sorted(round(float(d.getRawValue()), 4) for d in chain) == [10, 22, 30, 122]
+    assert all(d.Type == along for d in chain)
+    # 分段同一排、总长在外一排；直径在另一侧
+    off = {round(float(d.getRawValue())): float(d.Y if axis == "x" else d.X) for d in chain}
+    assert abs(off[10] - off[22]) < 0.01 and abs(off[10] - off[30]) < 0.01
+    assert abs(off[122]) > abs(off[10]) + 5
+    for d in placed:
+        if d.FormatSpec.startswith("⌀"):
+            assert float(d.Y if axis == "x" else d.X) * off[122] < 0
+    import FreeCADGui as Gui
+
+    out = __import__("os").environ.get("WQ_SHOT")
+    if out:
+        import TechDrawGui
+
+        doc.recompute()
+        pump(1.0)
+        TechDrawGui.exportPageAsPdf(page, out + "-" + axis + ".pdf")
+    assert Gui.ActiveDocument is not None
+    again, _m = modelitems.insert_model_items(page)
+    assert again == []
+
+
 def _plate_drawing():
     from wenquest import drawing, newdoc
 
@@ -311,9 +405,9 @@ def test_bom_sits_on_top_of_the_title_block():
 
 
 def test_model_items_on_a_stepped_shaft():
-    """6.3 验收零件之二：台阶轴（XZ 面上画半个轮廓再旋转）。轮廓上标的两段长度 30、20 放到主视图（看向 XZ 面）上，
-    数值不变；从轴线量起的半径：粗段 10 在左视图里能看到（圆心到圆），放在左视图；细段 6 的圆在左视图里被粗段挡住、
-    主视图里轴线不是边，如实列在“没放上”里（SolidWorks 会改标直径，第二轮先不做，见细则偏差）。"""
+    """6.3 验收零件之二：台阶轴（XZ 面上画半个轮廓再旋转）。第二轮只能标半径，细段的 6 标不上；
+    第二十七轮（细则-对标SW-27 第 1 项）改成和 SolidWorks 一样标直径：Ø20、Ø12、短段 20、总长 50 都在主视图上，一个不漏
+    （粗段 30 空着：20 + 30 = 50 再标就成了封闭尺寸链，GB/T 4458.4）。"""
     import FreeCAD
     import Part
     import Sketcher
@@ -348,8 +442,9 @@ def test_model_items_on_a_stepped_shaft():
     pump(1.0)
     placed, missed = modelitems.insert_model_items(page)
     got = sorted((d.References2D[0][0].Type, round(float(d.getRawValue()), 3)) for d in placed)
-    assert got == sorted([("Front", 30.0), ("Front", 20.0), ("Left", 10.0)]), (got, missed)
-    assert [m.value for m in missed] == [6.0]
+    assert got == sorted([("Front", 20.0), ("Front", 12.0), ("Front", 20.0), ("Front", 50.0)]), (got, missed)
+    assert sorted(round(float(d.getRawValue()), 3) for d in placed if d.FormatSpec.startswith("⌀")) == [12.0, 20.0]
+    assert missed == []
 
 
 def test_bom_header_and_gdt_symbols_follow_the_standards():
