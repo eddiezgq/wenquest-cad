@@ -103,7 +103,7 @@ def run(step, d, strain=None, cells=None, E_MPa=None, nu=None, mesh=1.0, strain_
               "*SOLID SECTION, ELSET=EALL, MATERIAL=PLASTIC",
               "*INITIAL CONDITIONS, TYPE=TEMPERATURE", "NALL, 0.", "*BOUNDARY"]
     lines += [f"{n}, {a}, {b}" for n, a, b in fix_321(X, used)]
-    lines += ["*STEP", "*STATIC", "*TEMPERATURE"]
+    lines += ["*STEP", "*STATIC, SOLVER=SPOOLES", "*TEMPERATURE"]
     lines += [f"{i}, {e:.9g}" for i, e in zip(used, eps)]
     lines += ["*NODE PRINT, NSET=NALL", "U", "*NODE FILE", "U", "*END STEP"]
     with open(os.path.join(d, "part.inp"), "w", encoding="utf-8") as f:

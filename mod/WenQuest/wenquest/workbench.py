@@ -158,6 +158,12 @@ def setup():
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: CalculiX path not set: {}\n".format(e))
     try:
+        from . import ccxfix
+
+        ccxfix.install()  # 求解器“缺省”明写 SPOOLES：安装包里的 PaStiX 在 Windows 上会崩（卡点 27）
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: CalculiX solver default not set: {}\n".format(e))
+    try:
         patch_fem_modal_pipeline()
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: FEM modal result patch not applied: {}\n".format(e))

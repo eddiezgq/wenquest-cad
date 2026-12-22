@@ -253,7 +253,7 @@ def run(s, d, timeout=3600):
     lines += ["*MATERIAL, NAME=STEEL", "*CONDUCTIVITY", f"{s['k']}", "*DENSITY", "7800.", "*SPECIFIC HEAT", "460.",
               "*SOLID SECTION, ELSET=EALL, MATERIAL=STEEL",
               "*INITIAL CONDITIONS, TYPE=TEMPERATURE", f"NALL, {s['channels'][0]['T'] if s['channels'] else s['T_room']}",
-              "*STEP", "*HEAT TRANSFER, STEADY STATE", "1., 1.", "*DFLUX"]
+              "*STEP", "*HEAT TRANSFER, STEADY STATE, SOLVER=SPOOLES", "1., 1.", "*DFLUX"]
     lines += [f"{fm[t][0]}, S{fm[t][1]}, {q:.9g}" for t in cav]
     lines.append("*FILM")
     for c, faces in zip(s["channels"], chans):

@@ -1279,26 +1279,8 @@ def _shaft_fea(kind, n_modes=4, size=2.0):
     assert not fea.check_prerequisites(), fea.check_prerequisites()
     fea.purge_results()
     fea.write_inp_file()
-    if os.environ.get("WQ_CCX_DIAG"):                          # 12-21 服务器：PaStiX 崩（0xC0000005）；各种设置单独跑、限时，立刻记下
-        import subprocess
-        import time
-
-        for ms in ("spooles", "default"):
-            sol.MatrixSolverType = ms
-            fea.write_inp_file()
-            d, stem = os.path.split(fea.inp_file_name)
-            for n in (1, 2, 4):
-                t0 = time.time()
-                try:
-                    q = subprocess.run([fea.ccx_binary, "-i", os.path.splitext(stem)[0]], cwd=d, capture_output=True, timeout=240,
-                                       env={**os.environ, "OMP_NUM_THREADS": str(n)})
-                    rc, tail = q.returncode, q.stdout[-160:] + q.stderr[-160:]
-                except subprocess.TimeoutExpired:
-                    rc, tail = "TIMEOUT", b""
-                with open(os.path.join(os.environ.get("WQ_BENCH_OUT", OUT), "ccxdiag.txt"), "a", encoding="utf-8") as fh:
-                    fh.write("CCXDIAG %s %s OMP=%s rc=%s %.0f s %s\n" % (kind, ms, n, rc, time.time() - t0,
-                                                                        tail.decode("utf-8", "replace").replace("\n", " | ").replace("\r", "")))
-        pytest.skip("只比求解器设置")
+    with open(fea.inp_file_name, encoding="utf-8") as fh:
+        assert "SOLVER=SPOOLES" in fh.read()                   # 卡点 27：求解器“缺省”时问渠补写 SPOOLES
     rc = fea.ccx_run()
     assert rc == 0, ("ccx", rc, str(fea.ccx_stderr)[-800:], str(fea.ccx_stdout)[-1500:])
     fea.load_results()
