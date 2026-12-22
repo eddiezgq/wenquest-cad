@@ -260,8 +260,12 @@ def insert(doc, typ, size, length=None, placement=None, container=None):
         from . import families
 
         fam = _family(typ)
-        names = {tr(*fam.gen.VARIANTS[v]): v for v in fam.variants()}
-        variant = names.get(length, length or fam.variants()[0])
+        names = {}
+        for v in fam.variants():  # 型式可以给中文名、英文名或键（界面语言不同，下拉框里显示的不同）
+            names.update({v: v, fam.gen.VARIANTS[v][0]: v, fam.gen.VARIANTS[v][1]: v})
+        if length and length not in names:
+            raise KeyError("{} 没有型式 {}".format(fam.name, length))
+        variant = names[length] if length else fam.variants()[0]
         return families.insert(doc, fam, size, variant, placement, container)
     register_gb()
     import FastenersCmd
