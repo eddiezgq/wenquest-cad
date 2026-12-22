@@ -1279,6 +1279,12 @@ def total_volume(case):
 
 # ---------------------------------------------------------------- 结果
 
+def filled_pct(t, frac, t_lim=None):
+    """充满百分比。给了压力上限时刻就取那一刻；否则取最高值，不取最后一个：接着算了冷却的算例，后段塑料冷缩、
+    熔体体积变小，最后一个值会低到九十几，看着像没充满（WenQuest 第 203 轮录第 28 课时查出）。"""
+    return float(100 * (np.interp(t_lim, t, frac) if t_lim is not None else np.max(frac)))
+
+
 def results(case, fill_level=0.5):
     """读一个算完的算例，算出结果。返回 dict（SI 单位，另有 mm / MPa / s 的摘要 summary）。"""
     s = _setup(case)
@@ -1436,7 +1442,7 @@ def results(case, fill_level=0.5):
         "cells": nc,
         "volume_mm3": float(Vt * 1e9),
         "fill_time_s": full_t,
-        "filled_pct": float(100 * (np.interp(t_lim, fillv[:, 0], frac) if t_lim is not None else frac[-1])) if len(frac) else 0.0,
+        "filled_pct": filled_pct(fillv[:, 0], frac, t_lim) if len(frac) else 0.0,
         "t_limit_s": t_lim,
         "short_shot": short,
         "p_inlet_end_MPa": float((np.interp(t98, inlet[:, 0], pin) - s['p_air']) / 1e6) if len(pin) else None,

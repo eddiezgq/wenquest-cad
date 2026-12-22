@@ -513,3 +513,10 @@ def test_relaxation_material_isothermal_pack_matches_tait(tmp_path):
     pr = MF.pack_results(case)
     want = MF.total_volume(case) / MF.tait_v(MF.tait_params(case), 503.15, 20e6) * 1e3
     assert abs(pr["mass_pack_g"] / want - 1) < 0.02, (pr["mass_pack_g"], want)
+
+
+def test_filled_pct_ignores_cooling_shrinkage():
+    """充满百分比取最高值：冷却时熔体体积缩小，不能报成没充满；短射（有压力上限时刻）取那一刻。"""
+    t, frac = [0.0, 0.5, 1.0, 3.0, 13.0], [0.0, 0.5, 0.998, 0.999, 0.915]
+    assert MF.filled_pct(t, frac) == pytest.approx(99.9)
+    assert MF.filled_pct(t, frac, t_lim=0.25) == pytest.approx(25.0)
