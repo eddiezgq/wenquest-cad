@@ -1871,8 +1871,8 @@ Everything an engineer produced in WenQuest CAD for the LS-101 upper shaft of *M
 
 """
 README_TAIL = """
-详细过程、26 个卡点及修法见 wenquest-cad 仓库 `docs/细则-平缝机全流程实战.md`。
-Full record and the 26 issues found (with fixes) are in `docs/细则-平缝机全流程实战.md` of the wenquest-cad repository.
+详细过程、27 个卡点及修法见 wenquest-cad 仓库 `docs/细则-平缝机全流程实战.md`。
+Full record and the 27 issues found (with fixes) are in `docs/细则-平缝机全流程实战.md` of the wenquest-cad repository.
 """
 ANALYSIS_MD = """# 分析报告 / Analysis report — 上轴 LS-101
 
