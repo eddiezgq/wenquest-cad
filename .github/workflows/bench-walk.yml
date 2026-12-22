@@ -17,6 +17,9 @@ on:
         description: 换上仓库里最新的 mod/WenQuest（false = 只测包里自带的）
         type: boolean
         default: true
+      only:
+        description: 只跑这些测试（pytest -k 表达式；空 = 全部，验收要全部）
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -73,6 +76,7 @@ jobs:
           WQ_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuest\tests
           WQ_LS_DIR: ${{ github.workspace }}\ai\examples\wenquest-mbd\06-lockstitch
           WQ_WQLS_DIR: C:\wqls
+          WQ_ONLY: ${{ inputs.only }}
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $extra = @{ AiLib = "$env:RUNNER_TEMP\ailib" }

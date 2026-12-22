@@ -43,7 +43,8 @@ def main():
     res, t0 = {}, time.time()
 
     class Collect:
-        def pytest_collection_modifyitems(self, items):
+        def pytest_collection_finish(self, session):
+            items = session.items
             for it in items:
                 res[it.name] = "没跑"
 
@@ -58,10 +59,13 @@ def main():
             if report.when == "call" and report.capstdout:
                 log("   ", report.capstdout[-3000:])
 
-    pytest.main(["-q", "-p", "no:cacheprovider", os.path.join(os.environ["WQ_TESTS_DIR"], "test_walk_ls_gui.py")], plugins=[Collect()])
+    only = os.environ.get("WQ_ONLY", "").strip()
+    pytest.main(["-q", "-p", "no:cacheprovider"] + (["-k", only] if only else []) + [os.path.join(os.environ["WQ_TESTS_DIR"], "test_walk_ls_gui.py")], plugins=[Collect()])
     bad = {k: v for k, v in res.items() if v != "passed"}
     log("共 %d 项，没过 %d 项 %s，%.0f 秒" % (len(res), len(bad), bad, time.time() - t0))
     log("ALL PASS" if res and not bad else "NOT PASS")
+    if only:
+        log("（只跑了一部分：%s，不算验收）" % only)
 
 
 def go():

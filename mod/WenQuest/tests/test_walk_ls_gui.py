@@ -1039,7 +1039,7 @@ def _cjk_font():
         fams = set(QtGui.QFontDatabase().families()) if hasattr(QtGui, "QFontDatabase") else set()
     except Exception:
         fams = set()
-    for f in ("FangSong", "仿宋", "Noto Sans CJK SC", "Noto Serif CJK SC"):
+    for f in ("FangSong", "仿宋", "SimSun", "宋体", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Serif CJK SC"):
         if f in fams:
             return f
     return "Noto Sans CJK SC"
@@ -1097,12 +1097,10 @@ def test_s4_upper_shaft_drawing():
     TechDrawGui.exportPageAsPdf(page, pdf)
     TechDraw.writeDXFPage(page, dxf)
     assert os.path.getsize(pdf) > 10000 and os.path.getsize(dxf) > 10000
-    import shutil
-    import subprocess
-
-    if shutil.which("pdftotext"):                              # 图上印出来的字（卡点 10 的回归）
-        txt = subprocess.run(["pdftotext", pdf, "-"], capture_output=True, text=True).stdout
-        assert "(+0.005)" in txt and "(-0.003)" in txt and "(-0.009)" in txt and "A-A" in txt, txt[:400]
+    # 图上印出来的字（卡点 10 的回归）：直接读图纸场景里的文字。读 PDF 不可靠——Windows 把 osifont 的尺寸导成轮廓线，提不出字（12-21 服务器）
+    scene = TechDrawGui.getSceneForPage(page)
+    txt = " ".join(i.toPlainText() for i in scene.items() if hasattr(i, "toPlainText"))
+    assert "(+0.005)" in txt and "(-0.003)" in txt and "(-0.009)" in txt and "A-A" in txt, txt[:600]
     _save(doc, "LS-101_drawing")
 
 
@@ -1281,7 +1279,8 @@ def _shaft_fea(kind, n_modes=4, size=2.0):
     assert not fea.check_prerequisites(), fea.check_prerequisites()
     fea.purge_results()
     fea.write_inp_file()
-    fea.ccx_run()
+    rc = fea.ccx_run()
+    assert rc == 0, ("ccx", rc, str(fea.ccx_stderr)[-800:], str(fea.ccx_stdout)[-1500:])
     fea.load_results()
     res = [o for o in an.Group if o.isDerivedFrom("Fem::FemResultObject")]
     assert res
