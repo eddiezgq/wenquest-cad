@@ -1097,9 +1097,17 @@ def test_s4_upper_shaft_drawing():
     TechDrawGui.exportPageAsPdf(page, pdf)
     TechDraw.writeDXFPage(page, dxf)
     assert os.path.getsize(pdf) > 10000 and os.path.getsize(dxf) > 10000
-    # 图上印出来的字（卡点 10 的回归）：直接读图纸场景里的文字。读 PDF 不可靠——Windows 把 osifont 的尺寸导成轮廓线，提不出字（12-21 服务器）
-    scene = TechDrawGui.getSceneForPage(page)
-    txt = " ".join(i.toPlainText() for i in scene.items() if hasattr(i, "toPlainText"))
+    # 图上印出来的字（卡点 10 的回归）：先读 PDF；Windows 把 osifont 的尺寸导成轮廓线、提不出字（12-21 服务器），那时读图纸场景
+    # （场景在 CI 的 Linux conda 环境里取不到：Failed to wrap object）
+    import shutil
+    import subprocess
+
+    txt = ""
+    if shutil.which("pdftotext"):
+        txt = subprocess.run(["pdftotext", pdf, "-"], capture_output=True).stdout.decode("utf-8", "replace")
+    if "0.005" not in txt:
+        scene = TechDrawGui.getSceneForPage(page)
+        txt = " ".join(i.toPlainText() for i in scene.items() if hasattr(i, "toPlainText"))
     assert "(+0.005)" in txt and "(-0.003)" in txt and "(-0.009)" in txt and "A-A" in txt, txt[:600]
     _save(doc, "LS-101_drawing")
 
@@ -1279,19 +1287,8 @@ def _shaft_fea(kind, n_modes=4, size=2.0):
     assert not fea.check_prerequisites(), fea.check_prerequisites()
     fea.purge_results()
     fea.write_inp_file()
-    if os.environ.get("WQ_CCX_DIAG"):                          # 12-21 服务器：PaStiX 崩（0xC0000005），比几种修法
-        import time
-
-        import FreeCAD
-
-        pr = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/Fem/Ccx")
-        for ms, ncpu in (("default", 0), ("default", 2), ("pastix", 2), ("spooles", 0), ("spooles", 2)):
-            sol.MatrixSolverType = ms
-            pr.SetInt("AnalysisNumCPUs", ncpu) if ncpu else pr.RemInt("AnalysisNumCPUs")
-            fea.write_inp_file()
-            t0 = time.time()
-            rc = fea.ccx_run()
-            print("CCXDIAG", kind, ms, ncpu, "rc", rc, "%.0f s" % (time.time() - t0), str(fea.ccx_stdout)[-120:].replace("\n", " | "))
+    with open(fea.inp_file_name, encoding="utf-8") as fh:
+        assert "SOLVER=SPOOLES" in fh.read()                   # 卡点 27：求解器“缺省”时问渠补写 SPOOLES
     rc = fea.ccx_run()
     assert rc == 0, ("ccx", rc, str(fea.ccx_stderr)[-800:], str(fea.ccx_stdout)[-1500:])
     fea.load_results()
@@ -1882,8 +1879,8 @@ Everything an engineer produced in WenQuest CAD for the LS-101 upper shaft of *M
 
 """
 README_TAIL = """
-详细过程、26 个卡点及修法见 wenquest-cad 仓库 `docs/细则-平缝机全流程实战.md`。
-Full record and the 26 issues found (with fixes) are in `docs/细则-平缝机全流程实战.md` of the wenquest-cad repository.
+详细过程、27 个卡点及修法见 wenquest-cad 仓库 `docs/细则-平缝机全流程实战.md`。
+Full record and the 27 issues found (with fixes) are in `docs/细则-平缝机全流程实战.md` of the wenquest-cad repository.
 """
 ANALYSIS_MD = """# 分析报告 / Analysis report — 上轴 LS-101
 

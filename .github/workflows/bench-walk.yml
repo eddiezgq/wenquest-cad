@@ -20,10 +20,6 @@ on:
       only:
         description: 只跑这些测试（pytest -k 表达式；空 = 全部，验收要全部）
         default: ""
-      ccx_diag:
-        description: 有限元那项先把几种求解器设置各跑一遍（查 PaStiX 崩溃用）
-        type: boolean
-        default: false
 permissions:
   contents: read
 jobs:
@@ -81,7 +77,6 @@ jobs:
           WQ_LS_DIR: ${{ github.workspace }}\ai\examples\wenquest-mbd\06-lockstitch
           WQ_WQLS_DIR: C:\wqls
           WQ_ONLY: ${{ inputs.only }}
-          WQ_CCX_DIAG: ${{ inputs.ccx_diag && '1' || '' }}
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $extra = @{ AiLib = "$env:RUNNER_TEMP\ailib" }

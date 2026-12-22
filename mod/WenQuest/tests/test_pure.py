@@ -264,3 +264,12 @@ def test_sketch_colours_override_only_freecad_theme_values():
     assert p(defaults.VIEW)["SketchEdgeColor"] == defaults.SW_UNDER
     assert p(defaults.VIEW)["FullyConstraintElementColor"] == 0x123456FF
     assert defaults.sketch_colours(p) == []
+
+
+def test_ccx_default_solver_becomes_spooles():
+    """卡点 27：没写求解器的分析步补 SPOOLES；写了的、别的行不动。"""
+    from wenquest.ccxfix import add_solver
+
+    src = "*STEP\n*STATIC\n1.0,1.0\n*FREQUENCY, SOLVER=PASTIX\n*HEAT TRANSFER, STEADY STATE\n*NO ANALYSIS\n** *STATIC\n"
+    assert add_solver(src) == ("*STEP\n*STATIC, SOLVER=SPOOLES\n1.0,1.0\n*FREQUENCY, SOLVER=PASTIX\n"
+                               "*HEAT TRANSFER, STEADY STATE, SOLVER=SPOOLES\n*NO ANALYSIS\n** *STATIC\n")
