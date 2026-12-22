@@ -1279,19 +1279,26 @@ def _shaft_fea(kind, n_modes=4, size=2.0):
     assert not fea.check_prerequisites(), fea.check_prerequisites()
     fea.purge_results()
     fea.write_inp_file()
-    if os.environ.get("WQ_CCX_DIAG"):                          # 12-21 服务器：PaStiX 崩（0xC0000005），比几种修法
+    if os.environ.get("WQ_CCX_DIAG"):                          # 12-21 服务器：PaStiX 崩（0xC0000005）；各种设置单独跑、限时，立刻记下
+        import subprocess
         import time
 
-        import FreeCAD
-
-        pr = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/Fem/Ccx")
-        for ms, ncpu in (("default", 0), ("default", 2), ("pastix", 2), ("spooles", 0), ("spooles", 2)):
+        for ms in ("spooles", "default"):
             sol.MatrixSolverType = ms
-            pr.SetInt("AnalysisNumCPUs", ncpu) if ncpu else pr.RemInt("AnalysisNumCPUs")
             fea.write_inp_file()
-            t0 = time.time()
-            rc = fea.ccx_run()
-            print("CCXDIAG", kind, ms, ncpu, "rc", rc, "%.0f s" % (time.time() - t0), str(fea.ccx_stdout)[-120:].replace("\n", " | "))
+            d, stem = os.path.split(fea.inp_file_name)
+            for n in (1, 2, 4):
+                t0 = time.time()
+                try:
+                    q = subprocess.run([fea.ccx_binary, "-i", os.path.splitext(stem)[0]], cwd=d, capture_output=True, timeout=240,
+                                       env={**os.environ, "OMP_NUM_THREADS": str(n)})
+                    rc, tail = q.returncode, q.stdout[-160:] + q.stderr[-160:]
+                except subprocess.TimeoutExpired:
+                    rc, tail = "TIMEOUT", b""
+                with open(os.path.join(os.environ.get("WQ_BENCH_OUT", OUT), "ccxdiag.txt"), "a", encoding="utf-8") as fh:
+                    fh.write("CCXDIAG %s %s OMP=%s rc=%s %.0f s %s\n" % (kind, ms, n, rc, time.time() - t0,
+                                                                        tail.decode("utf-8", "replace").replace("\n", " | ").replace("\r", "")))
+        pytest.skip("只比求解器设置")
     rc = fea.ccx_run()
     assert rc == 0, ("ccx", rc, str(fea.ccx_stderr)[-800:], str(fea.ccx_stdout)[-1500:])
     fea.load_results()
