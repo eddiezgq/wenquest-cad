@@ -1,0 +1,92 @@
+# 平缝机全流程实战的服务器验收（docs/细则-平缝机全流程实战.md 第六节）：取发布版的问渠 CAD 安装包（不重新打包）装好，
+# 换上仓库里最新的 mod/WenQuest 和 freecad-ai-parts 待测提交（问渠CAM），取 WQ-LS 整机 STEP，在问渠 CAD 里跑全部实战测试。手动运行。
+name: Bench lockstitch walk-through
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 发布版标签
+        default: v0.20.0-beta
+      ai_commit:
+        description: freecad-ai-parts 提交（完整 40 位）
+        required: true
+      wq_commit:
+        description: WenQuest 提交（完整 40 位，取整机 STEP）
+        required: true
+      wenquest_mod:
+        description: 换上仓库里最新的 mod/WenQuest（false = 只测包里自带的）
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    steps:
+      - name: 取安装包
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "*.exe" --dir pkg && ls -l pkg
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+      - uses: actions/checkout@v4
+        with:
+          repository: eddiezgq/freecad-ai-parts
+          ref: ${{ inputs.ai_commit }}
+          path: ai
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: AI 工作台包（含问渠CAM）、整机 STEP、pytest
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+          WQ_COMMIT: ${{ inputs.wq_commit }}
+        run: |
+          Push-Location ai
+          python -m freecad_addon.bundle "$env:RUNNER_TEMP\ailib"
+          if ($LASTEXITCODE -ne 0) { throw "bundle" }
+          Pop-Location
+          python -m pip install -q --target C:\wqpy pytest exceptiongroup tomli
+          git init -q wqsrc
+          git -C wqsrc config core.protectNTFS false      # 仓库里有 Windows 保留文件名（aux.kicad_sch），见 bench-sw.yml
+          git -C wqsrc remote add origin https://github.com/eddiezgq/WenQuest.git
+          git -C wqsrc sparse-checkout set factory/digital/web/public/wqls/step
+          git -C wqsrc fetch -q --depth 1 --filter=blob:none origin $env:WQ_COMMIT
+          git -C wqsrc -c advice.detachedHead=false checkout -q FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "WenQuest 取不到" }
+          # 产品图只用这 8 个零件（机壳上下件、上下轴、针杆等）
+          New-Item -ItemType Directory -Force C:\wqls | Out-Null
+          foreach ($n in "HSG-LS-U","HSG-LS-L","LS-101","LS-102","LS-201","LS-401","LS-402","LS-710") { Copy-Item "wqsrc\factory\digital\web\public\wqls\step\$n.step" C:\wqls }
+          Get-ChildItem C:\wqls
+      - name: 安装、在问渠 CAD 里跑全流程
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WQ_BENCH_OUT: ${{ runner.temp }}\bench
+          WQ_WALK_OUT: ${{ runner.temp }}\bench\out
+          WQ_PYTEST_PATH: C:\wqpy
+          WQ_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuest\tests
+          WQ_LS_DIR: ${{ github.workspace }}\ai\examples\wenquest-mbd\06-lockstitch
+          WQ_WQLS_DIR: C:\wqls
+        run: |
+          $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
+          $extra = @{ AiLib = "$env:RUNNER_TEMP\ailib" }
+          if ("${{ inputs.wenquest_mod }}" -eq "true") { $extra.AddMod = (Resolve-Path kit\mod\WenQuest).Path }
+          & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_walk.py -MaxWait 5400 @extra
+          Get-Content "$env:WQ_BENCH_OUT\log.txt" -ErrorAction SilentlyContinue
+          if (-not (Select-String -Path "$env:WQ_BENCH_OUT\log.txt" -Pattern "^ALL PASS" -Quiet)) { throw "有没过的项，见 log.txt" }
+      - name: 结果与产出
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-walk
+          path: |
+            ${{ runner.temp }}/bench
+            ${{ runner.temp }}/gui-fail.png
+            ${{ runner.temp }}/fc_err.txt
+          if-no-files-found: warn

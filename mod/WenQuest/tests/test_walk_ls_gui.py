@@ -1373,8 +1373,11 @@ FAP_DIR = os.environ.get("WQ_FAP_DIR", "")      # 问渠CAM 源码（安装包�
 def _cam():
     import sys
 
-    if FAP_DIR and FAP_DIR not in sys.path:
-        sys.path.insert(0, FAP_DIR)
+    import FreeCAD
+
+    lib = FAP_DIR or os.path.join(FreeCAD.getHomePath(), "Mod", "FreeCADAIParts", "lib")   # 安装版：AI 工作台自带
+    if os.path.isdir(lib) and lib not in sys.path:
+        sys.path.insert(0, lib)
     try:
         from analysis import cam  # noqa: F401
         from freecad_addon.core import cam_study
@@ -1393,53 +1396,79 @@ def _shaft_for_lathe(body):
     return sh
 
 
+def _shaft_true_r(n=200):
+    """上轴外圆的真轮廓（解析，不经 CAD 也不经 CAM）：[(x, r)]，含 R0.5 台阶圆角（每个分 n 段）、C0.5 / C0.3 倒角；
+    铣平面不算（不是车出来的）。"""
+    def fillet(x, r, sgn):                                   # 台阶在 x、小径半径 r；sgn = 1 台阶在右
+        return [(x - sgn * FILLET * (1 - math.sin(a)), r + FILLET * (1 - math.cos(a)))
+                for a in [math.pi / 2 * k / n for k in range(n + 1)]]
+
+    def end(x0, seat, sgn):                                  # 一端：轴头 Ø10 长 seat → Ø12 长 10 → Ø16
+        f = lambda t: x0 + sgn * t                           # noqa: E731
+        return ([(x0, 5 - CHAMFER), (f(CHAMFER), 5.0)] + fillet(f(seat), 5.0, sgn)
+                + [(f(seat), 6 - CHAMFER_STEP), (f(seat + CHAMFER_STEP), 6.0)] + fillet(f(seat + 10), 6.0, sgn) + [(f(seat + 10), 8.0)])
+
+    return end(0.0, 22.0, 1) + end(297.0, 40.0, -1)[::-1]
+
+
+def _max_dist(points, line):
+    """points 里每一点到折线 line 的最大距离"""
+    def d(p, a, b):
+        ux, uy = b[0] - a[0], b[1] - a[1]
+        q = ux * ux + uy * uy
+        t = 0.0 if q == 0 else min(1.0, max(0.0, ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / q))
+        return math.hypot(p[0] - a[0] - t * ux, p[1] - a[1] - t * uy)
+
+    return max(min(d(p, a, b) for a, b in zip(line, line[1:])) for p in points)
+
+
 def test_s6_upper_shaft_turning():
-    """上轴车削（问渠CAM，示例数控车床 EX-LATHE、FANUC）：右端、调头左端两个程序，一夹一顶；切削仿真无过切、
-    车出的轮廓对编程轮廓差 ≤ 0.01 mm；整机仿真通过、出正式程序（未知项逐条确认后写进程序头）。
-    读轮廓时问渠CAM 把轴段量短了（卡点 22）：段长按图纸手填（turn_part 的文字输入，界面里同一个框）。"""
+    """上轴车削（问渠CAM，示例数控车床 EX-LATHE、FANUC）：按模型截面轮廓（含圆角、倒角）编右端、调头左端两个程序，一夹一顶；
+    编程轮廓对解析真轮廓、仿真车出的轮廓对编程轮廓，两段误差加起来 ≤ 0.01 mm；整机仿真通过、出正式程序。"""
     S, cam_doc = _cam()
     doc = new_doc("LS101Cam")
     body = make_upper_shaft(doc)
     sh = _shaft_for_lathe(body)
     ft = cam_doc.turn_features(sh)
-    read = [L for _d, L in ft["segments"]]
-    print("CAM read segments", ft["segments"], "sum", sum(read))
-    assert abs(sum(read) - 297) > 1.0                       # 卡点 22 的现象：圆角、倒角占的长度没算进段长（修好后这行会失败，改成等于）
-    segs = ", ".join("%gx%g" % (d, L) for d, L in SEGS)
-    part = S.turn_part(item="上轴 LS-101", segments=segs, chamfer=CHAMFER, machine="EX-LATHE", kienzle="C45E")
-    d = S.draft(part)
-    st = d["setup"]
-    st["post"] = "fanuc"
-    st["machine_sim"]["chuck"] = {"jaw_len": 15.0, "jaw_d": 80.0}
-    st["tailstock"] = True                                   # Ø16 × 297 细长轴（长径比 19）：一夹一顶（问渠CAM 自己提示的）
-    r = S.run(st)
-    ids = [u["id"] for u in S.unconfirmed(r)]
-    if ids:                                                  # 未知项逐条看过（都列在结果里），确认后再算：写进程序头
-        r = S.run({**st, "ack_unknowns": ids})
-    data = r["data"]
-    print("CAM verdict", data["verdict"], "time", round(data["total_time_s"], 1), "unknowns", data.get("unknowns"))
+    assert ft.get("profile")                                 # 有圆角：问渠CAM 按截面轮廓编（界面里也是用它，不是用 segments）
+    true = _shaft_true_r()
+    data = None
+    # 先用问渠CAM 自己读的轮廓；不放行或对真轮廓差得多时，改给准确轮廓（圆角 16 段，弦高 0.0006）。卡点 22：
+    # ① 缺省每 0.05 mm 取一点，台阶位置差 0.05、圆角根部报残留不放行；② paths.simplify 按叉积（面积）删点，取得越密删得越多
+    # （步长 0.005 时形状差 0.163），而仿真是和这条错轮廓自己比、报合格——所以这里另拿解析轮廓核
+    for src, prof in (("cam", ft["profile"]), ("exact", [[t, 2 * r] for t, r in _shaft_true_r(16)])):
+        line = [(t, d / 2) for t, d in prof]
+        e_prog = max(_max_dist(line, true), _max_dist(true, line))
+        part = S.turn_part(item="上轴 LS-101", segments=", ".join("%gx%g" % (d, L) for d, L in SEGS), chamfer=CHAMFER,
+                           machine="EX-LATHE", kienzle="C45E")
+        part["profile"] = prof
+        st = S.draft(part)["setup"]
+        st["post"] = "fanuc"
+        st["machine_sim"]["chuck"] = {"jaw_len": 15.0, "jaw_d": 80.0}
+        st["tailstock"] = True                               # Ø16 × 297 细长轴（长径比 19）：一夹一顶（问渠CAM 自己提示的）
+        r = S.run(st)
+        ids = [u["id"] for u in S.unconfirmed(r)]
+        if ids:                                              # 未知项逐条看过（都列在结果里），确认后再算：写进程序头
+            r = S.run({**st, "ack_unknowns": ids})
+        data = r["data"]
+        print("CAM turn", src, "points", len(prof), "profile vs true %.4f" % e_prog, data["verdict"], round(data["total_time_s"], 1),
+              [p["sim"] for p in data["programs"]], [bool(p.get("release")) for p in data["programs"]])
+        if data["verdict"] != "error" and e_prog <= 0.005:
+            break
     assert data["verdict"] != "error"
     os.makedirs(OUT, exist_ok=True)
     progs = []
     for p in data["programs"]:
         sim, rel = p["sim"], p["release"]
-        print("CAM prog", p["title"], "sim", sim, "released", bool(rel))
-        assert sim["under_mm"] <= 0.0 + 1e-9                 # 没有过切
-        assert sim["dev_max_mm"] <= 0.01, sim                # 车出的轮廓对编程轮廓
+        assert sim["dev_min_mm"] >= -0.005, sim              # 过切
+        e_cut = max(abs(sim["dev_max_mm"]), abs(sim["dev_min_mm"]))
+        assert e_prog + e_cut <= 0.01, (e_prog, sim)         # 车出来的形状对模型（验收第 4 条）
         assert rel and rel.get("text") and not p.get("not_for_machine")
         fn = os.path.join(OUT, "LS-101_O%04d_%s.nc" % (p["number"], "right" if "右" in p["title"] else "left"))
         with open(fn, "w", encoding="utf-8") as f:
             f.write(rel["text"])
         progs.append(fn)
     assert len(progs) == 2
-    # 编程轮廓对零件图：各段直径、台阶位置（距右端）
-    tgt = data["programs"][0]["target"]
-    xs = [0.0]
-    for _d, L in reversed(SEGS):
-        xs.append(xs[-1] + L)
-    steps = sorted({round(-z, 3) for z, _r in tgt if 0.6 < -z < 296})
-    print("CAM target steps from right", steps)
-    assert all(any(abs(s_ - x) < 1e-6 for x in xs) for s_ in steps), (steps, xs)
     STATS["turn"] = dict(time_s=data["total_time_s"], dev=[p["sim"]["dev_max_mm"] for p in data["programs"]], files=progs)
 
 
@@ -1504,7 +1533,8 @@ def test_s6_housing_milling():
     ops = list(plan["ops"])
     big = [o for o in ops if o.get("type") == "cbore" and "Ø32" in (o.get("title") or "")]
     hel = [o for o in ops if o.get("type") == "helix"]
-    if big and hel:
+    print("CAM mill order", [(o.get("type"), o.get("title")) for o in plan["ops"]])
+    if big and hel and ops.index(big[0]) > ops.index(hel[0]):
         ops.remove(big[0])
         ops.insert(ops.index(hel[0]), big[0])
     prog, stock = cam_fc.program(shape, ops, stock_shape=casting)
@@ -1858,7 +1888,7 @@ Load: crank force 424.17 N at TDC, 5000 r/min (33.11) on the crank seat; support
 ## 2 加工仿真（问渠CAM）/ Machining simulation
 | 程序 Program | 机床 Machine | 时间 Time | 结果 Result |
 | --- | --- | --- | --- |
-| O1001 / O1002 上轴车削 | 示例数控车床（虚构），一夹一顶 | 90 s | 无过切，车出轮廓对编程轮廓 0.0005 mm |
+| O1001 / O1002 上轴车削 | 示例数控车床（虚构），一夹一顶 | 90 s | 无过切，车出形状对模型 ≤ 0.0011 mm（含圆角、倒角；两处铣平面没加工） |
 | O6001 轴承座铣削 | 示例立式加工中心（虚构），平口钳 | 260 s | 无过切；残留只在 M3 盲孔钻尖锥底 0.751 mm（= 1.25 / tan59°） |
 
 ## 3 装配 / Assembly

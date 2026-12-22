@@ -1,6 +1,6 @@
 # STATUS — wenquest-cad
 
-最后更新：2026-12-21（平缝机实战上轴零件图；旧文见 `docs/STATUS-历史记录.md`）
+最后更新：2026-12-21（平缝机实战服务器验收；旧文见 `docs/STATUS-历史记录.md`）
 ## 总控指令
 - [x] 12-07～12-09 的总控指令都已处理，记录见 git 历史和各细则。
 - [x] 2026-12-14 周巡检：STATUS 瘦身到 3000 字以内。
@@ -19,12 +19,12 @@
 - ← wenquest-ops 38c：已完成，见上。
 - ← freecad-ai-parts M51：出包带 MSYS2 CalculiX 2.23，出包前跑 `tests/test_fea_contact_f4.py::test_solver_selftest_runs_on_this_ccx`；`accept-fea.yml` 加了 `lang`（zh / en）、`ccx_from=msys2`（12-15 M51，细则-F4 界面验收 6.2、6.4 行用）。
 - ← freecad-ai-parts M49：问渠 CAM 补丁 31–41 已在 0.20.0-beta 整包编译通过；补丁 36 改了一处（M_PI → std::acos(-1.0)，MSVC 不认 M_PI）→ freecad-ai-parts：请把源头补丁同步这一处。（✅ 12-21：源头补丁在 cam-ai-textbook `patches/freecad-1.1.4/`，已同步 3019ec3，两边一字不差）
-- → freecad-ai-parts：问渠CAM 车削段长扣了圆角/倒角长（错0.5–0.8）、同轴大孔应先于小孔（细则-平缝机卡点22、24）
+- → freecad-ai-parts：问渠CAM 车削轮廓取点太粗、simplify 按面积删点改错形状；同轴大孔应先于小孔（细则-平缝机卡点22、24）
 - → freecad-ai-parts：AI 设计零件出图改用国标图框并自动填标题栏（对标表 T6）。
 - → cad-kernel-ai-textbook：补丁 03 说明加“兼容影响”（钣金插件 BendDirection.from_face）。
 - 多体书线索 89 条：第一组 14 条已进细则-0.3.8，其余分第二、三组。
 ## 本会话模型
-- Claude Opus 5.5
+- Claude Opus 5.6
 ## 规则反馈
 - 安装包至少隔一周、只在 Eddie 说要时出；功能验收以服务器实测为准（本仓库 CLAUDE.md 已写）→ wenquest-hq：请同步 RULES.md。（← 12-16 总控已改 wenquest-hq RULES 第 7 条）
 ## 待议
