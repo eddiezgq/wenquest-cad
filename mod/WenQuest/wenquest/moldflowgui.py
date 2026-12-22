@@ -446,6 +446,7 @@ def wait(fill, timeout=3600):
 # ---------------------------------------------------------------- 结果显示
 
 _CACHE = {}
+_MESH = {}   # 对象名 → (结果, 形状, 剖细的表面网格, 每个顶点最近的格子)
 _PACK = {}   # 对象名 → pack_results
 _COOL = {}   # 对象名 → (结果, 型腔面节点坐标 mm, 节点温度)
 _WARP = {}   # 对象名 → (结果, 节点坐标 mm, 翘曲位移大小 mm)
@@ -473,6 +474,12 @@ def _nearest(points_mm, centres_m):
     import numpy as np
 
     P = np.asarray(points_mm, float) * 1e-3
+    try:
+        from scipy.spatial import cKDTree
+
+        return cKDTree(np.asarray(centres_m, float)).query(P)[1].astype(int)
+    except ImportError:
+        pass
     out = np.empty(len(P), int)
     for i in range(0, len(P), 512):
         d = ((P[i:i + 512, None, :] - centres_m[None, :, :]) ** 2).sum(axis=2)
@@ -480,23 +487,64 @@ def _nearest(points_mm, centres_m):
     return out
 
 
+def refine_mesh(m, h, limit=200000):
+    """把表面三角形剖细到边长 ≤ h（mm）。平面本来只有几个三角形、顶点全在边角上，直接上色只看得到边角的值。
+    长边取中点，相邻三角形共用同一个中点，不留缝；到 limit 个三角形就停。"""
+    pts, tris = [V(p) for p in m["points"]], [tuple(t) for t in m["tris"]]
+    while len(tris) < limit:
+        mid = {}
+        for t in tris:
+            for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+                e = (min(a, b), max(a, b))
+                if e not in mid and pts[a].distanceToPoint(pts[b]) > h:
+                    mid[e] = len(pts)
+                    pts.append((pts[a] + pts[b]) * 0.5)
+        if not mid:
+            break
+        out = []
+        for a, b, c in tris:
+            # 转到长边（要剖的边）里最长的那条在 a–b 上，绕向不变
+            es = [(a, b, c), (b, c, a), (c, a, b)]
+            es = [x for x in es if (min(x[0], x[1]), max(x[0], x[1])) in mid]
+            if not es:
+                out.append((a, b, c))
+                continue
+            a, b, c = max(es, key=lambda x: pts[x[0]].distanceToPoint(pts[x[1]]))
+            q = mid[(min(a, b), max(a, b))]
+            bc, ca = mid.get((min(b, c), max(b, c))), mid.get((min(c, a), max(c, a)))
+            out += [(q, b, bc), (q, bc, c)] if bc is not None else [(q, b, c)]
+            out += [(q, c, ca), (q, ca, a)] if ca is not None else [(q, c, a)]
+        tris = out
+    return {"points": pts, "tris": tris}
+
+
+def _surface_mesh(fill):
+    """上色用的表面网格（剖细到分析格子的大小，零件大时到对角线的 1/150）和每个顶点最近的格子；算一次存着，播放时不重算。"""
+    from . import analysis
+
+    res, shape = result(fill), fill.Part.Shape
+    c = _MESH.get(fill.Name)
+    if c is None or c[0] is not res or not c[1].isSame(shape):
+        h = max(float(MF._setup(fill.CaseDir)["cell"]), shape.BoundBox.DiagonalLength / 150)
+        m = refine_mesh(analysis.face_mesh(shape), h)
+        c = _MESH[fill.Name] = (res, shape, m, _nearest([(p.x, p.y, p.z) for p in m["points"]], res["C"]))
+    return c[2], c[3]
+
+
 def surface_values(fill, key, t=None):
     """零件表面网格（顶点）上的结果值：每个顶点取最近的格子。"""
     import numpy as np
 
-    from . import analysis
-
     res = result(fill)
-    m = analysis.face_mesh(fill.Part.Shape)
-    pts = [(p.x, p.y, p.z) for p in m["points"]]
+    m, idx = _surface_mesh(fill)
     if key in ("moldT", "warp"):
         src = _COOL if key == "moldT" else _WARP
         if fill.Name not in src:
             raise ValueError(tr("还没有结果：先点“模具冷却”", "Run mold cooling first") if key == "moldT"
                              else tr("还没有结果：先点“翘曲”", "Run warpage first"))
         _r, P, v = src[fill.Name]
+        pts = [(p.x, p.y, p.z) for p in m["points"]]
         return m, np.asarray(v, float)[_nearest(pts, np.asarray(P, float) * 1e-3)]
-    idx = _nearest(pts, res["C"])
     if key in ("shrink", "frozen", "Tend"):
         pr = pack_result(fill)
         if key == "shrink":
@@ -521,7 +569,7 @@ def show(fill, key="fillTime", t=None):
     res = result(fill)
     name, unit = {k: (tr(z, e), u) for k, z, e, u in RESULTS}[key]
     gray = (0.6, 0.6, 0.6)
-    tf = res["fill_time"][_nearest([(p.x, p.y, p.z) for p in m["points"]], res["C"])]
+    tf = res["fill_time"][_surface_mesh(fill)[1]]
     if key in ("weldLine", "airTrap", "frozen"):
         hit = {"airTrap": (1.0, 0.0, 0.0), "weldLine": (0.85, 0.0, 0.85), "frozen": (0.2, 0.4, 0.9)}[key]
         cols = [hit if v > 0.5 else (0.75, 0.85, 0.95) for v in vals]
@@ -543,7 +591,7 @@ def show(fill, key="fillTime", t=None):
             else:
                 cols.append(surfeval.colormap(0.5 if hi - lo < 1e-15 else (v - lo) / (hi - lo)))
         items = [(surfeval.colormap(1.0), "{:.4g} {}".format(hi, unit)), (surfeval.colormap(0.5), "{:.4g} {}".format((lo + hi) / 2, unit)),
-                 (surfeval.colormap(0.0), "{:.4g} {}".format(lo, unit)), (gray, tr("没充满", "not filled"))]
+                 (surfeval.colormap(0.0), "{:.4g} {}".format(lo, unit)), (gray, tr("没有值（冷却后是空隙）", "no value (void after cooling)") if key == "shrink" else tr("没充满", "not filled"))]
     title = name if t is None else tr("{}（t = {:.4g} s）", "{} (t = {:.4g} s)").format(name, t)
     data = {"points": m["points"], "tris": m["tris"], "colors": cols}
 

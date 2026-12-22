@@ -182,6 +182,28 @@ def test_fill_run_results_play_report_with_real_mouse(tmp_path, _clean):
     _ = (labels, labels_en, FreeCAD)
 
 
+def test_refine_mesh_box():
+    """平面只有两个三角形，上色前要剖细：边长都 ≤ h、总面积不变、每条边正好两个三角形共用或在面的边上（不留缝）。"""
+    from collections import Counter
+
+    import Part
+
+    from wenquest import analysis
+    from wenquest import moldflowgui as G
+
+    m = G.refine_mesh(analysis.face_mesh(Part.makeBox(30, 15, 3)), 1.0)
+    P, area, edges = m["points"], 0.0, Counter()
+    for a, b, c in m["tris"]:
+        area += (P[b] - P[a]).cross(P[c] - P[a]).Length / 2
+        for i, j in ((a, b), (b, c), (c, a)):
+            assert P[i].distanceToPoint(P[j]) <= 1.0 + 1e-9
+            edges[(min(i, j), max(i, j))] += 1
+    assert abs(area - 1170.0) < 1e-6
+    assert set(edges.values()) <= {1, 2}
+    rim = sum(P[i].distanceToPoint(P[j]) for (i, j), n in edges.items() if n == 1)
+    assert abs(rim - 2 * 4 * (30 + 15 + 3)) < 1e-6  # 只有一个三角形的边 = 六张面各自的轮廓
+
+
 def test_fill_pack_channels_cool_buttons(tmp_path, _clean):
     """细则-对标SW-23 界面：保压冷却、水路两个按钮写进设置；有 gmsh 和 CalculiX 时“模具冷却”算出两半模的模温写回。"""
     from wenquest import moldflow_cool as MC
