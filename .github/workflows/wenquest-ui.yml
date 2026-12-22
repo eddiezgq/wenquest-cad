@@ -19,6 +19,12 @@ jobs:
       - name: 纯 Python 测试
         shell: bash -el {0}
         run: python -m pytest -q mod/WenQuest/tests
+      - name: 图纸用的仿宋字体（测试机没有中文字体；和打包时同一个取法）
+        shell: bash -el {0}
+        run: |
+          python -c "import fontTools" 2>/dev/null || pip install -q fonttools
+          PYTHONPATH=mod/WenQuest python -c "from wenquest import fonts; print(fonts.fetch('$RUNNER_TEMP/fonts'))"
+          echo "WQ_FONT_DIR=$RUNNER_TEMP/fonts" >> "$GITHUB_ENV"
       - name: 界面测试（中文、英文各一遍；英文另在 1024×728 小屏上跑一遍）
         shell: bash -el {0}
         run: |
