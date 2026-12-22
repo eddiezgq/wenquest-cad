@@ -27,6 +27,10 @@ CATEGORIES = [
     ("bearing", "轴承", "Bearings", []),
 ]
 PREFIXES = ("GB", "ISO", "DIN")
+# 插件加载时把分组名翻成界面语言（中文界面 “Hex head” → 中文），所以按插件里的变量取翻译后的名字，不能直接比英文
+GROUP_VARS = {"Hex head": "HexHeadGroup", "Hexagon socket": "HexagonSocketGroup",
+              "Hexalobular socket": "HexalobularSocketGroup", "Slotted": "SlottedGroup", "H cross": "HCrossGroup",
+              "Grub/Set screws": "SetScrewGroup", "Nut": "NutGroup", "Washer": "WasherGroup", "Pins": "PinGroup"}
 
 # GB 类型码: (借用建模的 ISO 类型, 标准号, 名称, 数据文件)
 GB = {
@@ -130,7 +134,7 @@ def standards(category):
 
         return [(BEARING, "{} 深沟球轴承 60000 型（10、02、03 系列）".format(bearings.STD))]
     fc = _cmds()
-    groups = [g for k, _z, _e, g in CATEGORIES if k == category][0]
+    groups = {getattr(fc, GROUP_VARS[g], g) for g in [g for k, _z, _e, g in CATEGORIES if k == category][0]}
     out = []
     for typ, row in fc.FSScrewCommandTable.items():
         if not typ.startswith(PREFIXES):

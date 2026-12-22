@@ -31,6 +31,26 @@ def _circle_radii(shape, z, axis_xy=(0.0, 0.0)):
                    and abs(e.Curve.Center.y - axis_xy[1]) < 1e-6})
 
 
+def test_library_not_empty_when_group_names_are_translated(monkeypatch):
+    """中文界面里插件把分组名（Hex head…）翻成中文：库里照样要列出螺栓、螺母、垫圈、销（WenQuest 第 203 轮录第 15 课时查出全空）。"""
+    from wenquest import stdparts
+
+    _need_plugin()
+    fc = stdparts._cmds()
+    want = {c: stdparts.standards(c) for c in ("bolt", "nut", "washer", "pin")}
+    assert all(want.values())
+    tr = {getattr(fc, v): "译-" + v for v in stdparts.GROUP_VARS.values()}
+    table = {}
+    for typ, row in fc.FSScrewCommandTable.items():
+        row = list(row)
+        row[fc.CMD_GROUP] = tr.get(row[fc.CMD_GROUP], row[fc.CMD_GROUP])
+        table[typ] = tuple(row)
+    for v in stdparts.GROUP_VARS.values():
+        monkeypatch.setattr(fc, v, "译-" + v)
+    monkeypatch.setattr(fc, "FSScrewCommandTable", table)
+    assert {c: stdparts.standards(c) for c in want} == want
+
+
 def test_library_lists_iso_din_by_category():
     from wenquest import stdparts
 
