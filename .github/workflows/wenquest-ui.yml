@@ -22,7 +22,7 @@ jobs:
       - name: 界面测试（中文、英文各一遍；英文另在 1024×728 小屏上跑一遍）
         shell: bash -el {0}
         run: |
-          sudo apt-get install -y -qq xvfb > /dev/null
+          sudo apt-get install -y -qq xvfb poppler-utils > /dev/null
           set +e  # 一个配置没过也接着跑完另外两个，最后一起报
           fails=0
           for cfg in "Chinese (Simplified)|1600x1000" "English|1600x1000" "English|1024x728"; do

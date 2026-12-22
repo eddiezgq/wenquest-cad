@@ -1097,9 +1097,17 @@ def test_s4_upper_shaft_drawing():
     TechDrawGui.exportPageAsPdf(page, pdf)
     TechDraw.writeDXFPage(page, dxf)
     assert os.path.getsize(pdf) > 10000 and os.path.getsize(dxf) > 10000
-    # 图上印出来的字（卡点 10 的回归）：直接读图纸场景里的文字。读 PDF 不可靠——Windows 把 osifont 的尺寸导成轮廓线，提不出字（12-21 服务器）
-    scene = TechDrawGui.getSceneForPage(page)
-    txt = " ".join(i.toPlainText() for i in scene.items() if hasattr(i, "toPlainText"))
+    # 图上印出来的字（卡点 10 的回归）：先读 PDF；Windows 把 osifont 的尺寸导成轮廓线、提不出字（12-21 服务器），那时读图纸场景
+    # （场景在 CI 的 Linux conda 环境里取不到：Failed to wrap object）
+    import shutil
+    import subprocess
+
+    txt = ""
+    if shutil.which("pdftotext"):
+        txt = subprocess.run(["pdftotext", pdf, "-"], capture_output=True).stdout.decode("utf-8", "replace")
+    if "0.005" not in txt:
+        scene = TechDrawGui.getSceneForPage(page)
+        txt = " ".join(i.toPlainText() for i in scene.items() if hasattr(i, "toPlainText"))
     assert "(+0.005)" in txt and "(-0.003)" in txt and "(-0.009)" in txt and "A-A" in txt, txt[:600]
     _save(doc, "LS-101_drawing")
 

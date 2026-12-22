@@ -12,11 +12,10 @@
 - 质量 + CAD 38c（`docs/细则-质量特性-38c.md`）：检验气泡、特性清单 JSON / QIF 导出、推送质量服务器、取回结果上色已完成，界面 CI 三遍全绿；服务器一侧 wenquest-ops #182 已合并。12-15 补丁（本 PR）：自定义属性加版次 / 一般公差、气泡跟视图比例且不压标注、名义值取整、令牌输入不明文——WenQuest 第 192 轮录帮助第 30 课时查出；那一课已完成（a971cab2）。
 - 打包：12-15 Eddie“软件都先打包上线美国服务器”→ **0.20.0-beta 已出包（12-16，Release v0.20.0-beta，1.63 GB，sha256 EB821B8D…；第三次编成：①补丁 36 M_PI → std::acos(-1.0)，②离线帮助拷第 22–30 课示例文件）**（41 个补丁含问渠 CAM 31–41；补丁 42–44 各仓库都没有，M49 写的号作废；MSYS2 CalculiX 2.23 带进 env\Library\ccx、出包前过接触自检、启动优先用它；AI / 问渠 CAM 提交 d038fae8，写进发布说明）。CalculiX 接触自检 ok（反力 ±1013.232 N）。登记美国站下载页并上线美国站；国内阿里云不传（Eddie 只说美国）。
 ## 卡点
-- 无（安装包历次失败原因已修，见历史记录）。
+- 无（安装包历次失败原因已修）。
 ## 跨仓库需求
 - → WenQuest：帮助第 28 课填充分析改为 blueCFD 装求解器、写明服务器实测（12-16）；12-17 追加保压 / 冷却 / 翘曲新按钮和 10.12 改“有”（已写进 WenQuest STATUS）；材料库 5 → 9 种（加 ABS、PC、POM、PA6），第 28 课材料表请照 `moldflow_materials/README.md` 改。
 - → WenQuest：缝纫机网页书旋梭相位与齿轮节圆半径（20.667 / 10.333）请改 proto_lockstitch.py、虚拟样机页与实验 5-1。 **12-15 WenQuest 第 191 轮 A 已改（b232b9cf）**：节圆 20.667 / 10.333、旋梭与上下轴反向、钩线时刻梭尖在最上面；计算核心不受影响。请用问渠 CAD 复验。
-- ← wenquest-ops 38c：已完成，见上。
 - ← freecad-ai-parts M51：出包带 MSYS2 CalculiX 2.23，出包前跑 `tests/test_fea_contact_f4.py::test_solver_selftest_runs_on_this_ccx`；`accept-fea.yml` 加了 `lang`（zh / en）、`ccx_from=msys2`（12-15 M51，细则-F4 界面验收 6.2、6.4 行用）。
 - ← freecad-ai-parts M49：问渠 CAM 补丁 31–41 已在 0.20.0-beta 整包编译通过；补丁 36 改了一处（M_PI → std::acos(-1.0)，MSVC 不认 M_PI）→ freecad-ai-parts：请把源头补丁同步这一处。（✅ 12-21：源头补丁在 cam-ai-textbook `patches/freecad-1.1.4/`，已同步 3019ec3，两边一字不差）
 - → freecad-ai-parts：问渠CAM 车削轮廓取点太粗、simplify 按面积删点改错形状；同轴大孔应先于小孔（细则-平缝机卡点22、24）
