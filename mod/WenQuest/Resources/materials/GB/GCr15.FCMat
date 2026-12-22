@@ -1,0 +1,17 @@
+---
+# 由 wenquest/gbmaterials.py 生成，不要手改；出处见 docs/对标实测/国标/材料.md
+General:
+  UUID: "26353aee-43fe-5cca-b099-bd29a6228706"
+  Author: "WenQuest"
+  License: "LGPL-2.1-or-later"
+  Name: "GCr15"
+  Description: "高碳铬轴承钢；强度随热处理变化大，不登记（GB/T 18254-2016）"
+Models:
+  MaterialStandard:
+    UUID: '1e2c0088-904a-4537-925f-64064c07d700'
+    KindOfMaterial: "Steel"
+    MaterialNumber: "GCr15"
+    StandardCode: "GB/T 18254-2016"
+  Density:
+    UUID: '454661e5-265b-4320-8e6f-fcf6223ac3af'
+    Density: "7810 kg/m^3"

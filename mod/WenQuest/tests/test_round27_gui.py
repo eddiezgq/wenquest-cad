@@ -183,5 +183,184 @@ def test_new_drawing_buttons_are_in_the_annotate_tab():
     from wenquest import layout
 
     have = set(Gui.listCommands())
-    for c in ("WQ_FitTolerance", "WQ_AxisLines"):
+    for c in ("WQ_FitTolerance", "WQ_AxisLines", "WQ_TechReq"):
         assert c in layout.DRAWING_ANNOTATE and c in have
+    assert "WQ_RemovedSection" in have and any("WQ_RemovedSection" in layout.commands(items) for _k, *rest in [(p,) for p in layout.PAGES["drawing"]] for items in [_k[-1]])
+
+
+def _hatch(view):
+    from wenquest import drawviews
+
+    return [view.getCosmeticEdge(t) for t in getattr(view, drawviews.HATCH_TAGS)]
+
+
+def test_removed_section_draws_only_the_cut_face():
+    """第 4 项：Ø10 轴铣深 0.5 的平面，在离端面 11 处切：面积 = πr² − 弓形（手算）；只有圆弧和平面两条轮廓，没有后面的 Ø12、Ø16；
+    剖面线 45°；标题“A—A  2:1”；主视图上下两个剖切符号；零件改了断面跟着变。"""
+    import math
+
+    from wenquest import drawviews, removedsection as rs
+
+    doc, page, _placed = _shaft_page()
+    front = _views(page)["Front"]
+    cmd = rs.RemovedSectionCommand()
+    _select()
+    assert not cmd.IsActive()
+    _select(front)
+    assert cmd.IsActive()
+    dlg = cmd.Activated()
+    assert dlg.along.currentData() == "u" and abs(dlg.dist.value() - 61) < 1e-6 and dlg.letter.text() == "A"
+    dlg.dist.setValue(11.0)
+    dlg.scale.setCurrentIndex(dlg.scale.findData(2.0))
+    dlg.dlg.accept()
+    pump(1.0)
+    cut = [o for o in doc.Objects if o.Name.startswith("RemovedSection")][0]
+    sl = cut.Source[0]
+    a = math.acos(4.5 / 5)
+    area = math.pi * 25 - 25 * (a - math.sin(a) * math.cos(a))
+    assert abs(sl.Shape.Area - area) < 1e-6
+    vis = [e for e in cut.getVisibleEdges()]
+    r = sorted({round(e.Curve.Radius, 4) for e in vis if hasattr(e.Curve, "Radius")})
+    assert r == [10.0], r                        # Ø10 在 2:1 的图上半径 10；没有 Ø12、Ø16 的圆
+    lines = _hatch(cut)
+    assert len(lines) >= 5
+    for e in lines:
+        assert abs(abs(e.End.x - e.Start.x) - abs(e.End.y - e.Start.y)) < 1e-6
+    # 平面朝上（和主视图一致）：断面里唯一的直线在上半边
+    edges = []
+    while True:                                  # getVisibleEdges 的 y 朝下，方向用 getEdgeByIndex 看
+        try:
+            edges.append(cut.getEdgeByIndex(len(edges)))
+        except Exception:
+            break
+    flat = [e for e in edges if e.Curve.TypeId == "Part::GeomLine" and abs(e.Vertexes[0].Point.y - e.Vertexes[-1].Point.y) < 1e-6
+            and abs(e.Vertexes[0].Point.x - e.Vertexes[-1].Point.x) > 4]
+    _pdf(page, "-section")
+    assert flat and max(e.Vertexes[0].Point.y for e in flat) > 4
+    cap = [o for o in doc.Objects if o.Name.startswith("SectionCaption")][0]
+    assert cap.Text == ["A—A  2:1"] and cap.Owner == cut
+    marks = [o for o in doc.Objects if o.Name.startswith("CutMark")]
+    assert len(marks) == 2 and all(m.Owner == front for m in marks)
+    assert float(marks[0].Y) > 8 and float(marks[1].Y) < -8
+    from wenquest import axislines
+
+    assert len(getattr(cut, axislines.TAGS)) >= 6   # 十字细点画线
+    top = _views(page)["Top"]
+    gx, gy = drawviews._page_xy(top)
+    assert abs(float(cut.Y) - gy) > 10 + 8 or abs(float(cut.X) - gx) > 61 + 10   # 不压俯视图
+    pts = []                                     # 装饰点（零件坐标）加原有顶点：左、右、下都要能标尺寸
+    while True:
+        try:
+            pts.append(cut.getVertexByIndex(len(pts)).Point)
+        except Exception:
+            break
+    for x, y in ((-5, 0.25), (5, 0.25), (0, -4.75)):   # 断面高 9.5：平面在 4.75，圆心在 0.25
+        assert any(abs(p.x - x) < 1e-4 and abs(p.y - y) < 1e-4 for p in pts), (x, y)
+    _pdf(page, "-section")
+    # 平面铣深一点，断面跟着变
+    doc.getObject("FlatSk").Placement.Base.z = 4.0
+    doc.recompute()
+    pump(0.5)
+    a = math.acos(4.0 / 5)
+    assert abs(sl.Shape.Area - (math.pi * 25 - 25 * (a - math.sin(a) * math.cos(a)))) < 1e-6
+    assert rs.next_letter(page) == "B"
+    # 选边：从那条边的中点切
+    with pytest.raises(ValueError):
+        rs.add_removed_section(front, distance=500.0)
+    assert drawviews.HATCH_TAGS in cut.PropertiesList
+
+
+def test_removed_section_of_a_bored_block_keeps_the_hole():
+    """有内孔的断面：环形面，孔里没有剖面线。"""
+    import FreeCAD
+    import Part
+
+    from wenquest import newdoc, removedsection as rs
+
+    doc = new_doc("Tube")
+    o = doc.addObject("Part::Feature", "Tube")
+    o.Shape = Part.makeCylinder(20, 60, FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(1, 0, 0)).cut(
+        Part.makeCylinder(10, 60, FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(1, 0, 0)))
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    v = doc.addObject("TechDraw::DrawViewPart", "Main")
+    page.addView(v)
+    v.Source, v.Direction, v.XDirection = [o], FreeCAD.Vector(0, -1, 0), FreeCAD.Vector(1, 0, 0)
+    v.X, v.Y = 150, 200
+    doc.recompute()
+    pump(0.5)
+    cut = rs.add_removed_section(v, distance=30.0)
+    assert abs(cut.Source[0].Shape.Area - 3.141592653589793 * 300) < 1e-6
+    for e in _hatch(cut):
+        m = (e.Start + e.End) * 0.5
+        assert (m.x ** 2 + m.y ** 2) ** 0.5 > 10 - 1e-6
+
+
+def test_technical_requirements_command():
+    """第 5 项：缺省勾 4 条；改数值、加一条；一段话只用一种字体、字都有；再点一次改原来那条，不多放；不压标题栏。"""
+    from wenquest import fonts, gbsheets, techreq
+
+    doc, page, _placed = _shaft_page()
+    cmd = techreq.TechReqCommand()
+    dlg = cmd.Activated()
+    assert [k for k in techreq.KEYS if dlg.rows[k][0].isChecked()] == ["size_tol", "geo_tol", "chamfer", "deburr"]
+    dlg.rows["qt"][0].setChecked(True)
+    dlg.rows["chamfer"][1].setText("未注倒角 C1。")
+    dlg.extra.setPlainText("⌀12 两处同轴。")
+    dlg.dlg.accept()
+    pump(0.3)
+    note = techreq.find(page)
+    assert len(note.Text) == 7 and note.Text[-1] == "6. Ø12 两处同轴。" and "未注倒角 C1。" in note.Text[3], note.Text
+    text = "".join(note.Text)
+    assert note.Font in fonts.CANDIDATES and fonts.covers(note.Font, text), note.Font
+    g = gbsheets.geometry("A3", True, False)
+    w = techreq.width(note.Text)
+    assert float(note.X) + w / 2 < g["titleblock"][0] + 1 and float(note.Y) > 10
+    x = float(note.X)
+    note.X = x - 5                                   # 用户挪过：再改内容不挪回去
+    dlg = cmd.Activated()
+    assert dlg.rows["qt"][0].isChecked() and dlg.rows["chamfer"][1].text() == "未注倒角 C1。" and dlg.extra.toPlainText()
+    dlg.rows["qt"][0].setChecked(False)
+    dlg.dlg.accept()
+    pump(0.3)
+    notes = [o for o in doc.Objects if o.Name.startswith("TechReq")]
+    assert len(notes) == 1 and len(note.Text) == 6 and abs(float(note.X) - (x - 5)) < 1e-6
+    _pdf(page, "-tech")
+
+
+def test_chinese_notes_leave_the_font_without_chinese():
+    """自己加的中文注释：命令区定时把缺省 osifont 换成能写全的一种字体；英文注释、用户选过字体的不动。"""
+    from wenquest import fonts, newdoc
+
+    doc = new_doc("N")
+    _d, page = newdoc.new_drawing(doc=doc)
+    out = []
+    for text, font in (("去毛刺", None), ("SEE NOTE", None), ("说明", "Arial")):
+        a = doc.addObject("TechDraw::DrawViewAnnotation", "Note")
+        a.Text = [text]
+        if font:
+            a.Font = font
+        page.addView(a)
+        out.append(a)
+    fonts.fix_page_notes(page)
+    assert out[0].Font != "osifont" and fonts.covers(out[0].Font, "去毛刺")
+    assert out[1].Font == "osifont" and out[2].Font == "Arial"
+
+
+def test_gb_material_reaches_the_title_block():
+    """第 6 项：选“45”→ 标题栏材料“45”，重量按 7850；12 个牌号都在自定义属性的材料表最前面、密度都读得到。"""
+    from wenquest import custprops, drawing, gbmaterials
+
+    names = custprops._material_names()
+    assert names[:12] == gbmaterials.GRADES, names[:14]
+    doc, page, _placed = _shaft_page()
+    body = doc.getObject("Shaft")
+    for r in gbmaterials.ROWS:
+        custprops.set_material(body, r[0])
+        name, rho = drawing.material_of(body)
+        assert name == r[0] and abs(rho * 1e9 - r[4]) < 1e-6
+    custprops.set_material(body, "45")
+    drawing.autofill_title_block(page)
+    et = dict(page.Template.EditableTexts)
+    assert "45" in et.values(), et
+    assert abs(custprops.get(body)["Weight"] - body.Shape.Volume * 7.85e-6) < 1e-9

@@ -10,7 +10,7 @@
     <path id="center_left" d="M 0,297 H 30"/>
     <path id="center_right" d="M 841,297 H 826"/>
   </g>
-  <g id="titleblock" transform="translate(651,528)" style="font-family:FangSong, 'FangSong_GB2312', SimSun, 'Noto Serif CJK SC', serif;fill:#000">
+  <g id="titleblock" transform="translate(651,528)" style="font-family:FangSong, 'FangSong_GB2312', 'WenQuest Fangsong', SimSun, 'Noto Serif CJK SC', serif;fill:#000">
     <rect id="titleblock_frame" x="0" y="0" width="180" height="56" style="fill:none;stroke:#000;stroke-width:0.7"/>
     <rect x="0" y="0" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>
     <rect x="10" y="0" width="10" height="7" style="fill:none;stroke:#000;stroke-width:0.35"/>

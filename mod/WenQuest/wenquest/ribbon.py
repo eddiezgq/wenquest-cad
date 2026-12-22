@@ -119,6 +119,7 @@ ICON_FROM = {"WQ_Eda": "Std_DlgMacroExecute", "WQ_Pcba": "Std_DlgMacroExecute", 
              "WQ_CheckSketch": "Sketcher_ValidateSketch", "WQ_RepairSketch": "Sketcher_ValidateSketch",
              "WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "TechDraw_LengthDimension",
              "WQ_FitTolerance": "TechDraw_HoleShaftFit", "WQ_AxisLines": "TechDraw_2LineCenterLine",
+             "WQ_RemovedSection": "TechDraw_SectionView", "WQ_TechReq": "TechDraw_Annotation",
              "WQ_GeomTolerance": "TechDraw_Annotation", "WQ_Datum": "TechDraw_Annotation",
              "WQ_BOM": "TechDraw_SpreadsheetView", "WQ_AutoBalloon": "TechDraw_Balloon",
              "WQ_Interference": "Part_Common", "WQ_Clearance": "Std_MeasureDistance",
@@ -546,6 +547,9 @@ class Ribbon(QtWidgets.QWidget):
                 from . import drawviews
 
                 drawviews.fix_page_symbols(page)  # 粗糙度符号写成 ISO 的“Ra 3,2”（对标表 6.7）
+                from . import fonts
+
+                fonts.fix_page_notes(page)  # 中文注释用仿宋（细则-对标SW-27 第 5 项）
         except Exception as e:  # 标题栏填不上不影响画图
             FreeCAD.Console.PrintLog("WenQuest: title block autofill: {}\n".format(e))
 

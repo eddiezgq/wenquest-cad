@@ -203,6 +203,11 @@ def register():
 
     Gui.addCommand("WQ_FitTolerance", FitCommand())
     Gui.addCommand("WQ_AxisLines", AxisCommand())
+    from .removedsection import RemovedSectionCommand
+    from .techreq import TechReqCommand
+
+    Gui.addCommand("WQ_RemovedSection", RemovedSectionCommand())
+    Gui.addCommand("WQ_TechReq", TechReqCommand())
     from .gdt import DatumCommand, GeomToleranceCommand
 
     Gui.addCommand("WQ_GeomTolerance", GeomToleranceCommand())

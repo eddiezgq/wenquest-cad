@@ -1,0 +1,24 @@
+---
+# 由 wenquest/gbmaterials.py 生成，不要手改；出处见 docs/对标实测/国标/材料.md
+General:
+  UUID: "f718a9e7-2d5e-5eb1-9430-bebe9cb13dd6"
+  Author: "WenQuest"
+  License: "LGPL-2.1-or-later"
+  Name: "45"
+  Description: "优质碳素结构钢，调质；强度按直径 ≤ 200 mm 的轴（正火态国标最小值 600 / 355）（GB/T 699-2015）"
+Models:
+  MaterialStandard:
+    UUID: '1e2c0088-904a-4537-925f-64064c07d700'
+    KindOfMaterial: "Steel"
+    MaterialNumber: "45"
+    StandardCode: "GB/T 699-2015"
+  LinearElastic:
+    UUID: '7b561d1d-fb9b-44f6-9da9-56a4f74d7536'
+    Density: "7850 kg/m^3"
+    PoissonRatio: "0.3"
+    UltimateTensileStrength: "640 MPa"
+    YieldStrength: "355 MPa"
+    YoungsModulus: "210000 MPa"
+  Thermal:
+    UUID: '9959d007-a970-4ea7-bae4-3eb1b8b883c7'
+    ThermalExpansionCoefficient: "0.0000112 m/m/K"

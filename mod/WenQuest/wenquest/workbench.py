@@ -154,6 +154,12 @@ def setup():
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: GB hole tables not installed: {}\n".format(e))
     try:
+        from . import gbmaterials
+
+        gbmaterials.register()  # 国标材料库（细则-对标SW-27 第 6 项）
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: GB materials not registered: {}\n".format(e))
+    try:
         point_fem_to_bundled_ccx()
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: CalculiX path not set: {}\n".format(e))

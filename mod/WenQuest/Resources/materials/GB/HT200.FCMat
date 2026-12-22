@@ -1,0 +1,23 @@
+---
+# 由 wenquest/gbmaterials.py 生成，不要手改；出处见 docs/对标实测/国标/材料.md
+General:
+  UUID: "f7670bbf-bf12-52b7-a7e5-c57870ca24fa"
+  Author: "WenQuest"
+  License: "LGPL-2.1-or-later"
+  Name: "HT200"
+  Description: "灰铸铁，脆性；弹性模量 88–113 GPa 取下限（GB/T 9439-2023）"
+Models:
+  MaterialStandard:
+    UUID: '1e2c0088-904a-4537-925f-64064c07d700'
+    KindOfMaterial: "Iron"
+    MaterialNumber: "HT200"
+    StandardCode: "GB/T 9439-2023"
+  LinearElastic:
+    UUID: '7b561d1d-fb9b-44f6-9da9-56a4f74d7536'
+    Density: "7200 kg/m^3"
+    PoissonRatio: "0.26"
+    UltimateTensileStrength: "200 MPa"
+    YoungsModulus: "88000 MPa"
+  Thermal:
+    UUID: '9959d007-a970-4ea7-bae4-3eb1b8b883c7'
+    ThermalExpansionCoefficient: "0.0000105 m/m/K"

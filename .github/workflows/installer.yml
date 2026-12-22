@@ -123,6 +123,10 @@ jobs:
         run: |
           mkdir hdri
           python -c "import sys; sys.path.insert(0, 'kit/mod/WenQuest'); from wenquest import hdri; [hdri.fetch(h[0], 'hdri') for h in hdri.HDRIS]"
+      - name: 图纸用的仿宋字体
+        run: |
+          pip install -q fonttools
+          python -c "import sys; sys.path.insert(0, 'kit/mod/WenQuest'); from wenquest import fonts; print(fonts.fetch('fonts'))"
       - name: 两个固定提交都取得到
         run: |
           for x in "freecad-ai-parts ${{ inputs.ai_commit }}" "WenQuest ${{ inputs.apps_commit }}"; do
@@ -263,6 +267,9 @@ jobs:
           $env:PYTHONUTF8 = "1"
           & "$Env\python.exe" -c "import sys; sys.path.insert(0, r'$WQ'); from wenquest import hdri; [hdri.fetch(h[0], r'$WQ\Resources\hdri') for h in hdri.HDRIS]"
           if ($LASTEXITCODE -ne 0) { throw "HDRI 环境图没下载到" }
+          # 图纸上的中文字体（细则-对标SW-27 第 5 项）：朱雀仿宋（SIL OFL 1.1，许可证在 licenses\），下载核对后改成“WenQuest Fangsong”
+          & "$Env\python.exe" -c "import sys; sys.path.insert(0, r'$WQ'); from wenquest import fonts; print(fonts.fetch(r'$WQ\Resources\fonts'))"
+          if ($LASTEXITCODE -ne 0) { throw "仿宋字体没做好" }
           # 对标 SolidWorks 第五轮（docs/细则-对标SW-5.md）：照原样带的插件（addons.txt，提交号写死）和问渠钣金扩展（GPL）
           foreach ($line in Get-Content "$env:GITHUB_WORKSPACE\kit\addons.txt" -Encoding UTF8) {
             if ($line -match '^\s*(#|$)') { continue }

@@ -22,7 +22,7 @@ E = {"A0": 20, "A1": 20, "A2": 10, "A3": 10, "A4": 10}
 TB_W, TB_H = 180, 56
 THICK, THIN = 0.7, 0.35
 CENTER_IN = 5  # 对中符号伸进图框的长度
-FONT = "FangSong, 'FangSong_GB2312', SimSun, 'Noto Serif CJK SC', serif"
+FONT = "FangSong, 'FangSong_GB2312', 'WenQuest Fangsong', SimSun, 'Noto Serif CJK SC', serif"
 NS = "https://www.freecad.org/wiki/index.php?title=Svg_Namespace"
 
 

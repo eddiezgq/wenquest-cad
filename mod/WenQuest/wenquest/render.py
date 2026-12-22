@@ -56,6 +56,11 @@ MATERIAL_KEYWORDS = [
 def appearance_for_material(name):
     if not name:
         return None
+    from . import gbmaterials
+
+    gb = gbmaterials.appearance(name)      # 国标牌号（45、HT200、H62…）
+    if gb:
+        return gb
     n = name.lower()
     for keys, app in MATERIAL_KEYWORDS:
         if any(k in n for k in keys):

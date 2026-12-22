@@ -1,0 +1,17 @@
+---
+# 由 wenquest/gbmaterials.py 生成，不要手改；出处见 docs/对标实测/国标/材料.md
+General:
+  UUID: "76912400-d063-5043-804b-01924a137847"
+  Author: "WenQuest"
+  License: "LGPL-2.1-or-later"
+  Name: "H62"
+  Description: "普通黄铜；强度按状态分，不登记（GB/T 5231）"
+Models:
+  MaterialStandard:
+    UUID: '1e2c0088-904a-4537-925f-64064c07d700'
+    KindOfMaterial: "Copper"
+    MaterialNumber: "H62"
+    StandardCode: "GB/T 5231"
+  Density:
+    UUID: '454661e5-265b-4320-8e6f-fcf6223ac3af'
+    Density: "8430 kg/m^3"

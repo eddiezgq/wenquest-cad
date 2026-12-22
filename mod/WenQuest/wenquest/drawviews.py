@@ -170,6 +170,8 @@ _pending = set()
 def cut_faces(view):
     """剖到的、朝观察者的面（三维）：在剖切形体上、法向是视图方向、但不在原零件表面上的平面。"""
     cut = view.Source[0]
+    if getattr(cut, "WQType", "") == "WQSectionSlice":      # 移出断面：整片都是切到的面
+        return list(cut.Shape.Faces)
     src = _source_shape(cut.Sources)
     u, v, n = _axes(view.Direction, view.XDirection)
     out = []
@@ -222,13 +224,15 @@ def hatch(view):
     if not cosmetic._geometry_ready(view):
         return []
     u, v, n = _axes(view.Direction, view.XDirection)
-    step = HATCH_MM / float(view.Scale)
+    faces = cut_faces(view)
+    size = max((f.BoundBox.DiagonalLength for f in faces), default=0.0) * float(view.Scale)
+    step = (HATCH_MM if size > 40 else HATCH_MM / 2) / float(view.Scale)   # 小断面打密一点，不然只有几条线
     d1 = (u + v)
     d1.normalize()
     perp = (u - v)
     perp.normalize()
     segs, tags = [], []
-    for f in cut_faces(view):
+    for f in faces:
         bb = f.BoundBox
         c = f.CenterOfMass
         R = bb.DiagonalLength
@@ -363,6 +367,10 @@ def refresh_pending():
         v = doc.getObject(vn) if doc else None
         if v is not None:
             hatch(v)
+            if getattr(v.Source[0], "WQType", "") == "WQSectionSlice":
+                from . import removedsection
+
+                removedsection._quadrants(v)
     return len(done)
 
 

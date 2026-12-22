@@ -135,6 +135,8 @@ Std_SetMaterial,,编辑材料,Edit Material,,,材料;设置材料,SW2019新增�
 WQ_ModelItems,,模型项目,Model Items,,,插入模型尺寸;模型尺寸,Eddie 12-16 定：照现用不变
 WQ_FitTolerance,,,,配合公差,Fit Tolerance,配合;公差;偏差;H7;j5;孔轴配合,问渠拟名（细则-对标SW-27）
 WQ_AxisLines,,,,轴线,Axis Lines,轴线;中心线;点画线;十字线,问渠拟名（细则-对标SW-27）
+WQ_RemovedSection,,,,移出断面,Removed Section,断面;剖面;移出断面;A-A,问渠拟名（细则-对标SW-27；GB/T 4458.6 用语）
+WQ_TechReq,,,,技术要求,Technical Requirements,技术要求;未注公差;热处理;注释,问渠拟名（细则-对标SW-27）
 WQ_GeomTolerance,,形位公差,Geometric Tolerance,,,几何公差;公差框格,SW2019新增功能(中文)p63「形位公差」;SW2022新增功能(中文)p81「形位公差符号」
 WQ_Datum,,基准特征,Datum Feature,,,基准符号;基准,Eddie 12-16 定：照现用不变
 WQ_BOM,,材料明细表,Bill of Materials,,,明细表;明细栏;BOM,SW2019新增功能(中文);SW2025新增功能(中文)

@@ -3294,6 +3294,12 @@ WQ17_ROWS = {
 
 def part_rows_wq17():
     """第十七轮（细则-对标SW-17）：工程图 6.x。"""
+    try:
+        from wenquest import fonts
+
+        log("17 wq", "font", fonts.path() or fonts.fetch())      # 仿宋字体：下一版安装包才带，先下载
+    except Exception as e:  # noqa: BLE001 — 取不到就用服务器上的宋体
+        log("17 wq", "font", "没取到：" + str(e))
     _round_tests("17 wq", ["test_round17_gui.py", "test_drawing_gui.py", "test_round27_gui.py"], WQ17_ROWS,
                  "第十七轮服务器实测通过（细则-对标SW-17，装好的问渠 CAD 里跑工程图界面测试，命令区点按钮）：")
 

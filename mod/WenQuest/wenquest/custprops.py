@@ -164,7 +164,11 @@ def _material_names():
     try:
         import Materials
 
-        return sorted({m.Name for m in Materials.MaterialManager().Materials.values()})
+        from . import gbmaterials
+
+        names = {m.Name for m in Materials.MaterialManager().Materials.values()}
+        gb = [g for g in gbmaterials.GRADES if g in names]      # 国标牌号排在最前面
+        return gb + sorted(names - set(gb))
     except Exception:
         return []
 

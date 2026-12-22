@@ -1,0 +1,24 @@
+---
+# 由 wenquest/gbmaterials.py 生成，不要手改；出处见 docs/对标实测/国标/材料.md
+General:
+  UUID: "af76bae8-cc50-580b-8e37-3c862625b4b1"
+  Author: "WenQuest"
+  License: "LGPL-2.1-or-later"
+  Name: "20CrMnTi"
+  Description: "合金结构钢，渗碳淬火回火；直径 ≤ 15 mm 的芯部性能（GB/T 3077-2015）"
+Models:
+  MaterialStandard:
+    UUID: '1e2c0088-904a-4537-925f-64064c07d700'
+    KindOfMaterial: "Steel"
+    MaterialNumber: "20CrMnTi"
+    StandardCode: "GB/T 3077-2015"
+  LinearElastic:
+    UUID: '7b561d1d-fb9b-44f6-9da9-56a4f74d7536'
+    Density: "7850 kg/m^3"
+    PoissonRatio: "0.3"
+    UltimateTensileStrength: "1080 MPa"
+    YieldStrength: "835 MPa"
+    YoungsModulus: "207000 MPa"
+  Thermal:
+    UUID: '9959d007-a970-4ea7-bae4-3eb1b8b883c7'
+    ThermalExpansionCoefficient: "0.0000119 m/m/K"

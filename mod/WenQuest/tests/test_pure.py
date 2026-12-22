@@ -320,3 +320,40 @@ def test_licence_of_the_fit_table_source_is_shipped():
 
     p = os.path.join(os.path.dirname(os.path.dirname(wenquest.__file__)), "licenses", "fit-calculator-MIT.txt")
     assert "MIT" in open(p, encoding="utf-8").read()
+
+
+def test_gb_materials_twelve_grades_generated_and_sourced():
+    """细则-对标SW-27 验收 3：12 种；卡片和生成程序一致；每个牌号在出处文件里有一行；查不到的格留空。"""
+    import os
+
+    from wenquest import gbmaterials as g
+
+    assert g.GRADES == ["45", "40Cr", "Q235B", "Q345", "20CrMnTi", "GCr15", "HT200", "HT250", "QT500-7", "ZL104", "6061", "H62"]
+    assert sorted(os.listdir(g.MATERIAL_DIR)) == sorted(x + ".FCMat" for x in g.GRADES)
+    doc = os.path.join(os.path.dirname(__file__), "..", "..", "..", "docs", "对标实测", "国标", "材料.md")
+    table = open(doc, encoding="utf-8").read() if os.path.exists(doc) else None
+    for r in g.ROWS:
+        with open(os.path.join(g.MATERIAL_DIR, r[0] + ".FCMat"), encoding="utf-8") as f:
+            text = f.read()
+        assert text == g.card(r), r[0]
+        assert r[4] and 2000 < r[4] < 9000
+        assert ("YoungsModulus" in text) == (r[5] is not None) and ("YieldStrength" in text) == (r[7] is not None)
+        if table is not None:
+            assert "| {} |".format(r[0]) in table, r[0]
+    assert len({g.material_uuid(x) for x in g.GRADES}) == 12
+
+
+def test_technical_requirements_are_numbered():
+    from wenquest import techreq
+
+    assert techreq.lines(["甲。", " ", "孔 ⌀8。"])[1:] == ["1. 甲。", "2. 孔 Ø8。"]
+    assert techreq.lines(["甲。"])[1:] == ["甲。"] and len(techreq.lines([""])) == 1
+
+
+def test_bundled_font_licence_is_shipped():
+    import os
+
+    import wenquest
+
+    p = os.path.join(os.path.dirname(os.path.dirname(wenquest.__file__)), "licenses", "zhuque-fangsong-OFL.txt")
+    assert "SIL OPEN FONT LICENSE" in open(p, encoding="utf-8").read()

@@ -1,0 +1,24 @@
+---
+# 由 wenquest/gbmaterials.py 生成，不要手改；出处见 docs/对标实测/国标/材料.md
+General:
+  UUID: "7ad206c2-9a67-5b85-b3ea-927e3a8ee17b"
+  Author: "WenQuest"
+  License: "LGPL-2.1-or-later"
+  Name: "40Cr"
+  Description: "合金结构钢，调质；强度按直径 ≤ 100 mm 的轴（25 mm 试样的国标最小值 980 / 785）（GB/T 3077-2015）"
+Models:
+  MaterialStandard:
+    UUID: '1e2c0088-904a-4537-925f-64064c07d700'
+    KindOfMaterial: "Steel"
+    MaterialNumber: "40Cr"
+    StandardCode: "GB/T 3077-2015"
+  LinearElastic:
+    UUID: '7b561d1d-fb9b-44f6-9da9-56a4f74d7536'
+    Density: "7850 kg/m^3"
+    PoissonRatio: "0.3"
+    UltimateTensileStrength: "735 MPa"
+    YieldStrength: "540 MPa"
+    YoungsModulus: "210000 MPa"
+  Thermal:
+    UUID: '9959d007-a970-4ea7-bae4-3eb1b8b883c7'
+    ThermalExpansionCoefficient: "0.0000122 m/m/K"

@@ -1,0 +1,24 @@
+---
+# 由 wenquest/gbmaterials.py 生成，不要手改；出处见 docs/对标实测/国标/材料.md
+General:
+  UUID: "9c30114a-db98-5f85-a24a-ca9884500df2"
+  Author: "WenQuest"
+  License: "LGPL-2.1-or-later"
+  Name: "6061"
+  Description: "变形铝合金，T6 状态典型值（GB/T 3191-2019）"
+Models:
+  MaterialStandard:
+    UUID: '1e2c0088-904a-4537-925f-64064c07d700'
+    KindOfMaterial: "Aluminum"
+    MaterialNumber: "6061"
+    StandardCode: "GB/T 3191-2019"
+  LinearElastic:
+    UUID: '7b561d1d-fb9b-44f6-9da9-56a4f74d7536'
+    Density: "2700 kg/m^3"
+    PoissonRatio: "0.33"
+    UltimateTensileStrength: "310 MPa"
+    YieldStrength: "276 MPa"
+    YoungsModulus: "68900 MPa"
+  Thermal:
+    UUID: '9959d007-a970-4ea7-bae4-3eb1b8b883c7'
+    ThermalExpansionCoefficient: "0.0000236 m/m/K"
