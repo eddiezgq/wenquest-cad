@@ -273,3 +273,50 @@ def test_ccx_default_solver_becomes_spooles():
     src = "*STEP\n*STATIC\n1.0,1.0\n*FREQUENCY, SOLVER=PASTIX\n*HEAT TRANSFER, STEADY STATE\n*NO ANALYSIS\n** *STATIC\n"
     assert add_solver(src) == ("*STEP\n*STATIC, SOLVER=SPOOLES\n1.0,1.0\n*FREQUENCY, SOLVER=PASTIX\n"
                                "*HEAT TRANSFER, STEADY STATE, SOLVER=SPOOLES\n*NO ANALYSIS\n** *STATIC\n")
+
+
+# 印度国标 IS 919 (Part 2):1993（等同 ISO 286-2:1988，law.resource.org 公开）原表里逐格读出来的数，μm；
+# GB/T 1800.2 采标 ISO 286-2，数值相同。尺寸取各段的上限或段内值。
+FIT_CELLS = [
+    (3, "j6", 4, -2), (6, "j5", 3, -2), (12, "j5", 5, -3), (18, "j6", 8, -3), (30, "j7", 13, -8), (50, "j6", 11, -5),
+    (80, "j5", 6, -7), (120, "j6", 13, -9), (180, "j7", 22, -18), (315, "j6", 16, -16), (500, "j5", 7, -20),
+    (12, "k5", 9, 1), (25, "k6", 15, 2), (45, "k5", 13, 2), (100, "k6", 25, 3), (250, "k7", 50, 4), (500, "k5", 32, 5),
+    (40, "k8", 39, 0), (5, "m6", 12, 4), (60, "m6", 30, 11), (400, "m5", 46, 21), (500, "m6", 63, 23),
+    (16, "n6", 23, 12), (200, "n5", 51, 31), (480, "n6", 80, 40),
+    (6, "s6", 27, 19), (70, "s7", 89, 59), (450, "s6", 272, 232), (500, "s5", 279, 252),
+    (30, "t6", 54, 41), (24, "u6", 54, 41), (110, "u7", 179, 144), (450, "t7", 393, 330),
+    (3, "D9", 45, 20), (18, "D10", 120, 50), (50, "E9", 112, 50), (355, "E7", 182, 125), (500, "E8", 232, 135),
+    (6, "M7", 0, -12), (30, "M8", 4, -29), (80, "M6", -5, -24), (300, "M6", -9, -41), (500, "M5", -16, -43),
+    (3, "N9", -4, -29), (10, "N7", -4, -19), (50, "N9", 0, -62), (180, "N8", -4, -67), (500, "N7", -17, -80),
+    (6, "P7", -8, -20), (18, "P6", -15, -26), (120, "P7", -24, -59), (250, "P8", -50, -122), (500, "P7", -45, -108),
+]
+
+
+def test_fit_limits_match_the_published_standard_tables():
+    """细则-对标SW-27 验收 2：不少于 40 格，跨 3–500 mm，一格不差。"""
+    from wenquest import fits
+
+    assert len(FIT_CELLS) >= 40
+    bad = [(s, c, fits.limits(s, c), (u, lo)) for s, c, u, lo in FIT_CELLS if fits.limits(s, c) != (u, lo)]
+    assert not bad, bad
+    # H、h、JS 由定义就能手算
+    assert fits.limits(12, "H7") == (18, 0) and fits.limits(12, "h6") == (0, -11)
+    assert fits.limits(25, "js6") == (6.5, -6.5) and fits.limits(25, "JS7") == (10.5, -10.5)
+
+
+def test_fit_classes_outside_the_standard_are_refused():
+    from wenquest import fits
+
+    for size, code in ((12, "j8"), (20, "t6"), (12, "K9"), (501, "H7"), (0, "h6"), (12, "x6"), (12, "h4"), (12, "Js6"), (12, "")):
+        assert fits.limits(size, code) is None, (size, code)
+    assert "j5" in fits.codes(12, False) and "J5" not in fits.codes(12, True)
+    assert "t6" not in fits.codes(20, False) and "t6" in fits.codes(28, False)
+
+
+def test_licence_of_the_fit_table_source_is_shipped():
+    import os
+
+    import wenquest
+
+    p = os.path.join(os.path.dirname(os.path.dirname(wenquest.__file__)), "licenses", "fit-calculator-MIT.txt")
+    assert "MIT" in open(p, encoding="utf-8").read()

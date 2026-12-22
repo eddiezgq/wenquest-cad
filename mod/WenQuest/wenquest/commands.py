@@ -198,6 +198,11 @@ def register():
     from .modelitems import ModelItems
 
     Gui.addCommand("WQ_ModelItems", ModelItems())
+    from .axislines import AxisCommand
+    from .fitcmd import FitCommand
+
+    Gui.addCommand("WQ_FitTolerance", FitCommand())
+    Gui.addCommand("WQ_AxisLines", AxisCommand())
     from .gdt import DatumCommand, GeomToleranceCommand
 
     Gui.addCommand("WQ_GeomTolerance", GeomToleranceCommand())
