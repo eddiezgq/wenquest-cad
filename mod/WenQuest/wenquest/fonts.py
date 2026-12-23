@@ -121,6 +121,28 @@ def load():
     return _loaded
 
 
+_mapped = False
+
+
+def map_svg_fonts():
+    """标题栏模板、明细表是 SVG，里面写着“仿宋, 宋体, …”一串备用字体；Qt 不认这种写法，会逐字乱配（Windows 上
+    “处数”两个字粗细不一样）。告诉 Qt 这一串就是哪一种字体。"""
+    global _mapped
+    if _mapped:
+        return True
+    f = cjk_font()
+    if f is None:
+        return False
+    from PySide import QtGui
+
+    from . import bom, drawtables, gbsheets
+
+    for stack in {gbsheets.FONT, bom.FONT, drawtables.FONT}:
+        QtGui.QFont.insertSubstitutions(stack, [f])
+    _mapped = True
+    return True
+
+
 def _families():
     from PySide import QtGui
 
@@ -153,7 +175,7 @@ def cjk_font(text="国"):
 
 def fix_page_notes(page):
     """图纸上的中文注释还是缺省 osifont 的，换成仿宋（命令区每 3 秒一次，和标题栏自动填一起）。用户自己选了别的字体不动。"""
-    load()      # 标题栏模板里也写了朱雀仿宋
+    map_svg_fonts()
     n = 0
     for o in page.Views:
         if o.TypeId == "TechDraw::DrawViewAnnotation" and o.Font == "osifont":

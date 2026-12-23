@@ -71,6 +71,10 @@ def new_drawing(template=None, doc=None):
     if doc is None:
         doc = FreeCAD.newDocument()
         doc.Label = _count(tr("工程图", "Drawing"))
+    if FreeCAD.GuiUp:
+        from . import fonts
+
+        fonts.map_svg_fonts()         # 标题栏模板写的一串备用字体，先告诉 Qt 是哪一种
     page = doc.addObject("TechDraw::DrawPage", "Page")
     page.Label = tr("图纸", "Sheet")
     tmpl = doc.addObject("TechDraw::DrawSVGTemplate", "Template")

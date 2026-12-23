@@ -128,6 +128,10 @@ def setup():
         from . import newdoc
 
         newdoc.set_default_template()  # “新建图纸”缺省用国标 A3（每次启动都对一下路径）
+        if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            from . import fonts
+
+            fonts.map_svg_fonts()
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: GB template not set: {}\n".format(e))
     try:

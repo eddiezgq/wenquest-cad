@@ -347,6 +347,28 @@ def test_chinese_notes_leave_the_font_without_chinese():
     assert out[1].Font == "osifont" and out[2].Font == "Arial"
 
 
+def test_title_block_uses_one_font():
+    """标题栏模板写的是一串备用字体，Qt 不认、逐字乱配（12-22 Windows 服务器上“处数”两个字粗细不一）：现在和指定单一字体画出来一样。"""
+    from PySide import QtCore, QtGui, QtSvg
+
+    from wenquest import bom, fonts, gbsheets
+
+    assert fonts.map_svg_fonts()
+
+    def draw(fam):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="60"><text x="5" y="40" font-size="30" '
+               'style="font-family:{}">标记处数审核上轴 45</text></svg>').format(fam)
+        i = QtGui.QImage(400, 60, QtGui.QImage.Format_RGB32)
+        i.fill(0xffffffff)
+        p = QtGui.QPainter(i)
+        QtSvg.QSvgRenderer(QtCore.QByteArray(svg.encode("utf-8"))).render(p)
+        p.end()
+        return i
+
+    one = draw(fonts.cjk_font())
+    assert draw(gbsheets.FONT) == one and draw(bom.FONT) == one
+
+
 def test_gb_material_reaches_the_title_block():
     """第 6 项：选“45”→ 标题栏材料“45”，重量按 7850；12 个牌号都在自定义属性的材料表最前面、密度都读得到。"""
     from wenquest import custprops, drawing, gbmaterials
