@@ -213,6 +213,10 @@ def hatch(view):
 
     from . import cosmetic
 
+    if getattr(view.Source[0], "WQType", "") == "WQAsmSection":
+        from . import asmsection
+
+        return asmsection.hatch(view)
     if HATCH_TAGS not in view.PropertiesList:
         view.addProperty("App::PropertyStringList", HATCH_TAGS, "WenQuest", tr("问渠画的剖面线", "WenQuest hatch lines"))
         view.setEditorMode(HATCH_TAGS, 2)

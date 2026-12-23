@@ -1264,6 +1264,33 @@ def test_s4_upper_assembly_drawing():
     pdf = os.path.join(OUT, "LS-100_上轴部件.pdf")
     TechDrawGui.exportPageAsPdf(page, pdf)
     assert os.path.getsize(pdf) > 10000
+    # 全剖视（细则-对标SW-27 第 10 项）：过上轴轴线切，上轴、紧定螺钉不画剖面线，机壳、曲柄盘、轴承画
+    from wenquest import asmsection
+
+    page2 = newdoc.new_drawing(doc=doc)[1]
+    v2 = doc.addObject("TechDraw::DrawViewPart", "AsmTop2")
+    page2.addView(v2)
+    v2.Source = [asm]
+    v2.Direction, v2.XDirection = FreeCAD.Vector(0, 0, 1), FreeCAD.Vector(1, 0, 0)
+    v2.ScaleType, v2.Scale = "Custom", 0.5                      # 俯视 + 全剖两张图，A3 上放 1:2
+    v2.X, v2.Y = 215.0, 205.0
+    doc.recompute()
+    pump(1.0)
+    cut = asmsection.add_asm_section(v2)
+    sec = cut.Source[0]
+    n = asmsection.hatch(cut)
+    pump(1.0)
+    drawing.autofill_title_block(page2)
+    from wenquest import arrange
+
+    a, b = arrange._view_box(v2), arrange._view_box(cut)
+    assert not arrange._hit(a, b) and b[0] > 25 and b[1] > 10
+    assert all(not arrange._hit(b, q) for o, q in arrange.text_boxes(page2) if o == page2.Template)      # 不压标题栏
+    pdf = os.path.join(OUT, "LS-100_上轴部件_全剖.pdf")
+    TechDrawGui.exportPageAsPdf(page2, pdf)
+    assert abs(sec.At) < 1e-6 and links["Shaft"].Name in sec.Uncut and links["SetScrew"].Name in sec.Uncut
+    assert links["Shaft"].Name not in n and links["SetScrew"].Name not in n, n
+    assert all(n.get(links[k].Name, 0) > 5 for k in ("Housing", "Crank", "Bearing1", "Bearing2")), n
     _save(doc, "LS-100_assembly_drawing")
 
 

@@ -126,6 +126,11 @@ def _mark_svg(letter, turn):
                 '<path d="M{e} 12 l-3 -0.6 l0 1.2 z" fill="#000" stroke="none"/>').format(
                     a=12 - STROKE / 2, b=12 + STROKE / 2, e=12 + ARROW)
         tx, ty = 8.5, 13.8
+    elif turn == "up":                               # 横着的剖切位置，往上看
+        body = ('<path d="M{a} 12 L{b} 12" stroke-width="0.7"/><path d="M12 12 L12 {e}" stroke-width="0.25"/>'
+                '<path d="M12 {e} l-0.6 3 l1.2 0 z" fill="#000" stroke="none"/>').format(
+                    a=12 - STROKE / 2, b=12 + STROKE / 2, e=12 - ARROW)
+        tx, ty = 12, 17.6
     else:
         body = ('<path d="M{a} 12 L{b} 12" stroke-width="0.7"/><path d="M12 12 L12 {e}" stroke-width="0.25"/>'
                 '<path d="M12 {e} l-0.6 -3 l1.2 0 z" fill="#000" stroke="none"/>').format(
@@ -243,7 +248,13 @@ def _free_place(page, view, cut, along, w, h, x, y):
     half = (h if along == "u" else w) / 2
     limit = (30.0, (H if along == "u" else W) - 20.0)
 
+    from . import bom
+
+    corner = bom._titleblock_top(page)
+
     def free(px, py):
+        if corner is not None and px + w / 2 > corner[0] - 5.0 and py - h / 2 < corner[1] + 5.0:
+            return False                              # 标题栏
         for v, l, b, r, t in boxes:
             m = 25.0 if v == view else CLEAR
             if px + w / 2 > l - m and px - w / 2 < r + m and py + h / 2 + 12.0 > b - m and py - h / 2 < t + m:

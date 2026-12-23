@@ -253,6 +253,7 @@ DRAWING_LAYOUT = [
     "WQ_HalfSection",
     "WQ_BrokenOutSection",
     "WQ_RemovedSection",
+    "WQ_AsmSection",
     "TechDraw_DetailView",
     "TechDraw_BrokenView",
     "TechDraw_ActiveView",

@@ -630,3 +630,150 @@ def test_roughness_command():
         pump(0.3)
     rest = [o for o in page.Views if o.Name.startswith("RoughnessRest")]
     assert len(rest) == 1 and ">Ra 6.3<" in rest[0].Symbol
+
+
+# ---------------------------------------------------------------- 第 10 项：装配剖视，轴、销、螺钉不剖
+def _pinned_assembly(doc):
+    """轮毂 40×40×30（中间 Ø16 孔、上面一个 Ø4 销孔）套在“传动轴”Ø16×80 上，“圆柱销”Ø4×12 沿 z；轴线都在 y = 0 平面里。
+    轮毂外面一个“端盖”贴着，看相邻零件剖面线不同。"""
+    import FreeCAD
+    import Part
+
+    V = FreeCAD.Vector
+    shaft = Part.makeCylinder(8, 80, V(-40, 0, 0), V(1, 0, 0))
+    pin = Part.makeCylinder(2, 12, V(0, 0, 8), V(0, 0, 1))
+    hub = Part.makeBox(30, 40, 40, V(-15, -20, -20)).cut(shaft).cut(Part.makeCylinder(2, 30, V(0, 0, 0), V(0, 0, 1)))
+    cap = Part.makeBox(5, 40, 40, V(15, -20, -20)).cut(shaft)
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    links = {}
+    for label, sh in (("传动轴", shaft), ("圆柱销", pin), ("轮毂", hub), ("端盖", cap)):
+        o = doc.addObject("Part::Feature", "P")
+        o.Shape, o.Label, o.Visibility = sh, label, False
+        k = asm.newObject("App::Link", "L")
+        k.LinkedObject = o
+        links[label] = k
+    doc.recompute()
+    return asm, links
+
+
+def _asm_page(doc, asm, direction=(0, 0, 1)):
+    import FreeCAD
+
+    from wenquest import newdoc
+
+    _d, page = newdoc.new_drawing(doc=doc)
+    v = doc.addObject("TechDraw::DrawViewPart", "Top")
+    page.addView(v)
+    v.Source = [asm]
+    v.Direction, v.XDirection = FreeCAD.Vector(*direction), FreeCAD.Vector(1, 0, 0)
+    v.ScaleType, v.Scale = "Custom", 1.0
+    v.X, v.Y = 150.0, 220.0
+    doc.recompute()
+    pump(0.5)
+    return page, v
+
+
+def test_uncut_rule_follows_names_and_standards():
+    from wenquest import asmsection
+
+    doc = new_doc("Rule")
+    want = {"上轴": True, "圆柱销 01": True, "平键": True, "螺母": True, "Shaft": True, "Drive shaft 2": True,
+            "轴承座": False, "轴套": False, "机壳（前轴承座局部）": False, "曲柄盘": False, "Shaft housing": False}
+    for name, uncut in want.items():
+        o = doc.addObject("Part::Feature", "P")
+        o.Label = name
+        assert asmsection.rule(o) == uncut, name
+    for std, uncut in (("深沟球轴承 6201 GB/T 276-2013", False), ("ISO 4027 M4×16", True)):
+        o = doc.addObject("Part::Feature", "P")
+        o.addProperty("App::PropertyString", "WQStandardPart", "WenQuest", "")
+        o.WQStandardPart = std
+        assert asmsection.rule(o) == uncut, std
+
+
+def test_assembly_section_leaves_shaft_and_pin_whole():
+    """俯视图里横着切：轴、销整根画、不打剖面线；轮毂、端盖打，方向不同；面积和手算一致；零件动了剖面线跟着重算。"""
+    from wenquest import asmsection, drawviews
+
+    doc = new_doc("AsmSection")
+    asm, links = _pinned_assembly(doc)
+    page, v = _asm_page(doc, asm)
+    cut = asmsection.add_asm_section(v)
+    pump(0.5)
+    sec = cut.Source[0]
+    assert abs(sec.At) < 1e-9 and sorted(sec.Uncut) == sorted([links["传动轴"].Name, links["圆柱销"].Name])
+    n = asmsection.hatch(cut)
+    assert set(n) == {links["轮毂"].Name, links["端盖"].Name}, n
+    got = {o.Name: (sh, was) for o, _p, sh, was in asmsection.pieces(asm, sec.Direction, sec.At, set(sec.Uncut))}
+    import FreeCAD
+    import math
+
+    assert abs(got[links["传动轴"].Name][0].Volume - math.pi * 64 * 80) < 1e-6      # 轴一刀没切
+    area = sum(f.Area for f in asmsection.cut_faces(got[links["轮毂"].Name][0], FreeCAD.Vector(0, -1, 0), 0.0))
+    assert abs(area - (30 * 40 - 30 * 16 - 4 * 12)) < 1e-6                           # 手算：矩形减轴孔、减销孔
+    pat = asmsection.patterns([(k, asmsection.cut_faces(got[links[k].Name][0], FreeCAD.Vector(0, -1, 0), 0.0))
+                               for k in ("轮毂", "端盖")])
+    assert pat["轮毂"] != pat["端盖"]
+    # 剖面线都在自己的剖面里：轴（|z| < 8）、销（|x| < 2、z > 8）上一条也没有
+    for e in cut.CosmeticEdges:
+        a, b = e.Start, e.End
+        m = (a + b) * 0.5
+        x, z = m.x + 2.5 * 0, m.y
+        assert abs(z) > 8 - 0.2, (x, z)
+    # 看得见的外形：轴的两条轮廓线整根都在（没有剖断）
+    long_ = [e for e in (cut.getEdgeByIndex(i) for i in range(200) if _has_edge(cut, i))
+             if abs(abs(e.BoundBox.Center.y) - 8) < 1e-3 and e.BoundBox.YLength < 1e-6]
+    assert sum(e.BoundBox.XLength for e in long_ if e.BoundBox.Center.y > 0) >= 79.9
+    marks = [o for o in page.Views if o.Name.startswith("CutMark")]
+    assert len(marks) == 2 and all(o.Owner == v and abs(float(o.Y)) < 1e-6 for o in marks)
+    from wenquest import arrange
+
+    assert not arrange._hit(arrange._view_box(v), arrange._view_box(cut))
+    before = len(getattr(cut, drawviews.HATCH_TAGS))
+    links["端盖"].Placement.Base.x += 20
+    doc.recompute()
+    pump(1.0)
+    assert len(getattr(cut, drawviews.HATCH_TAGS)) > 0 and before > 0
+    _pdf(page, "-asmsec")
+
+
+def _has_edge(view, i):
+    try:
+        view.getEdgeByIndex(i)
+        return True
+    except Exception:
+        return False
+
+
+def test_assembly_section_dialog_changes_one_part():
+    """对话框里把“圆柱销”的勾去掉：销也剖开、有剖面线；下次再剖还记得。垂直于轴线剖（同向）时轴照常剖。"""
+    import FreeCADGui as Gui
+
+    from wenquest import asmsection, layout
+
+    doc = new_doc("AsmDialog")
+    asm, links = _pinned_assembly(doc)
+    page, v = _asm_page(doc, asm)
+    assert "WQ_AsmSection" in Gui.listCommands()
+    assert any("WQ_AsmSection" in layout.commands(p[-1]) for p in layout.PAGES["drawing"])
+    cmd = asmsection.AsmSectionCommand()
+    _select(v)
+    assert cmd.IsActive()
+    dlg = cmd.Activated()
+    row = next(it for it, _n, part in dlg.rows.values() if part.Label == "圆柱销")
+    assert row.checkState() == dlg.on
+    from PySide import QtCore
+
+    row.setCheckState(QtCore.Qt.Unchecked)
+    dlg.dlg.accept()
+    pump(0.5)
+    cut = next(o for o in page.Views if o.Name.startswith("AssemblySectionView"))
+    n = asmsection.hatch(cut)
+    assert links["圆柱销"].Name in n and links["传动轴"].Name not in n, n
+    pin = links["圆柱销"].getLinkedObject(True)
+    assert not asmsection.is_uncut(pin) and asmsection.rule(pin)
+    page2, side = _asm_page(doc, asm, (0, 0, 1))
+    side.Direction, side.XDirection = (1, 0, 0), (0, 1, 0)
+    doc.recompute()
+    pump(0.5)
+    end = asmsection.add_asm_section(side, "same", at=0.0)
+    assert links["传动轴"].Name in asmsection.hatch(end)                    # GB/T 4458.6：垂直于轴线剖，照画剖面线

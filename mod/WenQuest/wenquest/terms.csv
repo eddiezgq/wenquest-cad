@@ -136,6 +136,7 @@ WQ_ModelItems,,模型项目,Model Items,,,插入模型尺寸;模型尺寸,Eddie 
 WQ_FitTolerance,,,,配合公差,Fit Tolerance,配合;公差;偏差;H7;j5;孔轴配合,问渠拟名（细则-对标SW-27）
 WQ_AxisLines,,,,轴线,Axis Lines,轴线;中心线;点画线;十字线,问渠拟名（细则-对标SW-27）
 WQ_Roughness,,,,表面粗糙度,Surface Roughness,粗糙度;Ra;表面结构;其余,问渠拟名（细则-对标SW-27；GB/T 131 用语）
+WQ_AsmSection,,,,装配剖视,Assembly Section,剖视;装配剖切;不剖;全剖,问渠拟名（细则-对标SW-27；GB/T 4458.6 用语）
 WQ_ArrangeDims,,,,自动排尺寸,Arrange Dimensions,排尺寸;对齐尺寸;整理尺寸;自动排列,问渠拟名（细则-对标SW-27）
 WQ_RemovedSection,,,,移出断面,Removed Section,断面;剖面;移出断面;A-A,问渠拟名（细则-对标SW-27；GB/T 4458.6 用语）
 WQ_TechReq,,,,技术要求,Technical Requirements,技术要求;未注公差;热处理;注释,问渠拟名（细则-对标SW-27）
