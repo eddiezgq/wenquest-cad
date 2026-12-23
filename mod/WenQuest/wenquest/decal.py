@@ -306,6 +306,8 @@ class ViewProviderDecal:
         off.units.setValue(-2.0)
         self.tex = coin.SoTexture2()
         self.tex.model = coin.SoTexture2.REPLACE
+        self.tex.wrapS = coin.SoTexture2.CLAMP          # 不然图片一边的颜色从对边渗出一条细线
+        self.tex.wrapT = coin.SoTexture2.CLAMP
         self.tc = coin.SoTextureCoordinate2()
         self.co = coin.SoCoordinate3()
         self.fs = coin.SoIndexedFaceSet()

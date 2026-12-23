@@ -610,45 +610,6 @@ def test_decal_projects_onto_a_free_form_face(tmp_path, sign):
     assert len(decal.mesh(d2, deflection=0.05)[0]) == len(pts)
 
 
-def test_decal_on_the_machine_arm(tmp_path):
-    """平缝机机壳上件机臂正面（自由曲面）贴标：投影完整、都贴着面、朝外；渲染用的网格位置和视图一致（差 < 0.2 mm）。"""
-    import FreeCAD
-    import Part
-    from test_round25_gui import _decal_png
-
-    from wenquest import decal
-
-    step = os.path.join(os.environ.get("WQ_WQLS_DIR", ""), "HSG-LS-U.step")
-    if not os.path.isfile(step):
-        pytest.skip("没有 WQ-LS 机壳 STEP（WQ_WQLS_DIR）")
-    doc = new_doc("DecalArm")
-    o = doc.addObject("Part::Feature", "Arm")
-    o.Shape = Part.read(step)
-    doc.recompute()
-    best = None
-    for i, f in enumerate(o.Shape.Faces):
-        if f.Area < 2000 or f.Surface.TypeId != "Part::GeomBSplineSurface" or f.BoundBox.XLength < 80:   # 沿机臂走的过渡曲面
-            continue
-        c = f.valueAt(*decal._anchor(type("A", (), {})(), f))
-        n = f.normalAt(*f.Surface.parameter(c))
-        if n.y < -0.6 and (best is None or f.Area > best[0]):
-            best = (f.Area, i + 1, c)
-    assert best, "没找到机臂正面的自由曲面"
-    print("ARM face", best, o.Shape.Faces[best[1] - 1].Surface.TypeId)
-    f = o.Shape.Faces[best[1] - 1]
-    d = decal.make(o, "Face%d" % best[1], _decal_png(tmp_path), width=20.0, point=best[2])
-    a = decal.mesh(d, deflection=0.1)
-    b = decal.mesh(d, decal.RENDER_LIFT, 1.0)
-    for pts, tris, _uv, nors in (a, b):
-        assert pts and all(n.y < 0 for n in nors)
-        assert max(f.distToShape(Part.Vertex(p))[0] for p in pts) < 1.1
-        flat = sum(((pts[j] - pts[i]).cross(pts[k] - pts[i])).Length / 2 for i, j, k in tris)
-        assert 200 * 0.98 < flat < 200 * 1.6, flat            # 20 × 10 投影上去，斜的地方面积变大
-    box = [FreeCAD.BoundBox(min(p.x for p in q), min(p.y for p in q), min(p.z for p in q),
-                            max(p.x for p in q), max(p.y for p in q), max(p.z for p in q)) for q in (a[0], b[0])]
-    assert (box[0].Center - box[1].Center).Length < 0.2 and abs(box[0].DiagonalLength - box[1].DiagonalLength) < 0.4, box
-
-
 # ---------------------------------------------------------------- 第 8 项：指轴线的公差框和直径尺寸线对齐
 def _lead(sym):
     """公差框的指引线：[(x, y)]（SVG 坐标，y 向下）。"""

@@ -1812,6 +1812,88 @@ def build_machine_scene(doc):
     return objs, dc
 
 
+def test_s7_decal_on_the_curved_arm(tmp_path):
+    """平缝机机壳上件机臂正面（自由曲面）贴标：投影完整、都贴着面、朝外；渲染用的网格位置和视图一致（差 < 0.2 mm）；
+    装了渲染引擎时再真渲一张，绿、蓝两块的中心和 3D 视图差 < 3 像素。细则-对标SW-28 第 7 项。"""
+    import FreeCAD
+    import Part
+    from test_round25_gui import _decal_png
+
+    from wenquest import decal
+
+    step = os.path.join(WQLS_DIR or "", "HSG-LS-U.step")
+    if not os.path.isfile(step):
+        pytest.skip("没有 WQ-LS 机壳 STEP（WQ_WQLS_DIR）")
+    doc = new_doc("DecalArm")
+    o = doc.addObject("Part::Feature", "Arm")
+    o.Shape = Part.read(step)
+    doc.recompute()
+    best = None
+    for i, f in enumerate(o.Shape.Faces):
+        if f.Area < 2000 or f.Surface.TypeId != "Part::GeomBSplineSurface" or f.BoundBox.XLength < 80:   # 沿机臂走的过渡曲面
+            continue
+        c = f.valueAt(*decal._anchor(type("A", (), {})(), f))
+        n = f.normalAt(*f.Surface.parameter(c))
+        if n.y < -0.6 and (best is None or f.Area > best[0]):
+            best = (f.Area, i + 1, c)
+    assert best, "没找到机臂正面的自由曲面"
+    print("ARM face", best, o.Shape.Faces[best[1] - 1].Surface.TypeId)
+    f = o.Shape.Faces[best[1] - 1]
+    d = decal.make(o, "Face%d" % best[1], _decal_png(tmp_path), width=20.0, point=best[2])
+    a = decal.mesh(d, deflection=0.1)
+    b = decal.mesh(d, decal.RENDER_LIFT, 1.0)
+    for pts, tris, _uv, nors in (a, b):
+        assert pts and all(n.y < 0 for n in nors)
+        assert max(f.distToShape(Part.Vertex(p))[0] for p in pts) < 1.1
+        flat = sum(((pts[j] - pts[i]).cross(pts[k] - pts[i])).Length / 2 for i, j, k in tris)
+        assert 200 * 0.98 < flat < 200 * 1.6, flat            # 20 × 10 投影上去，斜的地方面积变大
+    box = [FreeCAD.BoundBox(min(p.x for p in q), min(p.y for p in q), min(p.z for p in q),
+                            max(p.x for p in q), max(p.y for p in q), max(p.z for p in q)) for q in (a[0], b[0])]
+    assert (box[0].Center - box[1].Center).Length < 0.2 and abs(box[0].DiagonalLength - box[1].DiagonalLength) < 0.4, box
+    from wenquest import render
+
+    if not render.available():
+        return
+    import FreeCADGui as Gui
+    import numpy as np
+    from PySide import QtGui
+
+    v = Gui.ActiveDocument.ActiveView
+    v.setCameraType("Orthographic")
+    n = f.normalAt(*f.Surface.parameter(best[2]))
+    z = FreeCAD.Vector(0, 0, 1)
+    x = z.cross(n).normalize()
+    v.setCameraOrientation(FreeCAD.Rotation(x, n.cross(x), n, "ZXY").Q)
+    pump(1.5)                                                 # 转视角有动画，转完再摆相机
+    cam = v.getCameraNode()
+    p = best[2] + n * 300
+    cam.position.setValue(p.x, p.y, p.z)
+    cam.height.setValue(40)
+    cam.nearDistance.setValue(1)
+    cam.farDistance.setValue(900)
+    pump(0.5)
+    shot = str(tmp_path / "arm.png")
+    v.saveImage(shot, 400, 320, "White")
+    im = QtGui.QImage(shot)
+    view = np.array([[(lambda c: (c.red(), c.green(), c.blue()))(im.pixelColor(i, j)) for i in range(400)] for j in range(320)], float)
+    cfg, _i = render.build(render.scene_items(doc), render.camera_from_view(v), 400, 320, "furnace", "preview", False, False, spp=48)
+    r = render.Render(cfg, 400, 320).start().wait(300)
+    r.save(os.path.join(OUT, "decal_arm_render.png"))
+    ren = np.asarray(r.image(), float)[:, :, :3]
+    r.stop()
+
+    def centre(a, main, other):                               # 主色比别的两色都高出一截的像素
+        m = (a[:, :, main] > a[:, :, other] + 50) & (a[:, :, main] > a[:, :, 0] + 50)
+        assert m.sum() > 1000, m.sum()
+        q = np.argwhere(m)
+        return q.mean(0)
+
+    for main, other in ((1, 2), (2, 1)):
+        a, b = centre(view, main, other), centre(ren, main, other)
+        print("DECAL arm: view", a, "render", b)
+        assert np.abs(a - b).max() < 3, (a, b)
+
+
 def _machine_camera(bb, az=-34.0, el=12.0, dist=2.9, fov=28.0):
     import FreeCAD
 
