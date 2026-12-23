@@ -1937,6 +1937,54 @@ def enterprise_ett():
         RESULTS["EL-ETT"] = {"status": "错", "note": "企业零件库实测出错：" + traceback.format_exc()[-600:], "shots": []}
         log("EL-ETT", "ERROR", traceback.format_exc())
 
+
+def enterprise_step():
+    """企业零件库 · STEP 系列（docs/细则-企业零件库-STEP零件.md）：用仓库里的虚构演示件，从标准件库插带盖的杯（设计过盈登记）
+    和两半模具，干涉件要拒插，截图。结果记在 results.json 的 EL-STEP（不是对标表的行）。"""
+    import shutil
+    import tempfile
+
+    from wenquest import families as F
+    from wenquest import stdparts
+
+    try:
+        rel = ("mod", "WenQuest", "tests", "data", "enterprise_demo_step")
+        here = os.path.dirname(os.path.abspath(globals().get("__file__", "")))
+        src = [p for p in (os.path.join(here, "..", *rel),
+                           os.path.join(os.environ.get("GITHUB_WORKSPACE", ""), "kit", *rel),
+                           os.path.join(os.path.dirname(stdparts.__file__), "..", "tests", "data", "enterprise_demo_step"))
+               if os.path.isdir(p)][0]
+        lib = os.path.join(tempfile.mkdtemp(), "lib")
+        shutil.copytree(src, lib)
+        os.environ["WQ_ENTERPRISE_LIB"] = lib
+        typ = [t for t, _n in stdparts.standards("enterprise") if t.endswith("DEMO-STEP")][0]
+        whole = stdparts.lengths(typ, "演示杯带盖")[0]
+        _close_all()
+        d = new_doc("EnterpriseSTEP")
+        g1 = stdparts.insert(d, typ, "演示杯带盖", whole)
+        g2 = stdparts.insert(d, typ, "演示模具", whole, placement=FreeCADPlacement(App.Vector(150, 0, 0)))
+        fam = F.families()[0][0]
+        _p, m1 = F.build(fam, "cup_lid", "whole")
+        _p, m2 = F.build(fam, "mold", "whole")
+        try:
+            F.insert(d, fam, "clash", "whole")
+            refused = False
+        except F.FamilyError:
+            refused = True
+        n1 = len([o for o in g1.Group if o.TypeId == "Part::Feature"])
+        n2 = len([o for o in g2.Group if o.TypeId == "Part::Feature"])
+        fit = m1["check"]["fits"].get("Cup-Lid", {})
+        ok = n1 == 2 and n2 == 2 and m1["check"]["ok"] and m2["check"]["ok"] and refused and \
+            0 < fit.get("mm3", 0) <= fit.get("allow_mm3", 0) and len(d.getObject("Fixed").Shape.Solids) == 2
+        s = shot("EL_step", d)
+        row("EL-STEP", "有" if ok else "错", "企业零件库 STEP 系列：演示杯带盖 {} 个零件，设计过盈 {:.3f} mm³（允许 {:g}）登记、不算干涉；"
+            "演示模具 {} 组插入、校验 {}；干涉件{}".format(n1, fit.get("mm3", -1), fit.get("allow_mm3", -1), n2,
+                                                     m2["check"]["ok"], "拒插" if refused else "【没拒插】"),
+            [s], ["WQ_StandardParts"])
+    except Exception:                                # noqa: BLE001
+        RESULTS["EL-STEP"] = {"status": "错", "note": "企业零件库 STEP 实测出错：" + traceback.format_exc()[-600:], "shots": []}
+        log("EL-STEP", "ERROR", traceback.format_exc())
+
 def asm_rows_wq5():
     """第五轮：5.13 标准件库、5.14 智能扣件。"""
     import JointObject
@@ -1996,6 +2044,7 @@ def asm_rows_wq5():
         ("。不一致：" + "；".join(gbad) if gbad else "，全部一致。"),
         [s, s2], ["WQ_StandardParts"])
     enterprise_ett()
+    enterprise_step()
     _close_all()
     d = new_doc("Smart514")
     asm = d.addObject("Assembly::AssemblyObject", "Assembly")
