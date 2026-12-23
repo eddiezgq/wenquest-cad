@@ -121,14 +121,14 @@ def load():
     return _loaded
 
 
-_mapped = False
+_mapped = None      # (对应到的字体, 那时随带的仿宋装上了没有)
 
 
 def map_svg_fonts():
     """标题栏模板、明细表是 SVG，里面写着“仿宋, 宋体, …”一串备用字体；Qt 不认这种写法，会逐字乱配（Windows 上
     “处数”两个字粗细不一样）。告诉 Qt 这一串就是哪一种字体。"""
     global _mapped
-    if _mapped:
+    if _mapped and _mapped[1] == load():      # 每 3 秒会来一次：没变化就不再查字体库
         return True
     f = cjk_font()
     if f is None:
@@ -138,8 +138,9 @@ def map_svg_fonts():
     from . import bom, drawtables, gbsheets
 
     for stack in {gbsheets.FONT, bom.FONT, drawtables.FONT}:
+        QtGui.QFont.removeSubstitutions(stack)        # 仿宋后来才装上：换掉原来对应的宋体
         QtGui.QFont.insertSubstitutions(stack, [f])
-    _mapped = True
+    _mapped = (f, load())
     return True
 
 

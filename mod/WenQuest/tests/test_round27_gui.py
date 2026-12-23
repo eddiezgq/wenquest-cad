@@ -353,6 +353,12 @@ def test_title_block_uses_one_font():
 
     from wenquest import bom, fonts, gbsheets
 
+    from PySide import QtGui as _G
+
+    for stack in (gbsheets.FONT, bom.FONT):              # 装作启动时还没有仿宋、对应的是别的字体
+        _G.QFont.removeSubstitutions(stack)
+        _G.QFont.insertSubstitutions(stack, ["DejaVu Sans"])
+    fonts._mapped = ("DejaVu Sans", None)
     assert fonts.map_svg_fonts()
 
     def draw(fam):
