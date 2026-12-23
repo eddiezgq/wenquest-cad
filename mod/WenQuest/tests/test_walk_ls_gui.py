@@ -667,7 +667,10 @@ def test_s3_upper_assembly_turns():
         worst[0] = max(worst[0], abs((sign * turned - a + 180) % 360 - 180))
         worst[1] = max(worst[1], abs(y_top - NB.Placement.Base.y - x_needle(a)))
         assert (C.Placement.inverse() * SS.Placement).isSame(rel, 1e-6), a
-        if a in (90, 180, 270):
+        if a in (90, 180, 270, 360):
+            for o in doc.Objects:                             # 配合的小坐标架不上图
+                if "JointType" in o.PropertiesList:
+                    o.ViewObject.Visibility = False
             _shot("s3_upper_assembly_%ddeg" % a)
     print("LS-100 转满一圈：曲柄角最大差 %.2e°，针杆位移最大差 %.2e mm" % tuple(worst))
     assert worst[0] < 1e-6 and worst[1] < 1e-6, worst
