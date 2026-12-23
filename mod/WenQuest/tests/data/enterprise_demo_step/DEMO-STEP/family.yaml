@@ -1,0 +1,31 @@
+# 虚构演示件，仅供测试（docs/细则-企业零件库-STEP零件.md）。不是任何企业的数据。
+name: {zh: 虚构演示 STEP 系列, en: Demo STEP family (fictional)}
+generator: step
+source: 程序生成的方块和圆柱
+items:
+  - key: cup
+    name: {zh: 演示杯, en: Demo cup}
+    kind: product
+    files:
+      - {file: parts/demo_cup.step, part: Cup, look: [plastic_glossy, [0.93, 0.92, 0.88]]}
+    mass_g: 10
+  - key: cup_lid
+    name: {zh: 演示杯带盖, en: Demo cup with lid}
+    kind: product
+    files:
+      - {file: parts/demo_cup.step, part: Cup}
+      - {file: parts/demo_lid.step, part: Lid}
+    fits:
+      - {pair: Cup-Lid, allow_mm3: 40, why: 密封塞过盈 0.05 mm（演示）}
+  - key: clash
+    name: {zh: 演示干涉件, en: Demo clash}
+    kind: product
+    files:
+      - {file: parts/demo_cup.step, part: Cup}
+      - {file: parts/demo_clash.step, part: Block}
+  - key: mold
+    name: {zh: 演示模具, en: Demo mold}
+    kind: mold
+    files:
+      - {file: parts/demo_mold_fixed.step, part: Fixed}
+      - {file: parts/demo_mold_moving.step, part: Moving}
