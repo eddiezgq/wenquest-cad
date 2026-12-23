@@ -1,10 +1,10 @@
-"""企业零件库（docs/细则-企业零件库-气管插管.md）。
+"""企业零件库（docs/细则-企业零件库-气管插管.md；STEP 系列见 docs/细则-企业零件库-STEP零件.md）。
 
 问渠 CAD 只带参数化生成器；企业自己的尺寸表放在用户电脑上的企业库文件夹里，仓库里不放任何企业数据。
 
 企业库文件夹：环境变量 WQ_ENTERPRISE_LIB，或 <用户数据目录>/WenQuest/企业零件库/。每个系列一个子文件夹：
     family.yaml   系列名、生成器、各列单位与含义、整个系列共用的参数、数据来源
-    sizes.csv     每个规格一行（列名见生成器的 COLUMNS）
+    sizes.csv     每个规格一行（列名见生成器的 COLUMNS）；不带尺寸表的生成器（step）不要这个文件，零件写在 family.yaml 的 items 里
     parts/*.step  可选：企业自己的接头、阀等，替换生成器按公开标准建的件
     cache/        生成结果缓存（问渠自己写）
 
@@ -18,7 +18,7 @@ import io
 import json
 import os
 
-GENERATORS = ("ett",)  # 生成器模块名（wenquest/families/<名>.py）
+GENERATORS = ("ett", "step")  # 生成器模块名（wenquest/families/<名>.py）
 CHECK_OVERLAP_MM3 = 0.05  # 零件之间公共体积超过这个算干涉
 
 
@@ -70,14 +70,14 @@ class Family:
 
     @property
     def params(self):
-        return self.meta["params"]
+        return self.meta.get("params") or {}
 
     def sizes(self):
         return [_fmt(r["size"]) for r in self.rows]
 
     def row(self, size):
         for r in self.rows:
-            if _fmt(r["size"]) == _fmt(size):
+            if _fmt(r["size"]) == _fmt(size) or size in r.get("aliases", ()):
                 return r
         raise FamilyError("{} 里没有规格 {}".format(self.name, size))
 
@@ -91,7 +91,11 @@ class Family:
 
 
 def _fmt(v):
-    return "{:g}".format(float(v))
+    """规格名：数字统一写法（7.50 → 7.5）；文字（STEP 系列的零件名）原样。"""
+    try:
+        return "{:g}".format(float(v))
+    except (TypeError, ValueError):
+        return str(v)
 
 
 def parse(folder, meta, csv_text):
@@ -103,6 +107,10 @@ def parse(folder, meta, csv_text):
     missing = [k for k in gen.PARAMS if k not in params]
     if missing:
         raise FamilyError("family.yaml 的 params 缺：{}".format("、".join(missing)))
+    if not getattr(gen, "TABLE", True):  # 不带尺寸表：零件清单在 family.yaml 里
+        fam = Family(folder, meta, gen.rows(folder, meta), gen)
+        gen.validate(fam)
+        return fam
     reader = csv.DictReader(io.StringIO(csv_text))
     cols = [c.strip() for c in (reader.fieldnames or [])]
     lack = [c for c in gen.COLUMNS if c not in cols]
@@ -126,8 +134,13 @@ def load(folder):
 
     with open(os.path.join(folder, "family.yaml"), encoding="utf-8") as f:
         meta = yaml.safe_load(f)
-    with open(os.path.join(folder, "sizes.csv"), encoding="utf-8-sig") as f:
-        text = f.read()
+    p = os.path.join(folder, "sizes.csv")
+    text = None
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8-sig") as f:
+            text = f.read()
+    elif isinstance(meta, dict) and meta.get("generator") in GENERATORS and getattr(generator(meta["generator"]), "TABLE", True):
+        raise FamilyError("缺 sizes.csv")
     return parse(folder, meta, text)
 
 
@@ -150,7 +163,9 @@ def families(base=None):
 
 # ---------------------------------------------------------------- 生成、缓存、校验（要 FreeCAD）
 def cache_key(fam, size, variant):
+    stamp = getattr(fam.gen, "stamp", None)
     blob = json.dumps({"row": fam.row(size), "params": fam.params, "variant": variant,
+                       "files": stamp(fam, fam.row(size)) if stamp else None,
                        "gen": fam.meta["generator"], "version": fam.gen.VERSION,
                        "parts": sorted(os.listdir(os.path.join(fam.folder, "parts")))
                        if os.path.isdir(os.path.join(fam.folder, "parts")) else []},
@@ -158,17 +173,27 @@ def cache_key(fam, size, variant):
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
 
-def check(parts):
-    """零件有效、互不干涉。返回 {"valid": {名: bool}, "overlaps": {"A-B": mm³}, "ok": bool}。"""
+def check(parts, single=True, overlaps=True, fits=None, strict=True):
+    """零件有效、互不干涉。返回 {"valid": {名: bool}, "overlaps": {"A-B": mm³}, "fits": {...}, "ok": bool}。
+    single=False：一个零件可以有多个实体（模具装配）；overlaps=False：不查干涉；
+    fits={"A-B": (允许 mm³, 原因)}：设计过盈，不超过允许值就不算干涉，记进 fits；
+    strict=False：只查拓扑有效（isValid），不做布尔自检——企业现成 STEP 常有 C0 棱边等布尔自检报的问题，
+    但实体本身完好、能算体积和干涉。"""
     valid = {}
     for k, s in parts.items():
         try:
-            s.check(True)
-            valid[k] = len(s.Solids) == 1
+            if single and strict:
+                s.check(True)
+                valid[k] = len(s.Solids) == 1
+            elif single:
+                valid[k] = len(s.Solids) == 1 and s.isValid()
+            else:  # 装配体（模具）：逐个实体查，整个复合体的 check 会把贴合面当错
+                valid[k] = len(s.Solids) >= 1 and all(x.isValid() for x in s.Solids)
         except Exception:
             valid[k] = False
-    over = {}
-    names = list(parts)
+    over, fitted = {}, {}
+    fits = fits or {}
+    names = list(parts) if overlaps else []
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             if parts[a].distToShape(parts[b])[0] > 1e-3:
@@ -178,8 +203,12 @@ def check(parts):
             except Exception:
                 v = float("inf")
             if v > CHECK_OVERLAP_MM3:
-                over["{}-{}".format(a, b)] = round(v, 3)
-    return {"valid": valid, "overlaps": over, "ok": all(valid.values()) and not over}
+                pair = next((p for p in ("{}-{}".format(a, b), "{}-{}".format(b, a)) if p in fits), None)
+                if pair and v <= fits[pair][0]:
+                    fitted[pair] = {"mm3": round(v, 3), "allow_mm3": fits[pair][0], "why": fits[pair][1]}
+                else:
+                    over["{}-{}".format(a, b)] = round(v, 3)
+    return {"valid": valid, "overlaps": over, "fits": fitted, "ok": all(valid.values()) and not over}
 
 
 def build(fam, size, variant, use_cache=True):
@@ -187,7 +216,8 @@ def build(fam, size, variant, use_cache=True):
     import Part
 
     key = cache_key(fam, size, variant)
-    cdir = os.path.join(fam.folder, "cache", "{}_{}_{}".format(_fmt(size), variant, key))
+    row = fam.row(size)
+    cdir = os.path.join(fam.folder, "cache", "{}_{}_{}".format(row.get("key") or _fmt(size), variant, key))  # 文件夹名用英文键
     mpath = os.path.join(cdir, "meta.json")
     if use_cache and os.path.isfile(mpath):
         with open(mpath, encoding="utf-8") as f:
@@ -200,7 +230,7 @@ def build(fam, size, variant, use_cache=True):
         meta["from_cache"] = True
         return parts, meta
     parts, meta = fam.gen.build(fam, fam.row(size), variant)
-    meta["check"] = check(parts)
+    meta["check"] = check(parts, **meta.pop("check_opts", {}))
     meta["parts"] = list(parts)
     meta["cache_key"] = key
     if meta["check"]["ok"]:
@@ -210,13 +240,15 @@ def build(fam, size, variant, use_cache=True):
                 s.exportBrep(os.path.join(cdir, k + ".brep"))
             with open(mpath, "w", encoding="utf-8") as f:
                 json.dump(meta, f, ensure_ascii=False, indent=1)
-        except OSError:
+        except (OSError, UnicodeError):
             pass  # 缓存写不进去不影响插入
     meta["from_cache"] = False
     return parts, meta
 
 
 def label(fam, size, variant):
+    if hasattr(fam.gen, "label"):
+        return fam.gen.label(fam, fam.row(size), variant)
     return "{} {} {}".format(fam.name, _fmt(size), fam.gen.VARIANTS[variant][0])
 
 
@@ -239,7 +271,7 @@ def insert(doc, fam, size, variant, placement=None, container=None):
         o = doc.addObject("Part::Feature", k)
         o.Shape = s
         grp.addObject(o)
-        look = fam.gen.LOOKS.get(k)
+        look = (meta.get("looks") or {}).get(k) or fam.gen.LOOKS.get(k)
         if look:
             R.set_appearance(o, look[0], look[1])
     for prop, val, tip in (("WQStandardPart", label(fam, size, variant), "标准件"),
