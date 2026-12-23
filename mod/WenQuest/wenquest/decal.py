@@ -416,6 +416,7 @@ def render_meshes(doc, scale=0.001, deflection=None):
         f = str(o.ImageFile).replace("\\", "/")
         lines = ["{}.type = imagemap".format(t), '{}.file = "{}"'.format(t, f), "{}.gamma = 2.2".format(t),
                  "{}.mapping.type = uvmapping2d".format(t),
+                 "{}.wrap = clamp".format(t), "{}.wrap = clamp".format(ta),      # 不从对边渗色
                  "{}.type = imagemap".format(ta), '{}.file = "{}"'.format(ta, f), "{}.gamma = 1.0".format(ta),
                  "{}.channel = alpha".format(ta), "{}.mapping.type = uvmapping2d".format(ta),
                  "{}.type = matte".format(m), "{}.kd = {}_tex".format(m, name),

@@ -9,6 +9,10 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:                       # 三个配置各跑一台、同时跑：原来排队跑，12-23 加了第 28 轮的测试后超过 60 分钟被掐断
+      fail-fast: false              # 一个配置没过，另外两个照样跑完
+      matrix:
+        cfg: ["Chinese (Simplified)|1600x1000", "English|1600x1000", "English|1024x728"]
     steps:
       - uses: actions/checkout@v4
       - uses: mamba-org/setup-micromamba@v2
@@ -29,15 +33,7 @@ jobs:
         shell: bash -el {0}
         run: |
           sudo apt-get install -y -qq xvfb poppler-utils > /dev/null
-          set +e  # 一个配置没过也接着跑完另外两个，最后一起报
-          fails=0
-          for cfg in "Chinese (Simplified)|1600x1000" "English|1600x1000" "English|1024x728"; do
-            L="${cfg%|*}"; SCR="${cfg#*|}"
-            echo "== $L $SCR"
-            WQ_LANG="$L" PYTHONPATH="$CONDA_PREFIX/lib" xvfb-run -a -s "-screen 0 ${SCR}x24" python mod/WenQuest/tests/run_gui.py --each
-            code=$?
-            echo "== $L $SCR 返回码 $code"
-            [ "$code" -eq 0 ] || fails=$((fails + 1))
-          done
-          echo "没过的配置：$fails"
-          [ "$fails" -eq 0 ]
+          cfg="${{ matrix.cfg }}"
+          L="${cfg%|*}"; SCR="${cfg#*|}"
+          echo "== $L $SCR"
+          WQ_LANG="$L" PYTHONPATH="$CONDA_PREFIX/lib" xvfb-run -a -s "-screen 0 ${SCR}x24" python mod/WenQuest/tests/run_gui.py --each
