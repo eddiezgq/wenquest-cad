@@ -118,6 +118,77 @@ def interferences(items, include_touch=False):
     return out
 
 
+# ---------------------------------------------------------------- 螺纹联接的名义重叠
+# 普通螺纹粗牙螺距（GB/T 193，= ISO 261）：标准件的规格只写 M4 时查这里
+COARSE = {"M1": .25, "M1.2": .25, "M1.4": .3, "M1.6": .35, "M1.8": .35, "M2": .4, "M2.2": .45, "M2.5": .45, "M3": .5, "M3.5": .6,
+          "M4": .7, "M4.5": .75, "M5": .8, "M6": 1, "M7": 1, "M8": 1.25, "M9": 1.25, "M10": 1.5, "M11": 1.5, "M12": 1.75,
+          "M14": 2, "M16": 2, "M18": 2.5, "M20": 2.5, "M22": 2.5, "M24": 3, "M27": 3, "M30": 3.5, "M33": 3.5, "M36": 4,
+          "M39": 4, "M42": 4.5, "M45": 4.5, "M48": 5, "M52": 5, "M56": 5.5, "M60": 5.5, "M64": 6}
+
+
+def _threaded(item):
+    """带螺纹的标准件（紧固件插件里的螺栓、螺钉、紧定螺钉、螺母）：(大径 d, 螺距 P, 轴线上一点, 轴线方向)；不是返回 None。
+    垫圈、销、挡圈的规格也写 M4 或直径，但没有螺纹，不算。"""
+    o = item.obj.getLinkedObject(True) if hasattr(item.obj, "getLinkedObject") else item.obj
+    typ = getattr(o, "Type", "") or getattr(o, "type", "")
+    if not hasattr(o, "Diameter") or not typ:
+        return None
+    try:
+        import FastenersCmd as fc
+
+        from . import stdparts, thread
+
+        stdparts.register_gb()
+        row = fc.FSScrewCommandTable.get(getattr(o, "baseType", typ)) or fc.FSScrewCommandTable.get(typ)
+        no = {getattr(fc, stdparts.GROUP_VARS[g], g) for g in ("Washer", "Pins")} | {getattr(fc, "RetainingRingGroup", None)}
+        if row is None or row[fc.CMD_GROUP] in no:
+            return None
+        size = str(o.Diameter).replace("(", "").replace(")", "").replace("X", "x")
+        d, P = thread.parse(size if "x" in size else "{}x{}".format(size, COARSE[size]))
+    except Exception:
+        return None
+    cyl = [f for f in item.shape.Faces if f.Surface.TypeId == "Part::GeomCylinder" and f.Surface.Radius <= d / 2 + 0.05]
+    if cyl:                                           # 轴线取最大的那个螺杆（螺母的螺孔）圆柱面
+        f = max(cyl, key=lambda q: (round(q.Surface.Radius, 3), q.Area))
+        return d, P, f.Surface.Center, f.Surface.Axis
+    pl = item.obj.getGlobalPlacement()
+    return d, P, pl.Base, pl.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+
+
+def is_thread_overlap(a, b, common, tol=0.02):
+    """这处重叠只是螺纹联接的画法造成的吗：螺钉按大径画、螺孔按底孔画，重叠成一个薄圆筒。
+    条件都要满足，差一条就仍算真干涉：一方是带螺纹的标准件；重叠部分全在螺纹小径 d3 和大径 d 之间；
+    重叠部分的圆柱面都和螺纹同轴（螺钉装偏了不算）。"""
+    import Part
+
+    if common is None or common.isNull():
+        return False
+    for it in (a, b):
+        t = _threaded(it)
+        if t is None:
+            continue
+        d, P, c, ax = t
+        L = common.BoundBox.DiagonalLength + (common.BoundBox.Center - c).Length + 10
+        line = Part.makeLine(c - ax * L, c + ax * L)
+        if common.distToShape(line)[0] < (d - 1.22687 * P) / 2 - tol:
+            continue
+        pts = [p for f in common.Faces for p in f.tessellate(0.02)[0]]
+        if max((p - c).cross(ax).Length for p in pts) > d / 2 + tol:
+            continue
+        cyl = [f.Surface for f in common.Faces if f.Surface.TypeId == "Part::GeomCylinder"]
+        if all(abs(abs(s.Axis.dot(ax)) - 1) < 1e-6 and (s.Center - c).cross(ax).Length < tol for s in cyl):
+            return True
+    return False
+
+
+def split_threads(results):
+    """干涉结果分两组：(真干涉, 螺纹联接的名义重叠)。"""
+    real, nominal = [], []
+    for r in results:
+        (nominal if r[2] > 0 and is_thread_overlap(r[0], r[1], r[3]) else real).append(r)
+    return real, nominal
+
+
 def clearances(items, limit):
     """两两最近距离 < limit 的零件对。返回 [(a, b, 距离 mm, 点 1, 点 2)]，距离小的在前。干涉的距离记 0。"""
     out = []
@@ -265,6 +336,10 @@ class CheckPanel:
         if mode == "interference":
             self.touch = QtWidgets.QCheckBox(tr("贴合（面重合）也算干涉", "Treat coincidence as interference"))
             lay.addWidget(self.touch)
+            self.threads = QtWidgets.QCheckBox("")      # 螺纹联接（名义）单独一组，缺省不列
+            self.threads.setVisible(False)
+            self.threads.toggled.connect(self.run)
+            lay.addWidget(self.threads)
             self.limit = None
         else:
             row = QtWidgets.QHBoxLayout()
@@ -299,14 +374,20 @@ class CheckPanel:
         QtWidgets = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
         clear_results(self.doc)
         if self.mode == "interference":
-            self.results = interferences(self.items, self.touch.isChecked())
+            real, nominal = split_threads(interferences(self.items, self.touch.isChecked()))
+            self.nominal = nominal
+            self.threads.setVisible(bool(nominal))
+            self.threads.setText(tr("也列出螺纹联接的名义重叠（{} 处，不是干涉）",
+                                    "Also list nominal thread overlaps ({}, not interferences)").format(len(nominal)))
+            self.results = real + (nominal if self.threads.isChecked() else [])
         else:
             self.results = clearances(self.items, self.limit.value())
         self.table.setRowCount(len(self.results))
         self.shown = []  # 每行对应的临时对象（红色干涉体 / 橙色间隙线）
         for r, res in enumerate(self.results):
             a, b, val = res[0], res[1], res[2]
-            for c, t in enumerate((a.label, b.label, "{:.3f}".format(val))):
+            for c, t in enumerate((a.label, b.label, ("{:.3f}".format(val) if self.mode != "interference" or res not in self.nominal
+                                               else tr("{:.3f}（螺纹）", "{:.3f} (thread)").format(val)))):
                 self.table.setItem(r, c, QtWidgets.QTableWidgetItem(t))
             if self.mode == "interference":
                 self.shown.append(show_interference(self.doc, res[3]))
@@ -315,8 +396,11 @@ class CheckPanel:
         if self.mode == "interference" and self.results:
             self._see_through()
         if self.mode == "interference":
-            self.summary.setText(tr("干涉 {} 处", "{} interferences").format(len(self.results)) if self.results
-                                 else tr("没有干涉", "No interference"))
+            text = tr("干涉 {} 处", "{} interferences").format(len(real)) if real else tr("没有干涉", "No interference")
+            if nominal:
+                text += tr("；另有螺纹联接 {} 处（螺钉画大径、螺孔画底孔，不是干涉）",
+                           "; plus {} threaded joints (drawn at major / tap diameter, not an interference)").format(len(nominal))
+            self.summary.setText(text)
         else:
             self.summary.setText(tr("间隙不足 {} 处", "{} clearances below the limit").format(len(self.results))
                                  if self.results else tr("间隙都够", "All clearances are sufficient"))

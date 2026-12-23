@@ -243,6 +243,10 @@ def register():
     Gui.addCommand("WQ_SymmetricMate", SymmetricCommand())
     Gui.addCommand("WQ_PathMate", PathCommand())
     Gui.addCommand("WQ_LinearCoupler", LinearCouplerCommand())
+    from .holdmates import AngleDriveCommand, LockCommand
+
+    Gui.addCommand("WQ_LockMate", LockCommand())
+    Gui.addCommand("WQ_AngleDrive", AngleDriveCommand())
     from .smartmate import SmartMateCommand
 
     Gui.addCommand("WQ_SmartMate", SmartMateCommand())

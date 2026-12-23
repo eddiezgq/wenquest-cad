@@ -545,6 +545,10 @@ def test_s3_upper_assembly_interference():
     assert set(bad) == want, {tuple(k): round(v, 3) for k, v in bad.items()}
     v_thread = math.pi / 4 * (4 ** 2 - 3.3 ** 2) * 15
     assert 0.8 * v_thread < bad[frozenset((n["Crank"], ss))] < 1.1 * v_thread, bad[frozenset((n["Crank"], ss))]
+    # 细则-对标SW-28 第 3 项：① 归到“螺纹联接（名义）”，不再当干涉；②③ 仍是真干涉
+    real, nominal = interference.split_threads(interference.interferences(items))
+    assert [frozenset((a.obj.Name, b.obj.Name)) for a, b, _v, _c in nominal] == [frozenset((n["Crank"], ss))]
+    assert {frozenset((a.obj.Name, b.obj.Name)) for a, b, _v, _c in real} == want - {frozenset((n["Crank"], ss))}
     touch = {frozenset((a.obj.Name, b.obj.Name)) for a, b, v, _ in interference.interferences(items, include_touch=True)}
     for pair in ((n["Shaft"], n["Bearing1"]), (n["Shaft"], n["Bearing2"]), (n["Housing"], n["Bearing1"]),
                  (n["Shaft"], n["Crank"])):
@@ -599,53 +603,34 @@ def _plane(normal, at=None):
     return p
 
 
-def _keep(j):
-    """卡点 5 的绕路：关节按零件现在的相对位置定（第二个连接坐标系改成和第一个重合），等于 SolidWorks 的“锁定”。"""
-    import FreeCAD
-    import UtilsAssembly
-
-    g1 = UtilsAssembly.getJcsGlobalPlc(j.Placement1, j.Reference1)
-    base2 = UtilsAssembly.getJcsGlobalPlc(FreeCAD.Placement(), j.Reference2)
-    j.Placement2 = base2.inverse().multiply(g1)
-
-
 def add_joints(asm, links):
-    """轴承座接地；6201 外圈固定在座孔里；上轴在 6201 内圈里转（转动副）；曲柄盘、后 6201、紧定螺钉跟上轴固定；
-    连杆套在曲柄销上（圆柱副）、下端和针杆球铰；针杆相对轴承座沿 y 滑动（导套在机壳上，这里借轴承座当机架）。
-    驱动：上轴铣平面和轴承座 +z 面之间的“角度”关节，给值就是曲柄转角。先选好全部元素再一次建关节（每建一个 FreeCAD
-    都当场求解、零件会被吸走）。"""
+    """全部用问渠“就地配合”接（细则-对标SW-28 第 1 项），零件一个都不挪：轴承座接地；6201 外圈固定在座孔里；上轴在 6201
+    内圈里转；曲柄盘、后 6201、紧定螺钉跟上轴锁定；连杆套在曲柄销上；针杆沿 y 滑（导套在机壳上，这里借轴承座当机架），
+    连杆下端套在针杆上。驱动：上轴的转动配合加“转角驱动”。"""
     import test_assembly_gui as T
 
-    from wenquest import mates
+    from wenquest import holdmates as HM
 
     Lk = links
-    H, S, C, R, B1, B2, SS = (Lk[k] for k in ("Housing", "Shaft", "Crank", "Rod", "Bearing1", "Bearing2", "SetScrew"))
-    # 轴承、紧固件是普通对象（不是链接），关节的偏移对它们留不住（卡点 7）：轴承选端面上正好重合的圆边（x = 32、257）；
-    # 紧定螺钉没有能重合的元素（顶面沉在盘外缘下 1.5），先不加关节。
+    H, S, C, R, B1, B2, SS, NB = (Lk[k] for k in ("Housing", "Shaft", "Crank", "Rod", "Bearing1", "Bearing2", "SetScrew", "NeedleBar"))
+    nb = max((i for i, f in enumerate(NB.Shape.Faces) if f.Surface.TypeId == "Part::GeomCylinder" and abs(abs(f.Surface.Axis.y) - 1) < 1e-6),
+             key=lambda i: NB.Shape.Faces[i].Area)
+    nb = "Face%d" % (nb + 1)
     plan = [("Fixed", H, _sub(H, _circle(32, 16)), B1, _sub(B1, _circle(32, 6.6))),
             ("Revolute", B1, _sub(B1, _circle(32, 6.6)), S, _sub(S, _circle(32, 6.5))),
             ("Fixed", S, _sub(S, _circle(0.5, 5)), C, _sub(C, _circle(2, 5))),
             ("Fixed", S, _sub(S, _circle(257)), B2, _sub(B2, _circle(257, 6.6))),
-            ("Cylindrical", C, _sub(C, _cyl(CR["pin_d"] / 2), "Face"), R, _sub(R, _cyl(3.3), "Face"))]
-    # 针杆不接关节（卡点 6）：接上滑动副 + 连杆下端关节后，FreeCAD 1.1 装配求解器或报内部越界错误
-    # （vector::_M_range_check），或“求解成功”但曲柄只转 0.03°、连杆和针杆沿轴向滑出 54 mm。针杆运动用问渠多体动力学核
-    # （12-12 整机已验，细则-0.7.6 第十五节）。
-    NB = None
-    drive = (H, _sub(H, _plane("+z"), "Face"), S, _sub(S, _plane("+z", lambda c: abs(c.z - (5 - FLAT)) < 1e-6 and c.x < 30), "Face"))
-    objs = [H, S, C, R, B1, B2, SS] + ([NB] if NB is not None else [])
-    plc0 = {o.Name: o.Placement for o in objs}
+            ("Fixed", C, _sub(C, _circle(2, 5)), SS, "Face1"),
+            ("Cylindrical", C, _sub(C, _cyl(CR["pin_d"] / 2), "Face"), R, _sub(R, _cyl(3.3), "Face")),
+            ("Slider", NB, nb, H, _sub(H, _circle(32, 16))),
+            ("Revolute", R, _sub(R, _cyl(2.4), "Face"), NB, nb)]
     T._ground(asm, H)
-    js = [mates.new_joint(asm, t, T._ref(asm, a.Name + "." + sa), T._ref(asm, b.Name + "." + sb)) for t, a, sa, b, sb in plan]
-    ja = mates.new_joint(asm, "Angle", T._ref(asm, drive[0].Name + "." + drive[1]), T._ref(asm, drive[2].Name + "." + drive[3]),
-                         label="曲柄转角")
-    for o in objs:
-        o.Placement = plc0[o.Name]
-    for j in js:
-        _keep(j)
-    ja.Angle = 0
-    asm.Document.recompute()
-    assert asm.solve() == 0
-    return ja
+    plc0 = {k: o.Placement for k, o in Lk.items()}
+    js = [HM.join_here(asm, T._ref(asm, a.Name + "." + sa), T._ref(asm, b.Name + "." + sb), t) for t, a, sa, b, sb in plan]
+    drive = HM.add_drive(asm, js[1])
+    for k, o in Lk.items():
+        assert o.Placement.isSame(plc0[k], 1e-6), k          # 接配合时一个零件都没挪
+    return drive
 
 
 def x_needle(theta_deg):
@@ -656,36 +641,39 @@ def x_needle(theta_deg):
 
 
 def test_s3_upper_assembly_turns():
-    """转近半圈（0–176°）：曲柄销中心始终在 R15.5 的圆上、转角等于驱动值；上轴、曲柄盘、后 6201、紧定螺钉
-    一起转，轴承座不动，两个 6201 留在轴承位上。针杆不接关节（卡点 6），紧定螺钉不接关节（卡点 7）。"""
+    """细则-对标SW-28 验收 1：针杆、紧定螺钉都接进装配，曲柄从上止点转满 360°。曲柄销在 R15.5 的圆上、转角等于驱动值，
+    针杆位移和曲柄滑块公式差 < 1e-6；紧定螺钉跟着转；轴承座不动，两个 6201 留在轴承位上。
+    （12-21 做不到：角度关节 0° / 180° 附近方向定不下来、偏移留不住，见卡点 5、6、7。）"""
     pytest.importorskip("FastenersCmd")
     from FreeCAD import Vector
 
+    from wenquest import holdmates as HM
+
     doc = new_doc("UpperShaftTurn")
     asm, links = build_upper_assembly(doc)
-    ja = add_joints(asm, links)
-    C, NB = links["Crank"], None
-    y_top = None
-    H0 = links["Housing"].Placement
-    for a in range(2, 177, 2):      # 一步 2°；角度关节到 180° 附近（两面反平行）收敛不到位，停在 178°（卡点 6），只核到 176°：从上止点一下转大角度，求解器会跳到曲柄滑块的另一种装法（针杆翻到曲柄上方）
-        ja.Angle = a
-        doc.recompute()
-        assert asm.solve() == 0, a
-        if a % 22:
-            continue
+    d = add_joints(asm, links)
+    C, NB, SS = links["Crank"], links["NeedleBar"], links["SetScrew"]
+    H0, y_top = links["Housing"].Placement, NB.Placement.Base.y
+    rel = C.Placement.inverse() * SS.Placement
+    pin0 = C.Placement.multVec(Vector(-4, CR["pin_r"], 0))
+    start = math.atan2(pin0.z, pin0.y)
+    sign, worst = 0, [0.0, 0.0]
+    for a in range(5, 361, 5):
+        assert HM.turn_to(d, a), (a, d.Proxy.wq_torn)
         pc = C.Placement.multVec(Vector(-4, CR["pin_r"], 0))
         assert abs(math.hypot(pc.y, pc.z) - CR["pin_r"]) < 1e-6, (a, pc)
-        assert abs(abs(math.degrees(math.atan2(pc.z, pc.y))) - a) < 1e-6, (a, pc)
-        if NB is not None:
-            drop = y_top - NB.Placement.Base.y
-            assert abs(drop - x_needle(a)) < 1e-6, (a, drop, x_needle(a))
+        turned = math.degrees(math.atan2(pc.z, pc.y) - start)
+        sign = sign or (1 if turned > 0 else -1)
+        worst[0] = max(worst[0], abs((sign * turned - a + 180) % 360 - 180))
+        worst[1] = max(worst[1], abs(y_top - NB.Placement.Base.y - x_needle(a)))
+        assert (C.Placement.inverse() * SS.Placement).isSame(rel, 1e-6), a
+        if a in (90, 180, 270):
+            _shot("s3_upper_assembly_%ddeg" % a)
+    print("LS-100 转满一圈：曲柄角最大差 %.2e°，针杆位移最大差 %.2e mm" % tuple(worst))
+    assert worst[0] < 1e-6 and worst[1] < 1e-6, worst
     assert links["Housing"].Placement.isSame(H0, 1e-9)
-    for k in ("Bearing1", "Bearing2"):                  # 轴承没被关节“吸”走：左端面仍在 x = 22 / 247
+    for k in ("Bearing1", "Bearing2"):
         assert abs(links[k].Shape.BoundBox.XMin - X_BRG[int(k[-1]) - 1]) < 1e-6, (k, links[k].Shape.BoundBox)
-    ja.Angle = 90
-    doc.recompute()
-    asm.solve()
-    _shot("s3_upper_assembly_90deg")
 
 
 # ---------------------------------------------------------------- 第 4 步：上轴零件图（A3 国标图框）
