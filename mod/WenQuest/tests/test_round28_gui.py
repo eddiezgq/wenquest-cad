@@ -225,3 +225,61 @@ def test_interference_panel_keeps_threads_apart():
     p.threads.setChecked(True)
     assert p.table.rowCount() == 1
     p.reject()
+
+
+# ---------------------------------------------------------------- 第 4 项：国标紧固件第二批
+# 手写的国标值（不从插件表读，防止自己对自己）：紧定螺钉 {规格: (P, s)}；圆锥销 {d: a}；挡圈 {d1: (s, d3, a_max)}
+GB_SET = {"M3": (0.5, 1.5), "M4": (0.7, 2), "M6": (1, 3), "M10": (1.5, 5), "M16": (2, 8)}
+GB117 = {"2 mm": 0.25, "4 mm": 0.5, "6 mm": 0.8, "10 mm": 1.2, "20 mm": 2.5}
+GB894 = {"12 mm": (1, 11, 3.3), "20 mm": (1.2, 18.5, 4), "30 mm": (1.5, 27.9, 5), "50 mm": (2, 45.8, 6.9), "100 mm": (3, 94.5, 9.6)}
+GB893 = {"12 mm": (1, 13, 3.4), "28 mm": (1.2, 30.1, 4.8), "32 mm": (1.2, 34.4, 5.4), "50 mm": (2, 54.2, 6.5), "100 mm": (3, 105.5, 9.2)}
+
+
+def test_second_batch_of_gb_fasteners_matches_the_standards():
+    pytest.importorskip("FastenersCmd")
+    from wenquest import stdparts as S
+
+    for typ in ("GB77", "GB78", "GB80"):
+        assert len(S.sizes(typ)) == 13 and S.sizes(typ)[0] == "M1.6"
+        for size, (P, s) in GB_SET.items():
+            r = S.table_row(typ, size)
+            assert (r["P"], r["s"]) == (P, s), (typ, size, r)
+    for size, a in GB117.items():
+        assert S.table_row("GB117", size)["a"] == a
+    for typ, want in (("GB894", GB894), ("GB893", GB893)):
+        for size, (t, d3, a) in want.items():
+            r = S.table_row(typ, size)
+            assert (r["S"], r.get("d_3"), r["a_Max"]) == (t, d3, a), (typ, size, r)
+    assert S.table_row("GB893", "28 mm")["groove_dia"] == 29.4
+    names = dict(S.standards("ring"))
+    assert "GB893" in names and "GB894" in names and "孔用弹性挡圈" in names["GB893"]
+    assert "GB78" in dict(S.standards("bolt")) and "GB117" in dict(S.standards("pin"))
+
+
+@pytest.mark.parametrize("typ,size,length", [("GB77", "M4", "16"), ("GB78", "M4", "16"), ("GB80", "M6", "12"), ("GB117", "6 mm", "30"),
+                                             ("GB893", "28 mm", None), ("GB894", "12 mm", None)])
+def test_second_batch_builds_and_reaches_the_parts_list(typ, size, length):
+    """建出来是有效实体，外形尺寸对；明细表代号写标准号、名称写全。"""
+    pytest.importorskip("FastenersCmd")
+    from wenquest import bom, stdparts as S
+
+    doc = new_doc("Std2")
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    o = S.insert(doc, typ, size, length, container=asm)
+    assert o.Shape.isValid() and len(o.Shape.Solids) == 1
+    import FreeCAD
+
+    bb = FreeCAD.BoundBox()                               # 用剖分点量：插件的回转面带建模公差，包围盒会大 0.02
+    for q in o.Shape.tessellate(0.002)[0]:
+        bb.add(q)
+    if length:
+        assert abs(bb.ZLength - float(length)) < 1e-3, bb
+    if typ == "GB117":                                    # 1 : 50：小端 d = 6，大端 6 + (30 − 2a) / 50
+        assert 6.5 < bb.XLength < 6.61, bb
+    elif typ.startswith("GB8") and typ != "GB80":
+        assert abs(bb.ZLength - (1.2 if typ == "GB893" else 1.0)) < 1e-6, bb
+    else:
+        assert abs(bb.XLength - float(size[1:])) < 5e-3, bb
+    row = bom.rows_of(asm)[0]
+    want = S.gb_name(S.pretty(typ)) + " " + size.replace(" mm", "") + ("×" + length if length else "")
+    assert (row["code"], row["name"]) == (S.pretty(typ), want), row

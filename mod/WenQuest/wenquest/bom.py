@@ -122,7 +122,10 @@ def rows_of(asm, first=()):
         name = cp.get("Description", part_name(part)) + (" " + conf[key] if conf[key] else "")
         std_code, std_rest = split_standard(standard_name(part))
         if std_code and not code and "Description" not in cp:   # 国标明细栏：标准件的代号栏写标准号，名称栏写名称和规格
-            code, name = std_code, std_rest  # 国标明细栏没有“规格”栏，配置名写在名称后
+            from . import stdparts
+
+            zh = stdparts.gb_name(std_code)     # 国标紧固件：名称写全（内六角锥端紧定螺钉 M4×16）
+            code, name = std_code, (zh + " " + std_rest).strip()  # 国标明细栏没有“规格”栏，配置名写在名称后
         rows.append({"no": i + 1, "key": key, "code": code, "name": name, "qty": count[key],
                      "material": mat or "", "unit": unit, "total": total, "note": "", "instance": inst[key].Name})
     return rows

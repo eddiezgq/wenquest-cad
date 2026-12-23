@@ -172,8 +172,9 @@ def is_thread_overlap(a, b, common, tol=0.02):
         line = Part.makeLine(c - ax * L, c + ax * L)
         if common.distToShape(line)[0] < (d - 1.22687 * P) / 2 - tol:
             continue
-        pts = [p for f in common.Faces for p in f.tessellate(0.02)[0]]
-        if max((p - c).cross(ax).Length for p in pts) > d / 2 + tol:
+        # 大径以外只许剩一点点：螺钉头下面的过渡圆角（比大径粗 0.1–0.4 mm）会咬到孔口
+        out = common.cut(Part.makeCylinder(d / 2 + tol, 2 * L, c - ax * L, ax))
+        if not out.isNull() and out.Volume > 0.01 * common.Volume:
             continue
         cyl = [f.Surface for f in common.Faces if f.Surface.TypeId == "Part::GeomCylinder"]
         if all(abs(abs(s.Axis.dot(ax)) - 1) < 1e-6 and (s.Center - c).cross(ax).Length < tol for s in cyl):

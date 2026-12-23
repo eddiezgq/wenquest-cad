@@ -9,6 +9,10 @@ ISO、DIN 的尺寸全来自插件的表（FsData），问渠不改。
   的 GB 页，转成插件的列格式放在 stdparts_data/gb*def.csv（转换脚本、原表留档在 docs/对标实测/国标/）。
   GB 表里没有、插件建模又要的列（如 70.1 的 b、lf、v）用插件 ISO 表的值，见 GB_SUPPLEMENTED。
   建模借用对应 ISO 件的建模函数（GB 和 ISO 的结构相同），尺寸用 GB 表。
+- GB/T 77、78、80-2007 紧定螺钉（修改采用 ISO 4026、4027、4029：2003）、117-2000 圆锥销（等效采用 ISO 2339:1986）、
+  893、894-2017 A 型挡圈（细则-对标SW-28 第 4 项，12-23）：尺寸直接用插件自带的 ISO / DIN 表（LGPL），只开放和国标
+  逐格核对过的规格（见 GB_ISO；核对记录在 docs/对标实测/国标/紧固件第二批.md）。GB/T 93 弹簧垫圈新版（2025）改了内径、
+  尺寸表没公开，没登记。
 - 轴承 GB/T 276-2013 深沟球轴承：外形尺寸从国家标准全文公开系统原文抄的，见 bearings.py。
 插件没装时，紧固件函数报“没带紧固件插件”；轴承不靠插件。
 """
@@ -24,6 +28,7 @@ CATEGORIES = [
     ("nut", "螺母", "Nuts", ["Nut"]),
     ("washer", "垫圈", "Washers", ["Washer"]),
     ("pin", "销", "Pins", ["Pins"]),
+    ("ring", "挡圈", "Retaining rings", ["Retaining rings"]),
     ("bearing", "轴承", "Bearings", []),
     ("enterprise", "企业零件库", "Enterprise library", []),
 ]
@@ -32,7 +37,8 @@ PREFIXES = ("GB", "ISO", "DIN")
 # 插件加载时把分组名翻成界面语言（中文界面 “Hex head” → 中文），所以按插件里的变量取翻译后的名字，不能直接比英文
 GROUP_VARS = {"Hex head": "HexHeadGroup", "Hexagon socket": "HexagonSocketGroup",
               "Hexalobular socket": "HexalobularSocketGroup", "Slotted": "SlottedGroup", "H cross": "HCrossGroup",
-              "Grub/Set screws": "SetScrewGroup", "Nut": "NutGroup", "Washer": "WasherGroup", "Pins": "PinGroup"}
+              "Grub/Set screws": "SetScrewGroup", "Nut": "NutGroup", "Washer": "WasherGroup", "Pins": "PinGroup",
+              "Retaining rings": "RetainingRingGroup"}
 
 # GB 类型码: (借用建模的 ISO 类型, 标准号, 名称, 数据文件)
 GB = {
@@ -42,6 +48,41 @@ GB = {
     "GB6170": ("ISO4032", "GB/T 6170-2015", "1型六角螺母", "gb6170def.csv"),
     "GB97.1": ("ISO7089", "GB/T 97.1-2002", "平垫圈 A级", "gb97_1def.csv"),
 }
+_SET = "M1.6 M2 M2.5 M3 M4 M5 M6 M8 M10 M12 M16 M20 M24".split()
+
+
+def _mm(text):
+    return [t + " mm" for t in text.split()]
+
+
+# 尺寸用插件的 ISO / DIN 表、和国标核对过的：GB 类型码: (ISO / DIN 类型, 标准号, 名称, 开放的规格)
+GB_ISO = {
+    "GB77": ("ISO4026", "GB/T 77-2007", "内六角平端紧定螺钉", _SET),
+    "GB78": ("ISO4027", "GB/T 78-2007", "内六角锥端紧定螺钉", _SET),
+    "GB80": ("ISO4029", "GB/T 80-2007", "内六角凹端紧定螺钉", _SET),
+    "GB117": ("ISO2339", "GB/T 117-2000", "圆锥销", _mm("0.6 0.8 1 1.2 1.5 2 2.5 3 4 5 6 8 10 12 16 20 25 30 40 50")),
+    "GB893": ("DIN472", "GB/T 893-2017", "孔用弹性挡圈 A型", _mm(
+        "8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 24 25 26 28 30 31 32 34 35 36 37 38 40 42 45 47 48 50 52 55 56 58 60 62 63 "
+        "65 68 70 72 75 78 80 82 85 88 90 92 95 98 100")),
+    "GB894": ("DIN471", "GB/T 894-2017", "轴用弹性挡圈 A型", _mm(
+        "4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 24 25 26 28 29 30 32 34 35 36 38 40 42 45 48 50 52 55 56 58 60 62 63 "
+        "65 68 70 72 75 78 80 82 85 88 90 95 100")),
+}
+# 插件表里的笔误：DIN 472 孔径 28 的沟槽写成 20.4，应为 29.4（相邻 26 → 27.2、30 → 31.4）
+GROOVE_FIX = {("GB893", "28 mm"): 29.4}
+
+
+def _gb(typ):
+    """(借用的类型, 标准号, 名称)；不是国标类型返回 None。"""
+    row = GB.get(typ) or GB_ISO.get(typ)
+    return row[:3] if row else None
+
+
+def gb_name(code):
+    """标准号 → 国标件名称（"GB/T 78-2007" → 内六角锥端紧定螺钉）；不认识返回空。"""
+    return next((r[2] for r in list(GB.values()) + list(GB_ISO.values()) if r[1] == code), "")
+
+
 # GB 表里没有、用插件 ISO 表补的列（规格超出 GB 给出范围的“/”格也用 ISO 值）
 GB_SUPPLEMENTED = {"GB5782": ["b3（M16、M18 等表里为“/”的格）", "b1、b2（M56、M64 表里为“/”的格）"],
                    "GB70.1": ["b", "lf", "r", "v", "dw"]}
@@ -64,6 +105,19 @@ def _cmds():
     return FastenersCmd
 
 
+class _As:
+    """把标准件对象装成另一个类型给建模函数看（圆锥销的函数只认 Type == "ISO2339"），别的属性照旧。"""
+
+    def __init__(self, fa, typ):
+        self.__dict__.update(_fa=fa, Type=typ, baseType=typ)
+
+    def __getattr__(self, k):
+        return getattr(self._fa, k)
+
+    def __setattr__(self, k, v):
+        setattr(self._fa, k, v)
+
+
 def _gb_maker(name):
     """建模：临时把 baseType 换成对应的 ISO 类型，调插件的 ISO 建模函数；dimTable 已经是 GB 表的行。"""
     import ScrewMaker
@@ -72,9 +126,9 @@ def _gb_maker(name):
         gb = fa.baseType
         if name == "designator":
             length = getattr(fa, "calc_len", None)
-            return "{} {}{}".format(GB[gb][1], fa.Diameter,
+            return "{} {}{}".format(_gb(gb)[1], fa.Diameter.replace(" mm", ""),
                                     "×{:g}".format(float(length)) if length and float(length) > 0 else "")
-        iso = GB[gb][0]
+        iso = _gb(gb)[0]
         fn = ScrewMaker.screwTables[iso][1]
         if not hasattr(self, fn):
             import importlib
@@ -82,11 +136,27 @@ def _gb_maker(name):
             setattr(type(self), fn, getattr(importlib.import_module("FsFunctions.FS" + fn), fn))
         fa.baseType = iso
         try:
-            return getattr(self, fn)(fa)
+            return getattr(self, fn)(_As(fa, iso) if getattr(fa, "Type", "") == gb else fa)      # 有的建模函数看 Type
         finally:
             fa.baseType = gb
 
     return make
+
+
+def _enter(typ, iso, name):
+    """登记建模函数、命令表、图标。"""
+    import FastenersCmd
+    import FSAliases
+    import ScrewMaker
+
+    mk, ds = "wqGBmake_" + typ.replace(".", "_"), "wqGBdesig_" + typ.replace(".", "_")
+    setattr(ScrewMaker.FSScrewMaker, mk, _gb_maker("make"))
+    setattr(ScrewMaker.FSScrewMaker, ds, _gb_maker("designator"))
+    ScrewMaker.screwTables[typ] = (ScrewMaker.screwTables[iso][0], mk, ds)
+    row = list(FastenersCmd.FSScrewCommandTable[iso])
+    row[FastenersCmd.CMD_HELP] = name
+    FastenersCmd.FSScrewCommandTable[typ] = tuple(row)
+    FSAliases.FSIconAliases[typ] = FSAliases.FSIconAliases.get(iso, iso)
 
 
 def register_gb():
@@ -97,10 +167,8 @@ def register_gb():
     import re
 
     import FastenerBase
-    import FastenersCmd
-    import FSAliases
+    import FastenersCmd  # noqa: F401 — 先装好命令表
     import FSutils
-    import ScrewMaker
 
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stdparts_data")
     for typ, (iso, std, name, fn) in GB.items():
@@ -117,15 +185,25 @@ def register_gb():
                 FastenerBase.FsData[typ + m.group(1)] = FastenerBase.FsData[k]
                 if k in FastenerBase.FsTitles:
                     FastenerBase.FsTitles[typ + m.group(1)] = FastenerBase.FsTitles[k]
-        mk, ds = "wqGBmake_" + typ.replace(".", "_"), "wqGBdesig_" + typ.replace(".", "_")
-        setattr(ScrewMaker.FSScrewMaker, mk, _gb_maker("make"))
-        setattr(ScrewMaker.FSScrewMaker, ds, _gb_maker("designator"))
-        fam = ScrewMaker.screwTables[iso][0]
-        ScrewMaker.screwTables[typ] = (fam, mk, ds)
-        row = list(FastenersCmd.FSScrewCommandTable[iso])
-        row[FastenersCmd.CMD_HELP] = name
-        FastenersCmd.FSScrewCommandTable[typ] = tuple(row)
-        FSAliases.FSIconAliases[typ] = FSAliases.FSIconAliases.get(iso, iso)
+        _enter(typ, iso, name)
+    for typ, (iso, std, name, keep) in GB_ISO.items():
+        for k in list(FastenerBase.FsData):
+            m = re.fullmatch(iso + r"([a-z]+)", k)
+            if not m:
+                continue
+            tab = FastenerBase.FsData[k]
+            if m.group(1) == "def":
+                tab = {d: tab[d] for d in keep if d in tab}
+                titles = list(FastenerBase.FsTitles[k])
+                for d in tab:
+                    if (typ, d) in GROOVE_FIX:
+                        row = list(tab[d])
+                        row[titles.index("groove_dia")] = GROOVE_FIX[(typ, d)]
+                        tab[d] = tuple(row)
+            FastenerBase.FsData[typ + m.group(1)] = tab
+            if k in FastenerBase.FsTitles:
+                FastenerBase.FsTitles[typ + m.group(1)] = FastenerBase.FsTitles[k]
+        _enter(typ, iso, name)
     _registered.append(True)
 
 
@@ -170,7 +248,7 @@ def standards(category):
         import re
 
         m = re.match(r"([A-Z]+)(\d+)(.*)", t[0])
-        return (PREFIXES.index(m.group(1)) if m.group(1) in PREFIXES else 9, int(m.group(2)), m.group(3)) \
+        return (((PREFIXES.index(m.group(1)) + (0.5 if t[0] in GB_ISO else 0)) if m.group(1) in PREFIXES else 9), int(m.group(2)), m.group(3)) \
             if m else (9, 0, t[0])
 
     return sorted(out, key=key)
@@ -180,8 +258,8 @@ def pretty(typ):
     """ISO4017 → ISO 4017；GB5782 → GB/T 5782-2025。"""
     import re
 
-    if typ in GB:
-        return GB[typ][1]
+    if _gb(typ):
+        return _gb(typ)[1]
     if typ == BEARING:
         from . import bearings
 
@@ -251,7 +329,7 @@ def label(typ, size, length=None):
         from . import bearings
 
         return bearings.label(size)
-    return "{} {}{}".format(pretty(typ), size, "×{}".format(length) if length else "")
+    return "{} {}{}".format(pretty(typ), size.replace(" mm", ""), "×{}".format(length) if length else "")
 
 
 def insert(doc, typ, size, length=None, placement=None, container=None):

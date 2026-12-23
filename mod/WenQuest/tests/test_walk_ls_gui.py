@@ -477,7 +477,7 @@ X_BRG = (22.0, 247.0)                       # 两个 6201 的左端面 = 上轴�
 
 
 def build_upper_assembly(doc):
-    """上轴部件：轴承座接地；上轴、两个 6201（GB/T 276）、曲柄盘、M4 紧定螺钉（ISO 4027 = GB/T 78，问渠国标表里还没有，
+    """上轴部件：轴承座接地；上轴、两个 6201（GB/T 276）、曲柄盘、M4 紧定螺钉（GB/T 78-2007，细则-对标SW-28 第 4 项加的，
     见卡点 3）、针杆连杆、针杆（虚拟样机 STEP）。上轴轴线 = 世界 x，曲柄销在 +y（针杆上止点）。"""
     from FreeCAD import Placement, Rotation, Vector
 
@@ -508,7 +508,7 @@ def build_upper_assembly(doc):
         b = stdparts.insert(doc, stdparts.BEARING, "6201", placement=Placement(Vector(x, 0, 0), rx), container=asm)
         links["Bearing%d" % (i + 1)] = b
     # 紧定螺钉：曲柄盘轴向中点、沿 −z 顶到铣平面（z = 4.5）；M4 × 16，顶面沉在盘外缘下 1.5
-    ss = stdparts.insert(doc, "ISO4027", "M4", 16, placement=Placement(Vector(2 + CR["t"] / 2, 0, 4.5 + 16), Rotation()),
+    ss = stdparts.insert(doc, "GB78", "M4", 16, placement=Placement(Vector(2 + CR["t"] / 2, 0, 4.5 + 16), Rotation()),
                          container=asm)
     links["SetScrew"] = ss
     if LS_DIR and os.path.exists(os.path.join(LS_DIR, "step", "NeedleBar.step")):
@@ -1238,7 +1238,7 @@ def test_s4_upper_assembly_drawing():
     pump(1.0)
     got = [(r["no"], r["code"], r["name"], r["qty"], r["material"]) for r in rows]
     want = [(1, "F-01", "机壳（前轴承座局部）", 1, ""), (2, "LS-101", "上轴", 1, "Steel-1C45"), (3, "LS-102", "曲柄盘", 1, ""),
-            (4, "N-02", "针杆连杆", 1, ""), (5, "GB/T 276-2013", "深沟球轴承 6201", 2, ""), (6, "ISO 4027", "M4×16", 1, "")]
+            (4, "N-02", "针杆连杆", 1, ""), (5, "GB/T 276-2013", "深沟球轴承 6201", 2, ""), (6, "GB/T 78-2007", "内六角锥端紧定螺钉 M4×16", 1, "")]
     if "NeedleBar" in links:
         want.append((7, "", "针杆（虚拟样机）", 1, ""))
     assert got == want, got                                    # 两颗 6201 合成一行、数量 2（卡点 17）
