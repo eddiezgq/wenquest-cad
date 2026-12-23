@@ -174,6 +174,12 @@ def setup():
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: CalculiX solver default not set: {}\n".format(e))
     try:
+        from . import loadcheck
+
+        loadcheck.install()  # 求解前列合力、求解后核对支反力（细则-对标SW-28 第 6 项）
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: FEM load check not installed: {}\n".format(e))
+    try:
         patch_fem_modal_pipeline()
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: FEM modal result patch not applied: {}\n".format(e))

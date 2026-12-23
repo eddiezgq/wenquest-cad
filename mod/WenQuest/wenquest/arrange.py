@@ -3,7 +3,8 @@
 排法（GB/T 4458.4 的习惯）：直径在轮廓上方（轴竖放时在左边），长度在下方，一段一段排成一行、总长在最外；
 板类的竖向尺寸在右边；圆的尺寸引到轮廓外面。公差框、粗糙度用指引线竖着引到上方空处。
 基准符号、剖切符号、断面标题不动，别的让开它们。基准贴着的那段圆柱，直径尺寸线和基准三角对齐
-（基准是轴线，GB/T 1182）；公差框指的是表面，指引线和尺寸线错开。
+（基准是轴线，GB/T 1182）；公差框指表面的，指引线和尺寸线错开；指轴线、孔心的（带 ⌀ 的公差带、位置度、同轴度、
+对称度），指引线和直径尺寸线对齐，从没有字的那一头接出来（GB/T 1182，细则-对标SW-28 第 8 项）。
 
 每样东西列一串候选位置，挑“不压字、少交叉、离得近”的一个；排好的当障碍，再排下一样。
 坐标：图纸 mm、视图中心为原点、y 向上。
@@ -239,10 +240,11 @@ def overlaps(page):
 class _Place:
     """一个候选位置：代价、文字框、线段（种类, 段）、落实的动作。"""
 
-    __slots__ = ("cost", "boxes", "segs", "do")
+    __slots__ = ("cost", "boxes", "segs", "do", "end")
 
-    def __init__(self, cost, boxes, segs, do):
+    def __init__(self, cost, boxes, segs, do, end=None):
         self.cost, self.boxes, self.segs, self.do = cost, boxes, segs, do
+        self.end = end                              # 直径：尺寸线没有字的那一头（点、往外的方向）
 
 
 class _Sheet:
@@ -281,6 +283,8 @@ class _Sheet:
     def clear(self):
         self.boxes, self.segs, self.acts, self.frames = [], [], [], {}
         self.total = 0.0
+        self.last = None
+        self.dia = []                               # 排好的直径：(两条轮廓边, 尺寸线竖着？, 位置)
 
     def on_part(self, b):
         return any(c in self.cols and self.cols[c][0] < b[3] - 0.3 and self.cols[c][1] > b[1] + 0.3
@@ -358,6 +362,7 @@ class _Sheet:
         self.boxes += best.boxes
         self.segs += best.segs
         self.total += low
+        self.last = best
         return low
 
 
@@ -414,11 +419,13 @@ def _dia_places(sh, dim, only=None):
                     x, y = c - off, (sh.box[3] + d if side == 0 else sh.box[1] - d)
                     ends = (r0, y + half) if side == 0 else (y - half, r1)
                     seg = ((c, ends[0]), (c, ends[1]))
+                    end = ((c, r0), (0, -1)) if side == 0 else ((c, r1), (0, 1))
                 else:
                     x, y = (sh.box[0] - d if side == 0 else sh.box[2] + d), c + off
                     ends = (x - half, r1) if side == 0 else (r0, x + half)
                     seg = ((ends[0], c), (ends[1], c))
-                out.append(_Place(cost, [_dim_box(dim, x, y)], [("dim", seg)], _set(dim, x, y)))
+                    end = ((r1, c), (1, 0)) if side == 0 else ((r0, c), (-1, 0))
+                out.append(_Place(cost, [_dim_box(dim, x, y)], [("dim", seg)], _set(dim, x, y), end))
     return out
 
 
@@ -538,6 +545,64 @@ def _callouts(sh, syms):
     return todo
 
 
+def _keep_off(sh, sub, places):
+    """指表面的公差框：箭头离这段圆柱的直径尺寸线不到 4 mm 就加价——对齐了就成了指轴线（GB/T 1182）。"""
+    for subs, up, c in sh.dia:
+        if sub in subs or sh.mirror(sub) in subs:
+            for p in places:
+                a, b = (p.segs[2] if len(p.segs) == 3 else p.segs[0])[1]
+                i = 0 if up else 1
+                if abs(a[i] - b[i]) < 1e-6 and abs(a[i] - c) < 4.0:
+                    p.cost += 60.0 + 60.0 * (1 - abs(a[i] - c) / 4.0)
+    return places
+
+
+def _of_axis(call):
+    """公差框管的是轴线、孔心，不是表面。"""
+    if call[0] != 0:
+        return False
+    key, _v, dia = json.loads(call[1].WQGeomTol)["data"][:3]
+    return bool(dia) or key in ("position", "coaxiality", "symmetry")
+
+
+def _axis_places(sh, call, end):
+    """指轴线的公差框：箭头指在直径尺寸线没有字的那一头，指引线是尺寸线的延长。"""
+    _k0, _sym, sub0, w, h, base, _st, draw = call
+    (px, py), (ux, uy) = end
+    sub = at = None
+    for s in (sub0, sh.mirror(sub0)):
+        if s is None:
+            continue
+        e = sh.view.getEdgeByIndex(int(s[4:]))
+        a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
+        if (b - a).Length < 1e-9:                    # 整圆
+            c = e.Curve.Center
+            t = math.degrees(math.atan2(py - c.y * sh.k, px - c.x * sh.k))
+            sub, at = s, 0.5 + math.remainder(t - 90.0, 360.0) / 360.0
+            break
+        i = 0 if ux == 0 else 1                     # 沿轴线的坐标
+        lo, hi = sorted((a[i] * sh.k, b[i] * sh.k))
+        if abs(a[1 - i] * sh.k - (px, py)[1 - i]) < 0.05 and hi - lo > 1e-6:
+            sub, at = s, ((px, py)[i] - lo) / (hi - lo)
+            break
+    if sub is None:
+        return []
+    out = []
+    for n in range(60):
+        L = 7.0 + 1.5 * n
+        kx, ky = px + ux * L, py + uy * L
+        for side in (1, -1):
+            if (ux * L + side * 3.0) * side <= 0.5:  # 框要在箭头的外侧，不然引线折回来
+                continue
+            x0 = kx + side * 3.0
+            m = 2.0 if ux else 0.0                  # 孔的框在尺寸界线中间，界线还要伸出尺寸线一截：多留一点
+            box = (x0 - m if side > 0 else x0 - w - m, ky - base - m, x0 + w + m if side > 0 else x0 + m, ky - base + h + m)
+            segs = [("lead", ((px, py), (kx, ky))), ("lead", ((kx, ky), (x0, ky)))]
+            out.append(_Place(1.0 * n + (0.0 if side > 0 else 0.5), [box], segs,
+                              lambda o=(x0 - px, ky - py): draw(sub, o, at, 0.0)))
+    return out
+
+
 def _groups(dims, a):
     """同向的长度尺寸分层：短的在里，首尾相接、互不重叠的排在同一行。返回 [[(尺寸, 起, 止)]]。"""
     items = []
@@ -628,7 +693,8 @@ def _circle_places(sh, dim):
             x, y = cx + ux * d - uy * s * off, cy + uy * d + ux * s * off
             tail = r + 6.0 if dim.Type == "Diameter" else 0.0
             seg = ((cx + ux * (d + half), cy + uy * (d + half)), (cx - ux * tail, cy - uy * tail))
-            out.append(_Place(1.5 * m + 10.0 * slant, _dim_boxes(dim, x, y), [("dim", seg)], _set(dim, x, y)))
+            end = ((cx - ux * r, cy - uy * r), (-ux, -uy)) if dim.Type == "Diameter" and full else None
+            out.append(_Place(1.5 * m + 10.0 * slant, _dim_boxes(dim, x, y), [("dim", seg)], _set(dim, x, y), end))
     return out
 
 
@@ -682,7 +748,15 @@ def arrange_view(page, view, others):
         p, q = b.Vertexes[0].Point, b.Vertexes[-1].Point
         return b.Length * sh.k > 60, abs(p.x - q.x) > 1e-6, c[0], b.Length
 
-    order = sorted(calls, key=room)
+    axial = {}                                        # 直径尺寸 → 指它轴线的公差框
+    for c in calls:
+        if _of_axis(c):
+            own = {c[2], sh.mirror(c[2])}
+            d = next((d for d in dia + [q for q in rnd if q.Type == "Diameter"] if own & set(_subs(d))), None)
+            if d is not None:
+                axial.setdefault(d.Name, []).append(c)
+    tied = {c[1].Name for cs in axial.values() for c in cs}
+    order = sorted((c for c in calls if c[1].Name not in tied), key=room)
     layers = [_groups(rows[a], a) for a in (0, 1)]
 
     def lay(choice):
@@ -695,8 +769,22 @@ def arrange_view(page, view, others):
             if sh.put(places) >= BIG:
                 bad.extend(names)
 
+        def put_dia(d, places):
+            put([d.Name], places)
+            end = sh.last.end if sh.last else None
+            if sh.last and _is_dia(d):
+                (a, _b), = [q for _kind, q in sh.last.segs]
+                up = d.Type == "DistanceY"
+                sh.dia.append((set(_subs(d)), up, a[0] if up else a[1]))
+            for c in axial.get(d.Name, []):
+                _o, sym, sub, w, h, base, stand, draw = c
+                loose = _callout_places(sh, sub, w, h, base, stand, draw)
+                for q in loose:
+                    q.cost += 200.0                 # 对齐的地方实在放不下才错开
+                put([sym.Name], (_axis_places(sh, c, end) if end else []) + loose)
+
         for d in short + [d for d in dia if d not in short]:
-            put([d.Name], _dia_places(sh, d, choice.get(d.Name)))
+            put_dia(d, _dia_places(sh, d, choice.get(d.Name)))
             s = datum[d.Name]
             if s is not None:                         # 基准三角跟着尺寸线走，两者对齐
                 lo, hi, _a, _b = _dia_span(d)
@@ -706,14 +794,15 @@ def arrange_view(page, view, others):
                 sh.acts.append(_set(s, x, y))
         for _o, sym, sub, w, h, base, stand, draw in order:
             n = len(sh.boxes)
-            put([sym.Name], _callout_places(sh, sub, w, h, base, stand, draw))
+            places = _callout_places(sh, sub, w, h, base, stand, draw)
+            put([sym.Name], _keep_off(sh, sub, places) if stand is None else places)
             if stand is None and len(sh.boxes) > n:
                 sh.frames[sub] = sh.boxes[-1]
         for a in (0, 1):
             for row in layers[a]:
                 put([d.Name for d, _p, _q in row], _row_places(sh, row, a))
         for d in rnd:
-            put([d.Name], _circle_places(sh, d))
+            put_dia(d, _circle_places(sh, d))
         return sh.total, bad
 
     choice = {d.Name: (0.5, 0.0) for d in short}

@@ -1345,9 +1345,10 @@ def _split_for_bearing_bands(doc, body):
     return obj, rings
 
 
-def _shaft_fea(kind, n_modes=4, size=2.0):
+def _shaft_fea(kind, n_modes=4, size=2.0, by_hand=False):
     """上轴 LS-101：两个轴承位中点一圈棱边铰支（前圈一个点再限轴向），45 钢（材料库 Steel-1C45）；
-    static：曲柄座 Ø10 外圆上加 33.11 的最大曲柄力 424.17 N（沿铣平面法向）；modal：前 n 阶。"""
+    static：曲柄座 Ø10 外圆上加 33.11 的最大曲柄力 424.17 N（沿铣平面法向）；modal：前 n 阶。
+    支承用问渠“轴承支承”（细则-对标SW-28 第 5 项）；by_hand=True 是 12-21 手工切圈的老办法，拿来对比。"""
     import ObjectsFem
     from femmesh.gmshtools import GmshTools
     from femtools import ccxtools
@@ -1355,7 +1356,8 @@ def _shaft_fea(kind, n_modes=4, size=2.0):
     doc = new_doc("ShaftFea_" + kind)
     body = make_upper_shaft(doc)
     body.Visibility = False
-    obj, bands = _split_for_bearing_bands(doc, body)
+    if by_hand:
+        obj, bands = _split_for_bearing_bands(doc, body)
     an = ObjectsFem.makeAnalysis(doc, "Analysis")
     sol = ObjectsFem.makeSolverCalculiXCcxTools(doc, "Solver")
     sol.AnalysisType = "static" if kind == "static" else "frequency"
@@ -1365,20 +1367,30 @@ def _shaft_fea(kind, n_modes=4, size=2.0):
     mat = ObjectsFem.makeMaterialSolid(doc, "Steel45")
     mat.Material = dict(_material("Steel-1C45").Properties)
     an.addObject(mat)
-    for i, refs in enumerate(bands):
-        c = ObjectsFem.makeConstraintDisplacement(doc, "Bearing%d" % (i + 1))
-        c.References = [(obj, tuple(refs))]
-        c.yFree = c.zFree = False
-        c.yDisplacement = c.zDisplacement = 0.0
+    if by_hand:
+        for i, refs in enumerate(bands):
+            c = ObjectsFem.makeConstraintDisplacement(doc, "Bearing%d" % (i + 1))
+            c.References = [(obj, tuple(refs))]
+            c.yFree = c.zFree = False
+            c.yDisplacement = c.zDisplacement = 0.0
+            an.addObject(c)
+        # 轴向只限一个点（前圈接缝上的顶点）：整圈都限轴向，圈的上下两边就不能沿轴向错开，轴在轴承里转不动，
+        # 简支成了固支——静力时轴身弯矩只剩 3 %（12-21 第一次就是这样）
+        e0 = obj.Shape.getElement(bands[0][0])
+        vx = min(range(len(obj.Shape.Vertexes)), key=lambda k: (obj.Shape.Vertexes[k].Point - e0.Vertexes[0].Point).Length)
+        c = ObjectsFem.makeConstraintDisplacement(doc, "Axial")
+        c.References = [(obj, ("Vertex%d" % (vx + 1),))]
+        c.xFree, c.xDisplacement = False, 0.0
         an.addObject(c)
-    # 轴向只限一个点（前圈接缝上的顶点）：整圈都限轴向，圈的上下两边就不能沿轴向错开，轴在轴承里转不动，
-    # 简支成了固支——静力时轴身弯矩只剩 3 %（12-21 第一次就是这样）
-    e0 = obj.Shape.getElement(bands[0][0])
-    vx = min(range(len(obj.Shape.Vertexes)), key=lambda k: (obj.Shape.Vertexes[k].Point - e0.Vertexes[0].Point).Length)
-    c = ObjectsFem.makeConstraintDisplacement(doc, "Axial")
-    c.References = [(obj, ("Vertex%d" % (vx + 1),))]
-    c.xFree, c.xDisplacement = False, 0.0
-    an.addObject(c)
+    else:
+        from wenquest import fembearing
+
+        seats = []
+        for xc, kind_ in zip(X_BRG_MID, ("fixed", "floating")):
+            n = next(i for i, f in enumerate(body.Shape.Faces) if f.Surface.TypeId == "Part::GeomCylinder"
+                     and abs(f.Surface.Radius - 6) < 1e-6 and f.BoundBox.XMin < xc < f.BoundBox.XMax)
+            seats.append((body, "Face%d" % (n + 1), kind_))
+        obj, _cons = fembearing.add_bearings(seats, an)
     if kind == "static":
         seat = ["Face%d" % (i + 1) for i, f in enumerate(obj.Shape.Faces)
                 if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 5) < 1e-6 and f.BoundBox.XMax <= 22 + 1e-6]
@@ -1465,6 +1477,22 @@ def test_s5_upper_shaft_static_and_modal():
     STATS["static"] = dict(nodes=info["nodes"], x_c=xc, sigma_fe=s_fe, sigma_hand=sig_hand, err=err_s, vm_max=vm_max,
                            x_peak=p_max.x, sigma_I=sig_I)
     assert abs(err_s) <= 0.05, (s_fe, sig_hand)
+    # 细则-对标SW-28 第 6 项：支反力和外载平衡
+    txt = [t for an in doc.Objects if an.TypeId == "Fem::FemAnalysis" for t in an.Group if t.Name.startswith("WQLoadCheck")][0].Text
+    assert "424.1" in txt and ("平衡" in txt or "in balance" in txt) and "不平衡" not in txt and "NOT" not in txt, txt
+    print("FEA static: " + txt.split("\n")[-1])
+    if not os.environ.get("WQ_SKIP_HAND_FEA"):
+        # 第 5 项：“轴承支承”和手工切圈的结果差 < 1 %
+        close_all()
+        _d, res2, _i = _shaft_fea("static", by_hand=True)
+        r2 = res2[0]
+        nd = r2.Mesh.FemMesh.Nodes
+        s2 = dict(zip(r2.NodeNumbers, r2.NodeStressXX))
+        a = [s2[n] for n, p in nd.items() if abs(p.x - x0) < 1.0 and p.z > 7.95]
+        b = [s2[n] for n, p in nd.items() if abs(p.x - x0) < 1.0 and p.z < -7.95]
+        old = abs((np.mean(a) - np.mean(b)) / 2)
+        print("FEA static: bearing support %.3f MPa, rings cut by hand %.3f MPa" % (s_fe, old))
+        assert abs(s_fe - old) / old < 0.01, (s_fe, old)
     close_all()
     # ---- 模态
     doc, res, info = _shaft_fea("modal")

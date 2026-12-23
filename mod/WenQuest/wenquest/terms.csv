@@ -152,6 +152,8 @@ WQ_StopAtCollision,,碰撞时停止,Stop at collision,碰上就停,Stop at Colli
 WQ_LimitDistance,,距离（限制）,Limit Distance,限制距离,Limit Distance,距离限制;限位,Eddie 12-16 定：照现用不变
 WQ_LimitAngle,,角度（限制）,Limit Angle,限制角度,Limit Angle,角度限制;限位,Eddie 12-16 定：照现用不变
 WQ_LockMate,,,,锁定配合,Lock Mate,锁定;就地配合;焊住;固定位置,问渠拟名（细则-对标SW-28）
+WQ_BearingSupport,,,,轴承支承,Bearing Support,轴承夹具;铰支;简支;固定端;游动端,问渠拟名（细则-对标SW-28；SolidWorks Simulation 叫“轴承”夹具）
+WQ_LoadCheck,,,,载荷核对,Load Check,合力;支反力;单位;平衡,问渠拟名（细则-对标SW-28）
 WQ_AngleDrive,,,,转角驱动,Angle Drive,驱动;转一圈;播放;曲柄,问渠拟名（细则-对标SW-28）
 WQ_WidthMate,,宽度,Width,,,居中,Eddie 12-16 定：照现用不变
 WQ_SymmetricMate,,对称,Symmetric,,,,Eddie 12-16 定：照现用不变

@@ -468,7 +468,7 @@ def build(items, cam, w, h, scene="studio", quality="preview", denoise=True, flo
 
         try:
             doc = items[0].obj.Document
-            for name, P, T, N, UV, mlines in decal.render_meshes(doc, S):
+            for name, P, T, N, UV, mlines in decal.render_meshes(doc, S, defl):
                 lines += mlines
                 meshes.append((name, P, T, N, name + "_mat"))
                 uvs[name] = UV

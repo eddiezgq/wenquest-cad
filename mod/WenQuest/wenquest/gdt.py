@@ -12,6 +12,7 @@
 挂在所选的视图上（Owner），视图挪动跟着走。
 """
 
+import math
 from xml.sax.saxutils import escape
 
 import FreeCAD
@@ -127,7 +128,7 @@ def frame_svg(key, value, diameter=False, modifier="", datums=(), leader=None, e
     tol = ("Φ" if diameter else "") + str(value) + MODIFIERS.get(modifier, modifier)
     cells = [H, max(H, _text_w(tol) + 3.0)] + [max(H, _text_w(d) + 3.0) for d in datums]
     w = sum(cells)
-    parts = ['<rect x="0" y="0" width="{:.3f}" height="{:.3f}" fill="none" stroke="#000" stroke-width="{}"/>'
+    parts = ['<rect x="0" y="0" width="{:.3f}" height="{:.3f}" fill="#fff" stroke="#000" stroke-width="{}"/>'
              .format(w, H, LW)]
     x = 0.0
     for cw in cells[:-1]:
@@ -222,13 +223,15 @@ def datum_svg(letter, direction=(0.0, 1.0)):
 
 # ---------------------------------------------------------------- 放到图纸上
 def _edge_point(view, sub, at=0.5):
-    """所选边在视图里 at 处（0 = 左 / 下端，1 = 右 / 上端，缺省中点）的点和方向（零件 mm、视图中心为原点，y 向上）。"""
+    """所选边在视图里 at 处（0 = 左 / 下端，1 = 右 / 上端，缺省中点）的点和方向（零件 mm、视图中心为原点，y 向上）。
+    整圆：0.5 是正上方，逆时针转一圈是 1。"""
     i = int(sub[4:])
     e = view.getEdgeByIndex(i)
     a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
-    if (b - a).Length < 1e-9:  # 整圆：取圆心正上方那一点
+    if (b - a).Length < 1e-9:  # 整圆：缺省取圆心正上方那一点
         c = e.Curve
-        return V(c.Center.x, c.Center.y + c.Radius, 0), V(1, 0, 0)
+        t = 2 * math.pi * (at - 0.5)
+        return V(c.Center.x - c.Radius * math.sin(t), c.Center.y + c.Radius * math.cos(t), 0), V(math.cos(t), math.sin(t), 0)
     if e.Curve.TypeId != "Part::GeomLine":        # 圆弧：取弧上的点，不取弦的中点
         t = e.FirstParameter + (e.LastParameter - e.FirstParameter) * at
         p, d = e.valueAt(t), e.tangentAt(t)
