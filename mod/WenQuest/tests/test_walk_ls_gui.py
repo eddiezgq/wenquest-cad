@@ -1095,7 +1095,12 @@ def test_s4_upper_shaft_drawing():
     os.makedirs(OUT, exist_ok=True)
     pdf, dxf = os.path.join(OUT, "LS-101_上轴.pdf"), os.path.join(OUT, "LS-101_上轴.dxf")
     TechDrawGui.exportPageAsPdf(page, pdf)
-    TechDraw.writeDXFPage(page, dxf)
+    from wenquest import dxfout
+
+    dxfout.export(page, dxf)                                   # 带上下偏差（卡点 16，细则-对标SW-27 第 8 项）
+    with open(dxf, encoding="ascii") as f:
+        got = f.read()
+    assert "j5{\\H0.7x;\\S+0.005^-0.003;}" in got and "\n+0.005\n" in got and "\n-0.003\n" in got
     assert os.path.getsize(pdf) > 10000 and os.path.getsize(dxf) > 10000
     # 图上印出来的字（卡点 10 的回归）：先读 PDF；Windows 把 osifont 的尺寸导成轮廓线、提不出字（12-21 服务器），那时读图纸场景
     # （场景在 CI 的 Linux conda 环境里取不到：Failed to wrap object）
@@ -1143,6 +1148,10 @@ def test_s4_upper_assembly_drawing():
     pump(1.0)
     sym, rows = bom.place_bom(page, asm)
     balloons = bom.place_balloons(page, asm, v)
+    for i, a in enumerate(balloons):                           # 指引线两两不交叉（细则-对标SW-27 第 9 项）
+        for b in balloons[i + 1:]:
+            assert not bom._cross((float(a.OriginX), float(a.OriginY)), (float(a.X), float(a.Y)),
+                                  (float(b.OriginX), float(b.OriginY)), (float(b.X), float(b.Y))), (a.Text, b.Text)
     drawing.autofill_title_block(page)
     doc.recompute()
     pump(1.0)
@@ -1734,7 +1743,7 @@ PKG_FILES = {   # 交付包里的文件：(放进哪个文件夹, 说明)
     "F-01_bearing_seat.FCStd": ("1_零件 Parts", "机壳前轴承座局部 F-01 / bearing seat"),
     "upper_shaft_assembly.FCStd": ("2_装配 Assembly", "上轴部件 LS-100（关节可转）/ upper shaft assembly"),
     "LS-101_上轴.pdf": ("3_图纸 Drawings", "上轴零件图 / part drawing"),
-    "LS-101_上轴.dxf": ("3_图纸 Drawings", "上轴零件图 DXF（无偏差，卡点 16）/ part drawing DXF"),
+    "LS-101_上轴.dxf": ("3_图纸 Drawings", "上轴零件图 DXF（带偏差；不含形位公差框、粗糙度）/ part drawing DXF"),
     "LS-101_drawing.FCStd": ("3_图纸 Drawings", "零件图源文件 / drawing source"),
     "LS-100_上轴部件.pdf": ("3_图纸 Drawings", "装配图 / assembly drawing"),
     "LS-100_assembly_drawing.FCStd": ("3_图纸 Drawings", "装配图源文件 / drawing source"),
@@ -1866,8 +1875,8 @@ README_HEAD = """# 平缝机上轴部件 · 问渠 CAD 全流程实战交付包 
 一个工程师拿到《机械设计》33.11 的上轴 LS-101，在问渠 CAD 里从草图一路做到加工程序和产品图的全部产出。
 Everything an engineer produced in WenQuest CAD for the LS-101 upper shaft of *Machine Design* 33.11 — from sketches to NC programs and a product render.
 
-- 打开 FCStd 用问渠 CAD（或 FreeCAD 1.1）；STEP 任何 CAD 都能读；图纸看 PDF（DXF 没有上下偏差，见卡点 16）。
-  Open FCStd with WenQuest CAD (or FreeCAD 1.1); STEP opens in any CAD; read drawings from the PDF (the DXF lacks tolerances).
+- 打开 FCStd 用问渠 CAD（或 FreeCAD 1.1）；STEP 任何 CAD 都能读；图纸看 PDF（DXF 有上下偏差，没有形位公差框和粗糙度符号）。
+  Open FCStd with WenQuest CAD (or FreeCAD 1.1); STEP opens in any CAD; read drawings from the PDF (the DXF has the limits but no tolerance frames or surface finish symbols).
 - **G 代码是示例机床、示例刀具库编的，参数虚构，不能直接上机床**；换成自己的机床、刀具重算。
   **NC programs were made for a fictional example machine and tool library — do not run them on a real machine**; recompute with your own machine and tools.
 - 装配里的紧定螺钉是紧固件插件（Fasteners）对象：问渠 CAD 自带；纯 FreeCAD 没装插件时它显示不出来，看 STEP 即可。

@@ -4,7 +4,8 @@
   标题栏正上方：序号、代号、名称、数量、材料、质量（单件、总计）、备注；序号从下往上排。
   列宽 8 / 40 / 44 / 8 / 38 / 10 / 12 / 20（合计 180，和标题栏同宽），行高 7——照 GB/T 10609.2-2009 的常用格式，
   标准原文在线拿不到，等 Eddie 核（见细则偏差）。
-- 零件序号：给视图里每种零件放一个序号气泡，号码就是明细表的行号；指引线起点在零件的投影中心。
+- 零件序号（细则-对标SW-27 第 9 项）：给视图里每种零件放一个序号气泡，沿视图外框顺时针 1、2、3……，排成横行竖列，
+  指引线两两不交叉；指引点落在零件看得见的地方。明细表的行跟着序号重排（没放序号时按装配次序）。
 - 联动：装配改了（加 / 删零件、改数量），“更新明细表与序号”重算；打开工程图时约 3 秒对一次。
 重量只在材料库写了密度时算（同标题栏，不估）。
 """
@@ -78,8 +79,8 @@ def standard_name(obj):
     return v.strip() if isinstance(v, str) else ""
 
 
-def rows_of(asm):
-    """明细表的行（按零件第一次出现的顺序）：dict(no, key, code, name, qty, material, unit, total, note)。"""
+def rows_of(asm, first=()):
+    """明细表的行（按 first 给的零件次序，其余按零件第一次出现的顺序）：dict(no, key, code, name, qty, material, unit, total, note)。"""
     from . import configs
 
     order, count, inst, shapes, conf = [], {}, {}, {}, {}
@@ -96,6 +97,9 @@ def rows_of(asm):
             shapes[key] = target
             conf[key] = cfg
         count[key] += 1
+    if first:                                    # 序号沿视图顺时针排过：行照那个次序，新加的零件排在最后
+        rank = {k: i for i, k in enumerate(first)}
+        order.sort(key=lambda t: rank.get(t[0], len(rank)))
     rows = []
     for i, (key, part) in enumerate(order):
         code = ""
@@ -197,19 +201,34 @@ def _titleblock_top(page):
     return None
 
 
-def place_bom(page, asm=None):
+def bom_symbol(page):
+    for o in page.Views:
+        if o.TypeId == "TechDraw::DrawViewSymbol" and TAG in o.PropertiesList:
+            return o
+    return None
+
+
+def saved_order(page):
+    """上次排好的零件次序（明细表符号上记着）；没有明细表时看序号气泡的号码。"""
+    sym = bom_symbol(page)
+    if sym is not None:
+        try:
+            return [k for k, _q in json.loads(getattr(sym, TAG)).get("rows", [])]
+        except (ValueError, TypeError):
+            pass
+    bs = [o for o in page.Views if o.TypeId == "TechDraw::DrawViewBalloon" and BALLOON_TAG in o.PropertiesList]
+    return [getattr(o, BALLOON_TAG) for o in sorted(bs, key=lambda o: int(o.Text) if o.Text.isdigit() else 9999)]
+
+
+def place_bom(page, asm=None, order=None):
     """在标题栏上方放（或更新）明细表。返回 (符号, 行)。"""
     doc = page.Document
     asm = asm or assembly_of(doc)
     if asm is None:
         return None, []
-    rows = rows_of(asm)
+    rows = rows_of(asm, saved_order(page) if order is None else order)
     svg, w, h = bom_svg(rows)
-    sym = None
-    for o in page.Views:
-        if o.TypeId == "TechDraw::DrawViewSymbol" and TAG in o.PropertiesList:
-            sym = o
-            break
+    sym = bom_symbol(page)
     if sym is None:
         sym = doc.addObject("TechDraw::DrawViewSymbol", "BOM")
         sym.addProperty("App::PropertyString", TAG, "WenQuest", "问渠明细表：装配体与各行零件（JSON）")
@@ -235,8 +254,140 @@ def _assembly_view(page, asm):
     return None
 
 
-def place_balloons(page, asm=None, view=None, gap=18.0):
-    """给视图里每种零件放序号气泡（已有的只改号码）。返回气泡列表。"""
+PITCH = 16.0        # 序号之间的距离（图纸 mm）
+MAX_FACES = 8
+
+
+def _blocked(p, n, far, solids):
+    """从 p 朝观察者看出去，有没有被挡住。"""
+    import Part
+
+    seg = None
+    for sh, lo_hi, bb in solids:
+        if not (bb.XMin - 1e-6 <= p.x + abs(n.x) * far and bb.XMax + 1e-6 >= p.x - abs(n.x) * far
+                and bb.YMin - 1e-6 <= p.y + abs(n.y) * far and bb.YMax + 1e-6 >= p.y - abs(n.y) * far
+                and bb.ZMin - 1e-6 <= p.z + abs(n.z) * far and bb.ZMax + 1e-6 >= p.z - abs(n.z) * far):
+            continue
+        if lo_hi <= p.dot(n) + 1e-6:
+            continue
+        if seg is None:
+            seg = Part.makeLine(p + n * 1e-3, p + n * far)
+        if sh.distToShape(seg)[0] < 1e-7:
+            return True
+    return False
+
+
+def visible_point(shape, n, solids):
+    """零件上朝观察者、没被挡住的一点（大的面先试，先试面的中间）；全被挡住就给包围盒中心。"""
+    far = 1e4
+    for f in sorted(shape.Faces, key=lambda x: -x.Area)[:MAX_FACES]:
+        u0, u1, v0, v1 = f.ParameterRange
+        for a, b in ((.5, .5), (.25, .5), (.75, .5), (.5, .25), (.5, .75), (.1, .5), (.9, .5), (0.25, .1), (.75, .9), (.75, .1)):
+            u, v = u0 + (u1 - u0) * a, v0 + (v1 - v0) * b
+            try:
+                if not f.isPartOfDomain(u, v) or f.normalAt(u, v).dot(n) < 0.2:
+                    continue
+                p = f.valueAt(u, v)
+            except Exception:
+                continue
+            if not _blocked(p, n, far, solids):
+                return p
+    return shape.BoundBox.Center
+
+
+def _cross(a, b, c, d):
+    """线段 ab 和 cd 交叉？（端点碰上也算）"""
+    def side(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    s1, s2, s3, s4 = side(a, b, c), side(a, b, d), side(c, d, a), side(c, d, b)
+    return s1 * s2 <= 0 and s3 * s4 <= 0 and not (s1 == s2 == s3 == s4 == 0)
+
+
+def slots(w, h, n, sides=("left", "top", "right", "bottom"), gap=18.0):
+    """视图外框（半宽 w、半高 h）外面的序号位置，从左边最下面起顺时针。每边居中排，位置不够就往两头加。"""
+    def line(half, m):
+        m = max(m, int(2 * half // PITCH) + 1)
+        return [(i - (m - 1) / 2) * PITCH for i in range(m)]
+
+    per = -(-n // max(len(sides), 1))
+    out = []
+    if "left" in sides:
+        out += [(-w - gap, y) for y in line(h, per)]
+    if "top" in sides:
+        out += [(x, h + gap) for x in line(w, per)]
+    if "right" in sides:
+        out += [(w + gap, -y) for y in line(h, per)]
+    if "bottom" in sides:
+        out += [(-x, -h - gap) for x in line(w, per)]
+    return out
+
+
+def assign(points, places):
+    """每个指引点配一个位置，总长尽量短。交换或挪到空位能缩短就换，直到不能再短——两条交叉的线交换位置一定变短，
+    所以结束时没有交叉。返回每个点的位置序号。"""
+    def d(i, s):
+        return ((points[i][0] - places[s][0]) ** 2 + (points[i][1] - places[s][1]) ** 2) ** 0.5
+
+    got, free = [], set(range(len(places)))
+    for i in range(len(points)):
+        s = min(free, key=lambda s_: (d(i, s_), s_))
+        got.append(s)
+        free.discard(s)
+    better = True
+    while better:
+        better = False
+        for i in range(len(points)):
+            for s in sorted(free):
+                if d(i, s) < d(i, got[i]) - 1e-6:
+                    free.add(got[i])
+                    free.discard(s)
+                    got[i] = s
+                    better = True
+            for j in range(i + 1, len(points)):
+                if d(i, got[j]) + d(j, got[i]) < d(i, got[i]) + d(j, got[j]) - 1e-6:
+                    got[i], got[j] = got[j], got[i]
+                    better = True
+    return got
+
+
+BUBBLE = 7.5        # 序号圆圈的半径，留一点余量（图纸 mm）
+
+
+def _free_slots(page, view, w, h, n, gap, used):
+    """视图外框四周能放序号的位置：不出图框、不压别的视图、明细表、标题栏和已有的序号。不够就再往外一圈。"""
+    from . import drawviews, removedsection
+
+    x, y = drawviews._page_xy(view)
+    W, H = float(page.PageWidth), float(page.PageHeight)
+    busy = [b[1:] for b in removedsection._view_boxes(page, view)]
+    top = _titleblock_top(page)
+    if top is not None:
+        sym = bom_symbol(page)
+        rise = 2 * (float(sym.Y) - top[1]) if sym is not None else 0.0
+        busy.append((top[0], 0.0, W, top[1] + rise))
+
+    def ok(s):
+        px, py = x + s[0], y + s[1]
+        if px < 25 + BUBBLE or py < 10 + BUBBLE or px > W - 10 - BUBBLE or py > H - 10 - BUBBLE:
+            return False
+        if any(l - BUBBLE < px < r + BUBBLE and b - BUBBLE < py < t + BUBBLE for l, b, r, t in busy):
+            return False
+        return all((s[0] - u[0]) ** 2 + (s[1] - u[1]) ** 2 > (PITCH - 1) ** 2 for u in used)
+
+    out = []
+    for ring in range(6):
+        out += [s for s in slots(w, h, n, gap=gap + ring * PITCH) if ok(s)]
+        if len(out) >= n:
+            return out
+    return out + [(-w - gap - 6 * PITCH, (n / 2 - k) * PITCH) for k in range(n)]      # 图纸太满：放左边，让用户自己拖
+
+
+def place_balloons(page, asm=None, view=None, gap=18.0, relayout=False):
+    """给视图里每种零件放序号气泡。第一次放（或 relayout）沿外框顺时针排、定号，明细表跟着重排；
+    已经放过的只改号码、补新零件，用户拖过的位置不动。返回气泡列表。"""
+    from . import drawviews
+
     doc = page.Document
     asm = asm or assembly_of(doc)
     if asm is None:
@@ -244,50 +395,69 @@ def place_balloons(page, asm=None, view=None, gap=18.0):
     view = view or _assembly_view(page, asm)
     if view is None:
         return []
-    rows = rows_of(asm)
     k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
     proj = [view.projectPoint(v.Point) for v in asm.Shape.Vertexes]
-    cx = (max(p.x for p in proj) + min(p.x for p in proj)) / 2
-    cy = (max(p.y for p in proj) + min(p.y for p in proj)) / 2
-    half = max(max(p.x for p in proj) - min(p.x for p in proj), max(p.y for p in proj) - min(p.y for p in proj)) / 2
+    x0, x1 = min(p.x for p in proj), max(p.x for p in proj)
+    y0, y1 = min(p.y for p in proj), max(p.y for p in proj)
+    cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 * k, (y1 - y0) / 2 * k
     existing = {}
     for o in page.Views:
         if o.TypeId == "TechDraw::DrawViewBalloon" and BALLOON_TAG in o.PropertiesList:
             existing[getattr(o, BALLOON_TAG)] = o
-    out = []
-    keys = set()
-    # 新序号排在视图左边一列（第一角画法里左边、上边是空的：俯视图在下、左视图在右），按指引点的高低排，线不交叉
-    todo = []
-    for r in rows:
-        keys.add(r["key"])
-        b = existing.get(r["key"])
-        if b is None:
-            inst = doc.getObject(r["instance"])
-            q = view.projectPoint(inst.Shape.BoundBox.Center)
-            todo.append((r, (q.x - cx) * k, (q.y - cy) * k))  # 视图中心为原点、图纸 mm
+    if relayout:
+        for b in existing.values():
+            doc.removeObject(b.Name)
+        existing = {}
+    rows = rows_of(asm, saved_order(page))
+    todo = [r for r in rows if r["key"] not in existing]
+    n = drawviews._axes(view.Direction, view.XDirection)[2]
+    solids = []
+    if todo:
+        for o, _t in _instances(asm):
+            if not o.Shape.isNull():
+                solids.append((o.Shape, drawviews._extent(o.Shape, n)[1], o.Shape.BoundBox))
+    pts = []
+    for r in todo:
+        q = view.projectPoint(visible_point(doc.getObject(r["instance"]).Shape, n, solids))
+        pts.append(((q.x - cx) * k, (q.y - cy) * k))        # 视图中心为原点、图纸 mm
+    free = _free_slots(page, view, w, h, len(todo), gap, [(float(b.X), float(b.Y)) for b in existing.values()]) if todo else []
+    got = assign(pts, free)
+    if not existing and todo:                               # 从左上角起顺时针定号，明细表跟着重排
+        clock = sorted(range(len(todo)), key=lambda i: _clock(free[got[i]], w, h))
+        order = [todo[i]["key"] for i in clock]
+        if bom_symbol(page) is not None:
+            _s, rows = place_bom(page, asm, order)
         else:
-            b.Text = str(r["no"])
+            rows = rows_of(asm, order)
+    number = {r["key"]: str(r["no"]) for r in rows}
+    out = []
+    for key, b in existing.items():
+        if key in number:
+            b.Text = number[key]
             out.append(b)
-    todo.sort(key=lambda x: -x[2])
-    n = len(todo)
-    pitch = 15.0
-    for i, (r, ox, oy) in enumerate(todo):
+        else:                                               # 零件从装配里删了：序号也删
+            doc.removeObject(b.Name)
+    for r, p, s in zip(todo, pts, got):
         b = doc.addObject("TechDraw::DrawViewBalloon", "Balloon")
         b.addProperty("App::PropertyString", BALLOON_TAG, "WenQuest", "这个序号对应的明细表零件")
         setattr(b, BALLOON_TAG, r["key"])
         b.SourceView = view
-        b.OriginX, b.OriginY = ox, oy
+        b.OriginX, b.OriginY = p
         page.addView(b)
-        b.X = -(half * k + gap)
-        b.Y = (n - 1) * pitch / 2 - i * pitch
+        b.X, b.Y = free[s]
         b.BubbleShape = "Circular"
-        b.Text = str(r["no"])
+        b.Text = number[r["key"]]
         out.append(b)
-    for key, b in existing.items():  # 零件从装配里删了：序号也删
-        if key not in keys:
-            doc.removeObject(b.Name)
     doc.recompute()
-    return out
+    return sorted(out, key=lambda b: int(b.Text))
+
+
+def _clock(p, w, h):
+    """从左上角起的顺时针角度（0–2π）。"""
+    import math
+
+    start = math.atan2(h or 1.0, -(w or 1.0))
+    return (start - math.atan2(p[1], p[0])) % (2 * math.pi)
 
 
 def signature(asm):
@@ -296,11 +466,7 @@ def signature(asm):
 
 def refresh(page):
     """装配改了就重算明细表和序号（只在图上已经有问渠明细表时）。返回是否改了。"""
-    sym = None
-    for o in page.Views:
-        if o.TypeId == "TechDraw::DrawViewSymbol" and TAG in o.PropertiesList:
-            sym = o
-            break
+    sym = bom_symbol(page)
     if sym is None:
         return False
     try:
@@ -310,7 +476,8 @@ def refresh(page):
     asm = page.Document.getObject(data.get("assembly", ""))
     if asm is None:
         return False
-    if json.dumps([tuple(x) for x in data.get("rows", [])]) == json.dumps([(r["key"], r["qty"]) for r in rows_of(asm)]):
+    if json.dumps([tuple(x) for x in data.get("rows", [])]) == json.dumps(
+            [(r["key"], r["qty"]) for r in rows_of(asm, saved_order(page))]):
         return False
     place_bom(page, asm)
     if any(o.TypeId == "TechDraw::DrawViewBalloon" and BALLOON_TAG in o.PropertiesList for o in page.Views):
@@ -334,6 +501,7 @@ class BomCommand:
         page = drawing.active_page()
         sym, rows = place_bom(page)
         balloons = place_balloons(page)
+        rows = rows_of(assembly_of(page.Document), saved_order(page))
         drawing._refresh_page(page)
         return sym, rows, balloons
 
@@ -349,6 +517,6 @@ class AutoBalloonCommand:
 
     def Activated(self):
         page = drawing.active_page()
-        out = place_balloons(page)
+        out = place_balloons(page, relayout=True)      # 再点一次：重新排
         drawing._refresh_page(page)
         return out

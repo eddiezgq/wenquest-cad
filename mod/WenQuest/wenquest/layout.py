@@ -257,7 +257,7 @@ DRAWING_LAYOUT = [
     "TechDraw_BrokenView",
     "TechDraw_ActiveView",
     "|",
-    "TechDraw_ExportPageDXF",
+    ("下拉", "导出 DXF", "Export DXF", "WQ_ExportDXF", ["WQ_ExportDXF", "TechDraw_ExportPageDXF"]),
     "TechDraw_ExportPageSVG",
     "Std_PrintPdf",
 ]

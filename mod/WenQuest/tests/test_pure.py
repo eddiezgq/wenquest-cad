@@ -357,3 +357,20 @@ def test_bundled_font_licence_is_shipped():
 
     p = os.path.join(os.path.dirname(os.path.dirname(wenquest.__file__)), "licenses", "zhuque-fangsong-OFL.txt")
     assert "SIL OPEN FONT LICENSE" in open(p, encoding="utf-8").read()
+
+
+def test_dxf_text_uses_autocad_codes():
+    import sys
+    import types
+
+    fake = "FreeCAD" not in sys.modules
+    if fake:
+        sys.modules["FreeCAD"] = types.SimpleNamespace()
+    try:
+        from wenquest import dxfout
+    finally:
+        if fake:
+            sys.modules.pop("FreeCAD")
+            sys.modules.pop("wenquest.dxfout", None)
+    assert dxfout.encode("⌀12±0.1 45° 中A") == "%%c12%%p0.1 45%%d \\U+4E2DA"
+    assert [dxfout.dev_text(v) for v in (0.005, -0.003, 0, 0.0065, -0.1)] == ["+0.005", "-0.003", "0", "+0.0065", "-0.1"]

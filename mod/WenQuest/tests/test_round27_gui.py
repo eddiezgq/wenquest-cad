@@ -364,3 +364,103 @@ def test_gb_material_reaches_the_title_block():
     et = dict(page.Template.EditableTexts)
     assert "45" in et.values(), et
     assert abs(custprops.get(body)["Weight"] - body.Shape.Volume * 7.85e-6) < 1e-9
+
+
+def _dxf(path):
+    """[(类型, {组码: 第一个值})]"""
+    with open(path, encoding="ascii") as f:          # R14 用的编码：不许有汉字原字节
+        lines = f.read().split("\n")
+    out = []
+    for i in range(0, len(lines) - 1, 2):
+        c, v = lines[i].strip(), lines[i + 1]
+        if c == "0":
+            out.append((v.strip(), {}))
+        elif out:
+            out[-1][1].setdefault(c, v)
+    return out
+
+
+def test_dxf_carries_limits_and_every_note_line(tmp_path):
+    """第 8 项：⌀12j5 的 +0.005 / −0.003 进尺寸文字（堆叠）和尺寸图块；技术要求每一行都在；汉字按 AutoCAD 写法；句柄不重复。"""
+    from wenquest import dxfout, fitcmd, techreq
+
+    _doc, page, placed = _shaft_page()
+    d12 = [d for d in placed if round(float(d.getRawValue())) == 12][0]
+    fitcmd.apply(d12, "j5")
+    note = techreq.put(page, ["未注倒角 C0.5。", "去除毛刺，锐边倒钝。"])
+    p = str(tmp_path / "轴.dxf")
+    dxfout.ASK["path"] = lambda _page: p[:-4]          # 没写后缀也行
+    cmd = dxfout.ExportDXFCommand()
+    assert cmd.IsActive() and cmd.Activated() == p
+    ents = _dxf(p)
+    dims = [e["1"] for t, e in ents if t == "DIMENSION"]
+    assert "%%c12j5{\\H0.7x;\\S+0.005^-0.003;}" in dims, dims
+    assert sum("\\S" in x for x in dims) == 1 and len(dims) == len(placed)
+    texts = [(e["1"], float(e["20"])) for t, e in ents if t == "TEXT"]
+    assert {"+0.005", "-0.003"} <= {x for x, _y in texts}
+    rows = [(x, y) for x, y in texts if x in [dxfout.encode(s) for s in note.Text]]
+    assert len(rows) == 3 and rows[0][1] > rows[1][1] > rows[2][1]
+    handles = [e["5"].strip() for t, e in ents if "5" in e and t not in ("SECTION",)]
+    assert len(handles) == len(set(handles)), [h for h in set(handles) if handles.count(h) > 1]
+    if os.environ.get("WQ_SHOT"):
+        import shutil
+
+        shutil.copy(p, os.environ["WQ_SHOT"] + "-dxf.dxf")
+
+
+def test_balloons_go_clockwise_and_renumber_the_bom():
+    """第 9 项：序号从左上角起顺时针 1、2、3……；指引线不交叉；明细表的行跟着序号；指引点落在零件看得见的地方；
+    用户拖过的不动，删了零件号码补上；再点“自动零件序号”重排。"""
+    import FreeCADGui as Gui  # noqa: F401
+    from test_drawing_gui import _joint_assembly
+
+    from wenquest import bom, drawing, newdoc
+
+    doc = new_doc("Joint")
+    asm, _parts = _joint_assembly(doc)
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    drawing.standard_3_view(page)
+    pump(1.0)
+    bom.place_bom(page)
+    bs = bom.place_balloons(page)
+    view = bs[0].SourceView
+    pts = [((float(b.OriginX), float(b.OriginY)), (float(b.X), float(b.Y))) for b in bs]
+    for i in range(len(pts)):
+        for j in range(i + 1, len(pts)):
+            assert not bom._cross(*pts[i], *pts[j])
+    proj = [view.projectPoint(v.Point) for v in asm.Shape.Vertexes]
+    k = float(view.getScale())
+    w = (max(p.x for p in proj) - min(p.x for p in proj)) / 2 * k
+    h = (max(p.y for p in proj) - min(p.y for p in proj)) / 2 * k
+    ang = [bom._clock(q, w, h) for _p, q in pts]
+    assert [b.Text for b in bs] == ["1", "2", "3"] and ang == sorted(ang)
+    data = __import__("json").loads(bom.bom_symbol(page).WQBom)
+    assert [key for key, _q in data["rows"]] == [getattr(b, bom.BALLOON_TAG) for b in bs]
+    bs[0].X = float(bs[0].X) - 7
+    x = float(bs[0].X)
+    again = bom.place_balloons(page)
+    assert float(again[0].X) == x and [b.Text for b in again] == ["1", "2", "3"]
+    new = bom.place_balloons(page, relayout=True)
+    assert len(new) == 3 and len([o for o in page.Views if o.TypeId == "TechDraw::DrawViewBalloon"]) == 3
+    assert not bom.refresh(page)
+
+
+def test_balloon_leaders_never_cross():
+    """细则-对标SW-27 第 9 项：随机 40 组、每组 3–25 个零件，配好的指引线两两不交叉，位置不重复。"""
+    import random
+
+    from wenquest import bom
+
+    rnd = random.Random(27)
+    for _ in range(40):
+        n = rnd.randint(3, 25)
+        w, h = rnd.uniform(30, 150), rnd.uniform(15, 80)
+        pts = [(rnd.uniform(-w, w), rnd.uniform(-h, h)) for _i in range(n)]
+        sides = rnd.choice([("left", "top", "right", "bottom"), ("left", "top"), ("left",), ("top", "right")])
+        places = bom.slots(w, h, n, sides)
+        got = bom.assign(pts, places)
+        assert len(set(got)) == n
+        for i in range(n):
+            for j in range(i + 1, n):
+                assert not bom._cross(pts[i], places[got[i]], pts[j], places[got[j]]), (n, i, j)

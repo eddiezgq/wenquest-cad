@@ -382,7 +382,8 @@ def test_bom_counts_parts_and_balloons_follow_the_row_numbers():
     doc.recompute()
     assert bom.refresh(page)
     data = __import__("json").loads(sym.WQBom)
-    assert [q for _k, q in data["rows"]] == [1, 3, 2]
+    # 第二十七轮起行的次序跟着序号（沿视图顺时针），所以按零件对数量
+    assert [dict(map(tuple, data["rows"]))[r["key"]] for r in rows] == [1, 3, 2] and len(data["rows"]) == 3
     assert sorted(o.Text for o in page.Views if o.TypeId == "TechDraw::DrawViewBalloon") == ["1", "2", "3"]
     assert not bom.refresh(page)  # 没变就不动
 
