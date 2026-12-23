@@ -464,3 +464,169 @@ def test_balloon_leaders_never_cross():
         for i in range(n):
             for j in range(i + 1, n):
                 assert not bom._cross(pts[i], places[got[i]], pts[j], places[got[j]]), (n, i, j)
+
+
+# ---------------------------------------------------------------- 第 7 项：自动排尺寸、表面粗糙度
+def _edge_at(view, x, y):
+    """视图里中点（或样条直线上）最靠近 (x, y) 的边。"""
+    best = None
+    for i in range(400):
+        try:
+            c = view.getEdgeByIndex(i).BoundBox
+        except Exception:
+            break
+        d = abs(c.Center.x - x) + abs(c.Center.y - y)
+        if best is None or d < best[0]:
+            best = (d, i)
+    return "Edge{}".format(best[1])
+
+
+def _text_clear(page):
+    """真看一遍 PDF：每个尺寸字的框（字身，不含行距）两两不压。没有 pdftotext、字导成轮廓线时跳过。"""
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+
+    import TechDrawGui
+
+    if not shutil.which("pdftotext"):
+        return
+    pdf = os.path.join(tempfile.mkdtemp(), "a.pdf")
+    TechDrawGui.exportPageAsPdf(page, pdf)
+    out = subprocess.run(["pdftotext", "-bbox", pdf, "-"], capture_output=True).stdout.decode("utf-8", "replace")
+    boxes = []
+    for m in re.finditer(r'xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]+)<', out):
+        x0, y0, x1, y1 = [float(v) * 25.4 / 72 for v in m.groups()[:4]]
+        if x0 > float(page.PageWidth) - 190 and y1 > float(page.PageHeight) - 70:
+            continue                                  # 标题栏
+        if re.search(r"[0-9]", m.group(5)):
+            sx, sy = (x1 - x0) * 0.3, (y1 - y0) * 0.3       # osifont 的行高是字身的两倍多
+            boxes.append((m.group(5), x0 + sx, y0 + sy, x1 - sx, y1 - sy))
+    bad = [(a[0], b[0]) for i, a in enumerate(boxes) for b in boxes[i + 1:]
+           if a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4]]
+    assert not bad, bad
+
+
+@pytest.mark.parametrize("axis", ["x", "z"])
+def test_arrange_puts_a_shaft_in_order(axis):
+    """轴类：尺寸全拖乱、堆在一处 → 排好：直径在上（竖放在左）、分段一行、总长另一行，字两两不压；再排一次不变。"""
+    from wenquest import arrange, drawing, fitcmd, gdt, modelitems, newdoc, roughness
+
+    doc = new_doc("ArrangeShaft")
+    _step_shaft(doc, axis)
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    drawing.standard_3_view(page)
+    pump(1.0)
+    placed, _missed = modelitems.insert_model_items(page)
+    v = placed[0].References2D[0][0]
+    dia = [d for d in placed if arrange._is_dia(d)]
+    d12 = next(d for d in dia if abs(float(d.getRawValue()) - 12) < 1e-6)
+    fitcmd.apply(d12, "j5")
+    subs = d12.References2D[0][1]
+    gdt.add_datum(v, subs[1], "A")
+    gdt.add_tolerance(v, subs[0], "cylindricity", "0.003")
+    ra = roughness.add(v, subs[0], "0.8")
+    roughness.add_rest(page, "3.2")
+    for d in placed:
+        d.X, d.Y = 3.0, 3.0
+    doc.recompute()
+    assert arrange.overlaps(page)
+    assert arrange.arrange(page) == []
+    assert arrange.overlaps(page) == []
+    pump(0.5)
+    _pdf(page, "-arr-" + axis)
+    x0, y0, x1, y1 = modelitems.ViewMap(v, v.Source[0].Shape).bbox
+    k = arrange._k(v)
+    lens = [d for d in placed if d not in dia and d.References2D[0][0] == v]
+    if axis == "x":
+        assert all(float(d.Y) > y1 * k for d in dia) and all(float(d.Y) < y0 * k for d in lens)
+        rows = {round(float(d.getRawValue())): round(float(d.Y), 3) for d in lens}
+    else:
+        assert all(float(d.X) < x0 * k for d in dia) and all(not x0 * k < float(d.X) < x1 * k for d in lens)   # 右边有基准挡着时可以排到左边
+        rows = {round(float(d.getRawValue())): round(float(d.X), 3) for d in lens}
+    assert rows[22] == rows[10] == rows[30] and abs(rows[122] - rows[22]) > 4, rows
+    assert "Ra 0.8" in ra.Symbol
+    others = [arrange._view_box(w) for w in _views(page).values() if w != v]      # 视图间距跟着拉开：尺寸不落到别的视图上
+    vx, vy = arrange.gdt._view_xy(v)
+    for d in lens:
+        for b in arrange._dim_boxes(d):
+            assert not any(arrange._hit(arrange._shift(b, vx, vy), o) for o in others)
+    before = {o.Name: (float(o.X), float(o.Y)) for o in page.Views if hasattr(o, "X")}
+    arrange.arrange(page)
+    pump(0.5)
+    after = {o.Name: (float(o.X), float(o.Y)) for o in page.Views if hasattr(o, "X")}
+    assert all(abs(a - b) < 0.05 for n in before for a, b in zip(before[n], after[n]))
+    _text_clear(page)
+
+
+def test_arrange_puts_a_plate_in_order():
+    """板类：横的在下、竖的在右、孔径引到轮廓外；公差框、粗糙度不压尺寸。"""
+    from wenquest import arrange, drawing, gdt, modelitems, newdoc, roughness
+
+    doc = new_doc("ArrangePlate")
+    _plate_with_hole(doc)
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    drawing.standard_3_view(page)
+    pump(1.0)
+    placed, _missed = modelitems.insert_model_items(page)
+    vs = _views(page)
+    top, front = vs["Top"], vs["Front"]
+    hole = next(d for d in placed if d.Type == "Diameter")
+    gdt.add_datum(front, _edge_at(front, 0, -5), "A")
+    gdt.add_tolerance(front, _edge_at(front, 0, 5), "parallelism", "0.02", datums=("A",))
+    roughness.add(front, _edge_at(front, 0, 5), "1.6")
+    gdt.add_tolerance(top, hole.References2D[0][1][0], "position", "0.1", diameter=True, datums=("A",))
+    for d in placed:
+        d.X, d.Y = 0.0, 0.0
+    doc.recompute()
+    assert arrange.arrange(page) == []
+    assert arrange.overlaps(page) == []
+    k = arrange._k(top)
+    for d in placed:
+        if d.References2D[0][0] == top:
+            if d.Type == "DistanceX":
+                assert float(d.Y) < -10 * k
+            elif d.Type == "DistanceY":
+                assert float(d.X) > 20 * k
+            else:
+                assert abs(float(d.X)) > 20 * k or abs(float(d.Y)) > 10 * k
+    pump(0.5)
+    _pdf(page, "-arr-plate")
+    _text_clear(page)
+
+
+def test_roughness_command():
+    """选边 → 表面粗糙度 → 1.6 → 符号立在边上、检验特性读得到；不选边 → 其余 Ra 3.2 (√)，再点一次改同一个。"""
+    import FreeCADGui as Gui
+
+    from wenquest import charlist, layout, roughness
+
+    doc, page, placed = _shaft_page()
+    v = placed[0].References2D[0][0]
+    assert "WQ_Roughness" in Gui.listCommands() and "WQ_ArrangeDims" in Gui.listCommands()
+    assert {"WQ_Roughness", "WQ_ArrangeDims"} <= set(layout.commands(layout.DRAWING_ANNOTATE))
+    e = _edge_at(v, 0 - 61 + 62, 8)
+    cmd = roughness.RoughnessCommand()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, v.Name, e)
+    dlg = cmd.Activated()
+    assert dlg.value.currentText() == "1.6" and not dlg.rest.isChecked()
+    dlg.dlg.accept()
+    pump(0.3)
+    syms = [o for o in page.Views if roughness.PROP in o.PropertiesList]
+    assert len(syms) == 1 and ">Ra 1.6<" in syms[0].Symbol and syms[0].Owner == v
+    assert charlist._RA.search(syms[0].Symbol).group(1) == "1.6"
+    k = float(v.getScale())
+    assert abs(float(syms[0].Y) - (8 * k + roughness.H2 / 2)) < 0.1          # 尖端立在 Ø16 的轮廓线上
+    Gui.Selection.clearSelection()
+    for value in ("3.2", "6.3"):
+        dlg = cmd.Activated()
+        assert dlg.rest.isChecked()
+        dlg.value.setCurrentText(value)
+        dlg.dlg.accept()
+        pump(0.3)
+    rest = [o for o in page.Views if o.Name.startswith("RoughnessRest")]
+    assert len(rest) == 1 and ">Ra 6.3<" in rest[0].Symbol

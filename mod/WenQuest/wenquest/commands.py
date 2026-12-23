@@ -208,7 +208,12 @@ def register():
 
     Gui.addCommand("WQ_RemovedSection", RemovedSectionCommand())
     Gui.addCommand("WQ_TechReq", TechReqCommand())
+    from .arrange import ArrangeCommand
     from .dxfout import ExportDXFCommand
+    from .roughness import RoughnessCommand
+
+    Gui.addCommand("WQ_Roughness", RoughnessCommand())
+    Gui.addCommand("WQ_ArrangeDims", ArrangeCommand())
 
     Gui.addCommand("WQ_ExportDXF", ExportDXFCommand())
     from .gdt import DatumCommand, GeomToleranceCommand

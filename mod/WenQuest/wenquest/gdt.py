@@ -22,7 +22,7 @@ V = FreeCAD.Vector
 H = 7.0  # 框格高（mm）
 FONT_H = 3.5
 LW = 0.35  # 线宽
-FONT = "osifont, 'Noto Sans CJK SC', sans-serif"
+FONT = "osifont"      # Qt 的 SVG 不认“字体, 备用字体”的写法，写成一串会退成宋体
 
 # 特征项目：键 → (中文, 英文, 有无基准)。顺序照 GB/T 1182 表 1
 CHARACTERISTICS = [
@@ -118,10 +118,10 @@ def _text_w(text):
     return w
 
 
-def frame_svg(key, value, diameter=False, modifier="", datums=(), leader=None):
+def frame_svg(key, value, diameter=False, modifier="", datums=(), leader=None, elbow=0.0):
     """形位公差框格的 SVG（单位 mm）。返回 (svg, 宽, 高)；给了 leader=(dx, dy)（从框格左端中点到被测边的
     图纸 mm，y 向上）时连引线和箭头一起画，返回 (svg, 宽, 高, cx, cy)：cx、cy 是包围盒中心相对框格左端中点的位置
-    （cx 向右、cy 向下）。"""
+    （cx 向右、cy 向下）。elbow 不为 0：箭头水平指向竖直的边（台肩），引线在离它 elbow 处转成竖直的。"""
     if key not in KEYS:
         raise KeyError(key)
     tol = ("Φ" if diameter else "") + str(value) + MODIFIERS.get(modifier, modifier)
@@ -145,20 +145,33 @@ def frame_svg(key, value, diameter=False, modifier="", datums=(), leader=None):
                'viewBox="0 0 {w:.3f} {h:.3f}">{body}</svg>').format(w=w, h=H, body="".join(parts))
         return svg, w, H
     dx, dy = leader
-    sx = 0.0 if dx <= 0 else w  # 引线从靠近目标那一端出来
-    tx, ty = sx + dx, H / 2 - dy  # SVG 里 y 向下
-    knee = sx + (-3.0 if dx <= 0 else 3.0)
-    parts.append('<path d="M {:.3f},{:.3f} L {:.3f},{:.3f} L {:.3f},{:.3f}" fill="none" stroke="#000" '
-                 'stroke-width="{}"/>'.format(sx, H / 2, knee, H / 2, tx, ty, LW * 0.7))
-    parts.append(_arrow_head(tx, ty, knee, H / 2, 2.5))
+    body, sx, tx, ty, knee = leader_svg(w, H / 2, dx, dy, elbow)
+    parts.append(body)
     pad = 1.5
-    x0, x1 = min(0.0, tx) - pad, max(w, tx) + pad
+    x0, x1 = min(0.0, tx, knee) - pad, max(w, tx, knee) + pad
     y0, y1 = min(0.0, ty) - pad, max(H, ty) + pad
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="{bw:.3f}mm" height="{bh:.3f}mm" '
            'viewBox="{x0:.3f} {y0:.3f} {bw:.3f} {bh:.3f}">{body}</svg>').format(
         bw=x1 - x0, bh=y1 - y0, x0=x0, y0=y0, body="".join(parts))
     cx, cy = (x0 + x1) / 2 - sx, (y0 + y1) / 2 - H / 2
     return svg, w, H, cx, cy
+
+
+def leader_svg(w, y, dx, dy, elbow=0.0):
+    """从宽 w 的框（在 SVG 里从 x=0 到 w、引线高度 y）引到目标的引线和箭头。(dx, dy) 是从框的近端到目标（y 向上）。
+    返回 (svg 片段, 近端 x, 目标 x, 目标 y, 转折处 x)。"""
+    right = dx + elbow <= 0                      # 框在目标右边：引线从框的左端出来
+    sx = 0.0 if right else w
+    tx, ty = sx + dx, y - dy  # SVG 里 y 向下
+    if elbow:
+        knee = tx + elbow
+        pts, frm = [(sx, y), (knee, y), (knee, ty), (tx, ty)], (knee, ty)
+    else:
+        knee = sx + (-3.0 if right else 3.0)
+        pts, frm = [(sx, y), (knee, y), (tx, ty)], (knee, y)
+    d = "M " + " L ".join("{:.3f},{:.3f}".format(*p) for p in pts)
+    body = '<path d="{}" fill="none" stroke="#000" stroke-width="{}"/>'.format(d, LW * 0.7)
+    return body + _arrow_head(tx, ty, frm[0], frm[1], 2.5), sx, tx, ty, knee
 
 
 def datum_svg(letter, direction=(0.0, 1.0)):
@@ -208,15 +221,21 @@ def datum_svg(letter, direction=(0.0, 1.0)):
 
 
 # ---------------------------------------------------------------- 放到图纸上
-def _edge_point(view, sub):
-    """所选边在视图里的中点和方向（零件 mm、视图中心为原点，y 向上）。用端点算：直线边够用。"""
+def _edge_point(view, sub, at=0.5):
+    """所选边在视图里 at 处（0 = 左 / 下端，1 = 右 / 上端，缺省中点）的点和方向（零件 mm、视图中心为原点，y 向上）。"""
     i = int(sub[4:])
     e = view.getEdgeByIndex(i)
     a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
     if (b - a).Length < 1e-9:  # 整圆：取圆心正上方那一点
         c = e.Curve
         return V(c.Center.x, c.Center.y + c.Radius, 0), V(1, 0, 0)
-    return V((a.x + b.x) / 2, (a.y + b.y) / 2, 0), V(b.x - a.x, b.y - a.y, 0)
+    if e.Curve.TypeId != "Part::GeomLine":        # 圆弧：取弧上的点，不取弦的中点
+        t = e.FirstParameter + (e.LastParameter - e.FirstParameter) * at
+        p, d = e.valueAt(t), e.tangentAt(t)
+        return V(p.x, p.y, 0), V(d.x, d.y, 0)
+    if (a.x, a.y) > (b.x, b.y):
+        a, b = b, a
+    return V(a.x + (b.x - a.x) * at, a.y + (b.y - a.y) * at, 0), V(b.x - a.x, b.y - a.y, 0)
 
 
 def _view_xy(view):
@@ -233,23 +252,30 @@ def add_tolerance(view, sub, key, value, diameter=False, modifier="", datums=(),
     """在 view 的边 sub（"EdgeN"）上标形位公差：框格 + 带箭头的引线（画在同一个符号里）。返回符号对象。"""
     doc = view.Document
     page = view.findParentPage()
-    k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
     p, _t = _edge_point(view, sub)
-    vx, vy = _view_xy(view)
-    target = V(vx + p.x * k, vy + p.y * k, 0)  # 图纸 mm，y 向上
     ox, oy = offset
     if p.x < 0:  # 边在视图左半边：框格放左边
         ox = -ox
-    svg, w, h, cx, cy = frame_svg(key, value, diameter, modifier, datums, leader=(-ox, -oy))
     sym = doc.addObject("TechDraw::DrawViewSymbol", "GeomTolerance")
-    sym.Symbol = svg
     page.addView(sym)
-    # 框格左端中点 = 目标点 + (ox, oy)；符号的 X/Y 是整个符号包围盒的中心
-    _own(sym, view, target.x + ox + cx, target.y + oy - cy)
-    _tag(sym, view, sub, key, value, diameter, modifier, list(datums),
-         frame={"w": w, "h": h, "dx": -cx, "dy": cy})   # 框格左端中点相对符号中心的位置（检验气泡指到框格上）
+    layout_tolerance(sym, view, sub, [key, value, diameter, modifier, list(datums)], (ox, oy))
     doc.recompute()
     return sym
+
+
+def layout_tolerance(sym, view, sub, data, offset, at=0.5, elbow=0.0):
+    """（重）画形位公差符号：框格近端在目标点 + offset（图纸 mm，y 向上）处。"""
+    key, value, diameter, modifier, datums = data
+    k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
+    p, _t = _edge_point(view, sub, at)
+    vx, vy = _view_xy(view)
+    ox, oy = offset
+    svg, w, h, cx, cy = frame_svg(key, value, diameter, modifier, datums, leader=(-ox, -oy), elbow=elbow)
+    sym.Symbol = svg
+    # 框格近端中点 = 目标点 + (ox, oy)；符号的 X/Y 是整个符号包围盒的中心
+    _own(sym, view, vx + p.x * k + ox + cx, vy + p.y * k + oy - cy)
+    left = -cx if ox - elbow >= 0 else -cx - w            # 框格左端中点相对符号中心的位置（检验气泡指到框格上）
+    _tag(sym, view, sub, key, value, diameter, modifier, list(datums), frame={"w": w, "h": h, "dx": left, "dy": cy})
 
 
 def add_datum(view, sub, letter, offset=12.0):
@@ -280,6 +306,10 @@ def add_datum(view, sub, letter, offset=12.0):
 def _own(sym, view, x, y):
     """符号挂在视图上（Owner），位置记成相对视图：视图挪动、投影组重排时跟着走。x、y 是图纸上的位置。"""
     vx, vy = _view_xy(view)
+    try:                                              # 视图的面是不透明的：符号叠在它上面，指到孔上的箭头才看得见
+        sym.ViewObject.StackOrder = max(sym.ViewObject.StackOrder, 500)
+    except Exception:
+        pass
     try:
         sym.Owner = view
         sym.X, sym.Y = x - vx, y - vy
@@ -300,7 +330,8 @@ def page_xy(sym):
 def _tag(sym, view, sub, *data, frame=None):
     import json
 
-    sym.addProperty("App::PropertyString", "WQGeomTol", "WenQuest", "问渠形位公差的参数（JSON）")
+    if "WQGeomTol" not in sym.PropertiesList:
+        sym.addProperty("App::PropertyString", "WQGeomTol", "WenQuest", "问渠形位公差的参数（JSON）")
     tag = {"view": view.Name, "edge": sub, "data": list(data)}
     if frame:
         tag["frame"] = frame

@@ -1117,6 +1117,99 @@ def test_s4_upper_shaft_drawing():
     _save(doc, "LS-101_drawing")
 
 
+def shaft_drawing_by_commands(doc, body):
+    """同一张 LS-101，只用命令出图（细则-对标SW-27 验收 1）：模型项目 → 轴线 → 配合公差 → 移出断面 → 基准、公差框、
+    粗糙度 → 技术要求 → 自动排尺寸 → 标题栏。只有主视图的比例和位置是插入视图时给的；没有一处手工拖尺寸。"""
+    import FreeCAD
+
+    from wenquest import (arrange, axislines, custprops, drawing, fitcmd, gdt, modelitems, newdoc, removedsection, roughness,
+                          techreq)
+
+    custprops.set_text(body, Description="上轴", PartNumber="LS-101")
+    body.ShapeMaterial = _material("45")                       # 国标材料（第 6 项）
+    _d, page = newdoc.new_drawing(doc=doc)
+    pump(0.3)
+    v = doc.addObject("TechDraw::DrawViewPart", "Main")
+    page.addView(v)
+    v.Source = [body]
+    v.Direction, v.XDirection = FreeCAD.Vector(0, -1, 0), FreeCAD.Vector(1, 0, 0)
+    v.ScaleType, v.Scale = "Custom", 1.0
+    v.X, v.Y = 215.0, 200.0
+    doc.recompute()
+    pump(0.5)
+    dims, missed = modelitems.insert_model_items(page, body)
+    assert not missed, missed
+    axislines.annotate_view(v)
+    # 直径按左右分开：曲柄座 Ø10、前轴承 Ø12、Ø16、后轴承 Ø12、带轮座 Ø10
+    half = sum(L for _d2, L in SEGS) / 2
+
+    def edges_x(d):
+        return [v.getEdgeByIndex(int(s[4:])).BoundBox.Center.x for s in d.References2D[0][1]] if arrange._is_dia(d) else []
+
+    dia = sorted((d for d in dims if arrange._is_dia(d)), key=lambda d: edges_x(d)[0])
+    assert [round(float(d.getRawValue())) for d in dia] == [10, 12, 16, 12, 10]
+    for d in (dia[1], dia[3]):
+        fitcmd.apply(d, "j5")
+    fitcmd.apply(dia[4], "h6")
+    # 曲柄座 Ø10h6 和平面到圆底 9.5 标在断面上（主视图上这一段被平面切掉一截）
+    doc.removeObject(dia[0].Name)
+    cut = removedsection.add_removed_section(v, along="u", distance=11.0, scale=2.0)
+    flat = _edge_where(cut, lambda e: e.Curve.TypeId == "Part::GeomLine" and e.Length > 3)
+    arc = _edge_where(cut, lambda e: "Circle" in e.Curve.TypeId and e.Curve.Radius > 4.9)
+    low = _vertex_low(cut, 0.0)
+    d95 = _dim(cut, "DistanceY", [flat, low], "%.1f", name="Flat")
+    d10 = _dim(cut, "Diameter", [arc], "⌀%.0f", name="D_crank")
+    fitcmd.apply(d10, "h6")
+    top = {k: next(s for s in d.References2D[0][1] if v.getEdgeByIndex(int(s[4:])).BoundBox.Center.y > 0)
+           for k, d in (("brg1", dia[1]), ("brg2", dia[3]), ("pulley", dia[4]))}
+    bot = {k: next(s for s in d.References2D[0][1] if v.getEdgeByIndex(int(s[4:])).BoundBox.Center.y < 0)
+           for k, d in (("brg1", dia[1]), ("brg2", dia[3]))}
+    syms = [gdt.add_datum(v, bot["brg1"], "A"), gdt.add_datum(v, bot["brg2"], "B")]
+    for k in ("brg1", "brg2"):
+        syms.append(gdt.add_tolerance(v, top[k], "cylindricity", "0.003"))
+    for x0 in (32.0 - half, 247.0 - half):
+        sh = _edge_where(v, lambda e, x0=x0: abs(e.Vertexes[0].Point.x - x0) < 1e-6 and abs(e.Vertexes[-1].Point.x - x0) < 1e-6
+                         and max(e.Vertexes[0].Point.y, e.Vertexes[-1].Point.y) > 7.9)
+        syms.append(gdt.add_tolerance(v, sh, "circular_runout", "0.008", datums=("A-B",)))
+    for k, ra in (("brg1", "0.8"), ("brg2", "0.8"), ("pulley", "1.6")):
+        syms.append(roughness.add(v, top[k], ra))
+    syms.append(roughness.add(cut, arc, "1.6"))
+    syms.append(roughness.add_rest(page, "3.2"))
+    techreq.put(page, ["调质处理 220～250 HBW。", "未注倒角 C0.5（轴颈前缘 C0.3）；台阶圆角 R0.5。", "未注尺寸公差按 GB/T 1804-m。",
+                       "4. 紧定螺钉平面深 0.5（示意）。"[3:]])
+    bad = arrange.arrange(page)
+    drawing.autofill_title_block(page)
+    doc.recompute()
+    pump(1.0)
+    return page, v, cut, dims, d95, d10, syms, bad
+
+
+def test_s4_upper_shaft_drawing_by_commands_only():
+    """细则-对标SW-27 验收 1：同样的尺寸、偏差、公差框、粗糙度，一处都不手工拖，任意两个文字框不重叠。"""
+    import TechDrawGui
+
+    from wenquest import arrange, charlist
+
+    doc = new_doc("LS101Commands")
+    body = make_upper_shaft(doc)
+    page, v, cut, _dims, d95, d10, syms, bad = shaft_drawing_by_commands(doc, body)
+    os.makedirs(OUT, exist_ok=True)
+    pdf = os.path.join(OUT, "LS-101_上轴_只用命令.pdf")
+    TechDrawGui.exportPageAsPdf(page, pdf)
+    _save(doc, "LS-101_by_commands")
+    assert bad == [], bad
+    assert arrange.overlaps(page) == []
+    ds = [o for o in page.Views if o.TypeId == "TechDraw::DrawViewDimension"]
+    got = sorted(round(float(d.getRawValue()), 3) for d in ds)
+    assert got == sorted([297, 22, 10, 10, 40, 10, 12, 16, 12, 10, 9.5]), got
+    lim = sorted((float(d.OverTolerance), float(d.UnderTolerance)) for d in ds if "j5" in d.FormatSpec or "h6" in d.FormatSpec)
+    assert lim == [(0.0, -0.009), (0.0, -0.009), (0.005, -0.003), (0.005, -0.003)], lim
+    chars = charlist.characteristics(page) if hasattr(charlist, "characteristics") else None
+    if chars is not None:
+        assert len(chars) >= 11 + 4
+    assert len(syms) == 11 and page.Template.EditableTexts["title"] == "上轴"
+
+
 def test_s4_upper_assembly_drawing():
     """上轴部件装配图：俯视（看得见针杆、连杆、曲柄、上轴、两个 6201）、自动零件序号、GB/T 10609.2 明细栏、标题栏；
     导出 PDF。明细栏的行和装配里的零件一一对上（同一种零件合并、数量对）。"""
