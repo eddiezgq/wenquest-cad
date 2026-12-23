@@ -1,0 +1,375 @@
+"""平缝机全流程“真点界面”（细则-对标SW-29）用的手：点命令区按钮、在三维视图里点鼠标、往输入框里打字、点确定，边做边数步数。
+
+规矩（细则第二节）：开命令只点按钮；填数只往输入框里打；选面、选边用程序选中（等同鼠标点选），每次算一步。
+做不到、只好绕路的地方调 detour(说明)，不混在“通过”里。"""
+
+import os
+import re
+
+from fcutil import pump
+
+
+def W():
+    from PySide import QtGui
+
+    return getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
+
+
+def QT():
+    try:
+        from PySide6 import QtTest
+    except ImportError:
+        from PySide2 import QtTest
+    return QtTest.QTest
+
+
+def core():
+    from PySide import QtCore
+
+    return QtCore
+
+
+class Log:
+    """步数表：每件事记一行。"""
+
+    def __init__(self):
+        self.rows, self.now = {}, None
+
+    def part(self, name):
+        self.now = self.rows.setdefault(name, {"按钮": 0, "鼠标": 0, "填数": 0, "选择": 0, "确定": 0, "绕路": []})
+        self.name = name
+
+    def add(self, k, n=1):
+        self.now[k] += n
+
+    def detour(self, text):
+        self.now["绕路"].append(text)
+        print("DETOUR", self.name, text, flush=True)
+
+    def table(self):
+        out = ["| 做什么 | 点按钮 | 视图里点鼠标 | 填数 | 选面选边 | 点确定 | 合计 | 绕路 |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for n, r in self.rows.items():
+            k = [r[x] for x in ("按钮", "鼠标", "填数", "选择", "确定")]
+            out.append("| {} | {} | {} | {} |".format(n, " | ".join(map(str, k)), sum(k), "；".join(r["绕路"]) or "无"))
+        return "\n".join(out)
+
+
+LOG = Log()
+
+
+def shot(name):
+    """整个问渠窗口的截图（看得见面板）。"""
+    import FreeCADGui as Gui
+
+    d = os.environ.get("WQ_UI_SHOTS")
+    if d:
+        os.makedirs(d, exist_ok=True)
+        Gui.getMainWindow().grab().save(os.path.join(d, name + ".png"))
+
+
+# ---------------------------------------------------------------- 按钮
+def button(page, cmd):
+    """点命令区 page 页的 cmd 按钮（在下拉里的，点下拉菜单项）。灰的就报错——人也点不动。"""
+    from wenquest import ribbon
+
+    r = ribbon.ribbon()
+    r.poll()
+    pump(0.2)
+    r.select(page)
+    pump(0.6)
+    LOG.add("按钮")
+    btns = [b for b in r.page(page).findChildren(W().QToolButton) if b.defaultAction() is not None
+            and b.defaultAction().objectName() == "wq:" + cmd]
+    if btns and btns[0].isVisible():
+        assert btns[0].isEnabled(), cmd + " 是灰的"
+        QT().mouseClick(btns[0], core().Qt.LeftButton)
+        pump(0.6)
+        return
+    QA = getattr(W(), "QAction", None) or __import__("PySide").QtGui.QAction
+    acts = [a for a in r.page(page).findChildren(QA) if a.objectName() == "wq:" + cmd]
+    assert acts, "{} 页没有 {}".format(page, cmd)
+    assert acts[0].isEnabled(), cmd + " 是灰的"
+    LOG.add("按钮")                                     # 展开下拉也算一下
+    acts[0].trigger()
+    pump(0.6)
+
+
+# ---------------------------------------------------------------- 面板、对话框
+def _type(w, value):
+    """清空输入框，一个字一个字打进去，按 Tab。"""
+    q = QT()
+    edit = w if isinstance(w, W().QLineEdit) else (w.findChild(W().QLineEdit) or w)
+    if not w.window().isActiveWindow():               # 测试机没有窗口管理器：窗口不会自己变成“当前窗口”，焦点就进不去
+        w.window().activateWindow()
+        W().QApplication.setActiveWindow(w.window())
+        pump(0.1)
+    w.setFocus()
+    edit.selectAll() if hasattr(edit, "selectAll") else None
+    q.keyClicks(edit, str(value))
+    q.keyClick(edit, core().Qt.Key_Tab)
+    pump(0.25)
+    LOG.add("填数")
+
+
+def visible(cls, name=None, root=None):
+    import FreeCADGui as Gui
+
+    root = root or Gui.getMainWindow()
+    return [w for w in root.findChildren(cls) if w.isVisible() and (name is None or w.objectName() == name)]
+
+
+def fill(name, value, root=None, nth=0):
+    """往名字叫 name 的输入框里填数。"""
+    ws = visible(W().QWidget, name, root)
+    assert ws, "面板里没有 " + name + "；有：" + ", ".join(sorted({w.objectName() for w in visible(W().QAbstractSpinBox, None, root)}))
+    assert ws[nth].isEnabled(), name + " 是灰的"
+    _type(ws[nth], value)
+    return ws[nth]
+
+
+def choose(name, text, root=None, nth=0):
+    """下拉框选一项（文字或包含的文字）。"""
+    ws = visible(W().QComboBox, name, root)
+    assert ws, "面板里没有下拉框 " + name + "；有：" + ", ".join(w.objectName() for w in visible(W().QComboBox, None, root))
+    c = ws[nth]
+    assert c.isEnabled(), name + " 是灰的"
+    items = [c.itemText(i) for i in range(c.count())]
+    i = next((k for k, t in enumerate(items) if t == text), None)
+    if i is None:
+        i = next((k for k, t in enumerate(items) if re.search(text, t)), None)
+    assert i is not None, (name, text, items)
+    c.setFocus()
+    c.setCurrentIndex(i)
+    c.activated.emit(i)
+    pump(0.4)
+    LOG.add("选择")
+
+
+def check(name, on=True, root=None):
+    ws = visible(W().QAbstractButton, name, root)
+    assert ws, "面板里没有 " + name
+    if ws[0].isChecked() != on:
+        QT().mouseClick(ws[0], core().Qt.LeftButton, core().Qt.NoModifier, core().QPoint(8, ws[0].height() // 2))
+        pump(0.4)
+        LOG.add("选择")
+    assert ws[0].isChecked() == on, name
+
+
+def ok(root=None):
+    """点看得见的“确定”。"""
+    B = W().QDialogButtonBox
+    for b in visible(W().QPushButton, "WQ_TaskOK", root):
+        if b.isEnabled():
+            QT().mouseClick(b, core().Qt.LeftButton)
+            pump(0.8)
+            LOG.add("确定")
+            return
+    for bb in visible(B, None, root):
+        for k in (B.Ok, B.Save, B.Apply):
+            b = bb.button(k)
+            if b is not None and b.isVisible() and b.isEnabled():
+                QT().mouseClick(b, core().Qt.LeftButton)
+                pump(0.7)
+                LOG.add("确定")
+                return
+    raise AssertionError("没有能点的“确定”")
+
+
+def soon(fn, ms=700):
+    """按钮要弹模态对话框时：过一会儿由 fn(对话框) 来填、来点。出错记下来，外面再查。"""
+    box = {"done": False, "err": None}
+
+    def go(n=[0]):
+        w = W().QApplication.activeModalWidget()
+        n[0] += 1
+        if w is None:
+            if n[0] < 20:
+                core().QTimer.singleShot(300, go)
+            return
+        try:
+            fn(w)
+            box["done"] = True
+        except Exception as e:                       # noqa: BLE001
+            box["err"] = e
+            w.reject()
+
+    core().QTimer.singleShot(ms, go)
+    return box
+
+
+# ---------------------------------------------------------------- 草图
+class Sketch:
+    """在命令区点“草图绘制” → 选面 → 在图上点鼠标画 → 智能尺寸填数 → 退出草图。坐标是草图坐标。"""
+
+    PLANES = {"XY": 0, "XZ": 1, "YZ": 2}
+
+    def __init__(self, plane=None, face=None):
+        import FreeCAD
+        import FreeCADGui as Gui
+
+        self.doc = doc = FreeCAD.ActiveDocument
+        had = {o.Name for o in doc.Objects}
+        if face is not None:
+            pick(*face)
+        button("sketch", "PartDesign_NewSketch")
+        if face is None:
+            lw = visible(W().QListWidget, "listWidget")[0]
+            it = lw.item(self.PLANES[plane])
+            QT().mouseClick(lw.viewport(), core().Qt.LeftButton, core().Qt.NoModifier, lw.visualItemRect(it).center())
+            LOG.add("选择")
+            pump(0.4)
+            ok()
+        pump(0.8)
+        self.sk = [o for o in doc.Objects if o.Name not in had and o.TypeId == "Sketcher::SketchObject"][-1]
+        assert Gui.ActiveDocument.getInEdit() is not None, "没进草图"
+        self.pl = self.sk.getGlobalPlacement()
+        from test_round15_gui import Pointer
+
+        self.p = Pointer()
+
+    def view(self, cx, cy, height):
+        """缩放、平移到要画的地方（滚轮，不计步）。"""
+        import FreeCAD
+
+        q = self.pl.Rotation.Q
+        c = self.pl.multVec(FreeCAD.Vector(cx, cy, 200))
+        r = FreeCAD.Rotation(*q)
+        self.p.v.setCamera("#Inventor V2.1 ascii\nOrthographicCamera {{\n position {} {} {}\n orientation {} {} {} {}\n"
+                           " nearDistance 1\n farDistance 1000\n aspectRatio 1\n focalDistance 200\n height {}\n}}\n"
+                           .format(c.x, c.y, c.z, r.Axis.x, r.Axis.y, r.Axis.z, r.Angle, height))
+        pump(0.3)
+
+    def tap(self, x, y):
+        self.p.click(x, y, local=self.pl)
+        LOG.add("鼠标")
+
+    def draw(self, cmd, pts):
+        """画一个实体。返回新几何的编号。"""
+        n0 = len(self.sk.Geometry)
+        button("sketch", cmd)
+        for q in pts:
+            self.tap(*q)
+        self.p.end_tool()
+        return list(range(n0, len(self.sk.Geometry)))
+
+    def at(self, what, f=0.3):
+        """要点的地方（草图坐标，按草图现在的样子算）：("e", 几何号[, 沿线几分之几]) 线上一点；("v", 几何号, 1 / 2 / 3) 端点、圆心；
+        "O" 原点；"H"、"V" 两根轴上离图形远一点的地方；(x, y) 直接给坐标。"""
+        import math
+
+        if what == "O":
+            return 0.0, 0.0
+        if what in ("H", "V"):
+            return what
+        if what[0] == "v":
+            p = self.sk.getPoint(what[1], what[2])
+            return p.x, p.y
+        if what[0] == "e":
+            g = self.sk.Geometry[what[1]]
+            if len(what) > 2:
+                f = what[2]
+            if g.TypeId == "Part::GeomCircle":
+                a = 2 * math.pi * f
+                return g.Center.x + g.Radius * math.cos(a), g.Center.y + g.Radius * math.sin(a)
+            if g.TypeId == "Part::GeomArcOfCircle":
+                p = g.value(g.FirstParameter + (g.LastParameter - g.FirstParameter) * f)
+            else:
+                p = g.StartPoint + (g.EndPoint - g.StartPoint) * f
+            return p.x, p.y
+        return what
+
+    def dim(self, value, *what, put):
+        """智能尺寸：点要标的线 / 点，再点放尺寸的地方，填数。put 是草图坐标。"""
+        n0 = len(self.sk.Constraints)
+
+        def go(w):
+            es = visible(W().QLineEdit, None, w)
+            assert es, "尺寸对话框里没有输入框"
+            if os.environ.get("WQ_UI_DEBUG"):
+                print("DIM", what, [(c.Type, c.First, c.FirstPos, c.Second, c.SecondPos, c.Value) for c in self.sk.Constraints[n0:]], flush=True)
+                shot("dim")
+            _type(es[0], value)
+            ok(w)
+
+        button("sketch", "Sketcher_Dimension")
+        for q in what:
+            self.tap(*self.at(q))
+        b = soon(go, 500)
+        self.tap(*put)
+        pump(1.0)
+        self.p.end_tool()
+        assert b["err"] is None, b["err"]
+        new = self.sk.Constraints[n0:]
+        assert b["done"] and len(new) == 1, ("尺寸没标上", what, value, [(c.Type, c.Value) for c in new])
+        return new[0]
+
+    def vtx(self, geo, pos):
+        """端点在草图里的名字。"""
+        i = 1
+        while True:
+            try:
+                if self.sk.getGeoVertexIndex(i - 1) == (geo, pos):
+                    return "Vertex%d" % i
+            except Exception:
+                raise LookupError((geo, pos))
+            i += 1
+
+    def relate(self, cmd, *subs):
+        """几何关系：选中，再点关系按钮。"""
+        n0 = len(self.sk.Constraints)
+        pick(self.sk, *[self.vtx(*q[1:]) if q[0] == "v" else "Edge%d" % (q[1] + 1) if q[0] == "e" else q for q in subs])
+        button("sketch", cmd)
+        assert len(self.sk.Constraints) > n0, (cmd, subs, "没加上")
+
+    def done(self):
+        """退出前看草图是不是完全定义（面板上写着）。"""
+        self.free = self.sk.solve(), getattr(self.sk, "DoF", None), self.sk.FullyConstrained
+        button("sketch", "Sketcher_LeaveSketch")
+        pump(0.5)
+        return self.sk
+
+
+def push(name, root=None):
+    """点面板里叫 name 的按钮。"""
+    ws = visible(W().QAbstractButton, name, root)
+    assert ws, "面板里没有按钮 " + name
+    assert ws[0].isEnabled(), name + " 是灰的"
+    QT().mouseClick(ws[0], core().Qt.LeftButton)
+    LOG.add("按钮")
+    pump(0.4)
+
+
+def numbers(*vals):
+    """问渠的填数对话框：依次填，点确定。"""
+    def go(w):
+        es = visible(W().QAbstractSpinBox, None, w)
+        assert len(es) >= len(vals), ("输入框不够", len(es), vals)
+        for e, v in zip(es, vals):
+            if v is not None:
+                _type(e, v)
+        shot("numbers")
+        ok(w)
+    return soon(go)
+
+
+# ---------------------------------------------------------------- 选择
+def pick(obj, *subs, add=False):
+    import FreeCADGui as Gui
+
+    if not add:
+        Gui.Selection.clearSelection()
+    for s in subs or ("",):
+        if s:
+            Gui.Selection.addSelection(obj.Document.Name, obj.Name, s)
+        else:
+            Gui.Selection.addSelection(obj.Document.Name, obj.Name)
+        LOG.add("选择")
+    pump(0.7)
+
+
+def dump(root=None):
+    """调试用：看得见的面板控件。"""
+    for w in visible(W().QWidget, None, root):
+        if w.objectName() and isinstance(w, (W().QAbstractSpinBox, W().QComboBox, W().QAbstractButton, W().QLineEdit)):
+            v = w.text() if hasattr(w, "text") else w.currentText() if hasattr(w, "currentText") else ""
+            print("W", type(w).__name__, w.metaObject().className(), w.objectName(), repr(v), w.isEnabled(), flush=True)
