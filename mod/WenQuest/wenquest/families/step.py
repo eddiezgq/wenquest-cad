@@ -116,6 +116,6 @@ def build(fam, row, variant):
             looks[f["part"]] = [f["look"][0], tuple(f["look"][1]) if len(f["look"]) > 1 and f["look"][1] else None]
     mold = row["kind"] == "mold"
     meta = {"kind": row["kind"], "looks": looks, "mass_g": row.get("mass_g"), "note": row.get("note"),
-            "check_opts": {"single": not mold, "overlaps": not mold and len(parts) > 1,
+            "check_opts": {"single": not mold, "strict": False, "overlaps": not mold and len(parts) > 1,
                            "fits": {k: tuple(v) for k, v in row["fits"].items()}}}
     return parts, meta

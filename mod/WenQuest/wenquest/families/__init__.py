@@ -173,16 +173,20 @@ def cache_key(fam, size, variant):
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
 
-def check(parts, single=True, overlaps=True, fits=None):
+def check(parts, single=True, overlaps=True, fits=None, strict=True):
     """零件有效、互不干涉。返回 {"valid": {名: bool}, "overlaps": {"A-B": mm³}, "fits": {...}, "ok": bool}。
     single=False：一个零件可以有多个实体（模具装配）；overlaps=False：不查干涉；
-    fits={"A-B": (允许 mm³, 原因)}：设计过盈，不超过允许值就不算干涉，记进 fits。"""
+    fits={"A-B": (允许 mm³, 原因)}：设计过盈，不超过允许值就不算干涉，记进 fits；
+    strict=False：只查拓扑有效（isValid），不做布尔自检——企业现成 STEP 常有 C0 棱边等布尔自检报的问题，
+    但实体本身完好、能算体积和干涉。"""
     valid = {}
     for k, s in parts.items():
         try:
-            if single:
+            if single and strict:
                 s.check(True)
                 valid[k] = len(s.Solids) == 1
+            elif single:
+                valid[k] = len(s.Solids) == 1 and s.isValid()
             else:  # 装配体（模具）：逐个实体查，整个复合体的 check 会把贴合面当错
                 valid[k] = len(s.Solids) >= 1 and all(x.isValid() for x in s.Solids)
         except Exception:
