@@ -1158,6 +1158,22 @@ def _save_nc(job):
     return [os.path.join(out, f) for f in sorted(os.listdir(out)) if had.get(f) != os.path.getmtime(os.path.join(out, f))]
 
 
+NC = {"turn_right": "LS-101_O1001_右端车削.nc", "turn_left": "LS-101_O1002_左端车削.nc", "flats": "LS-101_O6001_铣两处平面.nc",
+      "housing": "F-01_O6001_轴承座铣削.nc"}
+
+
+def _keep_nc(files, *keys):
+    """界面存出来的程序按程序号排好，抄一份给交付包用（名字固定）。返回程序文件。"""
+    import shutil
+
+    nc = sorted((f for f in files if f.endswith(".nc")), key=lambda f: re.search(r"_O(\d+)", os.path.basename(f)).group(1))
+    assert len(nc) == len(keys), files
+    os.makedirs(os.path.join(UI_DIR, "nc_pkg"), exist_ok=True)
+    for f, k in zip(nc, keys):
+        shutil.copy2(f, os.path.join(UI_DIR, "nc_pkg", NC[k]))
+    return nc
+
+
 def _tick_all():
     """检查列表里带勾选框的未知项，逐条点上。返回条数。"""
     from freecad_addon.gui import cam_tree_panels as CP
@@ -1279,9 +1295,7 @@ def test_ui_shaft_turning():
     from test_walk_ls_gui import _cam
 
     _cam()                                               # 没带问渠CAM（推送检查的机器）就跳过
-    fs = ui_shaft_turning()
-    nc = [f for f in fs if f.endswith(".nc")]
-    assert len(nc) == 2, fs                              # 两次装夹各一个正式程序
+    _keep_nc(ui_shaft_turning(), "turn_right", "turn_left")   # 两次装夹各一个正式程序
 
 
 def ui_housing_milling():
@@ -1326,9 +1340,8 @@ def test_ui_housing_milling():
     from test_walk_ls_gui import _cam
 
     _cam()                                               # 没带问渠CAM（推送检查的机器）就跳过
-    fs = ui_housing_milling()
-    nc = [f for f in fs if f.endswith(".nc")]
-    assert len(nc) == 1 and open(nc[0], encoding="utf-8").read().count("M06") + open(nc[0], encoding="utf-8").read().count("M6") >= 5, fs
+    nc = _keep_nc(ui_housing_milling(), "housing")
+    assert open(nc[0], encoding="utf-8").read().count("M06") + open(nc[0], encoding="utf-8").read().count("M6") >= 5, nc
 
 
 def ui_shaft_flats():
@@ -1383,9 +1396,7 @@ def test_ui_shaft_flats():
     from test_walk_ls_gui import _cam
 
     _cam()                                               # 没带问渠CAM（推送检查的机器）就跳过
-    fs = ui_shaft_flats()
-    nc = [f for f in fs if f.endswith(".nc")]
-    assert len(nc) == 1, fs
+    nc = _keep_nc(ui_shaft_flats(), "flats")
     # 手算核对程序：Ø16 的刀，两处平面 x 2 ~ 20、270 ~ 290（两头是墙），z = 4.5；Z0 在轴顶（半径 8），所以铣到 Z −3.5
     x = y = z = 0.0
     cut = []
@@ -1550,7 +1561,7 @@ def ui_package():
     import FreeCAD
     import Import
     import Part
-    from test_walk_ls_gui import OUT, _solids_of
+    from test_walk_ls_gui import _solids_of
 
     from wenquest import asmbom
 
@@ -1600,15 +1611,10 @@ def ui_package():
     with open(put("5_分析 Analysis", "上轴分析报告.md"), "w", encoding="utf-8") as fh:
         fh.write(UI_ANALYSIS.format(ds=100 * (r["sigma"] / r["hand"] - 1), df=100 * (r["f1"] / r["beam"] - 1), ratio=r["f1"] / (5000 / 60), **r))
     rows.append(("5_分析 Analysis", "上轴分析报告.md", "静力、模态，对手算"))
-    nc = [f for f in sorted(os.listdir(os.path.join(UI_DIR, "nc"))) if f.startswith("Body_O6001") or f.startswith("F-01")]
-    nc = sorted(nc, key=lambda f: os.path.getmtime(os.path.join(UI_DIR, "nc", f)))[-1:]
-    assert nc, "没有轴承座的程序"
-    shutil.copy2(os.path.join(UI_DIR, "nc", nc[0]), put("6_加工 NC", "F-01_O6001_轴承座铣削.nc"))
-    rows.append(("6_加工 NC", "F-01_O6001_轴承座铣削.nc", "界面编的：示例加工中心，FANUC"))
-    for f in ("LS-101_O1001_right.nc", "LS-101_O1002_left.nc"):
-        if os.path.isfile(os.path.join(OUT, f)):
-            shutil.copy2(os.path.join(OUT, f), put("6_加工 NC", f))
-            rows.append(("6_加工 NC", f, "上轴车削。**不是界面做的**：界面现在出不了（卡点 61），这是程序直接调接口编的"))
+    for k, what in (("turn_right", "上轴车削第一次装夹：示例车床，FANUC"), ("turn_left", "上轴车削第二次装夹（调头，一夹一顶）"),
+                    ("flats", "上轴两处紧定螺钉平面，车完再铣：示例加工中心，FANUC"), ("housing", "轴承座铣削：示例加工中心，FANUC")):
+        shutil.copy2(os.path.join(UI_DIR, "nc_pkg", NC[k]), put("6_加工 NC", NC[k]))
+        rows.append(("6_加工 NC", NC[k], what))
     for sub, f, _w in rows:
         if f.endswith(".nc"):
             t = open(os.path.join(pkg, sub, f), encoding="utf-8").read()
@@ -1632,9 +1638,9 @@ def ui_package():
 
 UI_README = """# 平缝机上轴部件交付包
 
-- 除了上轴车削的两个程序，都是在问渠 CAD 界面上点按钮做出来的。
+- 全部是在问渠 CAD 界面上点按钮做出来的，包括 4 个加工程序。
 - **加工程序不能直接上机床**：机床、刀具库是示例，参数虚构。换成自己的机床、刀具重算。
-- 上轴两处铣平面没有加工程序：问渠 CAM 现在编不出来（卡点 65、66）。
+- 上轴先车（两次装夹），再上加工中心铣两处平面。
 - 模型用问渠 CAD 打开；装配引用同一文件夹里的零件，不要拆开放。STEP 任何 CAD 都能读。
 - 尺寸、载荷取自《机械设计》33.11；书里没给的按常用值取。
 
@@ -1655,7 +1661,7 @@ UI_ANALYSIS = """# 上轴 LS-101 分析报告
 
 def test_ui_package():
     miss = [f for _s, f, _w in PKG if not os.path.isfile(os.path.join(UI_DIR, f))] + \
-        [f for f in ("fea.json", "nc") if not os.path.exists(os.path.join(UI_DIR, f))]
+        [f for f in ["fea.json"] + [os.path.join("nc_pkg", f) for f in NC.values()] if not os.path.exists(os.path.join(UI_DIR, f))]
     if miss:
         pytest.skip("前面几步的产出还没有：%s" % miss)
     z, rows = ui_package()
