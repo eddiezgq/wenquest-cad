@@ -1589,7 +1589,7 @@ def test_s6_upper_shaft_turning():
     ft = cam_doc.turn_features(sh)
     assert ft.get("profile")                                 # 有圆角：问渠CAM 按截面轮廓编（界面里也是用它，不是用 segments）
     true = _shaft_true_r()
-    # 用问渠CAM 自己读的轮廓（原卡点 22、61：每 0.05 mm 取一点，台阶面是斜的，要另给准确轮廓才放行；ADR-0307 改成截面真顶点）；
+    # 用问渠CAM 自己读的轮廓（原卡点 22、61：每 0.05 mm 取一点，台阶面是斜的，要另给准确轮廓才放行；ADR-0309 改成截面真顶点）；
     # 仿真是和编程轮廓比，所以这里另拿解析轮廓核编程轮廓
     prof = ft["profile"]
     line = [(t, d / 2) for t, d in prof]

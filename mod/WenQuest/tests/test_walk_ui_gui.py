@@ -1269,8 +1269,14 @@ def ui_shaft_turning():
     for op in [o for s in CO.setups(job) for o in CO.ops(s)]:
         U.dbl(op)
         U.ok()                                          # 确定 = 确认这道工序
+        if op.Status != "已确认":                       # 慢机器上，换面板时旧的“确定”还没收走，点到了旧的：再打开点一次
+            print("CAM confirm again", op.Label, op.Status, flush=True)
+            U.dbl(op)
+            U.ok()
+        assert op.Status == "已确认", (op.Label, op.Status)
         U.dbl(job)
     bad = _calc(job, "cam_turn")
+    assert json.loads(job.Programs or "{}"), _job_text()
     assert bad == [], bad                               # 缺省 R0.4 刀片直接放行（原卡点 61：台阶面读成斜的，报残留 / 过切）
     d = _turned_error(job)
     print("CAM turned shape error", d, flush=True)
