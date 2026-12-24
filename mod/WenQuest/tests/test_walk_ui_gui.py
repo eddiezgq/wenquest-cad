@@ -785,7 +785,7 @@ def ui_shaft_drawing():
         sh = _edge_where(v, lambda e, x0=x0: abs(e.Vertexes[0].Point.x - x0) < 1e-6 and abs(e.Vertexes[-1].Point.x - x0) < 1e-6
                          and max(e.Vertexes[0].Point.y, e.Vertexes[-1].Point.y) > 7.9)
         U.pick(v, sh)
-        _dlg("WQ_GeomTolerance", "^圆跳动|^Circular", "0.008", None, None, "A-B")
+        _dlg("WQ_GeomTolerance", "^圆跳动|^Circular runout", "0.008", None, None, "A-B")
     for view, sub, ra in ((v, top["brg1"], "0.8"), (v, top["brg2"], "0.8"), (v, top["pulley"], "1.6"), (cut, arc, "1.6")):
         U.pick(view, sub)
         _dlg("WQ_Roughness", ra)
@@ -808,7 +808,7 @@ def ui_shaft_drawing():
     lim = sorted((float(d.OverTolerance), float(d.UnderTolerance)) for d in dims() if "j5" in d.FormatSpec or "h6" in d.FormatSpec)
     assert lim == [(0.0, -0.009), (0.0, -0.009), (0.005, -0.003), (0.005, -0.003)], lim
     tags = [json.loads(o.WQGeomTol)["data"] for o in page.Views if "WQGeomTol" in o.PropertiesList]
-    assert sum("A-B" in str(t) for t in tags) == 2, tags                # 公共基准写得全
+    assert sum("A-B" in str(t) and "circular_runout" in str(t) for t in tags) == 2, tags                # 两处圆跳动，公共基准写得全
     et = page.Template.EditableTexts
     assert (et["title"], et.get("drawing_number")) == ("上轴", "LS-101"), et
     U.shot("sheet")
