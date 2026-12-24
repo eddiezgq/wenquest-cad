@@ -196,14 +196,14 @@ def ok(root=None):
     raise AssertionError("没有能点的“确定”")
 
 
-def soon(fn, ms=700):
+def soon(fn, ms=700, over=None):
     """按钮要弹模态对话框时：过一会儿由 fn(对话框) 来填、来点。出错记下来，外面再查。"""
     box = {"done": False, "err": None}
 
     def go(n=[0]):
         w = W().QApplication.activeModalWidget()
         n[0] += 1
-        if w is None:
+        if w is None or w is over:                   # over：从这个对话框里再弹一个
             if n[0] < 20:
                 core().QTimer.singleShot(300, go)
             return
@@ -585,3 +585,72 @@ def close_panel():
                 pump(0.5)
                 return
     raise AssertionError("没有“关闭”")
+
+
+def panel_row(label, root=None):
+    """任务面板里“标签：输入框”那一行的输入框（按标签文字找）。"""
+    for f in visible(W().QWidget, None, root):
+        lay = f.layout()
+        for fl in ([lay] if isinstance(lay, W().QFormLayout) else f.findChildren(W().QFormLayout) if lay else []):
+            for i in range(fl.rowCount()):
+                a, b = fl.itemAt(i, W().QFormLayout.LabelRole), fl.itemAt(i, W().QFormLayout.FieldRole)
+                if a and b and a.widget() and b.widget() and b.widget().isVisible() and re.search(label, a.widget().text()):
+                    return b.widget()
+    raise AssertionError("面板里没有这一行：" + label)
+
+
+def press(text, root=None):
+    """点面板或对话框里写着 text 的按钮。"""
+    ws = [w for w in visible(W().QPushButton, None, root) if re.search(text, w.text())]
+    assert ws, "没有按钮 {}；有：{}".format(text, [w.text() for w in visible(W().QPushButton, None, root)])
+    assert ws[0].isEnabled(), text + " 是灰的"
+    QT().mouseClick(ws[0], core().Qt.LeftButton)
+    LOG.add("按钮")
+    pump(0.6)
+
+
+def dbl(obj):
+    """在模型树里双击一个对象。"""
+    import FreeCADGui as Gui
+
+    px = getattr(obj.ViewObject, "Proxy", None)
+    if hasattr(px, "doubleClicked"):                  # 程序对象自己接双击（问渠CAM 的作业、工序）
+        px.doubleClicked(obj.ViewObject)
+    else:
+        Gui.getDocument(obj.Document.Name).setEdit(obj.Name)
+    LOG.add("选择")
+    pump(0.8)
+
+
+def message(act, ms=400):
+    """做 act()，中间弹出的提示框点掉，返回提示框里的字（没弹就是空）。"""
+    out = []
+    t = core().QTimer()
+
+    def look():
+        w = W().QApplication.activeModalWidget()
+        if isinstance(w, W().QMessageBox):
+            out.append(w.text())
+            shot("message")
+            w.accept()
+            LOG.add("确定")
+
+    t.timeout.connect(look)
+    t.start(ms)
+    try:
+        act()
+    finally:
+        t.stop()
+    return "\n".join(out)
+
+
+def menu(cmd):
+    """点菜单里的一项（命令区没有的，如“编辑 → 位置…”）。"""
+    import FreeCADGui as Gui
+
+    a = Gui.Command.get(cmd).getAction()[0]
+    assert a.isEnabled(), cmd + " 是灰的"
+    a.trigger()
+    LOG.add("鼠标")
+    LOG.add("按钮")
+    pump(0.8)

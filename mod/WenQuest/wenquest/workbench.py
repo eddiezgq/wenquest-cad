@@ -96,8 +96,9 @@ class WenQuestWorkbench(FreeCADGui.Workbench):
     def Activated(self):
         from PySide import QtCore
 
-        from . import ribbon
+        from . import machining, ribbon
 
+        machining.register()  # “加工”页的命令（要在建命令区之前）
         ribbon.show()
         QtCore.QTimer.singleShot(0, _menu_title)
         from . import popups, taskpanel

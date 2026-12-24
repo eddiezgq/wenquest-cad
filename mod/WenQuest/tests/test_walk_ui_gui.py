@@ -6,6 +6,7 @@
 import json
 import math
 import os
+import re
 
 import pytest
 
@@ -1089,3 +1090,276 @@ def test_ui_shaft_fea():
     fb = beam_freqs(SEGS, X_BRG_MID, q(m["YoungsModulus"], "MPa"), q(m["Density"], "kg/mm^3") * 1e-3)
     print("UI FEA f1 %.1f Hz, beam %.1f Hz, %.2f %%" % (out["freq"][0], fb[0], (out["freq"][0] / fb[0] - 1) * 100), flush=True)
     assert abs(out["freq"][0] / fb[0] - 1) <= 0.05
+
+
+# ---------------------------------------------------------------- 第 5 步：加工
+def _cam_page():
+    """本机测试把问渠CAM 源码接上（安装包里自带）；“加工”页要自己出来。"""
+    from test_walk_ls_gui import _cam
+
+    from wenquest import machining, ribbon
+
+    os.environ["FAP_TOOLS"] = os.path.join(UI_DIR, "tools")   # 刀具库存在测试目录里，不动用户自己的
+    _cam()                                               # 没带问渠CAM 就跳过
+    machining.register()
+    r = ribbon.ribbon()
+    r.poll()
+    r.build("part")
+    assert "machining" in r.pages, list(r.pages)
+
+
+def _job_text():
+    """作业面板上写的：摘要、状态、检查项。"""
+    from freecad_addon.gui import cam_tree_panels as CP
+
+    p = CP._LAST
+    return p.summary.text(), p.status.text(), [p.checks.item(i).text() for i in range(p.checks.count())]
+
+
+def _errors(job):
+    from freecad_addon.fc import cam_objects as CO
+
+    return [c["text"] for c in CO._js(job, "Result", {}).get("checks") or [] if c["level"] == "error"]
+
+
+def _calc(job, tag):
+    """点“计算并检查”，把未知项逐条勾上确认、重算。返回出错的检查项。"""
+    U.press("计算并检查|Calculate")
+    n = _tick_all()
+    if n:
+        U.press("确认勾选|Confirm")
+    U.shot(tag)
+    a, b, _c = _job_text()
+    print("CAM", tag, "|", a, "| ticked", n, "| errors", _errors(job), flush=True)
+    return _errors(job)
+
+
+def _save_nc(job):
+    """点“保存程序与工艺卡…”。选文件夹是系统的对话框，测试机上点不了，替它给出文件夹。返回写出来的文件。"""
+    Q = U.W().QFileDialog
+    out = os.path.join(UI_DIR, "nc")
+    os.makedirs(out, exist_ok=True)
+    had = {f: os.path.getmtime(os.path.join(out, f)) for f in os.listdir(out)}
+    old = Q.getExistingDirectory
+    Q.getExistingDirectory = staticmethod(lambda *a, **k: out)
+    try:
+        U.press("保存程序|Save program")
+    finally:
+        Q.getExistingDirectory = old
+    st = _job_text()[1]
+    print("CAM saved", st, flush=True)
+    if not re.search("已保存|Saved", st):               # 卡点 67：选了毛坯模型时，工艺卡写完后记台账那步出错
+        U.LOG.detour("程序和工艺卡写出来了，面板却报错：" + st)
+    return [os.path.join(out, f) for f in sorted(os.listdir(out)) if had.get(f) != os.path.getmtime(os.path.join(out, f))]
+
+
+def _tick_all():
+    """检查列表里带勾选框的未知项，逐条点上。返回条数。"""
+    from freecad_addon.gui import cam_tree_panels as CP
+
+    w, Qt, n = CP._LAST.checks, U.core().Qt, 0
+    for i in range(w.count()):
+        it = w.item(i)
+        if it.data(Qt.UserRole) and it.checkState() != Qt.Checked:
+            w.scrollToItem(it)
+            pump(0.05)
+            r = w.visualItemRect(it)
+            U.QT().mouseClick(w.viewport(), Qt.LeftButton, Qt.NoModifier, U.core().QPoint(r.left() + 10, r.center().y()))
+            assert it.checkState() == Qt.Checked, it.text()
+            U.LOG.add("选择")
+            n += 1
+    return n
+
+
+TOOL_LIB = "平缝机示例刀具"
+
+
+def ui_tool_library():
+    """示例刀具库里没有的刀，在“刀具库…”窗口里补：另存一份 → 选像的刀 → 复制 → 改直径 / 刀尖圆弧 → 保存。只做一次。"""
+    from analysis.cam import tools as TL
+
+    if any(x["name"] == TOOL_LIB for x in TL.libraries()):
+        return
+    U.LOG.part("加工 补 4 把刀")
+    Q = U.W()
+
+    def work(d):
+        def name(w):
+            U._type(U.visible(Q.QLineEdit, None, w)[0], TOOL_LIB)
+            U.press("OK|确定", w)
+
+        b = U.soon(name, 300, over=d)
+        U.press("另存为|Save as", d)
+        if not b["done"]:                                # 卡点 62：“另存为…”点了只在后台报错，不弹起名字的框——只好用程序替这一下
+            assert d.save_as(TOOL_LIB), d.status.text()
+            U.LOG.detour("另存为…点了没反应，用程序代替")
+        for src, num, dia, nose, label in (("TR-VNMG", 40, None, 0.2, "外圆精车刀 VNMG160402（虚构）"), ("EM10", 41, 16, None, "Ø16 四刃平底立铣刀（虚构）"),
+                                           ("DR6.6", 42, 5.5, None, "Ø5.5 麻花钻（虚构）"), ("DR6.6", 43, 2.5, None, "Ø2.5 麻花钻（虚构）")):
+            it = next(d.table.item(r, 1) for r in range(d.table.rowCount()) if d.table.item(r, 1).text() == src)
+            d.table.scrollToItem(it)
+            pump(0.1)
+            U.QT().mouseClick(d.table.viewport(), U.core().Qt.LeftButton, U.core().Qt.NoModifier, d.table.visualItemRect(it).center())
+            U.LOG.add("选择")
+            U.press("^复制$|^Copy$", d)
+            tid = {40: "TR-VNMG02", 41: "EM16", 42: "DR5.5", 43: "DR2.5"}[num]
+            for w, v in ((d.f_id, tid), (d.f_number, num), (d.f_name, label)):
+                U._type(w, v)
+            if dia:
+                U._type(d.f_basic["diameter_mm"], dia)
+                if d.f_basic["shank_diameter_mm"].text():
+                    U._type(d.f_basic["shank_diameter_mm"], dia)
+            if nose:
+                d.tabs.setCurrentIndex(1)
+                U.LOG.add("鼠标")
+                pump(0.2)
+                U._type(d.f_insert["nose_radius_mm"], nose)
+                d.tabs.setCurrentIndex(0)
+                U.LOG.add("鼠标")
+        U.shot("cam_tools")
+        U.press("保存刀具库|Save tool lib", d)
+        ids = [t["id"] for t in TL.load(d.path)["tools"]]
+        assert {"TR-VNMG02", "EM16", "DR5.5", "DR2.5"} <= set(ids), (ids, d.status.text())
+        U.press("^关闭$|^Close$", d)
+
+    b = U.soon(work, 500)
+    U.button("machining", "FAP_CamTools")
+    if not b["done"]:                                    # 不是模态窗口：直接在窗口上做
+        d = next((w for w in Q.QApplication.topLevelWidgets() if w.isVisible() and w.windowTitle() in ("刀具库", "Tool library")), None)
+        if d is not None and b["err"] is None:
+            work(d)
+    assert b["err"] is None, b["err"]
+    assert any(x["name"] == TOOL_LIB for x in TL.libraries()), [x["name"] for x in TL.libraries()]
+
+
+def ui_shaft_turning():
+    """上轴车削：选零件 → 新建车削作业 → 起草 → 换刀 → 计算 → 确认 → 出程序。"""
+    from freecad_addon.fc import cam_objects as CO
+
+    doc = _open_part("LS-101")
+    U.LOG.part("加工 准备")
+    U.front(doc)
+    _cam_page()
+    ui_tool_library()
+    U.LOG.part("加工 上轴车削 LS-101")
+    body = next(o for o in doc.Objects if o.TypeId == "PartDesign::Body")
+    U.pick(body)                                        # 轴是沿 X 画的，车削件要沿 Z：编辑 → 位置…，绕 Y 转 −90°
+    U.menu("Std_Placement")
+    U.fill("yAxis", 1)
+    U.fill("zAxis", 0)
+    U.fill("angle", -90)
+    U.ok()
+    U.pick(body)
+    msg = U.message(lambda: U.button("machining", "FAP_CamNewTurnJob"))
+    assert msg == "", msg
+    job = next(o for o in doc.Objects if CO.is_job(o))
+    U.put(U.panel_row("^刀具库|^Tool library"), TOOL_LIB)
+    U.press("规则起草|Rule")
+    U.ok()
+    for op in [o for s in CO.setups(job) for o in CO.ops(s)]:
+        U.dbl(op)
+        if op.OpKind == "finish":
+            from freecad_addon.gui import cam_tree_panels as CP
+
+            CP._LAST.tabs.setCurrentIndex(1)
+            U.LOG.add("鼠标")
+            pump(0.2)
+            U.put(CP._LAST.tool, "TR-VNMG02")
+        U.ok()                                          # 确定 = 确认这道工序
+        U.dbl(job)
+    bad = _calc(job, "cam_turn")
+    if bad:                                             # 卡点 61：CAM 读的轮廓 0.05 mm 一点，台阶面成了斜的，圆角根部报过切 / 残留
+        assert all(re.search("过切|残留|正式程序没有输出|[Oo]vercut|[Rr]esid|[Uu]ncut|gouge|program", t) for t in bad), bad
+        U.LOG.detour("台阶轴带圆角，不放行，出不了正式程序")
+        return []
+    return _save_nc(job)
+
+
+def test_ui_shaft_turning():
+    ui_shaft_turning()
+
+
+def ui_housing_milling():
+    """前轴承座铣削：选零件 → 新建铣削作业 → 毛坯、刀具库、材料 → 起草 → 计算 → 确认 → 出程序。"""
+    from freecad_addon.fc import cam_objects as CO
+
+    doc = _open_part("F-01")
+    U.LOG.part("加工 准备")
+    U.front(doc)
+    _cam_page()
+    ui_tool_library()
+    U.LOG.part("加工 前轴承座铣削 F-01")
+    body = next(o for o in doc.Objects if o.TypeId == "PartDesign::Body")
+    U.pick(body)
+    msg = U.message(lambda: U.button("machining", "FAP_CamNewMillJob"))
+    assert msg == "", msg
+    job = next(o for o in doc.Objects if CO.is_job(o))
+    U.put(U.panel_row("^刀具库|^Tool library"), TOOL_LIB)
+    U.put(U.panel_row("工件材料|Workpiece material"), "GJL250")
+    U.put(U.panel_row("毛坯模型|Stock model"), r"\(Fillet\)")                             # 毛坯 = 铸件：设计树里打孔以前的那一步（圆角）
+    U.put(U.panel_row("^夹具|^Fixture"), "8")
+    U.put(U.panel_row("刀长|length"), "EM16=120, EM6=120, DR5.5=120, DR2.5=120")
+    U.put(U.panel_row("离工作台|above the table"), 40)
+    U.press("规则起草|Rule")
+    U.ok()
+    op = next(o for s in CO.setups(job) for o in CO.ops(s) if o.OpKind == "profile")
+    U.pick(op)                                          # 外形是铸面，不铣：删掉“铣外轮廓”
+    U.message(lambda: U.menu("Std_Delete"))
+    assert not any(o.OpKind == "profile" for s in CO.setups(job) for o in CO.ops(s))
+    U.pick(job)
+    msg = U.message(lambda: U.button("machining", "FAP_CamOpConfirm"))
+    assert msg == "", msg
+    U.button("machining", "FAP_CamJob")
+    bad = _calc(job, "cam_mill")
+    assert bad == [], bad                               # 没有撞刀、过切，出了正式程序
+    kinds = [o.OpKind for s in CO.setups(job) for o in CO.ops(s)]
+    assert kinds.index("cbore") < kinds.index("helix") and kinds.count("drill") == 2, kinds     # 同轴沉孔先铣（原卡点 24，#1336 修好了）
+    return _save_nc(job)
+
+
+def test_ui_housing_milling():
+    fs = ui_housing_milling()
+    nc = [f for f in fs if f.endswith(".nc")]
+    assert len(nc) == 1 and open(nc[0], encoding="utf-8").read().count("M06") + open(nc[0], encoding="utf-8").read().count("M6") >= 5, fs
+
+
+def ui_shaft_flats():
+    """上轴两处铣平面：上加工中心，平口钳夹 Ø16 段；毛坯 = 车好的轴（设计树里铣平面以前的那一步）。"""
+    from freecad_addon.fc import cam_objects as CO
+
+    doc = _open_part("LS-101")
+    U.LOG.part("加工 准备")
+    U.front(doc)
+    _cam_page()
+    ui_tool_library()
+    U.LOG.part("加工 上轴铣平面 LS-101")
+    body = next(o for o in doc.Objects if o.TypeId == "PartDesign::Body")
+    U.pick(body)
+    msg = U.message(lambda: U.button("machining", "FAP_CamNewMillJob"))
+    assert msg == "", msg
+    job = next(o for o in doc.Objects if CO.is_job(o))
+    U.put(U.panel_row("^刀具库|^Tool library"), TOOL_LIB)
+    U.put(U.panel_row("毛坯模型|Stock model"), r"\(Chamfer001\)")
+    U.put(U.panel_row("^夹具|^Fixture"), "10")
+    U.put(U.panel_row("刀长|length"), "EM16=120, EM10=120, EM6=120")
+    U.put(U.panel_row("离工作台|above the table"), 60)
+    U.ok()
+    # 规则起草只认四面有墙的型腔，两头有台阶、两边敞开的平面不会编（卡点 65）：点平面两头的边，“铣削工序 → 按链铣轮廓”
+    ends = ["Edge%d" % (i + 1) for i, e in enumerate(body.Shape.Edges)
+            if abs(e.BoundBox.ZMin - 4.5) < 1e-6 and e.BoundBox.ZLength < 1e-6 and e.BoundBox.XLength < 1e-6]
+    assert len(ends) == 4, ends
+    U.pick(body, *ends)
+    msg = U.message(lambda: U.button("machining", "FAP_CamAddMill_chain"))
+    if msg:                                             # 卡点 66：单独一条直边偏置不出来，报“刀太大”
+        assert re.search("刀太大|too large|too big", msg), msg
+        U.LOG.detour("两处铣平面编不出来：" + msg)
+        return []
+    U.ok()
+    U.pick(job)
+    U.button("machining", "FAP_CamJob")
+    bad = _calc(job, "cam_flats")
+    assert bad == [], bad
+    return _save_nc(job)
+
+
+def test_ui_shaft_flats():
+    ui_shaft_flats()

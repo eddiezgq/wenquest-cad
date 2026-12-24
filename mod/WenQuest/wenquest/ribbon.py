@@ -6,6 +6,8 @@
 
 import FreeCAD
 import FreeCADGui as Gui
+import os
+
 from PySide import QtCore, QtGui
 
 try:
@@ -83,14 +85,19 @@ def borrowed_icon(name):
     except Exception:
         pm = ""
     for cand in (pm if pm and os.path.isfile(pm) else None, ":/icons/{}.svg".format(pm) if pm else None,
-                 ":/icons/{}.svg".format(name)):
+                 ":/icons/{}.svg".format(name), os.path.join(ICONS, name + ".svg")):
         if cand and QtCore.QFile.exists(cand):  # 资源路径（:/icons/…）也认
             return QtGui.QIcon(cand)
     return QtGui.QIcon()
 
 
 # ---------------------------------------------------------------- 按钮
-ICON_FROM = {"WQ_Eda": "Std_DlgMacroExecute", "WQ_Pcba": "Std_DlgMacroExecute", "WQ_BearingWeb": "Std_DlgMacroExecute",
+ICONS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Resources", "icons")
+ICON_FROM = {"FAP_CamNewTurnJob": "WQ_CamTurnJob", "FAP_CamNewMillJob": "WQ_CamMillJob", "FAP_CamJob": "WQ_CamJob",
+             "FAP_CamOpRegen": "WQ_CamRegen", "FAP_CamOpConfirm": "WQ_CamConfirm", "FAP_CamOpUp": "WQ_CamUp",
+             "FAP_CamOpDown": "WQ_CamDown", "FAP_CamReplay": "WQ_CamReplay", "FAP_CamTools": "WQ_CamTools",
+             "FAP_CamMachines": "WQ_CamMachine", "FAP_CamPosts": "WQ_CamPost", "FAP_CamCheck": "WQ_CamCheck",
+             "WQ_Eda": "Std_DlgMacroExecute", "WQ_Pcba": "Std_DlgMacroExecute", "WQ_BearingWeb": "Std_DlgMacroExecute",
              "WQ_BearingForm": "PartDesign_Revolution", "WQ_CamWeb": "Std_DlgMacroExecute",
              "WQ_CamModel": "Part_Cylinder",
              "WQ_ComponentPattern": "PartDesign_LinearPattern", "WQ_MirrorComponent": "PartDesign_Mirrored",
@@ -260,7 +267,8 @@ def _group_button(item, parent, big):
     b.setAutoRaise(True)
     b.setText(tr(zh, en))
     icon_src = next((a for a in acts if a.property("wq_command") == icon_cmd), acts[0])
-    b.setIcon(icon_src.icon())
+    ic = icon_src.icon()
+    b.setIcon(borrowed_icon(icon_cmd) if ic.isNull() else ic)  # 加工页的下拉：命令自己没图标
     b.setToolTip(tr(zh, en) + "<br>" + "<br>".join(a.text() for a in acts))
     if big:
         b.setToolButtonStyle(QtCore.Qt.ToolButtonTextUnderIcon)
@@ -420,8 +428,8 @@ class Ribbon(QtWidgets.QWidget):
         while self.tabs.count():
             self.tabs.removeTab(0)
         for key, zh, en, items in layout.PAGES[kind]:
-            if key == "sheetmetal" and not any(available(c) for c in layout.commands(items)):
-                continue  # 没带钣金插件：不显示这一页（先查再建页：建了不放进去的页会被回收，连累别的界面）
+            if key in ("sheetmetal", "machining") and not any(available(c) for c in layout.commands(items)):
+                continue  # 没带钣金插件、AI 工作台：不显示这一页（先查再建页：建了不放进去的页会被回收，连累别的界面）
             page = Page(key, items)
             if key == "ai" and not page.commands():
                 page = self._ai_placeholder()
