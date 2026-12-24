@@ -206,7 +206,7 @@ def install_alt_drag(view=None):
         mdi = Gui.getMainWindow().findChild(QtWidgets.QMdiArea)
         sub = mdi.activeSubWindow() if mdi else None
         root = sub.widget() if sub else Gui.getMainWindow()
-        cands = [w for w in root.findChildren(QtWidgets.QWidget)
+        cands = [w for w in root.findChildren(QtWidgets.QGraphicsView)
                  if w.metaObject().className() == "Gui::View3DInventorViewer"]
         if not cands:
             return None

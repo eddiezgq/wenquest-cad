@@ -171,7 +171,7 @@ def _viewport():
     from PySide import QtGui
 
     W = getattr(__import__("PySide", fromlist=["QtWidgets"]), "QtWidgets", QtGui)
-    vs = [w for w in Gui.getMainWindow().findChildren(W.QWidget)
+    vs = [w for w in Gui.getMainWindow().findChildren(W.QGraphicsView)
           if w.metaObject().className() == "Gui::View3DInventorViewer" and w.isVisible()]
     if not vs:
         return None

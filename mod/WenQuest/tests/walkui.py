@@ -352,7 +352,13 @@ class Sketch:
 
 def push(name, root=None):
     """点面板里叫 name 的按钮。"""
-    ws = visible(W().QAbstractButton, name, root)
+    for _i in range(16):                               # 面板可能还没出来（测试机忙）：最多等 8 秒，人也会等
+        ws = visible(W().QAbstractButton, name, root)
+        if ws:
+            break
+        pump(0.5)
+    if not ws:
+        shot("no_" + name)
     assert ws, "面板里没有按钮 " + name
     assert ws[0].isEnabled(), name + " 是灰的"
     QT().mouseClick(ws[0], core().Qt.LeftButton)

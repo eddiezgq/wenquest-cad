@@ -1280,6 +1280,9 @@ def ui_shaft_turning():
 
 
 def test_ui_shaft_turning():
+    from test_walk_ls_gui import _cam
+
+    _cam()                                               # 没带问渠CAM（推送检查的机器）就跳过
     ui_shaft_turning()
 
 
@@ -1322,6 +1325,9 @@ def ui_housing_milling():
 
 
 def test_ui_housing_milling():
+    from test_walk_ls_gui import _cam
+
+    _cam()                                               # 没带问渠CAM（推送检查的机器）就跳过
     fs = ui_housing_milling()
     nc = [f for f in fs if f.endswith(".nc")]
     assert len(nc) == 1 and open(nc[0], encoding="utf-8").read().count("M06") + open(nc[0], encoding="utf-8").read().count("M6") >= 5, fs
@@ -1367,6 +1373,9 @@ def ui_shaft_flats():
 
 
 def test_ui_shaft_flats():
+    from test_walk_ls_gui import _cam
+
+    _cam()                                               # 没带问渠CAM（推送检查的机器）就跳过
     ui_shaft_flats()
 
 

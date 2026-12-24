@@ -123,11 +123,16 @@ def title_text(fallback=True):
 
 
 def controls():
-    """主窗口里所有任务面板的按钮条（FreeCAD 的 TaskEditControl）。"""
+    """主窗口里所有任务面板的按钮条（FreeCAD 的 TaskEditControl）。
+
+    只找按钮盒再看它的上一级。不要 findChildren(QWidget)：那会给主窗口里每个控件都建一个 Python 对象，面板关掉后这些对象
+    还占着地址，新面板的控件正好落在同一地址时 PySide 认错类型（“QWidget 没有 addItems”），配合面板打不开，偶尔直接崩
+    （2026-12-24，细则-对标SW-29 卡点 74：连跑 24 遍坏 3 遍）。"""
     out = []
-    for w in Gui.getMainWindow().findChildren(QtWidgets.QWidget):
+    for box in Gui.getMainWindow().findChildren(QtWidgets.QDialogButtonBox):
         try:
-            if w.metaObject().className() == "Gui::TaskView::TaskEditControl":
+            w = box.parentWidget()
+            if w is not None and w.metaObject().className() == "Gui::TaskView::TaskEditControl":
                 out.append(w)
         except RuntimeError:
             pass
