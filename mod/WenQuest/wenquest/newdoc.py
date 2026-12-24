@@ -82,6 +82,7 @@ def new_drawing(template=None, doc=None):
     tmpl.Template = gbsheets.path(template or gbsheets.DEFAULT)
     doc.recompute()
     _gb_fields(tmpl)
+    _sheet_count(doc)
     try:
         page.ViewObject.show()
         _activate_page(page)
@@ -104,6 +105,16 @@ def _gb_fields(tmpl):
         if f in et and not et[f].strip().isdigit():
             et[f] = "1"
     tmpl.EditableTexts = et
+
+
+def _sheet_count(doc):
+    """加了一张图纸：前面几张“共 几 张”也跟着改（只改还等于原来张数的，手填成别的不动）。"""
+    ts = [o.Template for o in doc.Objects if o.TypeId == "TechDraw::DrawPage" and o.Template is not None]
+    for t in ts[:-1]:
+        et = dict(getattr(t, "EditableTexts", {}))
+        if et.get("sheet_count", "").strip() == str(len(ts) - 1):
+            et["sheet_count"] = str(len(ts))
+            t.EditableTexts = et
 
 
 def _activate_page(page):

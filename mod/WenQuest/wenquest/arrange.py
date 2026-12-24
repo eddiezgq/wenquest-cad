@@ -113,7 +113,7 @@ def _dim_box(dim, x, y):
     if dim.Type == "DistanceY":
         return x - v, y - h, x + v, y + h
     if dim.Type == "Distance":                    # 斜的：按外接框算
-        a, b = _dim_points(dim)
+        a, b = _ends(dim)
         t = math.atan2(b[1] - a[1], b[0] - a[0])
         c, s = abs(math.cos(t)), abs(math.sin(t))
         w, g = h * c + v * s, h * s + v * c
@@ -147,6 +147,42 @@ def _dim_points(dim):
             vs = view.getEdgeByIndex(i).Vertexes
             out += [(p.Point.x * k, p.Point.y * k) for p in (vs[0], vs[-1])]
     return out
+
+
+def _ends(dim):
+    """“距离”尺寸量的两个点：点到线取垂足，两条线取第一条的中点到第二条的垂足（智能尺寸选两条线就是这样）。"""
+    subs = _subs(dim)
+    p = _dim_points(dim)
+    if len(p) == 2:
+        return p
+    edges = [k for k, s in enumerate(subs) if s.startswith("Edge")]
+    if len(subs) == 2 and len(edges) == 1:             # 一点一线：点在前，线的两端在后（或反过来）
+        q, a, b = (p[2], p[0], p[1]) if edges[0] == 0 else p
+    else:
+        q, a, b = ((p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2), p[2], p[3]
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / max(dx * dx + dy * dy, 1e-12)
+    return [q, (a[0] + dx * t, a[1] + dy * t)]
+
+
+def _square(dims):
+    """智能尺寸标出来的横、竖距离记作“距离”（Distance），不进行列；量的方向正好水平或竖直的，改成水平 / 竖直距离，数值不变。"""
+    for d in dims:
+        if d.Type != "Distance":
+            continue
+        try:
+            (x0, y0), (x1, y1) = _ends(d)
+        except Exception:                              # 三维参照等别的情形：不动
+            continue
+        t = "DistanceX" if abs(y0 - y1) < 1e-4 < abs(x0 - x1) else "DistanceY" if abs(x0 - x1) < 1e-4 < abs(y0 - y1) else None
+        if t is None:
+            continue
+        old = float(d.getRawValue())
+        d.Type = t
+        d.recompute()
+        if abs(float(d.getRawValue()) - old) > 1e-6:
+            d.Type = "Distance"
+            d.recompute()
 
 
 def _svg_size(sym):
@@ -373,9 +409,8 @@ def _set(o, x, y):
 
 
 def _is_dia(dim):
-    """圆柱在侧视图里的直径：两条轮廓线之间，前面带 ⌀。"""
-    return dim.Type in ("DistanceX", "DistanceY") and (
-        dim.FormatSpec.startswith(("⌀", "Ø", "φ")) or all(s.startswith("Edge") for s in _subs(dim)))
+    """圆柱在侧视图里的直径：前面带 ⌀。没有 ⌀ 的，量两条线也只是长度（两个平面、两个台肩之间）。"""
+    return dim.Type in ("DistanceX", "DistanceY") and dim.FormatSpec.startswith(("⌀", "Ø", "φ"))
 
 
 def _dia_span(dim):
@@ -942,6 +977,9 @@ def arrange(page):
     views = [v for v in cosmetic._part_views(page) if v.Source and not v.isDerivedFrom("TechDraw::DrawViewSection")]
     views += [v for v in cosmetic._part_views(page) if v not in views and getattr(v, "Source", None)]
     views.sort(key=lambda v: bool(getattr(v, "WQSectionLetter", "")))
+    for v in views:
+        cosmetic._geometry_ready(v, 2.0)
+    _square([o for o in page.Views if o.TypeId == "TechDraw::DrawViewDimension" and o.References2D])
     for n in range(5):
         bad, lines = _once(page, views, n == 0)
         if not _spread(page, views, lines) and n:

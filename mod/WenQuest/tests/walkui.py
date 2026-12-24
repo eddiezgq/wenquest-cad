@@ -105,7 +105,14 @@ def _type(w, value):
         pump(0.1)
     w.setFocus()
     edit.selectAll() if hasattr(edit, "selectAll") else None
-    q.keyClicks(edit, str(value))
+    if str(value).isascii():
+        q.keyClicks(edit, str(value))
+    else:                                             # 汉字：和输入法一样，一次上屏
+        from PySide import QtGui
+
+        e = QtGui.QInputMethodEvent()
+        e.setCommitString(str(value))
+        W().QApplication.sendEvent(edit, e)
     q.keyClick(edit, core().Qt.Key_Tab)
     pump(0.25)
     LOG.add("填数")
@@ -155,8 +162,22 @@ def check(name, on=True, root=None):
     assert ws[0].isChecked() == on, name
 
 
+MESSAGES = []
+
+
+def _surprise():
+    """点“确定”以后跳出提示框：记下写了什么，关掉，免得测试卡死。"""
+    w = W().QApplication.activeModalWidget()
+    if isinstance(w, W().QMessageBox):
+        MESSAGES.append(w.text())
+        print("MESSAGE", w.windowTitle(), "|", w.text(), flush=True)
+        shot("message")
+        w.accept()
+
+
 def ok(root=None):
     """点看得见的“确定”。"""
+    core().QTimer.singleShot(1500, _surprise)
     B = W().QDialogButtonBox
     for b in visible(W().QPushButton, "WQ_TaskOK", root):
         if b.isEnabled():
@@ -373,3 +394,194 @@ def dump(root=None):
         if w.objectName() and isinstance(w, (W().QAbstractSpinBox, W().QComboBox, W().QAbstractButton, W().QLineEdit)):
             v = w.text() if hasattr(w, "text") else w.currentText() if hasattr(w, "currentText") else ""
             print("W", type(w).__name__, w.metaObject().className(), w.objectName(), repr(v), w.isEnabled(), flush=True)
+
+
+def front(doc):
+    """点文件的标签页，把它的三维窗口切到最前面。"""
+    import FreeCAD
+    import FreeCADGui as Gui
+
+    FreeCAD.setActiveDocument(doc.Name)
+    mdi = Gui.getMainWindow().findChild(W().QMdiArea)
+    for sub in mdi.subWindowList():
+        w = sub.widget()
+        if w is not None and w.metaObject().className() == "Gui::View3DInventor" and sub.windowTitle().startswith(doc.Label):
+            mdi.setActiveSubWindow(sub)
+            pump(0.5)
+            LOG.add("鼠标")
+            return
+    raise AssertionError("没有 {} 的三维窗口：{}".format(doc.Label, [s.windowTitle() for s in mdi.subWindowList()]))
+
+
+def dialog(name=None, title=None):
+    """问渠的非模态对话框（按名字或标题里的字找）。"""
+    import re as _re
+
+    for w in W().QApplication.topLevelWidgets():
+        if w.isVisible() and isinstance(w, W().QDialog) and (name is None or w.objectName() == name) and (
+                title is None or _re.search(title, w.windowTitle())):
+            return w
+    raise AssertionError((name, title, [(w.objectName(), w.windowTitle()) for w in W().QApplication.topLevelWidgets() if w.isVisible()]))
+
+
+def form(dlg):
+    """问渠对话框里从上到下的输入控件（表单排法）。"""
+    f = dlg.findChild(W().QFormLayout) or dlg.layout()
+    out = []
+    for i in range(f.rowCount()):
+        it = f.itemAt(i, W().QFormLayout.FieldRole) or f.itemAt(i, W().QFormLayout.SpanningRole)
+        w = it.widget() if it else None
+        if isinstance(w, (W().QLineEdit, W().QAbstractSpinBox, W().QComboBox, W().QCheckBox)):
+            out.append(w)
+    return out
+
+
+def put(w, value):
+    """往对话框的一个控件里填：输入框打字，下拉框选，勾选框点。"""
+    import re as _re
+
+    if isinstance(w, W().QCheckBox):
+        if w.isChecked() != value:
+            QT().mouseClick(w, core().Qt.LeftButton, core().Qt.NoModifier, core().QPoint(8, w.height() // 2))
+            LOG.add("选择")
+            pump(0.2)
+        assert w.isChecked() == value
+    elif isinstance(w, W().QComboBox):
+        i = next((k for k in range(w.count()) if w.itemText(k) == value), None)
+        if i is None and not w.isEditable():
+            i = next((k for k in range(w.count()) if _re.search(value, w.itemText(k))), None)
+        if i is None:
+            assert w.isEditable(), (value, [w.itemText(k) for k in range(w.count())])
+            _type(w.lineEdit(), value)
+        else:
+            w.setCurrentIndex(i)
+            w.activated.emit(i)
+            LOG.add("选择")
+            pump(0.2)
+    else:
+        _type(w, value)
+
+
+def none():
+    """在空白处点一下，什么都不选。"""
+    import FreeCADGui as Gui
+
+    Gui.Selection.clearSelection()
+    LOG.add("鼠标")
+    pump(0.3)
+
+
+def key(name):
+    """在当前窗口按一个键。"""
+    import FreeCADGui as Gui
+
+    mw = Gui.getMainWindow()
+    W().QApplication.setActiveWindow(mw)
+    w = mw.findChild(W().QMdiArea).activeSubWindow().widget()
+    w = w.findChild(W().QGraphicsView) or w
+    w.setFocus()
+    QT().keyClick(w, getattr(core().Qt, "Key_" + name))
+    LOG.add("按钮")
+    pump(0.6)
+
+
+def sheet_view():
+    import FreeCADGui as Gui
+
+    w = Gui.getMainWindow().findChild(W().QMdiArea).activeSubWindow().widget()
+    return w.findChild(W().QGraphicsView) or w
+
+
+def sheet_click(x, y):
+    """在图纸上点一下。x、y 是图纸坐标（mm，左下角起）。看不见就先挪过去（滚动，不计步）。"""
+    g = sheet_view()
+    p = core().QPointF(x * 10.0, -y * 10.0)                # TechDraw 的场景：1 mm = 10
+    g.centerOn(p)
+    pump(0.2)
+    q = g.mapFromScene(p)
+    vp = g.viewport()
+    for k in (12, 6, 0):                                    # 鼠标移过去，尺寸跟着走
+        QT().mouseMove(vp, core().QPoint(q.x() + k, q.y() + k))
+        pump(0.2)
+    if os.environ.get("WQ_UI_DEBUG"):
+        print("SHEET", (x, y), q, vp.rect(), flush=True)
+        shot("sheet_click")
+    QT().mouseClick(vp, core().Qt.LeftButton, core().Qt.NoModifier, q)
+    LOG.add("鼠标")
+    pump(0.5)
+
+
+def material(name):
+    """材料面板：点开材料树，找到 name 点一下。"""
+    mw = next(w for w in visible(W().QWidget) if "MaterialTree" in w.metaObject().className())
+    b = [w for w in mw.findChildren(W().QPushButton) if w.isVisible()][0]
+    QT().mouseClick(b, core().Qt.LeftButton)
+    LOG.add("按钮")
+    pump(0.6)
+    t = mw.findChild(W().QTreeView)
+    m = t.model()
+
+    def walk(parent):
+        for r in range(m.rowCount(parent)):
+            i = m.index(r, 0, parent)
+            if m.data(i) == name and not m.hasChildren(i):
+                return i
+            j = walk(i)
+            if j is not None:
+                return j
+        return None
+
+    i = walk(core().QModelIndex())
+    assert i is not None, "材料树里没有 " + name
+    p, n = i.parent(), 0
+    while p.isValid():
+        if not t.isExpanded(p):
+            t.expand(p)
+            n += 1
+        p = p.parent()
+    LOG.add("鼠标", n)
+    t.scrollTo(i)
+    pump(0.3)
+    QT().mouseClick(t.viewport(), core().Qt.LeftButton, core().Qt.NoModifier, t.visualRect(i).center())
+    LOG.add("选择")
+    pump(0.5)
+
+
+def apply_():
+    """点面板上的“应用”（Apply）。"""
+    B = W().QDialogButtonBox
+    for bb in visible(B):
+        b = bb.button(B.Apply)
+        if b is not None and b.isVisible():
+            assert b.isEnabled()
+            QT().mouseClick(b, core().Qt.LeftButton)
+            LOG.add("确定")
+            pump(0.5)
+            return
+    raise AssertionError("没有“应用”")
+
+
+def until(cond, seconds, what):
+    """等后台算完（界面照常刷新）。"""
+    import time
+
+    t = time.time()
+    while time.time() - t < seconds:
+        pump(0.5)
+        if cond():
+            return time.time() - t
+    raise AssertionError("等了 {} 秒，{} 还没好".format(seconds, what))
+
+
+def close_panel():
+    """关掉只看结果、没有“确定”的面板（点它的关闭 / 取消）。"""
+    B = W().QDialogButtonBox
+    for bb in visible(B):
+        for k in (B.Close, B.Cancel):
+            b = bb.button(k)
+            if b is not None and b.isVisible():
+                QT().mouseClick(b, core().Qt.LeftButton)
+                LOG.add("确定")
+                pump(0.5)
+                return
+    raise AssertionError("没有“关闭”")

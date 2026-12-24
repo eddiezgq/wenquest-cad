@@ -3,6 +3,7 @@
 尺寸和 test_walk_ls_gui.py 同一套（《机械设计》33.11、《缝纫机设计与制造》），那边是程序调接口做的，这边每一步点按钮、
 点鼠标、填输入框；做出来的体积两边要一样。步数记在 walkui.LOG。"""
 
+import json
 import math
 import os
 
@@ -653,3 +654,438 @@ def _at(a, b, want):
 def test_ui_assembly():
     pytest.importorskip("FastenersCmd")                 # GB/T 78 要紧固件插件；推送检查的机器没装，服务器实测有
     ui_mates(*ui_assembly())
+
+
+# ---------------------------------------------------------------- 第 3 步：工程图
+def _open_part(name):
+    """打开上一步存的零件（文件没有就先从界面做一个）。"""
+    import FreeCAD
+
+    path = os.path.join(UI_DIR, name + ".FCStd")
+    if not os.path.isfile(path):
+        q = new_doc(name)
+        {"F-01": ui_housing, "LS-101": ui_shaft, "LS-102": ui_crank, "N-02": ui_rod}[name](q)
+        _keep(q, name)
+        FreeCAD.closeDocument(q.Name)
+    doc = FreeCAD.openDocument(path)
+    pump(0.8)
+    return doc
+
+
+def _props(body, **kv):
+    """自定义属性：零件号、名称、材料。"""
+    U.pick(body)
+    U.button("features", "WQ_CustomProperties")
+    d = U.dialog(title="自定义属性|Custom Prop")
+    f = U.form(d)
+    for i, k in ((0, "number"), (1, "name"), (6, "material")):
+        if k in kv:
+            U.put(f[i], kv[k])
+    U.ok(d)
+
+
+def _sheet():
+    """文件 → 新建 → 工程图 → 确定（缺省国标 A3 横放）。"""
+    from wenquest import drawing, newdoc
+
+    dlg = newdoc.NewCommand().Activated()
+    U.LOG.add("按钮")
+    pump(0.4)
+    U.push("new_drawing", dlg)
+    U.ok(dlg)
+    pump(1.2)
+    return drawing.active_page()
+
+
+def _dlg(cmd, *vals, page="annotate"):
+    """点按钮 → 问渠对话框里从上到下填（None 不动）→ 确定。"""
+    U.button(page, cmd)
+    d = next(w for w in U.W().QApplication.topLevelWidgets()
+                                                if w.isVisible() and isinstance(w, U.W().QDialog))
+    for w, v in zip(U.form(d), vals):
+        if v is not None:
+            U.put(w, v)
+    U.ok(d)
+
+
+def _smart(page, view, subs, dx, dy, want, turn=0):
+    """选边、点 → 智能尺寸 →（按 M 换一种量法）→ 在离视图中心 (dx, dy) 的地方点一下放下。"""
+    n = {o.Name for o in page.Views}
+    U.pick(view, *subs)
+    U.button("annotate", "TechDraw_Dimension")
+    for _k in range(turn):
+        U.key("M")
+    U.shot("smart")
+    U.sheet_click(float(view.X) + dx, float(view.Y) + dy)
+    U.key("Escape")
+    new = [o for o in page.Views if o.Name not in n and o.TypeId == "TechDraw::DrawViewDimension"]
+    assert len(new) == 1 and abs(float(new[0].getRawValue()) - want) < 1e-6, want
+    return new[0]
+
+
+def ui_shaft_drawing():
+    from test_walk_ls_gui import _edge_where, _vertex_low
+    from wenquest import arrange
+
+    doc = _open_part("LS-101")
+    U.LOG.part("工程图 上轴 LS-101")
+    U.front(doc)
+    body = next(o for o in doc.Objects if o.TypeId == "PartDesign::Body")
+    _props(body, number="LS-101", name="上轴", material="45")
+    page = _sheet()
+    U.pick(body)
+    U.button("layout", "TechDraw_View")
+    U.ok()
+    v = page.Views[0]
+    U.button("annotate", "WQ_ModelItems")
+    pump(0.6)
+    def dims():
+        return [o for o in page.Views if o.TypeId == "TechDraw::DrawViewDimension"]
+
+    U.button("annotate", "WQ_AxisLines")
+
+    def edge(d, up):
+        return next(x for x in d.References2D[0][1] if (v.getEdgeByIndex(int(x[4:])).BoundBox.Center.y > 0) == up)
+
+    dia = sorted((d for d in dims() if arrange._is_dia(d)),
+                 key=lambda d: v.getEdgeByIndex(int(d.References2D[0][1][0][4:])).BoundBox.Center.x)
+    assert [round(float(d.getRawValue())) for d in dia] == [10, 12, 16, 12, 10]
+    top = {k: edge(dia[i], True) for k, i in (("brg1", 1), ("brg2", 3), ("pulley", 4))}
+    bot = {k: edge(dia[i], False) for k, i in (("brg1", 1), ("brg2", 3))}
+    U.pick(dia[1])
+    U.pick(dia[3], add=True)
+    _dlg("WQ_FitTolerance", "j5")
+    U.pick(dia[4])
+    _dlg("WQ_FitTolerance", "h6")
+    # 曲柄座的 Ø10 标到断面上：主视图上的这个删掉
+    U.pick(dia[0])
+    U.key("Delete")
+    # 两处平面离左端的位置：模型项目没放上，用智能尺寸补
+    for x in (2.0, 270.0):
+        _smart(page, v, (_wall(v, 0.0), _wall(v, x)), 40, 30, x)
+    U.pick(v)
+    _dlg("WQ_RemovedSection", None, "11", "2:1", page="layout")
+    pump(0.8)
+    cut = [o for o in page.Views if o.isDerivedFrom("TechDraw::DrawViewPart") and o != v][-1]
+    flat = _edge_where(cut, lambda e: e.Curve.TypeId == "Part::GeomLine" and e.Length > 3)
+    arc = _edge_where(cut, lambda e: "Circle" in e.Curve.TypeId and e.Curve.Radius > 4.9)
+    low = _vertex_low(cut, 0.0)
+    _smart(page, cut, (flat, low), -30, 0, 9.5)
+    _smart(page, cut, (arc,), 32, -20, 10.0, turn=1)
+    U.pick(dims()[-1])
+    _dlg("WQ_FitTolerance", "h6")
+    for k, c in (("brg1", "A"), ("brg2", "B")):
+        U.pick(v, bot[k])
+        _dlg("WQ_Datum", c)
+    for k in ("brg1", "brg2"):
+        U.pick(v, top[k])
+        _dlg("WQ_GeomTolerance", "圆柱度|Cylindricity", "0.003")
+    half = 148.5
+    for x0 in (32.0 - half, 247.0 - half):
+        sh = _edge_where(v, lambda e, x0=x0: abs(e.Vertexes[0].Point.x - x0) < 1e-6 and abs(e.Vertexes[-1].Point.x - x0) < 1e-6
+                         and max(e.Vertexes[0].Point.y, e.Vertexes[-1].Point.y) > 7.9)
+        U.pick(v, sh)
+        _dlg("WQ_GeomTolerance", "^圆跳动|^Circular", "0.008", None, None, "A-B")
+    for view, sub, ra in ((v, top["brg1"], "0.8"), (v, top["brg2"], "0.8"), (v, top["pulley"], "1.6"), (cut, arc, "1.6")):
+        U.pick(view, sub)
+        _dlg("WQ_Roughness", ra)
+    U.none()
+    _dlg("WQ_Roughness", "3.2")
+    U.button("annotate", "WQ_TechReq")
+    d = U.dialog("WQ_TechReqDialog")
+    boxes, texts = d.findChildren(U.W().QCheckBox), d.findChildren(U.W().QLineEdit)
+    for i, on, text in ((2, True, "未注倒角 C0.5（轴颈前缘 C0.3）。"), (3, True, None), (5, True, None)):
+        U.put(boxes[i], on)
+        if text:
+            U.put(texts[i], text)
+    U.shot("techreq")
+    U.ok(d)
+    U.button("annotate", "WQ_ArrangeDims")
+    pump(1.0)
+    assert arrange.overlaps(page) == [], arrange.overlaps(page)
+    got = sorted(round(float(d.getRawValue()), 3) for d in dims())
+    assert got == sorted([297, 22, 10, 10, 40, 12, 16, 12, 10, 18, 20, 2, 270, 9.5, 10]), got
+    lim = sorted((float(d.OverTolerance), float(d.UnderTolerance)) for d in dims() if "j5" in d.FormatSpec or "h6" in d.FormatSpec)
+    assert lim == [(0.0, -0.009), (0.0, -0.009), (0.005, -0.003), (0.005, -0.003)], lim
+    tags = [json.loads(o.WQGeomTol)["data"] for o in page.Views if "WQGeomTol" in o.PropertiesList]
+    assert sum("A-B" in str(t) for t in tags) == 2, tags                # 公共基准写得全
+    et = page.Template.EditableTexts
+    assert (et["title"], et.get("drawing_number")) == ("上轴", "LS-101"), et
+    U.shot("sheet")
+    import TechDrawGui
+
+    TechDrawGui.exportPageAsPdf(page, os.path.join(UI_DIR, "LS-101_上轴.pdf"))
+    _keep(doc, "LS-101_drawing")
+    return page
+
+
+def _wall(view, x):
+    """主视图上离左端 x 的竖线（最靠上的一条）。"""
+    from test_walk_ls_gui import _edge_or_none
+
+    for _k in range(20):                                # 视图在后台重算，等它算完
+        if _edge_or_none(view, 0) is not None:
+            break
+        pump(0.3)
+    out, i = [], 0
+    while True:
+        e = _edge_or_none(view, i)
+        if e is None:
+            break
+        a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
+        if abs((a - b).Length - e.Length) < 1e-6 and abs(a.x - b.x) < 1e-6 and abs(a.y - b.y) > 1e-3:
+            out.append((a.x, max(a.y, b.y), "Edge%d" % i))
+        i += 1
+    x0 = min(q[0] for q in out)
+    ok = [(q[1], q[2]) for q in out if abs(q[0] - x0 - x) < 1e-3]
+    assert ok, (x, [round(q[0] - x0, 3) for q in out])
+    return max(ok)[1]
+
+
+def test_ui_shaft_drawing():
+    ui_shaft_drawing()
+
+
+def _ink(view):
+    """视图里的图线（图纸坐标的线段）。"""
+    from test_walk_ls_gui import _edge_or_none
+
+    from wenquest import arrange, gdt
+
+    k, (vx, vy) = arrange._k(view), gdt._view_xy(view)
+    out, i = [], 0
+    while True:
+        e = _edge_or_none(view, i)
+        if e is None:
+            return out
+        a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
+        out.append(((a.x * k + vx, a.y * k + vy), (b.x * k + vx, b.y * k + vy)))
+        i += 1
+
+
+def ui_assembly_drawing():
+    import FreeCAD
+    import TechDrawGui
+
+    from wenquest import arrange, bom
+
+    names = {"F-01": "机壳（前轴承座局部）", "LS-101": "上轴", "LS-102": "曲柄盘", "N-02": "针杆连杆", "NeedleBar": "针杆"}
+    code = {"NeedleBar": "N-01"}
+    parts = {k: FreeCAD.openDocument(os.path.join(UI_DIR, k + ".FCStd")) for k in names}
+    doc = FreeCAD.openDocument(os.path.join(UI_DIR, "LS-100.FCStd"))
+    pump(1.0)
+    U.LOG.part("工程图 装配 LS-100（两张）")
+    for k, d in parts.items():
+        U.front(d)
+        body = next((o for o in d.Objects if o.TypeId == "PartDesign::Body"), None) or next(o for o in d.Objects if hasattr(o, "Shape"))
+        _props(body, number=code.get(k, k), name=names[k], **({"material": "45"} if k != "F-01" else {"material": "HT200"}))
+    U.front(doc)
+    asm = next(o for o in doc.Objects if o.TypeId == "Assembly::AssemblyObject")
+    U.pick(asm)
+    U.button("assembly", "WQ_CustomProperties")
+    d = U.dialog(title="自定义属性|Custom Prop")
+    f = U.form(d)
+    U.put(f[0], "LS-100")
+    U.put(f[1], "上轴部件")
+    U.ok(d)
+    page = _sheet()
+    U.pick(asm)
+    U.button("layout", "TechDraw_View")
+    for b in ("butLeftRotate", "butCCWRotate", "butTopRotate", "butTopRotate"):
+        U.push(b)
+    U.ok()
+    v = page.Views[0]
+    pump(1.0)
+    U.button("annotate", "WQ_BOM")
+    pump(1.5)
+    rows = bom.rows_of(asm, bom.saved_order(page))
+    got = sorted((r["code"], r["name"], r["qty"], r["material"]) for r in rows)
+    assert got == sorted([("F-01", names["F-01"], 1, "HT200"), ("LS-101", "上轴", 1, "45"), ("LS-102", "曲柄盘", 1, "45"),
+                          ("N-02", "针杆连杆", 1, "45"), ("N-01", "针杆", 1, "45"), ("GB/T 276-2013", "深沟球轴承 6201", 2, ""),
+                          ("GB/T 78-2007", "内六角锥端紧定螺钉 M4×16", 1, "")]), got
+    # 机壳重量按做好时的体积（沉孔都在）：重新打开、重算以后不能变
+    kg = next(r["unit"] for r in rows if r["code"] == "F-01")
+    assert abs(float(kg) - 46596.678 * 7.2e-6) < 2e-4, kg
+    balloons = [o for o in page.Views if o.TypeId == "TechDraw::DrawViewBalloon"]
+    assert sorted(int(b.Text) for b in balloons) == list(range(1, 8))
+    et = page.Template.EditableTexts
+    assert (et["title"], et.get("drawing_number")) == ("上轴部件", "LS-100"), et
+    assert arrange.overlaps(page) == []
+    table = [b for o, b in arrange.text_boxes(page) if o == bom.bom_symbol(page)]
+    U.shot("asmsheet")
+    assert table and not any(arrange._through(q, b) for b in table for q in _ink(v)), "视图压在明细表上"
+    # 第二张：全剖
+    page2 = _sheet()
+    assert page2 != page
+    U.pick(asm)
+    U.button("layout", "TechDraw_View")
+    for b in ("butLeftRotate", "butCCWRotate", "butTopRotate", "butTopRotate"):
+        U.push(b)
+    U.choose("cmbScaleType", "Custom|自定义")
+    U.fill("sbScaleDen", 2)
+    U.ok()
+    v2 = page2.Views[0]
+    pump(1.0)
+    U.pick(v2)
+    U.button("layout", "WQ_AsmSection")
+    U.shot("asmsec")
+    d = U.dialog("WQ_AsmSectionDialog")
+    lw = d.findChild(U.W().QListWidget)
+    whole = {lw.item(i).text() for i in range(lw.count()) if lw.item(i).checkState() == U.core().Qt.Checked}
+    assert any("上轴" in t for t in whole) and any("GB/T 78" in t for t in whole) and not any("机壳" in t or "6201" in t for t in whole), whole
+    U.ok(d)
+    pump(2.0)
+    assert arrange.overlaps(page2) == []
+    n = [page.Template.EditableTexts.get(k) for k in ("sheet_count", "sheet_number")]
+    print("SHEETS", n, [page2.Template.EditableTexts.get(k) for k in ("sheet_count", "sheet_number")], flush=True)
+    for q, name in ((page, "LS-100_上轴部件"), (page2, "LS-100_上轴部件_全剖")):
+        TechDrawGui.exportPageAsPdf(q, os.path.join(UI_DIR, name + ".pdf"))
+    _keep(doc, "LS-100_drawing")
+
+
+def test_ui_assembly_drawing():
+    pytest.importorskip("FastenersCmd")
+    if not os.path.isfile(os.path.join(UI_DIR, "LS-100.FCStd")):
+        ui_mates(*ui_assembly())
+        close_all()
+    ui_assembly_drawing()
+
+
+# ---------------------------------------------------------------- 第 4 步：上轴有限元
+def ui_shaft_fea():
+    """上轴的静力和模态，全从“仿真”页做。返回算出来的数。"""
+    import FreeCADGui
+
+    from test_walk_ls_gui import X_BRG_MID
+
+    doc = _open_part("LS-101")
+    U.LOG.part("有限元 上轴静力")
+    U.front(doc)
+    body = next(o for o in doc.Objects if o.TypeId == "PartDesign::Body")
+    U.button("simulation", "FEM_Analysis")
+    U.button("simulation", "FEM_MaterialSolid")
+    U.material("45")
+    U.shot("fem_mat")
+    U.ok()
+
+    def seat(x, r):
+        return _face(body.Shape, lambda f: f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - r) < 1e-6
+                     and f.BoundBox.XMin < x < f.BoundBox.XMax)
+
+    U.pick(body, *[seat(x, 6) for x in X_BRG_MID])
+    U.button("simulation", "WQ_BearingSupport")
+    U.shot("fem_brg")
+    U.ok(U.dialog("WQ_BearingSupportDialog"))
+    pump(1)
+    U.none()
+    U.button("simulation", "FEM_ConstraintForce")
+    U.push("btnAdd")
+    U.pick(body, seat(11, 5))
+    U.push("btnAdd")
+    f = next(o for o in doc.Objects if o.TypeId == "Fem::ConstraintForce" and o.Name != "ShaftConstraintForce")
+    U.pick(body, next("Face%d" % (i + 1) for i, q in enumerate(body.Shape.Faces) if q.Surface.TypeId == "Part::GeomPlane"
+                      and abs(q.CenterOfMass.z - 4.5) < 1e-6 and q.CenterOfMass.x < 30))
+    U.push("buttonDirection")
+    pump(0.5)
+    U.fill("spinForce", "424.17")
+    U.shot("fem_force")
+    U.ok()
+    copy = next(o for o in doc.Objects if getattr(o, "WQType", "") == "WQFemCopy")
+    U.pick(copy)
+    U.button("simulation", "FEM_MeshGmshFromShape")
+    U.fill("qsb_max_size", 2)
+    m = next(o for o in doc.Objects if hasattr(o, "FemMesh"))
+    U.apply_()
+    t = U.until(lambda: m.FemMesh.NodeCount > 0, 180, "网格")
+    pump(1.0)
+    U.shot("fem_meshed")
+    U.ok()
+    U.button("simulation", "FEM_SolverCalculiX")
+    sol = next(o for o in doc.Objects if o.isDerivedFrom("Fem::FemSolverObject"))
+    U.pick(sol)
+    U.button("simulation", "FEM_SolverRun")
+    res = lambda: [o for o in doc.Objects if o.isDerivedFrom("Fem::FemResultObject")]
+    t = U.until(res, 400, "求解")
+    pump(2.0)
+    pipe = next(o for o in doc.Objects if o.TypeId == "Fem::FemPostPipeline")
+    shape = m.Shape
+    U.shot("fem_solved")
+    out = {"view": (pipe.ViewObject.Field, pipe.ViewObject.Visibility, m.ViewObject.Visibility, shape.ViewObject.Visibility)}
+    out.update({"nodes": m.FemMesh.NodeCount, "force": f.Force.getValueAs("N").Value, "mat": dict(next(
+        o for o in doc.Objects if o.isDerivedFrom("App::MaterialObject")).Material)})
+    r = res()[0]
+    U.pick(r)
+    U.button("simulation", "FEM_ResultShow")
+    U.check("rb_vm_stress")
+    pump(1)
+    U.shot("fem_result")
+    out["panel"] = [w.text() for w in (U.visible(U.W().QWidget, n)[0] for n in ("le_min", "le_max"))]
+    out["vm"] = max(r.vonMises)
+    out["open"] = (pipe.ViewObject.Visibility, m.ViewObject.Visibility, r.Mesh.ViewObject.Visibility)
+    nodes = r.Mesh.FemMesh.Nodes
+    sxx = dict(zip(r.NodeNumbers, r.NodeStressXX))
+    mean = lambda v: sum(v) / len(v)
+    side = lambda s: mean([sxx[n] for n, p in nodes.items() if abs(p.x - 60) < 1.0 and s * p.z > 7.95])
+    out["sigma"] = abs(side(1) - side(-1)) / 2
+    out["check"] = [o.Text for o in doc.Objects if o.Name.startswith("WQLoadCheck")]
+    U.close_panel()
+
+    U.LOG.part("有限元 上轴模态")
+    FreeCADGui.ActiveDocument.setEdit(sol.Name)      # 模型树里双击求解器
+    U.LOG.add("选择")
+    pump(1)
+    U.check("rb_frequency_analysis")
+    U.shot("fem_modal")
+    U.close_panel()
+    U.pick(sol)
+    U.button("simulation", "FEM_SolverRun")
+    modes = lambda: [o for o in res() if getattr(o, "EigenmodeFrequency", 0) > 0]
+    U.until(modes, 400, "模态")
+    pump(2.0)
+    out["freq"] = sorted(o.EigenmodeFrequency for o in modes())
+    first = min(modes(), key=lambda o: o.EigenmodeFrequency)
+    U.pick(first)
+    U.button("simulation", "FEM_ResultShow")
+    U.check("rb_abs_displacement")
+    U.check("cb_show_displacement")
+    pump(1)
+    U.shot("fem_mode1")
+    out["labels"] = [(o.Name, o.Label) for o in modes()]
+    U.close_panel()
+    return out
+
+
+def _in(text, unit):
+    import FreeCAD
+
+    return FreeCAD.Units.Quantity(text).getValueAs(unit).Value
+
+
+def test_ui_shaft_fea():
+    from test_walk_ls_gui import _ccx_path
+
+    if _ccx_path() is None:
+        pytest.skip("没有 CalculiX（ccx）")
+    from test_walk_ls_gui import F_CRANK, SEGS, X_BRG_MID, beam_freqs
+
+    out = ui_shaft_fea()
+    m = out["mat"]
+    print("UI FEA", {k: v for k, v in out.items() if k != "mat"}, flush=True)
+    assert abs(out["force"] - 424.17) < 1e-6                              # 填的是牛顿（femunits）
+    # 静力：曲柄座受力、两轴承铰支，x = 60 处表面弯曲应力 M/W
+    xa, xb = X_BRG_MID
+    xc = 11.0
+    RA = -F_CRANK - (-F_CRANK * (xc - xa) / (xb - xa))
+    hand = abs(F_CRANK * (60 - xc) + RA * (60 - xa)) * 32 / (math.pi * 16 ** 3)
+    print("UI FEA sigma(60) %.3f MPa, hand %.3f MPa, %.2f %%" % (out["sigma"], hand, (out["sigma"] / hand - 1) * 100), flush=True)
+    assert abs(out["sigma"] / hand - 1) <= 0.05
+    assert "不平衡" not in out["check"][0] and "NOT" not in out["check"][0]
+    # 视图里显示的就是结果：算完是等效应力云图；开着结果面板时不留另一套色标（femview）
+    assert out["view"] == ("von Mises Stress", True, False, False), out["view"]
+    assert out["open"] == (False, False, True), out["open"]
+    assert abs(float(out["panel"][1].split()[0]) - out["vm"]) < 0.01 and "MPa" in out["panel"][1], (out["panel"], out["vm"])
+    # 模态：一阶频率对阶梯梁
+    q = _in
+    fb = beam_freqs(SEGS, X_BRG_MID, q(m["YoungsModulus"], "MPa"), q(m["Density"], "kg/mm^3") * 1e-3)
+    print("UI FEA f1 %.1f Hz, beam %.1f Hz, %.2f %%" % (out["freq"][0], fb[0], (out["freq"][0] / fb[0] - 1) * 100), flush=True)
+    assert abs(out["freq"][0] / fb[0] - 1) <= 0.05

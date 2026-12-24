@@ -151,6 +151,7 @@ def setup():
 
         # GB 柱头孔表写进用户数据目录，孔特征“沉孔类型”里能选（细则-对标SW-4 第 6 步）。
         # 要读 FreeCAD 的螺纹规格表（建一个临时文档），等主窗口起来以后再做。
+        holes.seed()  # 先放好现成的一份：打开文件可能比下面这句早（细则-对标SW-29）
         QtCore.QTimer.singleShot(1500, holes.install_quietly)
         from . import tree4b
 
@@ -179,6 +180,12 @@ def setup():
         loadcheck.install()  # 求解前列合力、求解后核对支反力（细则-对标SW-28 第 6 项）
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: FEM load check not installed: {}\n".format(e))
+    try:
+        from . import femview
+
+        femview.install()  # 算完直接显示等效应力云图，色标对得上（细则-对标SW-29 第 4 步）
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: FEM result view not installed: {}\n".format(e))
     try:
         patch_fem_modal_pipeline()
     except Exception as e:

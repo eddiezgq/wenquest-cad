@@ -21,6 +21,7 @@ d3 FreeCAD 没有对应项，存在表里备查，不参与造型。
 
 import json
 import os
+import shutil
 
 import FreeCAD
 
@@ -117,6 +118,23 @@ def all_json():
 
 def user_dir():
     return os.path.join(FreeCAD.getUserAppDataDir(), "PartDesign", "Hole")
+
+
+SHIPPED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "holetables")
+
+
+def seed():
+    """启动时先把随问渠带的四张表（install() 生成的同样内容）放好，已经有的不动。
+    新电脑第一次运行就双击打开带国标沉孔的零件时，install() 还没跑，FreeCAD 认不出沉孔类型会改成“无”，
+    一重算沉孔就没了、也不报错（细则-对标SW-29，甲类）。"""
+    d, out = user_dir(), []
+    os.makedirs(d, exist_ok=True)
+    for f in sorted(os.listdir(SHIPPED)):
+        path = os.path.join(d, f)
+        if f.endswith(".json") and not os.path.exists(path):
+            shutil.copyfile(os.path.join(SHIPPED, f), path)
+            out.append(path)
+    return out
 
 
 def install():

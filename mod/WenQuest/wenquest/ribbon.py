@@ -634,6 +634,12 @@ def dock():
     d.ribbon = r
     mw.addDockWidget(QtCore.Qt.TopDockWidgetArea, d)
     _dock = d
+    try:
+        from . import femunits
+
+        femunits.install(r)  # 仿真页用带 N、MPa 的单位制（细则-对标SW-29）
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: simulation units not installed: {}\n".format(e))
     return d
 
 

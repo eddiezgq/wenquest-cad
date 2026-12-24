@@ -389,7 +389,7 @@ class GeomToleranceDialog:
             form.addRow("", self.dia)
             form.addRow(tr("要求", "Modifier"), self.mod)
             for i, e in enumerate(self.datums):
-                e.setMaxLength(2)
+                e.setMaxLength(5)                     # 公共基准写作 A-B
                 form.addRow(tr("第 {} 基准", "Datum {}").format(i + 1), e)
         box = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
         box.button(QtWidgets.QDialogButtonBox.Ok).setText(tr("确定", "OK"))

@@ -93,10 +93,11 @@ def rows_of(asm, first=()):
         if key not in count:
             order.append((key, part))
             count[key] = 0
-            inst[key] = o
+            inst[key] = []
             shapes[key] = target
             conf[key] = cfg
         count[key] += 1
+        inst[key].append(o.Name)
     if first:                                    # 序号沿视图顺时针排过：行照那个次序，新加的零件排在最后
         rank = {k: i for i, k in enumerate(first)}
         order.sort(key=lambda t: rank.get(t[0], len(rank)))
@@ -127,7 +128,7 @@ def rows_of(asm, first=()):
             zh = stdparts.gb_name(std_code)     # 国标紧固件：名称写全（内六角锥端紧定螺钉 M4×16）
             code, name = std_code, (zh + " " + std_rest).strip()  # 国标明细栏没有“规格”栏，配置名写在名称后
         rows.append({"no": i + 1, "key": key, "code": code, "name": name, "qty": count[key],
-                     "material": mat or "", "unit": unit, "total": total, "note": "", "instance": inst[key].Name})
+                     "material": mat or "", "unit": unit, "total": total, "note": "", "instance": inst[key][0], "instances": inst[key]})
     return rows
 
 
@@ -247,6 +248,53 @@ def place_bom(page, asm=None, order=None):
     return sym, rows
 
 
+def _ink(view):
+    """视图里图线的两端（图纸坐标）。"""
+    from . import gdt
+
+    k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
+    (vx, vy), out, i = gdt._view_xy(view), [], 0
+    while True:
+        try:
+            e = view.getEdgeByIndex(i)
+        except Exception:
+            return out
+        if e is None:
+            return out
+        a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
+        out.append(((a.x * k + vx, a.y * k + vy), (b.x * k + vx, b.y * k + vy)))
+        i += 1
+
+
+def clear_view(page, asm, margin=5.0):
+    """明细表盖住了装配视图：把视图往上挪到刚好让开（细则-对标SW-29）。挪了返回 True；上面放不下就不挪、在报告区说一声，返回 False；
+    没盖住返回 None。只在第一次放明细表时用，用户排过的位置不动。"""
+    from . import arrange, cosmetic
+
+    sym, view = bom_symbol(page), _assembly_view(page, asm)
+    if sym is None or view is None:
+        return None
+    cosmetic._geometry_ready(view)
+    boxes = [b for o, b in arrange.text_boxes(page) if o == sym]
+    ink = _ink(view)
+    if not boxes or not ink:
+        return None
+    x0, y0, x1, y1 = boxes[0]
+    hit = lambda up: any(arrange._through(((a[0], a[1] + up), (b[0], b[1] + up)), (x0 - margin, 0.0, x1, y1 + margin)) for a, b in ink)
+    if not any(arrange._through(s, boxes[0]) for s in ink):
+        return None
+    room = float(page.PageHeight) - 15.0 - max(p[1] for s in ink for p in s)
+    up = next((u for u in range(1, int(max(room, 0)) + 1) if not hit(float(u))), None)
+    if up is None:
+        FreeCAD.Console.PrintWarning(tr("明细表盖住了视图，上面也放不下：请改小视图比例或换视图方向\n",
+                                        "The parts list covers the view and there is no room above: use a smaller scale or another direction\n"))
+        return False
+    top = next((o for o in view.InList if o.TypeId == "TechDraw::DrawProjGroup"), view)     # 投影组整组一起挪
+    top.Y = float(top.Y) + up
+    page.Document.recompute()
+    return True
+
+
 # ---------------------------------------------------------------- 零件序号
 def _assembly_view(page, asm):
     for v in page.Views:
@@ -282,6 +330,11 @@ def _blocked(p, n, far, solids):
 
 def visible_point(shape, n, solids):
     """零件上朝观察者、没被挡住的一点（大的面先试，先试面的中间）；全被挡住就给包围盒中心。"""
+    return _seen(shape, n, solids) or shape.BoundBox.Center
+
+
+def _seen(shape, n, solids):
+    """同上；全被挡住返回 None。"""
     far = 1e4
     for f in sorted(shape.Faces, key=lambda x: -x.Area)[:MAX_FACES]:
         u0, u1, v0, v1 = f.ParameterRange
@@ -295,7 +348,7 @@ def visible_point(shape, n, solids):
                 continue
             if not _blocked(p, n, far, solids):
                 return p
-    return shape.BoundBox.Center
+    return None
 
 
 def _cross(a, b, c, d):
@@ -421,7 +474,9 @@ def place_balloons(page, asm=None, view=None, gap=18.0, relayout=False):
                 solids.append((o.Shape, drawviews._extent(o.Shape, n)[1], o.Shape.BoundBox))
     pts = []
     for r in todo:
-        q = view.projectPoint(visible_point(doc.getObject(r["instance"]).Shape, n, solids))
+        same = [doc.getObject(x) for x in r["instances"]]  # 同一种零件有几个：指看得见的那个，都看不见才指第一个
+        p = next((p for p in (_seen(o.Shape, n, solids) for o in same) if p is not None), None)
+        q = view.projectPoint(p if p is not None else same[0].Shape.BoundBox.Center)
         pts.append(((q.x - cx) * k, (q.y - cy) * k))        # 视图中心为原点、图纸 mm
     free = _free_slots(page, view, w, h, len(todo), gap, [(float(b.X), float(b.Y)) for b in existing.values()]) if todo else []
     got = assign(pts, free)
@@ -502,7 +557,10 @@ class BomCommand:
 
     def Activated(self):
         page = drawing.active_page()
+        first = bom_symbol(page) is None
         sym, rows = place_bom(page)
+        if first:
+            clear_view(page, assembly_of(page.Document))
         balloons = place_balloons(page)
         rows = rows_of(assembly_of(page.Document), saved_order(page))
         drawing._refresh_page(page)
