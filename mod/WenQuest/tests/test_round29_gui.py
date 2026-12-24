@@ -196,3 +196,25 @@ def test_gb_counterbore_tables_are_there_before_any_file_opens(tmp_path):
     gone = os.path.join(d, sorted(shipped)[0])
     os.remove(gone)
     assert holes.seed() == [gone] and holes.seed() == []
+
+
+def test_machining_page_shows_only_with_the_cam_commands_and_has_icons():
+    """“加工”页：带了问渠CAM 才有；每个按钮、每个下拉都有图标。"""
+    import FreeCADGui as Gui
+
+    from wenquest import layout, machining, ribbon
+
+    new_doc("Mach")
+    have = machining.register()
+    r = ribbon.ribbon()
+    r.build("part")
+    assert ("machining" in r.pages) == have == (Gui.Command.get("FAP_CamJob") is not None)
+    for it in layout.MACHINING:
+        name = it[3] if isinstance(it, tuple) else ribbon.ICON_FROM.get(it) if it != "|" else None
+        if name:
+            assert not ribbon.borrowed_icon(name).isNull(), name
+    assert all(isinstance(it, tuple) or it == "|" or it in ribbon.ICON_FROM for it in layout.MACHINING)
+    if have:                                              # 登记的工序和页上的一样多，新加的工序不会漏
+        from freecad_addon.gui import cam_tree_panels as CP
+
+        assert not [c for c in list(CP.ADD_OPS) if c not in layout.commands(layout.MACHINING)]

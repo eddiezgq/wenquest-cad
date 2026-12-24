@@ -880,6 +880,8 @@ def ui_assembly_drawing():
         U.front(d)
         body = next((o for o in d.Objects if o.TypeId == "PartDesign::Body"), None) or next(o for o in d.Objects if hasattr(o, "Shape"))
         _props(body, number=code.get(k, k), name=names[k], **({"material": "45"} if k != "F-01" else {"material": "HT200"}))
+        d.save()                                        # 属性写在零件文件里：Ctrl+S
+        U.LOG.add("按钮")
     U.front(doc)
     asm = next(o for o in doc.Objects if o.TypeId == "Assembly::AssemblyObject")
     U.pick(asm)
@@ -1090,6 +1092,9 @@ def test_ui_shaft_fea():
     fb = beam_freqs(SEGS, X_BRG_MID, q(m["YoungsModulus"], "MPa"), q(m["Density"], "kg/mm^3") * 1e-3)
     print("UI FEA f1 %.1f Hz, beam %.1f Hz, %.2f %%" % (out["freq"][0], fb[0], (out["freq"][0] / fb[0] - 1) * 100), flush=True)
     assert abs(out["freq"][0] / fb[0] - 1) <= 0.05
+    with open(os.path.join(UI_DIR, "fea.json"), "w", encoding="utf-8") as fh:      # 交付包的分析报告用
+        json.dump({"nodes": out["nodes"], "force": out["force"], "sigma": out["sigma"], "hand": hand, "vm": out["vm"],
+                   "f1": out["freq"][0], "beam": fb[0]}, fh)
 
 
 # ---------------------------------------------------------------- 第 5 步：加工
@@ -1363,3 +1368,262 @@ def ui_shaft_flats():
 
 def test_ui_shaft_flats():
     ui_shaft_flats()
+
+
+# ---------------------------------------------------------------- 第 6 步：渲染
+def _appearance(objs, name, rgb=None):
+    """选零件 → 外观 → 选一种、（改颜色）→ 确定。选颜色的窗口在 Windows 上是系统的，替它给颜色。"""
+    from PySide import QtGui
+
+    C = U.W().QColorDialog
+    for i, o in enumerate(objs):
+        U.pick(o, add=i > 0)
+
+    def go(w):
+        U.put(U.visible(U.W().QComboBox, None, w)[0], name)
+        if rgb:
+            old = C.getColor
+            C.getColor = staticmethod(lambda *a, **k: QtGui.QColor(*rgb))
+            try:
+                b = [x for x in w.findChildren(U.W().QPushButton) if x.isVisible() and not x.text()][0]
+                U.QT().mouseClick(b, U.core().Qt.LeftButton)
+            finally:
+                C.getColor = old
+            U.LOG.add("按钮")
+            U.LOG.add("填数")
+        U.ok(w)
+
+    b = U.soon(go)
+    U.button("render", "WQ_Appearance")
+    assert b["done"] and b["err"] is None, b
+
+
+def ui_render():
+    """整机产品图：打开 8 个零件的 STEP → 外观 → 贴标 → 摆视角 → 渲染窗口选场景、质量、分辨率 → 开始 → 保存。"""
+    import glob
+
+    import FreeCADGui
+    import Import
+    from test_walk_ls_gui import WQLS_DIR, _logo_png, _machine_camera
+
+    from wenquest import decal, render
+
+    doc = new_doc("WQLSui")
+    U.LOG.part("渲染 整机产品图")
+    for f in sorted(glob.glob(os.path.join(WQLS_DIR, "*.step"))):     # 文件 → 导入，选这 8 个文件（系统的文件对话框，用程序代替）
+        had = set(doc.Objects)
+        Import.insert(f, doc.Name)
+        for o in set(doc.Objects) - had:
+            if hasattr(o, "Shape") and o.Shape.Solids:
+                o.Label = os.path.splitext(os.path.basename(f))[0]
+    doc.recompute()
+    U.LOG.add("鼠标", 2)
+    parts = {o.Label: o for o in doc.Objects if o.TypeId.startswith("Part::") and o.Shape.Solids}
+    assert len(parts) == 8, sorted(parts)
+    up, low = parts.pop("HSG-LS-U"), parts.pop("HSG-LS-L")
+    _appearance([up], "车漆|Car paint", (232, 229, 219))
+    _appearance([low], "哑光塑料|Matte plastic", (26, 28, 31))
+    _appearance(list(parts.values()), "镀铬|Chrome")
+    # 贴标：点立柱正面 → 贴图 → 选图片 → 宽 100，往左挪到平直段中间
+    fs = [(f.Area, i) for i, f in enumerate(up.Shape.Faces) if f.Area > 5000 and decal.is_planar(f)
+          and f.normalAt(*f.Surface.parameter(f.CenterOfMass)).y < -0.99]
+    fi = max(fs)[1]
+    logo = _logo_png(os.path.join(UI_DIR, "logo.png"))
+    f = up.Shape.Faces[fi]
+    du = f.BoundBox.XMin + 0.45 * f.BoundBox.XLength - f.CenterOfMass.x
+    decal.ASK["file"] = lambda: logo
+    try:
+        U.pick(up, "Face%d" % (fi + 1))
+        b = U.numbers(100, round(du, 1))
+        U.button("render", "WQ_Decal")
+        assert b["err"] is None and b["done"], b
+    finally:
+        decal.ASK.pop("file", None)
+    d = decal.decals_of(doc)[0]
+    pts = decal.mesh(d)[0]
+    assert f.BoundBox.XMin + 5 < min(p.x for p in pts) and max(p.x for p in pts) < f.BoundBox.XMax - 5, (du, d.OffsetU)
+    # 摆视角：透视，从前偏左上方看（转视角、缩放用鼠标，这里直接摆好）
+    v = FreeCADGui.ActiveDocument.ActiveView
+    v.setCameraType("Perspective")
+    c = _machine_camera(render.bbox(render.scene_items(doc)), el=21.0)
+    import FreeCAD
+
+    z = c["dir"] * -1
+    x = c["up"].cross(z).normalize()
+    v.setCameraOrientation(FreeCAD.Rotation(x, z.cross(x), z, "ZXY").Q)
+    pump(1.5)
+    n = v.getCameraNode()
+    n.position.setValue(*c["pos"])
+    n.heightAngle.setValue(math.radians(27))
+    n.nearDistance.setValue(10)
+    n.farDistance.setValue(5000)
+    U.none()
+    U.LOG.add("鼠标", 3)
+    pump(0.5)
+    U.shot("render_view")
+    U.button("render", "WQ_Render")
+    D = render._DIALOG["d"]
+    cb = {k: getattr(D, k) for k in ("scene", "quality", "res")}
+    print("RENDER scenes", [cb["scene"].itemText(i) for i in range(cb["scene"].count())], flush=True)
+    U.put(cb["scene"], os.environ.get("WQ_RENDER_SCENE", "白底|White"))
+    U.put(cb["quality"], os.environ.get("WQ_RENDER_Q", "正常|Normal"))
+    U.put(cb["res"], os.environ.get("WQ_RENDER_RES", "1280 × 720"))
+    if os.environ.get("WQ_RENDER_GAIN"):
+        U.put(D.gain, os.environ["WQ_RENDER_GAIN"])
+    U.push("start", D.dlg)
+    U.until(lambda: getattr(D, "last", {}).get("done"), 900, "渲染")
+    U.shot("render_dialog")
+    out = os.path.join(UI_DIR, "WQ-LS_render.png")
+    old = render.ASK_SAVE["fn"]
+    render.ASK_SAVE["fn"] = lambda: out                  # “另存为”是系统的对话框
+    try:
+        U.push("save", D.dlg)
+    finally:
+        render.ASK_SAVE["fn"] = old
+    img = D.render.image()
+    U.press("停止|Stop", D.dlg)
+    D.dlg.close()
+    return out, img
+
+
+def test_ui_render():
+    from test_walk_ls_gui import WQLS_DIR
+
+    from wenquest import render
+
+    if not WQLS_DIR or not os.path.isdir(WQLS_DIR):
+        pytest.skip("没有 WQ-LS 整机 STEP（WQ_WQLS_DIR）")
+    if not render.available():
+        pytest.skip("没装渲染引擎 pyluxcore")
+    out, img = ui_render()
+    print("RENDER", img.shape, "mean %.0f std %.0f" % (img.mean(), img.std()), out, flush=True)
+    assert os.path.getsize(out) > 50000 and img.mean() > 20 and img.std() > 10
+
+
+# ---------------------------------------------------------------- 第 7 步：交付包
+PKG = [   # 界面做出来的东西：(文件夹, 文件, 说明)
+    ("1_模型 Models", "LS-101.FCStd", "上轴 LS-101"), ("1_模型 Models", "N-02.FCStd", "针杆连杆 N-02"),
+    ("1_模型 Models", "LS-102.FCStd", "曲柄盘 LS-102"), ("1_模型 Models", "F-01.FCStd", "机壳前轴承座局部 F-01"),
+    ("1_模型 Models", "NeedleBar.FCStd", "针杆 N-01（外来 STEP）"), ("1_模型 Models", "LS-100.FCStd", "上轴部件 LS-100，关节能转"),
+    ("1_模型 Models", "LS-101_drawing.FCStd", "上轴零件图源文件"), ("1_模型 Models", "LS-100_drawing.FCStd", "装配图源文件"),
+    ("3_图纸 Drawings", "LS-101_上轴.pdf", "上轴零件图"), ("3_图纸 Drawings", "LS-100_上轴部件.pdf", "装配图：视图、序号、明细表"),
+    ("3_图纸 Drawings", "LS-100_上轴部件_全剖.pdf", "装配图第 2 张：全剖"), ("7_渲染 Render", "WQ-LS_render.png", "整机产品图")]
+
+
+def ui_package():
+    """把界面做的东西收成一包：导出 STEP、明细表（点“装配体 BOM”），逐个打开查。"""
+    import shutil
+    import zipfile
+
+    import FreeCAD
+    import Import
+    import Part
+    from test_walk_ls_gui import OUT, _solids_of
+
+    from wenquest import asmbom
+
+    pkg = os.path.join(UI_DIR, "平缝机上轴部件_交付包")
+    shutil.rmtree(pkg, ignore_errors=True)
+    put = lambda sub, f=None: (os.makedirs(os.path.join(pkg, sub), exist_ok=True), os.path.join(pkg, sub, f or ""))[1]
+    rows = []
+    for sub, f, what in PKG:
+        shutil.copy2(os.path.join(UI_DIR, f), put(sub, f))
+        rows.append((sub, f, what))
+    # STEP（文件 → 导出）：从包里的副本打开、重算、导出，读回比体积
+    U.LOG.part("交付包 导出")
+    vol = {}
+    for f, step in (("LS-101", "LS-101_上轴"), ("N-02", "N-02_针杆连杆"), ("LS-102", "LS-102_曲柄盘"), ("F-01", "F-01_轴承座"), ("LS-100", "LS-100_上轴部件")):
+        doc = FreeCAD.openDocument(os.path.join(pkg, "1_模型 Models", f + ".FCStd"))
+        doc.recompute()
+        bad = [o.Name for o in doc.Objects if not o.isValid() and o.TypeId.startswith(("PartDesign", "Part::", "Assembly"))]
+        assert not bad, (f, bad)
+        objs = _solids_of(doc)
+        path = put("2_STEP", step + ".step")
+        Import.export(objs, path)
+        U.LOG.add("鼠标", 2)
+        v0 = sum(q.Volume for o in objs for q in o.Shape.Solids)
+        v1 = sum(q.Volume for q in Part.read(path).Solids)
+        assert v0 > 0 and abs(v1 - v0) / v0 < 1e-4, (f, v0, v1)
+        vol[f] = v0
+        rows.append(("2_STEP", step + ".step", "%.0f mm³" % v0))
+    assert abs(vol["F-01"] - 46596.678) < 0.5, vol          # 沉孔都在
+    # 明细表：装配体页“装配体 BOM” → 表格 → 文件 → 导出
+    doc = FreeCAD.openDocument(os.path.join(pkg, "1_模型 Models", "LS-100_drawing.FCStd"))     # 零件号、名称、材料是出图时填的
+    pump(1)
+    U.front(doc)
+    old = asmbom.ASK["kind"]
+    b = U.soon(lambda w: U.ok(w), 500)
+    U.button("assembly", "WQ_AssemblyBom")
+    assert b["err"] is None and asmbom.ASK["kind"] is old, b
+    sh = [o for o in doc.Objects if o.TypeId == "Spreadsheet::Sheet"][-1]
+    csv = put("4_明细表 BOM", "LS-100_明细表.csv")
+    assert sh.exportFile(csv, ",")
+    text = open(csv, encoding="utf-8").read()
+    with open(csv, "w", encoding="utf-8-sig") as fh:       # Excel 要有 BOM 头才认得汉字
+        fh.write(text)
+    print("PKG bom", repr(text[:900]), flush=True)
+    rows.append(("4_明细表 BOM", "LS-100_明细表.csv", "明细表，Excel 能直接打开"))
+    # 分析报告、程序
+    r = json.load(open(os.path.join(UI_DIR, "fea.json"), encoding="utf-8"))
+    with open(put("5_分析 Analysis", "上轴分析报告.md"), "w", encoding="utf-8") as fh:
+        fh.write(UI_ANALYSIS.format(ds=100 * (r["sigma"] / r["hand"] - 1), df=100 * (r["f1"] / r["beam"] - 1), ratio=r["f1"] / (5000 / 60), **r))
+    rows.append(("5_分析 Analysis", "上轴分析报告.md", "静力、模态，对手算"))
+    nc = [f for f in sorted(os.listdir(os.path.join(UI_DIR, "nc"))) if f.startswith("Body_O6001") or f.startswith("F-01")]
+    nc = sorted(nc, key=lambda f: os.path.getmtime(os.path.join(UI_DIR, "nc", f)))[-1:]
+    assert nc, "没有轴承座的程序"
+    shutil.copy2(os.path.join(UI_DIR, "nc", nc[0]), put("6_加工 NC", "F-01_O6001_轴承座铣削.nc"))
+    rows.append(("6_加工 NC", "F-01_O6001_轴承座铣削.nc", "界面编的：示例加工中心，FANUC"))
+    for f in ("LS-101_O1001_right.nc", "LS-101_O1002_left.nc"):
+        if os.path.isfile(os.path.join(OUT, f)):
+            shutil.copy2(os.path.join(OUT, f), put("6_加工 NC", f))
+            rows.append(("6_加工 NC", f, "上轴车削。**不是界面做的**：界面现在出不了（卡点 61），这是程序直接调接口编的"))
+    for sub, f, _w in rows:
+        if f.endswith(".nc"):
+            t = open(os.path.join(pkg, sub, f), encoding="utf-8").read()
+            assert t.startswith("%") and "EXAMPLE MACHINE" in t and t.rstrip().endswith("%"), f
+        elif f.endswith(".pdf"):
+            assert open(os.path.join(pkg, sub, f), "rb").read(5) == b"%PDF-", f
+    with open(os.path.join(pkg, "说明.md"), "w", encoding="utf-8") as fh:
+        fh.write(UI_README + "| 文件夹 | 文件 | 内容 |\n| --- | --- | --- |\n" + "".join("| %s | %s | %s |\n" % q for q in rows))
+    z = pkg + ".zip"
+    if os.path.exists(z):
+        os.remove(z)
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+        for root, _d, files in os.walk(pkg):
+            for f in files:
+                q = os.path.join(root, f)
+                zf.write(q, os.path.relpath(q, UI_DIR))
+    with zipfile.ZipFile(z) as zf:
+        assert zf.testzip() is None and len(zf.namelist()) == len(rows) + 1
+    return z, rows
+
+
+UI_README = """# 平缝机上轴部件交付包（全部从问渠 CAD 界面做出来）
+
+- **加工程序不能直接上机床**：机床、刀具库是示例，参数虚构。换成自己的机床、刀具重算。
+- 上轴两处铣平面没有加工程序：问渠 CAM 现在编不出来（卡点 65、66）。
+- 模型用问渠 CAD 打开；装配引用同一文件夹里的零件，不要拆开放。STEP 任何 CAD 都能读。
+- 尺寸、载荷取自《机械设计》33.11；书里没给的按常用值取。
+
+"""
+UI_ANALYSIS = """# 上轴 LS-101 分析报告
+
+二阶四面体，{nodes} 个节点；45 钢。曲柄力 {force:.2f} N（5000 r/min 上止点），加在曲柄座；两个轴承位铰支，前轴承轴向固定。
+
+| 项目 | 问渠 CAD | 手算 | 差 |
+| --- | --- | --- | --- |
+| x = 60 处弯曲应力 | {sigma:.2f} MPa | M/W = {hand:.2f} MPa | {ds:+.1f} % |
+| 一阶固有频率 | {f1:.1f} Hz | 阶梯梁 {beam:.1f} Hz | {df:+.1f} % |
+| 最大等效应力 | {vm:.1f} MPa | 在台阶圆角处，没有手算对照 | — |
+
+5000 r/min 是 83.3 Hz，一阶固有频率是它的 {ratio:.1f} 倍，不会共振。
+"""
+
+
+def test_ui_package():
+    miss = [f for _s, f, _w in PKG if not os.path.isfile(os.path.join(UI_DIR, f))] + \
+        [f for f in ("fea.json", "nc") if not os.path.exists(os.path.join(UI_DIR, f))]
+    if miss:
+        pytest.skip("前面几步的产出还没有：%s" % miss)
+    z, rows = ui_package()
+    print("PKG", z, os.path.getsize(z), len(rows) + 1, "files", flush=True)

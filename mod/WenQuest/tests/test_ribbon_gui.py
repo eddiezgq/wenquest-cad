@@ -64,6 +64,8 @@ def test_part_document_pages_and_buttons():
             "piping", "pdm", "tools", "ai"]
     if Gui.Command.get("SheetMetal_AddBase") is not None:  # 带了钣金插件（细则-对标SW-5）：多一页“钣金”
         tabs.insert(2, "sheetmetal")
+    if Gui.Command.get("FAP_CamJob") is not None:  # 带了 AI 工作台（问渠CAM）：多一页“加工”（细则-对标SW-29）
+        tabs.insert(tabs.index("render"), "machining")
     assert [r.tabs.tabData(i) for i in range(r.tabs.count())] == tabs
     feats = r.page("features").commands()
     for c in ["PartDesign_Pad", "PartDesign_Pocket", "PartDesign_Revolution", "PartDesign_Fillet", "PartDesign_Chamfer",
