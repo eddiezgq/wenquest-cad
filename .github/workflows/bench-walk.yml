@@ -25,7 +25,7 @@ permissions:
 jobs:
   bench:
     runs-on: windows-2022
-    timeout-minutes: 150
+    timeout-minutes: 210     # 平常 40 分钟；12-24 碰到慢三四倍的机器，2 小时没跑完
     steps:
       - name: 取安装包
         shell: bash
@@ -81,7 +81,7 @@ jobs:
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           $extra = @{ AiLib = "$env:RUNNER_TEMP\ailib" }
           if ("${{ inputs.wenquest_mod }}" -eq "true") { $extra.AddMod = (Resolve-Path kit\mod\WenQuest).Path }
-          & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_walk.py -MaxWait 5400 @extra
+          & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_walk.py -MaxWait 11400 @extra
           Get-Content "$env:WQ_BENCH_OUT\log.txt" -ErrorAction SilentlyContinue
           if (-not (Select-String -Path "$env:WQ_BENCH_OUT\log.txt" -Pattern "^ALL PASS" -Quiet)) { throw "有没过的项，见 log.txt" }
       - name: 结果与产出
