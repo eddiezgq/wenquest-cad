@@ -1180,12 +1180,12 @@ TOOL_LIB = "平缝机示例刀具"
 
 
 def ui_tool_library():
-    """示例刀具库里没有的刀，在“刀具库…”窗口里补：另存一份 → 选像的刀 → 复制 → 改直径 / 刀尖圆弧 → 保存。只做一次。"""
+    """示例刀具库里没有的刀，在“刀具库…”窗口里补：另存一份 → 选像的刀 → 复制 → 改直径 → 保存。只做一次。"""
     from analysis.cam import tools as TL
 
     if any(x["name"] == TOOL_LIB for x in TL.libraries()):
         return
-    U.LOG.part("加工 补 4 把刀")
+    U.LOG.part("加工 补 3 把刀")
     Q = U.W()
 
     def work(d):
@@ -1195,35 +1195,25 @@ def ui_tool_library():
 
         b = U.soon(name, 300, over=d)
         U.press("另存为|Save as", d)
-        if not b["done"]:                                # 卡点 62：“另存为…”点了只在后台报错，不弹起名字的框——只好用程序替这一下
-            assert d.save_as(TOOL_LIB), d.status.text()
-            U.LOG.detour("另存为…点了没反应，用程序代替")
-        for src, num, dia, nose, label in (("TR-VNMG", 40, None, 0.2, "外圆精车刀 VNMG160402（虚构）"), ("EM10", 41, 16, None, "Ø16 四刃平底立铣刀（虚构）"),
-                                           ("DR6.6", 42, 5.5, None, "Ø5.5 麻花钻（虚构）"), ("DR6.6", 43, 2.5, None, "Ø2.5 麻花钻（虚构）")):
+        assert b["done"] and b["err"] is None, ("另存为…点了没反应（卡点 62）", b["err"])
+        for src, num, dia, label in (("EM10", 41, 16, "Ø16 四刃平底立铣刀（虚构）"),
+                                     ("DR6.6", 42, 5.5, "Ø5.5 麻花钻（虚构）"), ("DR6.6", 43, 2.5, "Ø2.5 麻花钻（虚构）")):
             it = next(d.table.item(r, 1) for r in range(d.table.rowCount()) if d.table.item(r, 1).text() == src)
             d.table.scrollToItem(it)
             pump(0.1)
             U.QT().mouseClick(d.table.viewport(), U.core().Qt.LeftButton, U.core().Qt.NoModifier, d.table.visualItemRect(it).center())
             U.LOG.add("选择")
             U.press("^复制$|^Copy$", d)
-            tid = {40: "TR-VNMG02", 41: "EM16", 42: "DR5.5", 43: "DR2.5"}[num]
+            tid = {41: "EM16", 42: "DR5.5", 43: "DR2.5"}[num]
             for w, v in ((d.f_id, tid), (d.f_number, num), (d.f_name, label)):
                 U._type(w, v)
-            if dia:
-                U._type(d.f_basic["diameter_mm"], dia)
-                if d.f_basic["shank_diameter_mm"].text():
-                    U._type(d.f_basic["shank_diameter_mm"], dia)
-            if nose:
-                d.tabs.setCurrentIndex(1)
-                U.LOG.add("鼠标")
-                pump(0.2)
-                U._type(d.f_insert["nose_radius_mm"], nose)
-                d.tabs.setCurrentIndex(0)
-                U.LOG.add("鼠标")
+            U._type(d.f_basic["diameter_mm"], dia)
+            if d.f_basic["shank_diameter_mm"].text():
+                U._type(d.f_basic["shank_diameter_mm"], dia)
         U.shot("cam_tools")
         U.press("保存刀具库|Save tool lib", d)
         ids = [t["id"] for t in TL.load(d.path)["tools"]]
-        assert {"TR-VNMG02", "EM16", "DR5.5", "DR2.5"} <= set(ids), (ids, d.status.text())
+        assert {"EM16", "DR5.5", "DR2.5"} <= set(ids), (ids, d.status.text())
         U.press("^关闭$|^Close$", d)
 
     b = U.soon(work, 500)
@@ -1237,7 +1227,7 @@ def ui_tool_library():
 
 
 def ui_shaft_turning():
-    """上轴车削：选零件 → 新建车削作业 → 起草 → 换刀 → 计算 → 确认 → 出程序。"""
+    """上轴车削：选零件 → 新建车削作业 → 起草 → 计算 → 确认 → 出程序。"""
     from freecad_addon.fc import cam_objects as CO
 
     doc = _open_part("LS-101")
@@ -1262,28 +1252,36 @@ def ui_shaft_turning():
     U.ok()
     for op in [o for s in CO.setups(job) for o in CO.ops(s)]:
         U.dbl(op)
-        if op.OpKind == "finish":
-            from freecad_addon.gui import cam_tree_panels as CP
-
-            CP._LAST.tabs.setCurrentIndex(1)
-            U.LOG.add("鼠标")
-            pump(0.2)
-            U.put(CP._LAST.tool, "TR-VNMG02")
         U.ok()                                          # 确定 = 确认这道工序
         U.dbl(job)
     bad = _calc(job, "cam_turn")
-    if bad:                                             # 卡点 61：CAM 读的轮廓 0.05 mm 一点，台阶面成了斜的，圆角根部报过切 / 残留
-        assert all(re.search("过切|残留|正式程序没有输出|[Oo]vercut|[Rr]esid|[Uu]ncut|gouge|program", t) for t in bad), bad
-        U.LOG.detour("台阶轴带圆角，不放行，出不了正式程序")
-        return []
+    assert bad == [], bad                               # 缺省 R0.4 刀片直接放行（原卡点 61：台阶面读成斜的，报残留 / 过切）
+    d = _turned_error(job)
+    print("CAM turned shape error", d, flush=True)
+    assert d <= 0.01, d
     return _save_nc(job)
+
+
+def _turned_error(job):
+    """车出来的形状对手算轮廓最多差多少 mm = 编程轮廓对手算轮廓 + 仿真车出的轮廓对编程轮廓。"""
+    from freecad_addon.gui import cam_tree_panels as CP
+    from test_walk_ls_gui import _max_dist, _shaft_true_r
+
+    line, true = [(t, d / 2) for t, d in json.loads(job.PartData)["profile"]], _shaft_true_r()
+    prog = max(_max_dist(line, true), _max_dist(true, line))
+    sims = [p["sim"] for p in CP._LAST.result["data"]["programs"]]
+    cut = max(max(abs(q["dev_max_mm"]), abs(q["dev_min_mm"])) for q in sims)
+    print("CAM turned", "program vs hand %.4f" % prog, "cut vs program %.4f" % cut, flush=True)
+    return prog + cut
 
 
 def test_ui_shaft_turning():
     from test_walk_ls_gui import _cam
 
     _cam()                                               # 没带问渠CAM（推送检查的机器）就跳过
-    ui_shaft_turning()
+    fs = ui_shaft_turning()
+    nc = [f for f in fs if f.endswith(".nc")]
+    assert len(nc) == 2, fs                              # 两次装夹各一个正式程序
 
 
 def ui_housing_milling():
@@ -1354,29 +1352,54 @@ def ui_shaft_flats():
     U.put(U.panel_row("刀长|length"), "EM16=120, EM10=120, EM6=120")
     U.put(U.panel_row("离工作台|above the table"), 60)
     U.ok()
-    # 规则起草只认四面有墙的型腔，两头有台阶、两边敞开的平面不会编（卡点 65）：点平面两头的边，“铣削工序 → 按链铣轮廓”
-    ends = ["Edge%d" % (i + 1) for i, e in enumerate(body.Shape.Edges)
-            if abs(e.BoundBox.ZMin - 4.5) < 1e-6 and e.BoundBox.ZLength < 1e-6 and e.BoundBox.XLength < 1e-6]
-    assert len(ends) == 4, ends
-    U.pick(body, *ends)
-    msg = U.message(lambda: U.button("machining", "FAP_CamAddMill_chain"))
-    if msg:                                             # 卡点 66：单独一条直边偏置不出来，报“刀太大”
-        assert re.search("刀太大|too large|too big", msg), msg
-        U.LOG.detour("两处铣平面编不出来：" + msg)
-        return []
+    U.dbl(job)
+    U.press("规则起草|Rule")                               # 原卡点 65：两边敞开、两头有墙的平面，现在按两头的间距选刀
     U.ok()
+    kinds = [(o.OpKind, o.Label) for t in CO.setups(job) for o in CO.ops(t)]
+    assert len([k for k, _l in kinds if k == "pocket"]) == 2, kinds
+    for op in [o for t in CO.setups(job) for o in CO.ops(t) if o.OpKind != "pocket"]:      # 外形是车出来的，不铣
+        U.pick(op)
+        U.message(lambda: U.menu("Std_Delete"))
     U.pick(job)
+    msg = U.message(lambda: U.button("machining", "FAP_CamOpConfirm"))
+    assert msg == "", msg
     U.button("machining", "FAP_CamJob")
     bad = _calc(job, "cam_flats")
     assert bad == [], bad
-    return _save_nc(job)
+    fs = _save_nc(job)
+    # 单条直边“按链铣轮廓”也编得出来（原卡点 66：报“刀太大”）；只看编得出，程序不重复出
+    end = next("Edge%d" % (i + 1) for i, e in enumerate(body.Shape.Edges)
+               if abs(e.BoundBox.ZMin - 4.5) < 1e-6 and e.BoundBox.ZLength < 1e-6 and e.BoundBox.XLength < 1e-6)
+    U.ok()
+    U.pick(body, end)
+    msg = U.message(lambda: U.button("machining", "FAP_CamAddMill_chain"))
+    assert msg == "", msg
+    assert any(o.OpKind == "chain" for t in CO.setups(job) for o in CO.ops(t))
+    U.ok()
+    return fs
 
 
 def test_ui_shaft_flats():
     from test_walk_ls_gui import _cam
 
     _cam()                                               # 没带问渠CAM（推送检查的机器）就跳过
-    ui_shaft_flats()
+    fs = ui_shaft_flats()
+    nc = [f for f in fs if f.endswith(".nc")]
+    assert len(nc) == 1, fs
+    # 手算核对程序：Ø16 的刀，两处平面 x 2 ~ 20、270 ~ 290（两头是墙），z = 4.5；Z0 在轴顶（半径 8），所以铣到 Z −3.5
+    x = y = z = 0.0
+    cut = []
+    for ln in open(nc[0], encoding="utf-8"):
+        w = dict((a, float(v)) for a, v in re.findall(r"([XYZ])(-?[0-9.]+)", ln.split("(")[0]))
+        x, y, z = w.get("X", x), w.get("Y", y), w.get("Z", z)
+        if z < 0:
+            cut.append((x, y, z))
+    assert {c[2] for c in cut} == {-3.5}, cut
+    for lo, hi in ((2, 20), (270, 290)):
+        xs = [c[0] for c in cut if lo < c[0] < hi]
+        ys = [c[1] for c in cut if lo < c[0] < hi]
+        assert abs(min(xs) - 8 - lo) < 2e-3 and abs(max(xs) + 8 - hi) < 2e-3, (lo, hi, xs)      # 正好铣到两头的墙
+        assert min(ys) <= -2.17 and max(ys) >= 2.17, ys                                              # 刀从两边敞开的地方出去
 
 
 # ---------------------------------------------------------------- 第 6 步：渲染

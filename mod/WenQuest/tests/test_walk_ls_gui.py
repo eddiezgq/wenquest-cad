@@ -1589,29 +1589,26 @@ def test_s6_upper_shaft_turning():
     ft = cam_doc.turn_features(sh)
     assert ft.get("profile")                                 # 有圆角：问渠CAM 按截面轮廓编（界面里也是用它，不是用 segments）
     true = _shaft_true_r()
-    data = None
-    # 先用问渠CAM 自己读的轮廓；不放行或对真轮廓差得多时，改给准确轮廓（圆角 16 段，弦高 0.0006）。卡点 22：
-    # ① 缺省每 0.05 mm 取一点，台阶位置差 0.05、圆角根部报残留不放行；② paths.simplify 按叉积（面积）删点，取得越密删得越多
-    # （步长 0.005 时形状差 0.163），而仿真是和这条错轮廓自己比、报合格——所以这里另拿解析轮廓核
-    for src, prof in (("cam", ft["profile"]), ("exact", [[t, 2 * r] for t, r in _shaft_true_r(16)])):
-        line = [(t, d / 2) for t, d in prof]
-        e_prog = max(_max_dist(line, true), _max_dist(true, line))
-        part = S.turn_part(item="上轴 LS-101", segments=", ".join("%gx%g" % (d, L) for d, L in SEGS), chamfer=CHAMFER,
-                           machine="EX-LATHE", kienzle="C45E")
-        part["profile"] = prof
-        st = S.draft(part)["setup"]
-        st["post"] = "fanuc"
-        st["machine_sim"]["chuck"] = {"jaw_len": 15.0, "jaw_d": 80.0}
-        st["tailstock"] = True                               # Ø16 × 297 细长轴（长径比 19）：一夹一顶（问渠CAM 自己提示的）
-        r = S.run(st)
-        ids = [u["id"] for u in S.unconfirmed(r)]
-        if ids:                                              # 未知项逐条看过（都列在结果里），确认后再算：写进程序头
-            r = S.run({**st, "ack_unknowns": ids})
-        data = r["data"]
-        print("CAM turn", src, "points", len(prof), "profile vs true %.4f" % e_prog, data["verdict"], round(data["total_time_s"], 1),
-              [p["sim"] for p in data["programs"]], [bool(p.get("release")) for p in data["programs"]])
-        if data["verdict"] != "error" and e_prog <= 0.005:
-            break
+    # 用问渠CAM 自己读的轮廓（原卡点 22、61：每 0.05 mm 取一点，台阶面是斜的，要另给准确轮廓才放行；ADR-0307 改成截面真顶点）；
+    # 仿真是和编程轮廓比，所以这里另拿解析轮廓核编程轮廓
+    prof = ft["profile"]
+    line = [(t, d / 2) for t, d in prof]
+    e_prog = max(_max_dist(line, true), _max_dist(true, line))
+    part = S.turn_part(item="上轴 LS-101", segments=", ".join("%gx%g" % (d, L) for d, L in SEGS), chamfer=CHAMFER,
+                       machine="EX-LATHE", kienzle="C45E")
+    part["profile"] = prof
+    st = S.draft(part)["setup"]
+    st["post"] = "fanuc"
+    st["machine_sim"]["chuck"] = {"jaw_len": 15.0, "jaw_d": 80.0}
+    st["tailstock"] = True                                   # Ø16 × 297 细长轴（长径比 19）：一夹一顶（问渠CAM 自己提示的）
+    r = S.run(st)
+    ids = [u["id"] for u in S.unconfirmed(r)]
+    if ids:                                                  # 未知项逐条看过（都列在结果里），确认后再算：写进程序头
+        r = S.run({**st, "ack_unknowns": ids})
+    data = r["data"]
+    print("CAM turn points", len(prof), "profile vs true %.4f" % e_prog, data["verdict"], round(data["total_time_s"], 1),
+          [p["sim"] for p in data["programs"]], [bool(p.get("release")) for p in data["programs"]])
+    assert e_prog <= 0.005, e_prog
     assert data["verdict"] != "error"
     os.makedirs(OUT, exist_ok=True)
     progs = []
