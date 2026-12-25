@@ -763,9 +763,9 @@ def ui_shaft_drawing():
     # 曲柄座的 Ø10 标到断面上：主视图上的这个删掉
     U.pick(dia[0])
     U.key("Delete")
-    # 两处平面离左端的位置：模型项目没放上，用智能尺寸补
-    for x in (2.0, 270.0):
-        _smart(page, v, (_wall(v, 0.0), _wall(v, x)), 40, 30, x)
+    # 两处平面离左端的位置（从草图原点量的）：模型项目自己放上（原卡点 47）
+    vals = [round(float(d.getRawValue()), 3) for d in dims()]
+    assert vals.count(2) == 1 and vals.count(270) == 1, vals
     U.pick(v)
     _dlg("WQ_RemovedSection", None, "11", "2:1", page="layout")
     pump(0.8)

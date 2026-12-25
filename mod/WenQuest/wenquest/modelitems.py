@@ -9,6 +9,10 @@
 放在哪个视图：草图尺寸放在“看向草图平面”的视图上（视图方向与草图法向平行）；拉伸深度放在“侧面看”的视图上
 （视图方向与拉伸方向垂直），优先主视图。视图里找不到对应的顶点 / 圆就不放，列在返回的报告里——不猜。
 
+从草图原点、坐标轴量起的尺寸（细则-对标SW-30 卡点 47）：图上原点那里不一定有顶点。横、竖尺寸只看一个方向的坐标，
+就取图上这个坐标相同的顶点（比如轴的左端面正好过原点，就从左端面量）；另一头必须正好是图上的顶点。
+一个也没有的不放，弹框写明是哪几个。
+
 视图里的顶点坐标是“缩放过、以视图中心为原点”的；projectPoint 给的是未缩放、未平移的投影坐标。
 两者之间只差一个比例和平移：用整个零件的顶点投影包围盒对上视图顶点的包围盒求出来。
 """
@@ -30,6 +34,7 @@ class Item:
         self.normal = normal  # 草图法向（草图尺寸）或拉伸方向（深度）
         self.source = source
         self.radius = radius
+        self.loose = None  # 0 / 1：p1 / p2 是草图原点、坐标轴或垂足，图上不一定有这个顶点
 
     def __repr__(self):
         return "<{} {} {}>".format(self.kind, self.value, self.source)
@@ -41,6 +46,16 @@ def _sketch_point(sk, geo, pos):
 
 def _geo_ends(sk, geo):
     return _sketch_point(sk, geo, 1), _sketch_point(sk, geo, 2)
+
+
+def _line(sk, pl, geo):
+    """草图里的直线、坐标轴（-1 横轴，-2 竖轴）：(线上一点, 单位方向)；不是直线返回 (None, None)。"""
+    if geo in (-1, -2):
+        return pl.multVec(V()), pl.Rotation.multVec(V(1, 0, 0) if geo == -1 else V(0, 1, 0))
+    if geo < 0 or not sk.Geometry[geo].TypeId.startswith("Part::GeomLine"):
+        return None, None
+    a, b = _geo_ends(sk, geo)
+    return a, (b - a).normalize()
 
 
 def sketch_items(sk):
@@ -60,20 +75,29 @@ def sketch_items(sk):
                 out.append(Item("r" if c.Type == "Radius" else "dia", center, value=c.Value, normal=normal,
                                 source=src, radius=g.Radius))
                 continue
-            if c.Second in (-2000, None) or c.Second < -2:  # 只有一个几何：线段长度（或点到原点不处理）
+            if c.Second in (-2000, None) or c.Second < -2000:  # 只有一个几何：线段长度，或一点到草图原点
                 if c.FirstPos == 0:
                     a, b = _geo_ends(sk, c.First)
                 else:
+                    a, b = pl.multVec(V()), _sketch_point(sk, c.First, c.FirstPos)
+            elif c.SecondPos == 0:                              # 点到线（或到坐标轴）的垂直距离
+                if c.Type != "Distance" or not c.FirstPos:
                     continue
+                a, b = _sketch_point(sk, c.First, c.FirstPos), None
+                p, d = _line(sk, pl, c.Second)
+                if p is None:
+                    continue
+                b = p + d * (a - p).dot(d)
             else:
                 a = _sketch_point(sk, c.First, c.FirstPos) if c.FirstPos else _geo_ends(sk, c.First)[0]
-                if c.SecondPos:
-                    b = _sketch_point(sk, c.Second, c.SecondPos)
-                else:
-                    continue  # 点到线的距离：第二轮先不处理（报告里列出）
+                b = _sketch_point(sk, c.Second, c.SecondPos)
             kind = {"Distance": "d", "DistanceX": "dx", "DistanceY": "dy"}[c.Type]
             it = Item(kind, a, b, value=abs(c.Value), normal=normal, source=src)
             it.axis = {"dx": xdir, "dy": ydir}.get(kind)
+            if c.Type != "Distance" or c.SecondPos == 0:                    # 哪一头是原点、坐标轴、垂足：图上不一定有顶点
+                it.loose = 0 if c.First in (-1, -2) else 0 if c.FirstPos and c.Second <= -2000 else 1 if c.SecondPos == 0 and c.Second > -2000 else None
+            elif -1 in (c.First, c.Second):
+                it.loose = 0 if c.First == -1 else 1
             out.append(it)
         except Exception:
             continue
@@ -272,6 +296,16 @@ class ViewMap:
                 return i, v
         return None, None
 
+    def level(self, p, axis):
+        """没有正好落在 p 上的顶点时：横向（axis = "x"）或竖向坐标相同的顶点里，取最靠下（竖尺寸取最靠右）的一个。"""
+        q = self.to_view(p)
+        tol = max(TOL, 1e-3 * self.s)
+        hit = [(v.y if axis == "x" else -v.x, i) for i, v in enumerate(self.vx) if abs(getattr(v, axis) - getattr(q, axis)) < tol]
+        if not hit:
+            return None, None
+        i = min(hit)[1]
+        return i, self.vx[i]
+
     def _axis_frame(self, it):
         """回转体的轴在视图里的（原点, 单位方向, 横放?）；斜着或正对着看返回 None。"""
         a, b = self.to_view(it.base), self.to_view(it.base + it.axis * 100)
@@ -438,6 +472,22 @@ def insert_model_items(page, body=None):
             else:
                 i1, a = m.vertex(it.p1)
                 i2, b = m.vertex(it.p2)
+                if (i1 is None) != (i2 is None) and it.loose == (0 if i1 is None else 1):
+                    q1, q2 = m.to_view(it.p1), m.to_view(it.p2)
+                    flat = "x" if it.kind == "dx" or abs(q1.y - q2.y) < 1e-6 else "y" if it.kind == "dy" or abs(q1.x - q2.x) < 1e-6 else ""
+                    # “水平 / 竖直距离”是草图里的方向：视图转过来看的，按投影后真正变化的那个方向
+                    if it.kind in ("dx", "dy") and getattr(it, "axis", None) is not None:
+                        e = m.to_view(it.axis * 100) - m.to_view(V())
+                        flat = "x" if abs(e.y) < 1e-6 and abs(e.x) > 1 else "y" if abs(e.x) < 1e-6 and abs(e.y) > 1 else ""
+                    if not flat or abs(abs(getattr(q1, flat) - getattr(q2, flat)) - it.value) > 1e-3:
+                        continue
+                    if i1 is None:
+                        i1, a = m.level(it.p1, flat)
+                    if i2 is None:
+                        i2, b = m.level(it.p2, flat)
+                    if i1 is not None and i2 is not None:
+                        a, b = V(a), V(b)
+                        setattr(a, "y" if flat == "x" else "x", getattr(b, "y" if flat == "x" else "x"))   # 只比这一个方向
                 if i1 is None or i2 is None or i1 == i2:
                     continue
                 d = b - a
@@ -596,8 +646,11 @@ class ModelItems:
         FreeCAD.Console.PrintMessage(tr("模型项目：放了 {} 个尺寸\n", "Model Items: {} dimensions inserted\n")
                                      .format(len(placed)))
         if missed:
-            FreeCAD.Console.PrintWarning(
-                tr("模型项目：{} 个尺寸在视图里找不到对应的边，没放：{}\n",
-                   "Model Items: {} dimensions not placed (no matching edge in any view): {}\n")
-                .format(len(missed), ", ".join(m.source for m in missed)))
+            text = tr("模型项目：{} 个尺寸在视图里找不到对应的边，没放：{}",
+                      "Model Items: {} dimensions not placed (no matching edge in any view): {}").format(
+                len(missed), ", ".join("{} = {:g}".format(m.source, round(m.value, 4)) for m in missed))
+            FreeCAD.Console.PrintWarning(text + "\n")
+            from .loadcheck import _boxed                     # 不挡操作的提示框
+
+            _boxed(tr("模型项目", "Model Items"), [text, tr("要标的，用“智能尺寸”自己放。", "Use Smart Dimension for the ones you need.")], "WQ_ModelItemsMissed")
         return placed, missed
