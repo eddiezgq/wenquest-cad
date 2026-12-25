@@ -414,6 +414,9 @@ def register():
     Gui.addCommand("WQ_BearingForm", BearingFormCommand())
     Gui.addCommand("WQ_CamWeb", CamWebCommand())
     Gui.addCommand("WQ_CamModel", CamModelCommand())
+    from .selfcheck import SelfCheckCommand
+
+    Gui.addCommand("WQ_SelfCheck", SelfCheckCommand())
     from .patterns import CurvePatternCommand, FillPatternCommand, SketchPatternCommand
 
     Gui.addCommand("WQ_CurvePattern", CurvePatternCommand())

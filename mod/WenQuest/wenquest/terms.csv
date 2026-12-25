@@ -341,3 +341,4 @@ WQ_Decal,,贴图,Decal,贴图,Decal,贴图;标志;铭牌;标签;logo,SolidWorks 
 WQ_ShaftWizard,轴设计向导,设计库「轴」,Shaft (Design Library),轴向导,Shaft Wizard,轴;阶梯轴;轴向导,平缝机全流程实战（细则第七节 1、2 条）
 PartDesign_InvoluteGear,渐开线齿轮,设计库「齿轮」,Gear (Design Library),渐开线齿轮,Involute Gear,齿轮;渐开线,平缝机全流程实战（3.18 进命令区）
 PartDesign_Sprocket,链轮,设计库「链轮」,Sprocket (Design Library),链轮,Sprocket,链轮,平缝机全流程实战（3.18 进命令区）
+WQ_SelfCheck,,,,软件自检,Self-Check,自检;验证;算得对不对;核对,问渠自定（细则-对标SW-31 T4）

@@ -539,6 +539,8 @@ TOOLS = [
     "|",
     "WQ_CamWeb",
     "WQ_CamModel",
+    "|",
+    "WQ_SelfCheck",
 ]
 
 PAGES = {

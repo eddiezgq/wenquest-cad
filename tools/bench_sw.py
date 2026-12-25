@@ -3435,6 +3435,19 @@ WQ21_ROWS = {
 }
 
 
+WQ31_ROWS = {
+    "T4": (["test_self_check_from_the_ribbon", *["test_self_check_reports_what_is_broken[%s]" % k for k in
+                ("geometry.plate_volume", "solver.repeat", "solver.balance", "crash.geometry.cone_inertia")], "test_bundled_kernel_tests_are_the_same_files"],
+           "新加“软件自检”（问渠工具页）：在用户自己的电脑上算 26 组题（几何 3、内核回归 16、有限元 3、求解器 2、接触 1、多体 1），"
+           "对照值由公式现算，出中英文报告；故意弄坏一项（算错、解得不一样、受力不平衡、程序崩溃），只有那一项标红、写明影响什么"),
+}
+
+
+def part_rows_wq31():
+    """第三十一轮（细则-对标SW-31）：超越 SolidWorks 的几行。"""
+    _round_tests("31 wq", ["test_round31_gui.py"], WQ31_ROWS, "第三十一轮服务器实测通过（细则-对标SW-31）：")
+
+
 def part_187():
     """第 187 轮：问渠电子、问渠贴片、问渠轴承在问渠 CAD 里本机运行（不改对标表，只记测试结果）。"""
     _round_tests("187", ["test_round187_gui.py"], {}, "")
@@ -3697,6 +3710,10 @@ def main():
             part_rows_wq25()
         except Exception:                            # noqa: BLE001
             log("25 wq", "ERROR", traceback.format_exc())
+        try:
+            part_rows_wq31()
+        except Exception:                            # noqa: BLE001
+            log("31 wq", "ERROR", traceback.format_exc())
         try:
             part_187()
         except Exception:                            # noqa: BLE001
