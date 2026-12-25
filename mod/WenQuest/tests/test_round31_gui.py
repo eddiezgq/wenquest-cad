@@ -113,3 +113,81 @@ def test_unpatched_freecad_does_not_pass_the_kernel_checks():
     print("UNPATCHED", ok, bad, flush=True)
     _shot(d, "selfcheck_unpatched")
     d.close()
+
+
+# ---------------------------------------------------------------- T6 AI 设计零件出图
+FAP = os.environ.get("WQ_FAP_DIR") or ""
+CASES = {"ls-upper-shaft": ("上轴", "AI-101", 2, {"js5"}), "cobot-j2": ("关节输出轴", "AI-J2-01", 1, set())}
+
+
+def _generate(case, res, out, lib):
+    """按设计数据生成并回读模型。安装包自带 gmsh；本机这份 FreeCAD 没有，就用系统的 Python 生成。"""
+    import importlib.util
+    import json
+    import subprocess
+
+    mod = "joint_model" if case == "cobot-j2" else "shaft_model"
+    if importlib.util.find_spec("gmsh"):
+        return importlib.import_module("assist." + mod).generate(res, out, lib.get)
+    code = ("import json, sys; from assist import {0} as M; from kb.library import JsonLibrary\n"
+            "r = json.load(open('examples/ai-design/{1}/out/result.json', encoding='utf-8'))\n"
+            "print('GEN' + json.dumps(M.generate(r, sys.argv[1], JsonLibrary('data/library').get), default=str))").format(mod, case)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "LD_"))}
+    txt = subprocess.run(["/usr/bin/env", "python3", "-c", code, out], cwd=FAP, env=dict(env, PYTHONPATH=FAP), capture_output=True, text=True, check=True).stdout
+    return json.loads(txt[txt.index("GEN") + 3:])
+
+
+@pytest.mark.skipif(not os.path.isfile(os.path.join(FAP, "assist", "shaft_tolerance.py")), reason="没有带 ADR-0318 的 AI 工作台（WQ_FAP_DIR）")
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_ai_shaft_drawing_is_ready_for_the_shop(case, tmp_path):
+    """T6：AI 设计的轴出图——国标图框、标题栏自动填、轴承位公差带 / 圆柱度 / 跳动 / Ra、技术要求；每个尺寸和设计数据回读一致，字不压字。"""
+    import json
+
+    import FreeCAD as App
+    from fcutil import new_doc, pump
+    from wenquest import arrange, fits
+
+    if FAP not in sys.path:
+        sys.path.insert(0, FAP)
+    from freecad_addon.core import ai_design as C
+    from freecad_addon.fc import ai_design_doc as D
+    from kb.library import JsonLibrary
+
+    name, no, seats, codes = CASES[case]
+    lib = JsonLibrary(os.path.join(FAP, "data", "library"))
+    with open(os.path.join(FAP, "examples", "ai-design", case, "out", "result.json"), encoding="utf-8") as f:
+        res = json.load(f)
+    gen = _generate(case, res, str(tmp_path), lib)
+    doc = new_doc("AiDrawing")
+    segs = C.segments(res, lib.get)
+    out = D.place(doc, {"result": res, "model": gen, "out_dir": str(tmp_path)}, segs, name=name, drawing_no=no, get=lib.get, **C.drawing_extras(res))
+    page = out["page"]
+    page.ViewObject.show()
+    pump(1.5)
+    assert "GB" in os.path.dirname(page.Template.Template) and "A3" in os.path.basename(page.Template.Template)
+    et = page.Template.EditableTexts
+    assert (et["title"], et["drawing_number"]) == (name, no) and et["material"] and float(et["weight"]) > 0 and et["scale"], et
+    assert out["dimension_checks"] and all(abs(c["design"] - c["drawing"]) <= D.DIM_TOL_MM for c in out["dimension_checks"])
+    dims = [o for o in page.Views if o.TypeId == "TechDraw::DrawViewDimension"]
+    toleranced = [d for d in dims if d.OverTolerance or d.UnderTolerance]
+    assert {d.FormatSpec.split("w")[-1] for d in toleranced} == codes, [d.FormatSpec for d in toleranced]
+    for d in toleranced:
+        lim = fits.limits(round(float(d.getRawValue()), 6), "js5")
+        assert (round(float(d.OverTolerance), 6), round(float(d.UnderTolerance), 6)) == (lim[0] / 1000, lim[1] / 1000) == (0.004, -0.004)
+    tags = [json.loads(o.WQGeomTol)["data"] for o in page.Views if "WQGeomTol" in o.PropertiesList]
+    kinds = [t[0] for t in tags]
+    assert kinds.count("datum") == seats and kinds.count("cylindricity") == seats, kinds
+    assert kinds.count("circular_runout") == (2 if codes else 1) and all(("A-B" if codes else "'A'") in str(t) for t in tags if t[0] == "circular_runout"), tags
+    assert sum(o.Name.startswith("Roughness") for o in page.Views) == seats
+    note = next(o for o in page.Views if o.TypeId == "TechDraw::DrawViewAnnotation")
+    assert "GB/T 1804" in "\n".join(note.Text)
+    assert out["marks"] and out["todo"]
+    bad = arrange.overlaps(page)
+    d = os.environ.get("WQ_UI_SHOTS")
+    if d and os.path.isdir(d):
+        import TechDrawGui
+
+        TechDrawGui.exportPageAsPdf(page, os.path.join(d, "ai_%s.pdf" % case))
+    print("AIDRAW", case, note.Text, out["todo"], bad, flush=True)
+    assert bad == [], bad
+    App.closeDocument(doc.Name)
