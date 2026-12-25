@@ -34,7 +34,7 @@ def test_bad_element_against_hand_jacobian():
     assert b[1] == pytest.approx(-0.2 / 2.2, abs=1e-9)
 
 
-def _shaft_mesh(name):
+def _shaft_mesh(name, size=2.0):
     """上轴 LS-101 带轴承支承、曲柄力的静力分析，不求解。"""
     import FreeCAD as App
     import test_walk_ls_gui as T
@@ -49,7 +49,7 @@ def _shaft_mesh(name):
     real = ccxtools.FemToolsCcx
     ccxtools.FemToolsCcx = stop
     try:
-        T._shaft_fea("static")
+        T._shaft_fea("static", size=size)
     except Stop:
         pass
     finally:
@@ -58,14 +58,14 @@ def _shaft_mesh(name):
 
 
 def test_new_mesh_defaults_and_same_mesh_every_time():
-    """新建网格：曲边优化“Optimization”、1 线程；同一个零件划三次，节点位置都一样，没有坏单元。"""
+    """新建网格：Netgen 优化打开、1 线程；同一个零件划三次，节点位置都一样，没有坏单元。"""
     import FreeCAD as App
     from femmesh.gmshtools import GmshTools
 
     from wenquest import meshcheck as M
 
     m = _shaft_mesh("a")
-    assert m.HighOrderOptimize == "Optimization" and m.OptimizeNetgen
+    assert m.OptimizeNetgen and m.HighOrderOptimize == "None"
     assert App.ParamGet(GMSH).GetInt("NumOfThreads", 0) == 1
     first = None
     for _i in range(3):
@@ -121,32 +121,72 @@ def _spoil(m):
     return a
 
 
-def test_bad_elements_are_found_marked_and_healed(monkeypatch):
-    """弄坏一个单元（各平台的 gmsh 版本不同，不指望它自己出坏的）：查得出、位置对、红球标在那里；
-    允许重划时自动换办法划好，红球收掉。"""
+def test_bad_elements_are_found_and_straightened(monkeypatch):
+    """弄坏一个中间节点（各平台的 gmsh 版本不同，不指望它自己出坏的）：查得出、位置对；修不了时红球标在那里；
+    修的时候只动这个节点，拉回两端点的正中，别的节点不动，红球收掉。"""
+    from FreeCAD import Vector
+
     from wenquest import loadcheck
     from wenquest import meshcheck as M
 
     m, tool = _box_mesh("b")
     assert M.check(m) == []
+    good = dict(m.FemMesh.Nodes)
     at = _spoil(m)
-    monkeypatch.setattr(M, "RETRY", 0)
+    fix = M.straighten
+    monkeypatch.setattr(M, "straighten", lambda fm: ({}, 0.0))
     M.after_mesh(tool)
     bad = M.check(m)
     print("BAD", bad)
-    assert bad and bad[0][1] < 0
-    from FreeCAD import Vector
-
+    assert bad and bad[0][1] == pytest.approx((4 * .15 - 1) / (3 - 4 * .15), abs=1e-9)            # 手算
     assert min((Vector(*b[2]) - at).Length for b in bad) < 5
     ball = next(o for o in m.Document.Objects if o.Name.startswith(M.MARK))
     assert len(ball.Shape.Solids) == len(bad) and ball.Shape.BoundBox.isInside(*bad[0][2])
     assert ball.ViewObject.ShapeColor[0] > 0.8 and ball.ViewObject.ShapeColor[1] < 0.2
     line = loadcheck.mesh_line(m.getParentGroup())[0]
     assert "{:.2f}".format(bad[0][2][0]) in line and ("不可信" in line or "cannot be trusted" in line), line
-    monkeypatch.setattr(M, "RETRY", 2)
+    monkeypatch.setattr(M, "straighten", fix)
     M.after_mesh(tool)
-    assert M.check(m) == [] and m.OptimizeNetgen
+    assert M.check(m) == []
     assert not [o for o in m.Document.Objects if o.Name.startswith(M.MARK)]
+    now = m.FemMesh.Nodes
+    assert set(now) == set(good) and max((now[k] - good[k]).Length for k in good) < 1e-6           # 方块的边本来就是直的
+
+
+def test_coarse_mesh_on_small_fillets(monkeypatch):
+    """上轴用 6 mm 粗网格（圆角只有 0.5 mm）：原来几十个坏单元；划完不许卡住，坏单元全修好，移动量不超过弦高，支反力平衡。"""
+    import re
+    import time
+
+    import FreeCAD as App
+    import test_walk_ls_gui as T
+    from femmesh.gmshtools import GmshTools
+
+    from wenquest import meshcheck as M
+
+    m = _shaft_mesh("coarse", 6.0)
+    seen = []
+    fix = M.straighten
+
+    def spy(fm):
+        seen.append((len(M.bad_elements(fm)), fix(fm)))
+        return seen[-1][1]
+
+    monkeypatch.setattr(M, "straighten", spy)
+    t = time.time()
+    GmshTools(m).create_mesh()
+    dt = time.time() - t
+    print("COARSE %.0f s" % dt, "bad before", [q[0] for q in seen], "moved", [(len(q[1][0]), round(q[1][1], 3)) for q in seen], "after", len(M.check(m)))
+    assert dt < 60 and M.check(m) == []
+    assert all(q[1][1] < 8 for q in seen)                                   # 最粗的轴半径 8，弦高不会比它大
+    if T._ccx_path() is None:
+        return
+    App.closeDocument(m.Document.Name)
+    doc, res, _info = T._shaft_fea("static", size=6.0)
+    an = next(o for o in doc.Objects if o.TypeId == "Fem::FemAnalysis")
+    txt = next(x for x in an.Group if x.Name.startswith("WQLoadCheck")).Text
+    print("COARSE vm %.2f" % max(res[0].vonMises), txt.split("\n")[-1])
+    assert float(re.search(r"(?:相差|difference) ([\d.e+-]+) %", txt).group(1)) <= 1
 
 
 def test_mesh_kept_when_gmsh_quits_with_an_error():
@@ -196,7 +236,7 @@ def test_upper_shaft_peak_stress_repeats():
     vm = [r[3] for r in rows]
     assert (max(vm) - min(vm)) / min(vm) <= 0.01, rows
     assert all(r[4] <= 1 for r in rows), rows
-    if os.environ.get("WQ_BENCH_OUT"):                           # 服务器上另记一笔：老设置（不优化、多线程）划 10 次，坏在哪里
+    if os.environ.get("WQ_BENCH_OUT"):                           # 服务器上另记一笔：老设置（不优化、不修、多线程）划 10 次，坏在哪里
         _record_old_setting(rows)
 
 
@@ -208,7 +248,7 @@ def _record_old_setting(rows):
 
     from wenquest import meshcheck as M
 
-    pref, retry, M.RETRY = App.ParamGet(GMSH), M.RETRY, 0
+    pref, fix, M.straighten = App.ParamGet(GMSH), M.straighten, lambda fm: ({}, 0.0)
     old = []
     try:
         m = _shaft_mesh("old")
@@ -220,7 +260,7 @@ def _record_old_setting(rows):
             old.append([m.FemMesh.NodeCount, [(round(b[1], 4), [round(x, 2) for x in b[2]]) for b in M.check(m)]])
     finally:
         pref.SetInt("NumOfThreads", 1)
-        M.RETRY = retry
+        M.straighten = fix
     with open(os.path.join(os.environ["WQ_BENCH_OUT"], "mesh_repeat.json"), "w", encoding="utf-8") as f:
         json.dump({"new": rows, "old": old}, f, indent=1)
 
