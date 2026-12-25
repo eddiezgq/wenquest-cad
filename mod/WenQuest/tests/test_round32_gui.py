@@ -8,7 +8,10 @@ import sys
 
 import pytest
 
-import FreeCAD as App
+try:
+    import FreeCAD as App
+except ImportError:                  # 纯 Python 测试那一步只收集、不跑（gui 标记）
+    App = None
 
 pytestmark = pytest.mark.gui
 

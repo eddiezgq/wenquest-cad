@@ -78,12 +78,16 @@ def test_self_check_from_the_ribbon():
     d, rows = _run(only=None if PATCHED else ["geometry", "fem", "contact", "mbd"])
     ok, bad, skip = S.summary(rows, d.run.wanted)
     print("SELFCHECK", [(i, r.get("got"), r.get("expected"), r.get("error_pct"), r["status"], r.get("note")) for i, r in rows.items()], flush=True)
+    # 测试机（conda 的 FreeCAD）没装求解器和 AI 工作台：这几题报“没做”并写明原因，不算坏
+    absent = [i for i, r in rows.items() if r["status"] == "skip" and r.get("note") in ("CalculiX not found", "AI Workbench library not installed")]
     if PATCHED:
         assert not bad and not skip and len(ok) == len(S.ITEMS), (bad, skip)
     else:                                               # 原版 FreeCAD 带的 CalculiX 接触本来就算错（已知），自检要报得出来
-        assert set(bad) <= {"contact.balance"} and not skip, (bad, skip)
-    assert abs(rows["fem.cantilever"]["expected"] - 0.190476) < 1e-6 and abs(rows["fem.frequency"]["expected"] - 835.5) < 0.1
-    assert abs(rows["mbd.pendulum"]["expected"] - 1.674352) < 1e-5           # 2π√(0.5/9.81)·1.180341·(1 + 2e-5)：手算 1.674352
+        assert set(bad) <= {"contact.balance"} and set(skip) == set(absent), (bad, skip)
+    if "fem.cantilever" not in absent:
+        assert abs(rows["fem.cantilever"]["expected"] - 0.190476) < 1e-6 and abs(rows["fem.frequency"]["expected"] - 835.5) < 0.1
+    if "mbd.pendulum" not in absent:
+        assert abs(rows["mbd.pendulum"]["expected"] - 1.674352) < 1e-5       # 2π√(0.5/9.81)·1.180341·(1 + 2e-5)：手算 1.674352
     for s in ("悬臂梁", "Steel cantilever", "PL³/3EI"):
         assert s in d.html, s
     _shot(d, "selfcheck")
@@ -98,6 +102,10 @@ def test_self_check_reports_what_is_broken(what):
     item = what.replace("crash.", "")
     d, rows = _run(only=["fem"] if item.startswith("solver") else ["geometry"], env={"WQ_SELFCHECK_BREAK": what})
     ok, bad, skip = S.summary(rows, d.run.wanted)
+    if item.startswith("solver") and rows[item].get("note") == "CalculiX not found":
+        d.close()
+        assert not bad and not PATCHED, bad
+        pytest.skip("测试机没有 CalculiX")
     assert bad == [item] and not skip and len(ok) == len(d.run.wanted) - 1, (ok, bad, skip)
     assert d.html.count("class='bad'") == 1 and S.ITEMS[item][2][0] in d.html and S.ITEMS[item][2][1] in d.html
     if what.startswith("crash."):
@@ -222,6 +230,7 @@ T1_CASES = [("10", "25", "30", "", "order"), ("15", "35", "30", "", "order"), ("
             ("60", "150", "20", "", "unknown"), ("100", "250", "15", "20", "unknown")]
 
 
+@pytest.mark.skipif(not os.path.isdir(os.path.join(FAP, "freecad_addon")) if FAP else True, reason="没有 AI 工作台（WQ_FAP_DIR）")
 def test_selection_says_order_to_drawing_or_what_is_missing(tmp_path):
     """T1：选型面板对 5 种关节给明确结论：能用的“通过，法兰按图订货”并出订货图，图上每个数等于电机样本；库里没有够大的驱动器时写明要什么样的。"""
     import time

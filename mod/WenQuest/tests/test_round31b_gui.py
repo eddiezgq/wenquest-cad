@@ -6,10 +6,11 @@ import sys
 
 import pytest
 
-pytestmark = pytest.mark.gui
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 FAP = os.environ.get("WQ_FAP_DIR") or ""
+# 整个文件都要 AI 工作台；没有它的测试机（wenquest-ui.yml 的 conda FreeCAD）跳过，服务器走查（bench-walk）里跳过算没过
+pytestmark = [pytest.mark.gui, pytest.mark.skipif(not FAP or not os.path.isdir(os.path.join(FAP, "freecad_addon")), reason="没有 AI 工作台（WQ_FAP_DIR）")]
 CJK = re.compile("[\u4e00-\u9fff]")
 
 

@@ -237,7 +237,12 @@ def fem():
     tmp = tempfile.mkdtemp(prefix="wqselfcheck_")
 
     def static():
-        ccx = find_ccx()
+        try:
+            ccx = find_ccx()
+        except Skip as e:                                    # 没有求解器：这两题跟着“没做”，不能因为没有结果就算不过
+            for i in ("solver.repeat", "solver.balance"):
+                put(i, "solver", "skip", note=str(e))
+            raise
         doc, fea, _m = beam("static", tmp)
         inp = os.path.join(tmp, "static_wq.inp")
         with open(fea.inp_file_name, encoding="utf-8", errors="replace") as f:
