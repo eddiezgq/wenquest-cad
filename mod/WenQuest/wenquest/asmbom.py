@@ -104,7 +104,7 @@ def _more(row, inst, target, sub):
     if code and "Description" not in custprops.get(target):
         from . import stdparts
 
-        row["name"] = ((stdparts.gb_name(code) or "") + " " + rest).strip()
+        row["name"] = ((stdparts.gb_name(code) or "") + " " + stdparts.shown_name(rest)).strip()
     mat, kg = _weight(inst, target, sub)
     row.update(standard=code, material=mat, unit=kg, total=None if kg is None else kg * row["qty"])
     return row

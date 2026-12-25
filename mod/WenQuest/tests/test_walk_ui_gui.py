@@ -872,7 +872,7 @@ def ui_assembly_drawing():
     import FreeCAD
     import TechDrawGui
 
-    from wenquest import arrange, bom
+    from wenquest import arrange, bom, gbsheets, i18n
 
     names = {"F-01": "机壳（前轴承座局部）", "LS-101": "上轴", "LS-102": "曲柄盘", "N-02": "针杆连杆", "NeedleBar": "针杆"}
     code = {"NeedleBar": "N-01"}
@@ -905,7 +905,8 @@ def ui_assembly_drawing():
     pump(1.0)
     U.button("annotate", "WQ_BOM")
     pump(1.5)
-    rows = bom.rows_of(asm, bom.saved_order(page))
+    with i18n.using(gbsheets.page_lang(page)):                  # 图上明细栏用图纸的语言（国标图中文）
+        rows = bom.rows_of(asm, bom.saved_order(page))
     got = sorted((r["code"], r["name"], r["qty"], r["material"]) for r in rows)
     assert got == sorted([("F-01", names["F-01"], 1, "HT200"), ("LS-101", "上轴", 1, "45"), ("LS-102", "曲柄盘", 1, "45"),
                           ("N-02", "针杆连杆", 1, "45"), ("N-01", "针杆", 1, "45"), ("GB/T 276-2013", "深沟球轴承 6201", 2, ""),
