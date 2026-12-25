@@ -191,6 +191,81 @@ def test_gb_title_block_fields_are_editable_and_autofilled():
     assert fields["sheet_count"] == "page_count" and fields["sheet_number"] == "page_number"
 
 
+# 期望值照 ISO 5457:1999 表 1 另抄一遍：幅面、绘图区、长边 × 短边的分区数
+ISO_TABLE = {"A0": (1189, 841, 1159, 821, 24, 16), "A1": (841, 594, 811, 574, 16, 12), "A2": (594, 420, 564, 400, 12, 8),
+             "A3": (420, 297, 390, 277, 8, 6), "A4": (210, 297, 180, 277, 4, 6)}
+
+
+def test_iso_sheets_follow_iso_5457_and_carry_no_chinese():
+    """英文图的图框：左 20、其余 10，分区数对，标题栏 180 宽贴右下角；ISO 7200 必填的 8 项都有；整张没有一个中文字；和生成程序一致。"""
+    import os
+    import re
+
+    from wenquest import gbsheets, isosheets
+
+    names = isosheets.all_names()
+    assert len(names) == 10 == len(set(names))
+    fc = "{%s}" % gbsheets.NS
+    gb = {c[1] for c in gbsheets._cells() if c[1]}
+    for n in names:
+        p = os.path.join(isosheets.TEMPLATE_DIR, n)
+        size = n.split("_")[1]
+        with open(p, encoding="utf-8") as f:
+            text = f.read()
+        assert text == isosheets.svg(size, "Third" in n), n
+        assert not re.search("[\u3000-\u9fff\uff00-\uffef]", text), n
+        w, h, fw, fh, nx, ny = ISO_TABLE[size]
+        root, ns = _parse(p)
+        assert (root.get("width"), root.get("height")) == ("%dmm" % w, "%dmm" % h)
+        fr = [float(root.find("s:rect[@id='frame']", ns).get(k)) for k in ("x", "y", "width", "height")]
+        assert fr == [20, 10, fw, fh], n
+        labels = [t.text for t in root.find("s:g[@id='grid']", ns).findall("s:text", ns)]
+        sides = 1 if size == "A4" else 2
+        assert labels.count("1") == sides and labels.count(str(nx)) == sides and str(nx + 1) not in labels, (n, labels)
+        assert labels.count(isosheets.LETTERS[ny - 1]) == sides and "I" not in labels and "O" not in labels
+        tb = root.find("s:g[@id='titleblock']", ns)
+        tx, ty = (float(v) for v in tb.get("transform")[len("translate("):-1].split(","))
+        assert (tx + 180, ty + isosheets.TB_H) == (20 + fw, 10 + fh), n
+        fields = {t.get(fc + "editable") for t in root.iter("{http://www.w3.org/2000/svg}text") if t.get(fc + "editable")}
+        assert {"company", "drawing_number", "approver_date", "sheet_number", "title", "approver", "designer", "document_type"} <= fields
+        assert fields - gb == {"document_type", "language_code"}          # 其余字段名和国标的一样，自动填写两种通用
+
+
+def test_title_block_cells_of_the_iso_sheet_fill_the_block_without_overlap():
+    from wenquest import isosheets
+
+    cells = [c[3:7] for c in isosheets.CELLS]
+    assert sum(w * h for _x, _y, w, h in cells) == isosheets.TB_W * isosheets.TB_H
+    for i, a in enumerate(cells):
+        for b in cells[i + 1:]:
+            assert a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1], (a, b)
+
+
+def test_page_language_follows_the_sheet_not_the_interface():
+    from types import SimpleNamespace as N
+
+    from wenquest import gbsheets, i18n, isosheets, techreq
+
+    def page(f):
+        return N(Template=N(Template="C:\\x\\" + f))
+
+    assert gbsheets.page_lang(page(gbsheets.DEFAULT)) == "zh" and gbsheets.page_lang(page(isosheets.DEFAULT)) == "en"
+    assert gbsheets.page_lang(page("Own.svg")) is None
+    try:
+        for ui, name in (("zh", gbsheets.DEFAULT), ("en", isosheets.DEFAULT)):
+            i18n.force(ui)
+            assert gbsheets.default_name() == name and gbsheets.path().endswith(name)
+            with i18n.using("en"):
+                assert i18n.lang() == "en" and "ISO 2768-m" in techreq.defaults()["size_tol"] and not techreq.ticked("geo_tol", True)
+            with i18n.using("zh"):
+                assert "GB/T 1804-m" in techreq.defaults()["size_tol"] and techreq.ticked("geo_tol", True)
+            with i18n.using(None):
+                assert i18n.lang() == ui
+            assert i18n.lang() == ui
+    finally:
+        i18n.force(None)
+
+
 def test_upgrading_from_version_1_only_adds_the_new_items():
     """老用户（第 1 版缺省已写）升级：只补第 2–4 版新加的项，他自己改过的旧设置不动。"""
     p = FakeParams()

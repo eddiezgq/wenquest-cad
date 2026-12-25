@@ -16,10 +16,12 @@ from xml.sax.saxutils import escape
 import FreeCAD
 
 from . import custprops, drawing, gbsheets
-from .i18n import tr
+from .i18n import tr, using
 
 V = FreeCAD.Vector
 COLS = [("序号", 8), ("代号", 40), ("名称", 44), ("数量", 8), ("材料", 38), ("单件", 10), ("总计", 12), ("备注", 20)]
+# ISO 图（英文）用的栏名，栏的意思照 ISO 7573：件号、代号、名称、数量、材料、质量、备注；英文名称长，名称栏放宽，总宽还是 180
+COLS_EN = [("Item", 8), ("Part number", 32), ("Description", 58), ("Qty", 8), ("Material", 32), ("Unit", 10), ("Total", 12), ("Remarks", 20)]
 ROW = 7.0
 HEAD = 14.0  # 表头两行：上半格单件、总计，下半格“质量”一整格（GB/T 10609.2-2009 图 A.1）
 LW = 0.35
@@ -125,8 +127,8 @@ def rows_of(asm, first=()):
         if std_code and not code and "Description" not in cp:   # 国标明细栏：标准件的代号栏写标准号，名称栏写名称和规格
             from . import stdparts
 
-            zh = stdparts.gb_name(std_code)     # 国标紧固件：名称写全（内六角锥端紧定螺钉 M4×16）
-            code, name = std_code, (zh + " " + std_rest).strip()  # 国标明细栏没有“规格”栏，配置名写在名称后
+            full = stdparts.gb_name(std_code)     # 国标紧固件：名称写全（内六角锥端紧定螺钉 M4×16）
+            code, name = std_code, (full + " " + stdparts.shown_name(std_rest)).strip()  # 国标明细栏没有“规格”栏，配置名写在名称后
         rows.append({"no": i + 1, "key": key, "code": code, "name": name, "qty": count[key],
                      "material": mat or "", "unit": unit, "total": total, "note": "", "instance": inst[key][0], "instances": inst[key]})
     return rows
@@ -139,8 +141,14 @@ def _fit(text, width, size=3.5):
         min(size, (width - 1.0) / (n * 0.6))
 
 
+def columns():
+    """栏名和列宽，按图纸语言。"""
+    return tr(COLS, COLS_EN)
+
+
 def bom_svg(rows):
     """明细表 SVG（宽 180）。表头在最下面，序号 1 紧挨表头、往上排。返回 (svg, 宽, 高)。"""
+    COLS = columns()
     w = sum(c[1] for c in COLS)
     h = HEAD + ROW * len(rows)
     xs, x = [], 0.0
@@ -173,7 +181,7 @@ def bom_svg(rows):
             out.append(text(name, xs[i] + cw / 2, hy + HEAD * 0.25, cw))
         else:
             out.append(text(name, xs[i] + cw / 2, hy + HEAD / 2, cw))
-    out.append(text("质量", wx + ww / 2, hy + HEAD * 0.75, ww))
+    out.append(text(tr("质量", "Mass (kg)"), wx + ww / 2, hy + HEAD * 0.75, ww))
     for j, row in enumerate(rows):
         y = hy - (j + 1) * ROW + ROW / 2  # 第 1 行紧挨表头
         vals = [str(row["no"]), row["code"], row["name"], str(row["qty"]), row["material"], row["unit"],
@@ -187,22 +195,12 @@ def bom_svg(rows):
 
 
 def _titleblock_top(page):
-    """标题栏左上角在图纸上的位置（图纸 mm，y 向上）。不是问渠国标模板返回 None。"""
-    try:
-        fname = page.Template.Template
-    except Exception:
+    """标题栏左上角在图纸上的位置（图纸 mm，y 向上）。不是问渠的模板返回 None。"""
+    g = gbsheets.geometry_of(page)
+    if g is None:
         return None
-    import os
-
-    base = os.path.basename(fname)
-    for s in gbsheets.SIZES:
-        for land in (True, False):
-            for bind in (False, True):
-                if gbsheets.name(s, land, bind) == base:
-                    g = gbsheets.geometry(s, land, bind)
-                    tx, ty, tw, th = g["titleblock"]
-                    return tx, g["height"] - ty
-    return None
+    tx, ty, _tw, _th = g["titleblock"]
+    return tx, g["height"] - ty
 
 
 def bom_symbol(page):
@@ -230,8 +228,9 @@ def place_bom(page, asm=None, order=None):
     asm = asm or assembly_of(doc)
     if asm is None:
         return None, []
-    rows = rows_of(asm, saved_order(page) if order is None else order)
-    svg, w, h = bom_svg(rows)
+    with using(gbsheets.page_lang(page)):          # 栏名、标准件名跟着图纸的语言
+        rows = rows_of(asm, saved_order(page) if order is None else order)
+        svg, w, h = bom_svg(rows)
     sym = bom_symbol(page)
     if sym is None:
         sym = doc.addObject("TechDraw::DrawViewSymbol", "BOM")
@@ -547,8 +546,8 @@ def refresh(page):
 class BomCommand:
     def GetResources(self):
         return {"MenuText": tr("材料明细表", "Bill of Materials"),
-                "ToolTip": tr("在标题栏上方放装配体的明细表（GB/T 10609.2），并给视图里的零件放序号",
-                              "Place the assembly's BOM above the title block (GB/T 10609.2) and balloon the parts"),
+                "ToolTip": tr("在标题栏上方放装配体的明细表（国标图 GB/T 10609.2，ISO 图英文栏名），并给视图里的零件放序号",
+                              "Place the assembly's BOM above the title block (ISO 7573 fields; GB/T 10609.2 on GB sheets) and balloon the parts"),
                 "Pixmap": "TechDraw_SpreadsheetView"}
 
     def IsActive(self):

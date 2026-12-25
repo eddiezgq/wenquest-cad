@@ -106,6 +106,11 @@ def standard_3_view(page=None, objs=None):
     front.XDirection = FreeCAD.Vector(1, 0, 0)
     grp.addProjection("Top")
     grp.addProjection("Left")
+    from . import drawviews, gbsheets
+
+    if "ThirdAngle" in gbsheets._base(page):               # 选了第三角的 ISO 图纸：俯视图在上、右视图在右
+        grp.Y = h * 0.42
+        drawviews.set_projection(page, "Third angle")
     doc.recompute()
     autofill_title_block(page)
     doc.recompute()
@@ -201,6 +206,7 @@ def title_values(page):
             break
     if "PartNumber" in cp:
         out["drawing_number"] = cp["PartNumber"]
+    out["document_type"] = "Assembly drawing" if "Assembly" in src.TypeId else "Part drawing"   # 只有 ISO 标题栏有这一格
     if "DrawnBy" in cp:
         out["designer"] = cp["DrawnBy"]
     mat, rho = material_of(src)
@@ -237,7 +243,7 @@ def pdm_values(doc):
 
 
 def autofill_title_block(page):
-    """把零件的名称、图号、材料、重量、比例填进国标标题栏。返回改了的字段。"""
+    """把零件的名称、图号、材料、重量、比例填进标题栏（国标、ISO 都行）。返回改了的字段。"""
     import json
 
     tmpl = getattr(page, "Template", None)

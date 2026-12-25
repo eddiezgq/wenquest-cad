@@ -123,6 +123,22 @@ def test_unpatched_freecad_does_not_pass_the_kernel_checks():
 
 # ---------------------------------------------------------------- T6 AI 设计零件出图
 FAP = os.environ.get("WQ_FAP_DIR") or ""
+def _no_chinese(page, allow=""):
+    """英文图：图框、标题栏、注释、表格、尺寸里都没有中文，也没有 GB/T 1804、1184。allow：零件自己的中文名。"""
+    with open(page.Template.Template, encoding="utf-8") as f:
+        words = [f.read(), *page.Template.EditableTexts.values()]
+    for o in page.Views:
+        if o.TypeId == "TechDraw::DrawViewAnnotation":
+            words += list(o.Text)
+        elif o.TypeId == "TechDraw::DrawViewSymbol":
+            words.append(re.sub("<(title|desc)>.*?</", "", o.Symbol, flags=re.S))
+        elif o.TypeId == "TechDraw::DrawViewDimension":
+            words.append(o.FormatSpec)
+    for w in words:
+        w = w.replace(allow, "") if allow else w
+        assert not re.search("[\u4e00-\u9fff]|GB/T 1804|GB/T 1184", w), w[:300]
+
+
 CASES = {"ls-upper-shaft": ("上轴", "AI-101", 2, {"js5"}), "cobot-j2": ("关节输出轴", "AI-J2-01", 1, set())}
 
 
@@ -151,7 +167,7 @@ def test_ai_shaft_drawing_is_ready_for_the_shop(case, tmp_path):
 
     import FreeCAD as App
     from fcutil import new_doc, pump
-    from wenquest import arrange, fits
+    from wenquest import arrange, fits, i18n
 
     if FAP not in sys.path:
         sys.path.insert(0, FAP)
@@ -170,7 +186,8 @@ def test_ai_shaft_drawing_is_ready_for_the_shop(case, tmp_path):
     page = out["page"]
     page.ViewObject.show()
     pump(1.5)
-    assert "GB" in os.path.dirname(page.Template.Template) and "A3" in os.path.basename(page.Template.Template)
+    zh = i18n.lang() == "zh"
+    assert os.path.basename(os.path.dirname(page.Template.Template)) == ("GB" if zh else "ISO") and "A3" in os.path.basename(page.Template.Template)
     et = page.Template.EditableTexts
     assert (et["title"], et["drawing_number"]) == (name, no) and et["material"] and float(et["weight"]) > 0 and et["scale"], et
     assert out["dimension_checks"] and all(abs(c["design"] - c["drawing"]) <= D.DIM_TOL_MM for c in out["dimension_checks"])
@@ -186,7 +203,9 @@ def test_ai_shaft_drawing_is_ready_for_the_shop(case, tmp_path):
     assert kinds.count("circular_runout") == (2 if codes else 1) and all(("A-B" if codes else "'A'") in str(t) for t in tags if t[0] == "circular_runout"), tags
     assert sum(o.Name.startswith("Roughness") for o in page.Views) == seats
     note = next(o for o in page.Views if o.TypeId == "TechDraw::DrawViewAnnotation")
-    assert "GB/T 1804" in "\n".join(note.Text)
+    assert ("GB/T 1804" if zh else "ISO 2768-m") in "\n".join(note.Text)
+    if not zh:
+        _no_chinese(page, allow=et["title"])
     assert out["marks"] and out["todo"]
     bad = arrange.overlaps(page)
     d = os.environ.get("WQ_UI_SHOTS")
@@ -269,3 +288,105 @@ def test_selection_says_order_to_drawing_or_what_is_missing(tmp_path):
     finally:
         panel.close()
         panel.deleteLater()
+
+
+def _asm_page(template=None):
+    """装配体（一块板 + 两颗国标螺钉）+ 明细表 + 技术要求 + 孔表的一张图。"""
+    import FreeCAD as App
+    from fcutil import new_doc, pump
+    from wenquest import bom, drawing, drawtables, newdoc, techreq
+
+    doc = new_doc("LangSheet")
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    plate = doc.addObject("Part::Feature", "Plate")
+    import Part
+
+    plate.Shape = Part.makeBox(60, 40, 10).cut(Part.makeCylinder(4, 30, App.Vector(20, 20, -5)))
+    asm.addObject(plate)
+    for i in (0, 1):
+        s = doc.addObject("Part::Feature", "Screw")
+        s.addProperty("App::PropertyString", "WQStandardPart").WQStandardPart = "GB/T 78-2007 M4×16"
+        s.Shape = Part.makeCylinder(2, 16, App.Vector(10 + 40 * i, 10, 10))
+        asm.addObject(s)
+    doc.recompute()
+    _d, page = newdoc.new_drawing(template, doc=doc)
+    drawing.standard_3_view(page, [asm])
+    pump(1.0)
+    bom.place_bom(page)
+    with_lang = __import__("wenquest.gbsheets", fromlist=["x"]).page_lang(page)
+    from wenquest import i18n
+
+    with i18n.using(with_lang):
+        d = techreq.defaults()
+        texts = [d[k] for k, _z, _e, on in techreq.ITEMS if techreq.ticked(k, on)]
+    techreq.put(page, texts)
+    top = next(v for v in drawing_views(page) if v.Type == "Top")
+    drawtables.hole_table(top)
+    pump(0.5)
+    return doc, page
+
+
+def drawing_views(page):
+    return [v for g in page.Views if g.TypeId == "TechDraw::DrawProjGroup" for v in g.Views]
+
+
+@pytest.mark.parametrize("ui", ["zh", "en"])
+@pytest.mark.parametrize("sheet", ["GB", "ISO"])
+def test_one_standard_and_one_language_on_a_drawing(ui, sheet):
+    """第八节：国标图全中文、ISO 图全英文，不管界面是哪种语言；不指定模板时按界面语言选。"""
+    import FreeCAD as App
+    from fcutil import pump
+    from wenquest import arrange, bom, gbsheets, i18n, isosheets
+
+    i18n.force(ui)
+    try:
+        doc, page = _asm_page(gbsheets.DEFAULT if sheet == "GB" else isosheets.DEFAULT)
+        svg = bom.bom_symbol(page).Symbol
+        note = "\n".join(next(o for o in page.Views if o.TypeId == "TechDraw::DrawViewAnnotation").Text)
+        hole = next(o for o in page.Views if "WQHoleTable" in o.PropertiesList).Symbol
+        if sheet == "ISO":
+            _no_chinese(page)
+            assert "Description" in svg and "Mass (kg)" in svg and "Socket set screw, cone point M4×16" in svg and "ISO 2768-m" in note
+            et = page.Template.EditableTexts
+            assert et["document_type"] == "Assembly drawing" and et["language_code"] == "en" and et["sheet_number"] == et["sheet_count"] == "1"
+        else:
+            assert "代号" in svg and "内六角锥端紧定螺钉 M4×16" in svg and "GB/T 1804-m" in note and "GB/T 1184-K" in note and "孔号" in hole
+            assert not any(w in svg + note + hole for w in ("Item", "Description", "Technical", "Tag", "ISO 2768"))
+        assert arrange.overlaps(page) == []                          # 孔表和技术要求都在左下角，不许压着
+        x, y = bom._titleblock_top(page)
+        sym = bom.bom_symbol(page)
+        assert abs(float(sym.X) - x - 90) < 1e-6 and float(sym.Y) > y
+        out = os.environ.get("WQ_UI_SHOTS")
+        if out and os.path.isdir(out) and ((ui == "zh") == (sheet == "GB")):
+            import TechDrawGui
+
+            TechDrawGui.exportPageAsPdf(page, os.path.join(out, "sheet_%s.pdf" % sheet))
+        App.closeDocument(doc.Name)
+        doc, page = _asm_page()
+        assert os.path.basename(page.Template.Template) == (gbsheets.DEFAULT if ui == "zh" else isosheets.DEFAULT)
+        pump(0.2)
+        App.closeDocument(doc.Name)
+    finally:
+        i18n.force(None)
+
+
+def test_projection_symbol_follows_the_projection():
+    """ISO 图框上的投影符号：切到第三角换成第三角的符号，填好的字还在；直接选第三角图纸，三视图就按第三角放。"""
+    import FreeCAD as App
+    from wenquest import drawviews, i18n, isosheets
+
+    i18n.force("en")
+    try:
+        doc, page = _asm_page(isosheets.name("A3"))
+        t = dict(page.Template.EditableTexts, title="Bracket")
+        page.Template.EditableTexts = t
+        drawviews.set_projection(page, "Third angle")
+        assert "ThirdAngle" in page.Template.Template and page.Template.EditableTexts["title"] == "Bracket"
+        drawviews.set_projection(page, "First angle")
+        assert "FirstAngle" in page.Template.Template and page.Template.EditableTexts["title"] == "Bracket"
+        App.closeDocument(doc.Name)
+        doc, page = _asm_page(isosheets.name("A3", True))
+        assert {v.Type for v in drawing_views(page)} == {"Front", "Top", "Right"} and drawviews.projection_of(page) == "Third angle"
+        App.closeDocument(doc.Name)
+    finally:
+        i18n.force(None)

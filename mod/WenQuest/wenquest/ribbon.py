@@ -405,13 +405,14 @@ class Ribbon(QtWidgets.QWidget):
         super().changeEvent(ev)
 
     def _relabel(self):
-        from . import workbench
+        from . import newdoc, workbench
 
         self.build(self.kind)
         self.search.setPlaceholderText(tr("搜索命令（Ctrl+F）", "Search commands (Ctrl+F)"))
         self.search.refresh()
         workbench._menu_title()
         workbench._selector_text()
+        newdoc.set_default_template()                      # 新建图纸的缺省图框跟着语言换
 
     # -- 建页
     def build(self, kind=None):

@@ -140,6 +140,11 @@ def map_svg_fonts():
     for stack in {gbsheets.FONT, bom.FONT, drawtables.FONT}:
         QtGui.QFont.removeSubstitutions(stack)        # 仿宋后来才装上：换掉原来对应的宋体
         QtGui.QFont.insertSubstitutions(stack, [f])
+    from . import isosheets
+
+    if "osifont" in _families():                          # ISO 图框全是英文：用工程字体，不套中文字体
+        QtGui.QFont.removeSubstitutions(isosheets.FONT)
+        QtGui.QFont.insertSubstitutions(isosheets.FONT, ["osifont"])
     _mapped = (f, load())
     return True
 

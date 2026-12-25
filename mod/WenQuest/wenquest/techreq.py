@@ -5,13 +5,14 @@
 
 import json
 
-from .i18n import tr
+from .i18n import lang, tr, using
 
 PROP = "WQTechReq"
 # 键, 中文, 英文, 缺省勾选
 ITEMS = [
-    ("size_tol", "未注尺寸公差按 GB/T 1804-m。", "Untoleranced dimensions to GB/T 1804-m.", True),
-    ("geo_tol", "未注几何公差按 GB/T 1184-K。", "General geometrical tolerances to GB/T 1184-K.", True),
+    ("size_tol", "未注尺寸公差按 GB/T 1804-m。", "General tolerances for sizes: ISO 2768-m.", True),
+    # 英文那句缺省不勾：和 GB/T 1184-K 对应的 ISO 2768-2 已在 2021 年作废，代替它的 ISO 22081 没有 H、K、L 等级，数值要自己定
+    ("geo_tol", "未注几何公差按 GB/T 1184-K。", "General geometrical tolerances ISO 22081: surface profile 0.2.", True),
     ("chamfer", "未注倒角 C0.5。", "Unspecified chamfers C0.5.", True),
     ("fillet", "未注圆角 R0.5。", "Unspecified fillets R0.5.", False),
     ("deburr", "去除毛刺，锐边倒钝。", "Remove burrs, break sharp edges.", True),
@@ -31,6 +32,14 @@ ITEMS = [
 KEYS = [i[0] for i in ITEMS]
 TEXT_SIZE = 3.5
 GAP = 5.0
+
+
+OFF_IN_ENGLISH = ("geo_tol",)
+
+
+def ticked(key, on):
+    """缺省勾不勾（按图纸语言）。"""
+    return on and not (key in OFF_IN_ENGLISH and lang() == "en")
 
 
 def defaults():
@@ -65,22 +74,53 @@ def _place(page, note):
     h = n * TEXT_SIZE * 1.6
     w = width(note.Text)
     W, H = float(page.PageWidth), float(page.PageHeight)
-    left, right, bottom = 10.0, W - 10.0 - gbsheets.TB_W, 10.0
-    try:
-        import os
-
-        name = os.path.basename(page.Template.Template)
-        size, land, bind = name.split("_")[1], "_Landscape_" in name, name.endswith("_Binding.svg")
-        g = gbsheets.geometry(size, land, bind)
-        left = g["frame"][0]
-        right = g["titleblock"][0]
+    left, right, bottom, th = 10.0, W - 10.0 - gbsheets.TB_W, 10.0, gbsheets.TB_H
+    g = gbsheets.geometry_of(page)
+    if g is not None:
+        left, right, th = g["frame"][0], g["titleblock"][0], g["titleblock"][3]
         bottom = H - (g["frame"][1] + g["frame"][3])
-    except Exception:
-        pass
     if right - left - 2 * GAP >= w:
         note.X, note.Y = right - GAP - w / 2, bottom + GAP + h / 2
     else:
-        note.X, note.Y = left + GAP + w / 2, bottom + gbsheets.TB_H + GAP + h / 2
+        note.X, note.Y = left + GAP + w / 2, bottom + th + GAP + h / 2
+
+
+def clear_of(page, obj):
+    """刚放的注释、表压着别的字、表或视图时，换个空地方：左上角 → 右上角 → 压着的那几个上面。都不空就留在原处。只在第一次放时用。"""
+    from . import arrange, gbsheets
+
+    doc = page.Document
+
+    def look():
+        mine = next((b for o, b in arrange.text_boxes(page) if o == obj), None)
+        if mine is None:
+            return None, []
+        others = [b for o, b in arrange.text_boxes(page) if o != obj]
+        for v in page.Views:
+            for w in (v.Views if v.TypeId == "TechDraw::DrawProjGroup" else [v]):
+                if w.isDerivedFrom("TechDraw::DrawViewPart"):
+                    try:
+                        others.append(arrange._view_box(w))
+                    except Exception:                      # 视图还没算出边
+                        pass
+        return mine, [b for b in others if b and arrange._hit(mine, b)]
+
+    mine, hit = look()
+    if mine is None or not hit:
+        return
+    home = float(obj.X), float(obj.Y)
+    g = gbsheets.geometry_of(page)
+    x0, y0, x1, y1 = (g["frame"][0], g["height"] - g["frame"][1] - g["frame"][3], g["frame"][0] + g["frame"][2], g["height"] - g["frame"][1]) if g \
+        else (10.0, 10.0, float(page.PageWidth) - 10.0, float(page.PageHeight) - 10.0)
+    up = max(b[3] for b in hit) + GAP - mine[1]
+    for dx, dy in ((x0 + GAP - mine[0], y1 - GAP - mine[3]), (x1 - GAP - mine[2], y1 - GAP - mine[3]), (0.0, up)):
+        obj.X, obj.Y = home[0] + dx, home[1] + dy
+        doc.recompute()
+        now, bad = look()
+        if not bad and now[1] >= y0 and now[3] <= y1:
+            return
+    obj.X, obj.Y = home
+    doc.recompute()
 
 
 def put(page, texts, state=None):
@@ -89,7 +129,10 @@ def put(page, texts, state=None):
 
     doc = page.Document
     note = find(page)
-    body = lines(texts)
+    from . import gbsheets
+
+    with using(gbsheets.page_lang(page)):
+        body = lines(texts)
     if len(body) == 1:
         if note is not None:
             doc.removeObject(note.Name)
@@ -104,10 +147,13 @@ def put(page, texts, state=None):
         page.addView(note)
     note.Text = body
     note.TextSize = TEXT_SIZE
-    note.Font = fonts.cjk_font("".join(body)) or note.Font
+    if any(ord(c) > 0x2E80 for c in "".join(body)):          # 纯英文的用 ISO 工程字体（osifont），不套中文字体
+        note.Font = fonts.cjk_font("".join(body)) or note.Font
     setattr(note, PROP, json.dumps(state or {}, ensure_ascii=False))
     if new:
         _place(page, note)
+        doc.recompute()
+        clear_of(page, note)
     doc.recompute()
     return note
 
@@ -137,12 +183,17 @@ class TechReqDialog:
         area.setWidgetResizable(True)
         inner = QtWidgets.QWidget()
         grid = QtWidgets.QGridLayout(inner)
-        texts = defaults()
+        from . import gbsheets
+
+        self.lang = gbsheets.page_lang(page)            # 条目用图纸的语言：国标图中文，ISO 图英文
+        with using(self.lang):
+            texts = defaults()
+            on_now = {k: ticked(k, on) for k, _zh, _en, on in ITEMS}
         texts.update(old.get("text", {}))
         self.rows = {}
-        for i, (key, _zh, _en, on) in enumerate(ITEMS):
+        for i, (key, _zh, _en, _on) in enumerate(ITEMS):
             box, edit = QtWidgets.QCheckBox(), QtWidgets.QLineEdit(texts[key])
-            box.setChecked(key in old["on"] if "on" in old else on)
+            box.setChecked(key in old["on"] if "on" in old else on_now[key])
             grid.addWidget(box, i, 0)
             grid.addWidget(edit, i, 1)
             self.rows[key] = (box, edit)
@@ -163,7 +214,8 @@ class TechReqDialog:
         """(各条文字, 勾选记录)"""
         on = [k for k in KEYS if self.rows[k][0].isChecked()]
         extra = self.extra.toPlainText()
-        std = defaults()
+        with using(self.lang):
+            std = defaults()
         text = {k: self.rows[k][1].text() for k in KEYS if self.rows[k][1].text() != std[k]}
         return [self.rows[k][1].text() for k in on] + extra.split("\n"), {"on": on, "text": text, "extra": extra}
 

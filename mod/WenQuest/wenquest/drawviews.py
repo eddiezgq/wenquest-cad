@@ -41,8 +41,24 @@ def set_projection(page, kind):
         page.ProjectionType = kind
     except Exception:
         pass
+    _swap_symbol(page, kind)
     doc.recompute()
     return kind
+
+
+def _swap_symbol(page, kind):
+    """ISO 图框上印着投影符号：换投影方式时换成另一张模板，填好的字留着。"""
+    from . import gbsheets
+
+    t = page.Template
+    old = gbsheets._base(page)
+    new = old.replace("FirstAngle", "ThirdAngle") if kind == "Third angle" else old.replace("ThirdAngle", "FirstAngle")
+    if not old.startswith("ISO_") or new == old:
+        return
+    texts = dict(t.EditableTexts)
+    t.Template = gbsheets.path(new)
+    page.Document.recompute()
+    t.EditableTexts = {k: texts.get(k, v) for k, v in dict(t.EditableTexts).items()}
 
 
 def projection_of(page):

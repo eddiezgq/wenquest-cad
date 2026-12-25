@@ -774,7 +774,7 @@ def make_shaft_drawing(doc, body):
 
     custprops.set_text(body, Description="上轴", PartNumber="LS-101")
     body.ShapeMaterial = _material("Steel-1C45")            # 卡点 14：材料库没有国标牌号“45”，只能选等同的欧标 1C45
-    _d, page = newdoc.new_drawing(doc=doc)
+    _d, page = newdoc.new_drawing("GB_A3_Landscape_NoBinding.svg", doc=doc)
     pump(0.3)
     v = doc.addObject("TechDraw::DrawViewPart", "Main")
     page.addView(v)
@@ -1118,7 +1118,7 @@ def shaft_drawing_by_commands(doc, body):
 
     custprops.set_text(body, Description="上轴", PartNumber="LS-101")
     body.ShapeMaterial = _material("45")                       # 国标材料（第 6 项）
-    _d, page = newdoc.new_drawing(doc=doc)
+    _d, page = newdoc.new_drawing("GB_A3_Landscape_NoBinding.svg", doc=doc)
     pump(0.3)
     v = doc.addObject("TechDraw::DrawViewPart", "Main")
     page.addView(v)
@@ -1221,7 +1221,7 @@ def test_s4_upper_assembly_drawing():
         custprops.set_text(links["NeedleBar"].getLinkedObject(True), Description="针杆（虚拟样机）")
     custprops.set_text(asm, Description="上轴部件", PartNumber="LS-100")
     doc.recompute()
-    _d, page = newdoc.new_drawing(doc=doc)
+    _d, page = newdoc.new_drawing("GB_A3_Landscape_NoBinding.svg", doc=doc)
     v = doc.addObject("TechDraw::DrawViewPart", "AsmTop")
     page.addView(v)
     v.Source = [asm]
@@ -1258,7 +1258,7 @@ def test_s4_upper_assembly_drawing():
     # 全剖视（细则-对标SW-27 第 10 项）：过上轴轴线切，上轴、紧定螺钉不画剖面线，机壳、曲柄盘、轴承画
     from wenquest import asmsection
 
-    page2 = newdoc.new_drawing(doc=doc)[1]
+    page2 = newdoc.new_drawing("GB_A3_Landscape_NoBinding.svg", doc=doc)[1]
     v2 = doc.addObject("TechDraw::DrawViewPart", "AsmTop2")
     page2.addView(v2)
     v2.Source = [asm]

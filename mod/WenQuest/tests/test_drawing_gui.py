@@ -397,7 +397,7 @@ def test_bom_sits_on_top_of_the_title_block():
     pump(0.3)
     drawing.standard_3_view(page)
     sym, rows = bom.place_bom(page)
-    g = gbsheets.geometry("A3", True, False)
+    g = gbsheets.geometry_of(page)                                # 国标或 ISO，跟界面语言
     tx, ty, tw, th = g["titleblock"]
     _svg, w, h = bom.bom_svg(rows)
     assert w == 180 and h == bom.HEAD + 7 * len(rows)
@@ -452,9 +452,10 @@ def test_bom_header_and_gdt_symbols_follow_the_standards():
     """GB/T 10609.2-2009 图 A.1：表头上半格单件、总计，下半格“质量”；GB/T 1182-2018 附录 F 量得的符号大小。"""
     import re
 
-    from wenquest import bom, gdt
+    from wenquest import bom, gdt, i18n
 
-    svg, w, h = bom.bom_svg([])
+    with i18n.using("zh"):
+        svg, w, h = bom.bom_svg([])
     assert (w, h) == (180, 14) and "质量" in svg and "重量" not in svg
     ys = {t: float(y) for y, t in re.findall(r'<text x="[^"]+" y="([^"]+)"[^>]*>([^<]+)</text>', svg)}
     assert ys["单件"] < 7 < ys["质量"] and ys["总计"] < 7

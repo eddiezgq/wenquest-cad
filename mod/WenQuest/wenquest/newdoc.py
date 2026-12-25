@@ -2,7 +2,7 @@
 
 - 零件：新文档，建好实体（Body，带原点）并设为当前实体
 - 装配体：新文档，建好装配
-- 工程图：在当前文档里加一张图纸（没有文档就新建），模板缺省国标 A3 横放、不留装订边；可选 20 张国标图纸
+- 工程图：在当前文档里加一张图纸（没有文档就新建），模板缺省 A3：中文界面国标、英文界面 ISO；可选 20 张国标图、10 张 ISO 图纸
 Ctrl+N 打开本对话框（SolidWorks 的用法）；原来的“新建空文档”仍在文件菜单里。
 """
 
@@ -17,7 +17,7 @@ try:
 except ImportError:
     QtWidgets = QtGui
 
-from . import gbsheets
+from . import gbsheets, isosheets
 from .i18n import tr
 
 TECHDRAW_FILES = "User parameter:BaseApp/Preferences/Mod/TechDraw/Files"
@@ -52,16 +52,22 @@ def new_assembly():
 
 
 def template_choices():
-    """[(显示名, 文件名)]，A3 横放不留装订边排第一（缺省）。"""
+    """[(显示名, 文件名)]。中文界面先列国标、英文界面先列 ISO，缺省那张排第一；两种都能选。"""
     out = []
+    for size in isosheets.SIZES:
+        for third in (False, True):
+            out.append(("ISO {} {}".format(size, tr("第三角（英文）", "third angle") if third else tr("第一角（英文）", "first angle")),
+                        isosheets.name(size, third)))
     for size in gbsheets.SIZES:
         for land in (True, False):
             for bind in (False, True):
                 f = gbsheets.name(size, land, bind)
-                text = "GB {} {} {}".format(size, tr("横放", "landscape") if land else tr("竖放", "portrait"),
-                                            tr("留装订边", "with binding margin") if bind else tr("不留装订边", "no binding margin"))
+                text = "GB {} {} {}{}".format(size, tr("横放", "landscape") if land else tr("竖放", "portrait"),
+                                            tr("留装订边", "with binding margin") if bind else tr("不留装订边", "no binding margin"),
+                                              tr("", " (Chinese)"))
                 out.append((text, f))
-    out.sort(key=lambda t: t[1] != gbsheets.DEFAULT)
+    best = gbsheets.default_name()
+    out.sort(key=lambda t: (t[1] != best, t[1][:3] != best[:3]))
     return out
 
 
@@ -79,7 +85,9 @@ def new_drawing(template=None, doc=None):
     page.Label = tr("图纸", "Sheet")
     tmpl = doc.addObject("TechDraw::DrawSVGTemplate", "Template")
     page.Template = tmpl  # 先挂到图纸上再读模板：自动填写“第几张”时要找得到所在图纸（否则填 0）
-    tmpl.Template = gbsheets.path(template or gbsheets.DEFAULT)
+    tmpl.Template = gbsheets.path(template)
+    if "ThirdAngle" in os.path.basename(tmpl.Template):
+        page.ProjectionType = "Third angle"
     doc.recompute()
     _gb_fields(tmpl)
     _sheet_count(doc)
@@ -104,6 +112,8 @@ def _gb_fields(tmpl):
     for f in ("sheet_count", "sheet_number"):
         if f in et and not et[f].strip().isdigit():
             et[f] = "1"
+    if "language_code" in et and not et["language_code"].strip():
+        et["language_code"] = "en"
     tmpl.EditableTexts = et
 
 
@@ -131,7 +141,7 @@ def _activate_page(page):
 
 
 def set_default_template():
-    """“新建图纸”（TechDraw_PageDefault）缺省用国标 A3：参数里没设、或设的是本模块的旧位置时才改。"""
+    """“新建图纸”（TechDraw_PageDefault）缺省用问渠的 A3（中文界面国标、英文界面 ISO）：参数里没设、或设的是本模块的模板时才改。"""
     p = FreeCAD.ParamGet(TECHDRAW_FILES)
     cur = p.GetString("TemplateFile", "")
     if not cur or (os.sep + "WenQuest" + os.sep) in cur.replace("/", os.sep) or not os.path.exists(cur):
@@ -208,7 +218,7 @@ class NewDialog(QtWidgets.QDialog):
 class NewCommand:
     def GetResources(self):
         return {"MenuText": tr("新建…", "New…"),
-                "ToolTip": tr("新建零件、装配体或工程图（国标图纸）", "New part, assembly or drawing (GB sheets)"),
+                "ToolTip": tr("新建零件、装配体或工程图（国标或 ISO 图纸）", "New part, assembly or drawing (ISO or GB sheets)"),
                 "Pixmap": "document-new"}
 
     def IsActive(self):

@@ -230,8 +230,8 @@ def _symbol_boxes(sym):
 def _note_box(a):
     """注释（技术要求、断面标题）：X、Y 是整块的中心。"""
     fs = float(a.TextSize)
-    wide = any(ord(c) > 0x2E80 for t in a.Text for c in t)      # 仿宋的西文比 osifont 宽
-    w = max(sum(1.35 if ord(c) > 0x2E80 else (0.75 if wide else 0.58) for c in t) for t in a.Text) * fs if a.Text else 0
+    wide = any(ord(c) > 0x2E80 for t in a.Text for c in t)      # 仿宋的西文比 osifont 宽；osifont 实际 0.58，但 FreeCAD 按量得偏宽的框居中，左边多出一截（12-25 对着 PDF 量）
+    w = max(sum(1.35 if ord(c) > 0x2E80 else (0.75 if wide else 0.69) for c in t) for t in a.Text) * fs if a.Text else 0
     h = len(a.Text) * fs * 1.6
     return -w / 2, -h / 2, w / 2, h / 2
 

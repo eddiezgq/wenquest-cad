@@ -298,12 +298,14 @@ def test_removed_section_of_a_bored_block_keeps_the_hole():
 
 def test_technical_requirements_command():
     """第 5 项：缺省勾 4 条；改数值、加一条；一段话只用一种字体、字都有；再点一次改原来那条，不多放；不压标题栏。"""
-    from wenquest import fonts, gbsheets, techreq
+    from wenquest import fonts, gbsheets, i18n, techreq
 
     doc, page, _placed = _shaft_page()
     cmd = techreq.TechReqCommand()
     dlg = cmd.Activated()
-    assert [k for k in techreq.KEYS if dlg.rows[k][0].isChecked()] == ["size_tol", "geo_tol", "chamfer", "deburr"]
+    zh = i18n.lang() == "zh"                          # 英文（ISO）图缺省不勾未注几何公差：ISO 2768-2 已作废，数值要自己定
+    assert [k for k in techreq.KEYS if dlg.rows[k][0].isChecked()] == ["size_tol"] + ["geo_tol"] * zh + ["chamfer", "deburr"]
+    dlg.rows["geo_tol"][0].setChecked(True)
     dlg.rows["qt"][0].setChecked(True)
     dlg.rows["chamfer"][1].setText("未注倒角 C1。")
     dlg.extra.setPlainText("⌀12 两处同轴。")
@@ -313,7 +315,7 @@ def test_technical_requirements_command():
     assert len(note.Text) == 7 and note.Text[-1] == "6. Ø12 两处同轴。" and "未注倒角 C1。" in note.Text[3], note.Text
     text = "".join(note.Text)
     assert note.Font in fonts.CANDIDATES and fonts.covers(note.Font, text), note.Font
-    g = gbsheets.geometry("A3", True, False)
+    g = gbsheets.geometry_of(page)
     w = techreq.width(note.Text)
     assert float(note.X) + w / 2 < g["titleblock"][0] + 1 and float(note.Y) > 10
     x = float(note.X)

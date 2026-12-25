@@ -406,15 +406,18 @@ def wq_rows(lang_tag):
              f"其中 {len(ver) - len(eddie)} 个对到 SolidWorks 官方中文资料原文、{len(eddie)} 个由 Eddie 核定，{len(sw) - len(ver)} 个待核")
     out["1.9"] = (True, msg19, [s1])
     # 1.10 国标模板
+    from wenquest import isosheets
+
     files = [f for f in gbsheets.all_names() if os.path.exists(gbsheets.path(f))]
+    iso = [f for f in isosheets.all_names() if os.path.exists(gbsheets.path(f))]
     dlg = newdoc.NewDialog()
     dlg.buttons["drawing"].click()
     dlg.show()
     _pump(0.3)
     s10 = _grab_with("1_10_new_" + lang_tag, [dlg])
     dlg.close()
-    out["1.10"] = (len(files) == 20 and drw_ok, "“新建”对话框（Ctrl+N）：零件 / 装配体 / 工程图；国标图纸 {} 张（A0–A4 横竖 × 留不留装订边，GB/T 14689 幅面与图框，"
-                   "标题栏外框 180×56）；“新建图纸”缺省国标 A3；单位 mm、kg、s".format(len(files)), [s3, s10])
+    out["1.10"] = (len(files) == 20 and len(iso) == 10 and drw_ok, "“新建”对话框（Ctrl+N）：零件 / 装配体 / 工程图；国标图纸 {} 张（A0–A4 横竖 × 留不留装订边，GB/T 14689 幅面与图框，"
+                   "标题栏外框 180×56）；ISO 图纸 {} 张（ISO 5457 图框、ISO 7200 标题栏，第一角 / 第三角，全英文）；“新建图纸”中文界面缺省国标 A3、英文界面缺省 ISO A3；单位 mm、kg、s".format(len(files), len(iso)), [s3, s10])
     return out
 
 

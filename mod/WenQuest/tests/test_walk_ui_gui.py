@@ -688,13 +688,15 @@ def _props(body, **kv):
 
 
 def _sheet():
-    """文件 → 新建 → 工程图 → 确定（缺省国标 A3 横放）。"""
+    """文件 → 新建 → 工程图 → 确定（国标 A3 横放；中文界面缺省就是它，英文界面缺省 ISO，要在图纸模板里选）。"""
     from wenquest import drawing, newdoc
 
     dlg = newdoc.NewCommand().Activated()
     U.LOG.add("按钮")
     pump(0.4)
     U.push("new_drawing", dlg)
+    if not dlg.template.currentText().startswith("GB"):
+        U.choose("template", dlg.template.itemText(dlg.template.findData("GB_A3_Landscape_NoBinding.svg")), dlg)
     U.ok(dlg)
     pump(1.2)
     return drawing.active_page()

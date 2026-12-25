@@ -183,11 +183,11 @@ def test_save_without_checkout_is_undone(tmp_path, _clean):
 
 
 def test_title_block_follows_card_and_revision(tmp_path, monkeypatch):
-    from wenquest import drawing, newdoc, pdm, pdmgui
+    from wenquest import drawing, gbsheets, newdoc, pdm, pdmgui
 
     v = _vault(tmp_path)
     doc = _box_doc(v, "图/Bracket.FCStd", name="Bracket")
-    _d, page = newdoc.new_drawing(doc=doc)
+    _d, page = newdoc.new_drawing(gbsheets.DEFAULT, doc=doc)       # 更改签名、更改日期两格只有国标标题栏有
     pump(0.3)
     drawing.standard_3_view(page)
     pump(0.3)

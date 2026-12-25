@@ -128,7 +128,7 @@ def setup():
     try:
         from . import newdoc
 
-        newdoc.set_default_template()  # “新建图纸”缺省用国标 A3（每次启动都对一下路径）
+        newdoc.set_default_template()  # “新建图纸”缺省用问渠的 A3：中文国标、英文 ISO（每次启动都对一下路径）
         if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
             from . import fonts
 

@@ -78,9 +78,24 @@ def _gb(typ):
     return row[:3] if row else None
 
 
+# 英文图明细栏用的名称
+EN_NAMES = {"六角头螺栓 A级和B级": "Hex head bolt", "六角头螺栓 全螺纹 A级和B级": "Hex head screw, full thread",
+            "内六角圆柱头螺钉": "Socket head cap screw", "1型六角螺母": "Hex nut, style 1", "平垫圈 A级": "Plain washer, grade A",
+            "内六角平端紧定螺钉": "Socket set screw, flat point", "内六角锥端紧定螺钉": "Socket set screw, cone point",
+            "内六角凹端紧定螺钉": "Socket set screw, cup point", "圆锥销": "Taper pin", "孔用弹性挡圈 A型": "Retaining ring for bores, A",
+            "轴用弹性挡圈 A型": "Retaining ring for shafts, A", "深沟球轴承": "Deep groove ball bearing"}
+
+
+def shown_name(text):
+    """标准件规格名里的中文名称按图纸语言写（“深沟球轴承 6201” → Deep groove ball bearing 6201）。"""
+    for zh, en in sorted(EN_NAMES.items(), key=lambda t: -len(t[0])):
+        text = text.replace(zh, tr(zh, en))
+    return text
+
+
 def gb_name(code):
-    """标准号 → 国标件名称（"GB/T 78-2007" → 内六角锥端紧定螺钉）；不认识返回空。"""
-    return next((r[2] for r in list(GB.values()) + list(GB_ISO.values()) if r[1] == code), "")
+    """标准号 → 国标件名称（"GB/T 78-2007" → 内六角锥端紧定螺钉），按图纸语言；不认识返回空。"""
+    return shown_name(next((r[2] for r in list(GB.values()) + list(GB_ISO.values()) if r[1] == code), ""))
 
 
 # GB 表里没有、用插件 ISO 表补的列（规格超出 GB 给出范围的“/”格也用 ISO 值）

@@ -12,8 +12,8 @@ from xml.sax.saxutils import escape
 
 import FreeCAD
 
-from . import drawing, drawviews
-from .i18n import tr
+from . import drawing, drawviews, gbsheets
+from .i18n import tr, using
 
 V = FreeCAD.Vector
 FONT = "osifont, 'Noto Sans CJK SC', sans-serif"
@@ -121,12 +121,21 @@ def hole_table(view, origin=None):
     rows = holes_in_view(view, origin)
     if not rows:
         raise ValueError(tr("这个视图里没有沿视线方向的孔", "no holes along the view direction"))
+    from . import techreq
+
     page = drawviews._page_of(view)
+    first = not any("WQHoleTable" in o.PropertiesList for o in page.Views)
+    g = gbsheets.geometry_of(page)
+    left = max(20.0, g["frame"][0] + 5.0) if g else 20.0
     table = [(t, _num(x), _num(y), "⌀" + _num(d)) for t, x, y, d in rows]
-    svg, w, h = table_svg([tr("孔号", "Tag"), "X", "Y", tr("尺寸", "Size")], [15, 25, 25, 30], table)
+    with using(gbsheets.page_lang(page)):
+        heads = [tr("孔号", "Tag"), "X", "Y", tr("尺寸", "Size")]
+    svg, w, h = table_svg(heads, [15, 25, 25, 30], table)
     px, py = drawviews._page_xy(view)
     sym = _symbol(page, "WQHoleTable", "HoleTable", tr("孔表", "Hole Table"), svg,
-                  {"view": view.Name, "rows": rows}, 20 + w / 2, 20 + h / 2 if py > 80 else py + 60)
+                  {"view": view.Name, "rows": rows}, left + w / 2, 20 + h / 2 if py > 80 else py + 60)
+    if first:
+        techreq.clear_of(page, sym)
     return sym, rows
 
 
@@ -155,7 +164,9 @@ def revision_table(page):
         w, h = float(page.Template.Width), float(page.Template.Height)
     except Exception:
         w, h = 420.0, 297.0
-    svg, tw, th = table_svg([tr("版本", "Rev"), tr("说明", "Description"), tr("日期", "Date"), tr("批准", "Approved")],
+    with using(gbsheets.page_lang(page)):
+        heads = [tr("版本", "Rev"), tr("说明", "Description"), tr("日期", "Date"), tr("批准", "Approved")]
+    svg, tw, th = table_svg(heads,
                             [15, 60, 25, 20], rows)
     sym = _symbol(page, "WQRevisionTable", "RevisionTable", tr("修订表", "Revision Table"), svg,
                   {"rows": rows}, w - 15 - tw / 2, h - 15 - th / 2)
@@ -209,7 +220,7 @@ def _extreme_dim(page, view, typ):
 
 
 def auto_drawing(obj):
-    """零件 → 一张国标 A3 工程图。返回 (图纸, {视图类型: 视图}, [尺寸])。"""
+    """零件 → 一张 A3 工程图（中文界面国标、英文界面 ISO）。返回 (图纸, {视图类型: 视图}, [尺寸])。"""
     from . import newdoc
 
     doc = obj.Document
@@ -300,8 +311,8 @@ class RevisionTableCommand:
 class AutoDrawingCommand:
     def GetResources(self):
         return {"MenuText": tr("自动出图", "Auto Drawing"),
-                "ToolTip": tr("选零件：出国标 A3 三视图 + 轴测图、总尺寸、孔标注、标题栏",
-                              "Select a part: GB A3 sheet with three views, iso, overall dimensions, hole callouts")}
+                "ToolTip": tr("选零件：出 A3（中文界面国标、英文界面 ISO）三视图 + 轴测图、总尺寸、孔标注、标题栏",
+                              "Select a part: ISO A3 sheet with three views, iso, overall dimensions, hole callouts")}
 
     def _obj(self):
         import FreeCADGui as Gui

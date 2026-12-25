@@ -189,8 +189,44 @@ TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 DEFAULT = name("A3", True, False)
 
 
-def path(fname=DEFAULT):
-    return os.path.join(TEMPLATE_DIR, fname)
+def default_name():
+    """新图缺省用哪张：中文界面国标 A3，英文界面 ISO A3（细则-对标SW-31 第八节：一张图一个标准、一种语言）。"""
+    from . import i18n, isosheets
+
+    return DEFAULT if i18n.lang() == "zh" else isosheets.DEFAULT
+
+
+def path(fname=None):
+    """模板文件的位置；不给名字时按界面语言取缺省的。"""
+    from . import isosheets
+
+    fname = fname or default_name()
+    return os.path.join(isosheets.TEMPLATE_DIR if fname.startswith("ISO_") else TEMPLATE_DIR, fname)
+
+
+def geometry_of(page):
+    """图纸用的是问渠的模板（国标或 ISO）时，返回它的图框、标题栏位置；别的模板返回 None。"""
+    from . import isosheets
+
+    base = _base(page)
+    if base in isosheets.all_names():
+        return isosheets.geometry(base.split("_")[1])
+    if base in all_names():
+        return geometry(base.split("_")[1], "_Landscape_" in base, base.endswith("_Binding.svg"))
+    return None
+
+
+def _base(page):
+    try:
+        return os.path.basename(page.Template.Template.replace("\\", "/"))
+    except Exception:
+        return ""
+
+
+def page_lang(page):
+    """这张图上的字用哪种语言：国标图中文，ISO 图英文；别的模板跟着界面（None）。"""
+    base = _base(page)
+    return "zh" if base.startswith("GB_") else "en" if base.startswith("ISO_") else None
 
 
 if __name__ == "__main__":

@@ -72,7 +72,7 @@ def test_new_drawing_uses_the_gb_sheet(fname, w, h):
     assert ribbon.ribbon().kind == "drawing"
 
 
-def test_default_new_sheet_command_uses_gb_a3():
+def test_default_new_sheet_command_follows_the_interface_language():
     import FreeCAD
     import FreeCADGui as Gui
 
@@ -84,7 +84,7 @@ def test_default_new_sheet_command_uses_gb_a3():
     pump(0.8)
     pages = [o for o in doc.Objects if o.TypeId == "TechDraw::DrawPage"]
     assert pages
-    assert os.path.basename(pages[0].Template.Template) == gbsheets.DEFAULT
+    assert os.path.basename(pages[0].Template.Template) == gbsheets.default_name()       # 中文国标、英文 ISO
 
 
 def test_dialog_buttons_follow_the_interface_language():
