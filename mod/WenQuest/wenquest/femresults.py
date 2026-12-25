@@ -319,7 +319,8 @@ def _panel():
 
         if not self.animateText:
             view = Gui.ActiveDocument.ActiveView
-            self.animateText = [ScreenText(view, (-0.98, 0.90, 0), result_name, size=18), ScreenText(view, (-0.98, 0.80, 0), mesh_data)]
+            h = max(view.getSize()[1], 1)              # 离上边 44、76 像素：窗口再小，第一行也不会切掉半截
+            self.animateText = [ScreenText(view, (-0.98, 1 - 2 * 44 / h, 0), result_name, size=18), ScreenText(view, (-0.98, 1 - 2 * 76 / h, 0), mesh_data)]
         else:
             self.animateText[1].set_text(mesh_data)
 
