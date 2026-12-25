@@ -185,7 +185,9 @@ def command_action(cmd, parent):
     a.setObjectName("wq:" + cmd)
     a.setText(terms.label(cmd))
     info = fc.getInfo()
-    tip = "<b>{}</b><br>{}<br><i>{}</i>".format(terms.label(cmd), src.statusTip() if src else info.get("toolTip", ""), cmd)
+    own = terms.resources(cmd)                    # 问渠、AI 工作台的命令：按现在的语言问，不用注册时存下的
+    words = own.get("ToolTip", "") if own else src.statusTip() if src else info.get("toolTip", "")
+    tip = "<b>{}</b><br>{}<br><i>{}</i>".format(terms.label(cmd), words, cmd)
     a.setToolTip(tip)
     icon = src.icon() if src is not None else QtGui.QIcon()
     if icon.isNull() and cmd in ICON_FROM:  # 问渠命令借 FreeCAD 命令的图标（注册时那个工作台的图标还没加载）
@@ -407,6 +409,7 @@ class Ribbon(QtWidgets.QWidget):
     def _relabel(self):
         from . import newdoc, workbench
 
+        terms.relabel_commands()
         self.build(self.kind)
         self.search.setPlaceholderText(tr("搜索命令（Ctrl+F）", "Search commands (Ctrl+F)"))
         self.search.refresh()

@@ -12,7 +12,7 @@ from xml.sax.saxutils import escape
 
 import FreeCAD
 
-from . import drawing, drawviews, gbsheets
+from . import drawing, drawviews, gbsheets, isosheets
 from .i18n import tr, using
 
 V = FreeCAD.Vector
@@ -22,7 +22,7 @@ ROW = 7.0
 HEAD = 8.0
 
 
-def table_svg(heads, widths, rows):
+def table_svg(heads, widths, rows, font=FONT):
     """简单表格 SVG：表头在上。返回 (svg, 宽, 高)。"""
     w = sum(widths)
     h = HEAD + ROW * len(rows)
@@ -43,7 +43,7 @@ def table_svg(heads, widths, rows):
         n = max(len(t), 1)
         fs = min(size, (width - 1.0) / (n * (0.95 if any(ord(c) > 0x2000 for c in t) else 0.6)))
         return '<text x="{:.3f}" y="{:.3f}" font-size="{:.2f}" font-family="{}" text-anchor="middle">{}</text>'.format(
-            cx, cy + fs * 0.36, fs, FONT, escape(t))
+            cx, cy + fs * 0.36, fs, font, escape(t))
 
     for i, hd in enumerate(heads):
         out.append(text(hd, xs[i] + widths[i] / 2, HEAD / 2, widths[i]))
@@ -130,7 +130,8 @@ def hole_table(view, origin=None):
     table = [(t, _num(x), _num(y), "⌀" + _num(d)) for t, x, y, d in rows]
     with using(gbsheets.page_lang(page)):
         heads = [tr("孔号", "Tag"), "X", "Y", tr("尺寸", "Size")]
-    svg, w, h = table_svg(heads, [15, 25, 25, 30], table)
+        font = tr(FONT, isosheets.FONT)
+    svg, w, h = table_svg(heads, [15, 25, 25, 30], table, font)
     px, py = drawviews._page_xy(view)
     sym = _symbol(page, "WQHoleTable", "HoleTable", tr("孔表", "Hole Table"), svg,
                   {"view": view.Name, "rows": rows}, left + w / 2, 20 + h / 2 if py > 80 else py + 60)
@@ -166,8 +167,9 @@ def revision_table(page):
         w, h = 420.0, 297.0
     with using(gbsheets.page_lang(page)):
         heads = [tr("版本", "Rev"), tr("说明", "Description"), tr("日期", "Date"), tr("批准", "Approved")]
+        font = tr(FONT, isosheets.FONT)
     svg, tw, th = table_svg(heads,
-                            [15, 60, 25, 20], rows)
+                            [15, 60, 25, 20], rows, font)
     sym = _symbol(page, "WQRevisionTable", "RevisionTable", tr("修订表", "Revision Table"), svg,
                   {"rows": rows}, w - 15 - tw / 2, h - 15 - th / 2)
     drawing.autofill_title_block(page)

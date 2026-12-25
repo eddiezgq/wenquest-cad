@@ -119,8 +119,9 @@ class WenQuestWorkbench(FreeCADGui.Workbench):
 
 def setup():
     """FreeCAD 启动时（主窗口建好之前）调用：注册命令与工作台；新装第一次写 SolidWorks 风格缺省。"""
-    from . import commands
+    from . import commands, terms
 
+    terms.watch_commands()                                 # 要在注册命令之前：切换语言时按对象重写名字
     WenQuestWorkbench.MenuText = tr("问渠", "WenQuest")
     commands.register()
     FreeCADGui.addWorkbench(WenQuestWorkbench())

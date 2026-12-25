@@ -37,11 +37,65 @@ def reload():
     return table()
 
 
+_objects = {}       # Python 写的命令：名字 → 命令对象
+
+
+def watch_commands():
+    """记住 Python 命令的对象。FreeCAD 只在注册时问一次 GetResources，切换语言后名字、提示还是旧的，要自己再问一次。"""
+    import FreeCADGui
+
+    add = FreeCADGui.addCommand
+    if getattr(add, "_wq", False):
+        return
+
+    def addCommand(name, obj, *rest):
+        _objects[name] = obj
+        return add(name, obj, *rest)
+
+    addCommand._wq = True
+    FreeCADGui.addCommand = addCommand
+
+
+def resources(cmd):
+    """问渠、AI 工作台的命令按现在的语言给的名字和提示；别的命令返回 None（FreeCAD 自己会换）。"""
+    obj = _objects.get(cmd)
+    if obj is None or not cmd.startswith(("WQ_", "FAP_")):
+        return None
+    try:
+        r = obj.GetResources()
+    except Exception:
+        return None
+    return r if isinstance(r, dict) else None
+
+
+def relabel_commands():
+    """切换语言后：问渠和 AI 工作台的命令按现在的语言重写名字和提示（菜单、工具栏、命令区都用它）。"""
+    import FreeCADGui
+
+    n = 0
+    for name in list(_objects):
+        info = resources(name)
+        try:
+            acts = FreeCADGui.Command.get(name).getAction()
+        except Exception:
+            continue
+        if acts and info:
+            text, tip = info.get("MenuText", name), info.get("ToolTip", "")
+            acts[0].setText(text)
+            acts[0].setToolTip(tip)
+            acts[0].setStatusTip(info.get("StatusTip") or tip)
+            n += 1
+    return n
+
+
 def freecad_text(cmd):
     """FreeCAD 自己的显示文字（当前界面语言），去掉 & 快捷标记。"""
     try:
         import FreeCADGui
 
+        own = resources(cmd)
+        if own and own.get("MenuText"):
+            return clean(own["MenuText"])
         acts = FreeCADGui.Command.get(cmd).getAction()
         text = acts[0].text() if acts else FreeCADGui.Command.get(cmd).getInfo().get("menuText", cmd)
     except Exception:

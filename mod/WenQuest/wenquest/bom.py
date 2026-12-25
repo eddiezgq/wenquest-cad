@@ -148,7 +148,10 @@ def columns():
 
 def bom_svg(rows):
     """明细表 SVG（宽 180）。表头在最下面，序号 1 紧挨表头、往上排。返回 (svg, 宽, 高)。"""
+    from . import isosheets
+
     COLS = columns()
+    font = tr(FONT, isosheets.FONT)               # 英文图用工程字体，不套中文字体
     w = sum(c[1] for c in COLS)
     h = HEAD + ROW * len(rows)
     xs, x = [], 0.0
@@ -174,7 +177,7 @@ def bom_svg(rows):
     def text(t, cx, cy, width, size=3.5):
         fs = _fit(t, width, size)
         return '<text x="{:.3f}" y="{:.3f}" font-size="{:.2f}" font-family="{}" text-anchor="middle">{}</text>'.format(
-            cx, cy + fs * 0.36, fs, FONT, escape(t))
+            cx, cy + fs * 0.36, fs, font, escape(t))
 
     for i, (name, cw) in enumerate(COLS):
         if i in (5, 6):
