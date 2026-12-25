@@ -1046,7 +1046,15 @@ def ui_shaft_fea():
     U.shot("fem_modal")
     U.close_panel()
     U.pick(sol)
+
+    def keep(d):                                     # 已有静力结果：问怎么办，点“另存一份”（原卡点 50：不声不响就删了）
+        assert d.objectName() == "WQ_KeepResults", d.objectName()
+        U.shot("fem_keep")
+        U.press("另存一份|Keep a copy", d)
+
+    asked = U.soon(keep)
     U.button("simulation", "FEM_SolverRun")
+    assert asked["done"] and asked["err"] is None, asked
     modes = lambda: [o for o in res() if getattr(o, "EigenmodeFrequency", 0) > 0]
     U.until(modes, 400, "模态")
     pump(2.0)
@@ -1061,6 +1069,8 @@ def ui_shaft_fea():
     f = U.visible(U.W().QDoubleSpinBox, "sb_displacement_factor")[0].value()
     out["mode_mm"] = f * max(v.Length for v in first.DisplacementVectors)       # 屏幕上最大变形多少 mm
     out["labels"] = [(o.Name, o.Label) for o in modes()]
+    still = [o for o in res() if not getattr(o, "Eigenmode", 0)]
+    out["kept"] = [round(max(o.vonMises), 6) for o in still] == [round(out["vm"], 6)]
     U.close_panel()
     return out
 
@@ -1099,6 +1109,7 @@ def test_ui_shaft_fea():
     fb = beam_freqs(SEGS, X_BRG_MID, q(m["YoungsModulus"], "MPa"), q(m["Density"], "kg/mm^3") * 1e-3)
     print("UI FEA f1 %.1f Hz, beam %.1f Hz, %.2f %%" % (out["freq"][0], fb[0], (out["freq"][0] / fb[0] - 1) * 100), flush=True)
     assert abs(out["freq"][0] / fb[0] - 1) <= 0.05
+    assert out["kept"]                                                       # 静力结果还在，数没变
     assert abs(out["mode_mm"] / 297 - 0.10) < 0.002, out["mode_mm"]          # 轴长 297：显示成 10 %（原卡点 49）
     with open(os.path.join(UI_DIR, "fea.json"), "w", encoding="utf-8") as fh:      # 交付包的分析报告用
         json.dump({"nodes": out["nodes"], "force": out["force"], "sigma": out["sigma"], "hand": hand, "vm": out["vm"],

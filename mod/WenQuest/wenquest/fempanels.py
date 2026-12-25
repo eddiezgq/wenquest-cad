@@ -3,6 +3,7 @@
 - 卡点 54：划网格面板直接点“确定”，没划过就先划，划完再关（原来直接关，网格是空的，也不提示）；“Apply”写成“划网格”。
 - 卡点 49：看振型时变形倍数按零件大小定，最大变形显示成零件最长尺寸的 10 %（原来沿用上一次的倍数，轴弯得飞出屏幕）。
   振型只有形状、没有真实大小，倍数不带到静力结果里去。
+- 卡点 50：同一个分析里从静力改算模态（或反过来），求解前先问旧结果怎么办：另存一份、覆盖、取消（原来不声不响就删了）。
 """
 
 import FreeCAD
@@ -90,6 +91,91 @@ def _result_panel():
     P.__init__, P.reject = __init__, reject_
 
 
+def _results(an):
+    return [o for o in an.Group if o.isDerivedFrom("Fem::FemResultObject")]
+
+
+def kind_name(modal):
+    return tr("模态", "modal") if modal else tr("静力", "static")
+
+
+def other_kind(solver):
+    """分析里已有、而且和这次要算的不是一种的结果：返回 (分析, 旧结果是不是模态)；没有返回 None。"""
+    an = next((a for a in solver.Document.Objects if a.TypeId == "Fem::FemAnalysis" and solver in a.Group), None)
+    rs = _results(an) if an else []
+    if not rs or getattr(solver, "AnalysisType", "") not in ("static", "frequency"):
+        return None
+    old = any(getattr(r, "Eigenmode", 0) > 0 for r in rs)
+    return None if old == (solver.AnalysisType == "frequency") else (an, old)
+
+
+def set_aside(an, modal):
+    """把现有结果（云图、数值、核对文字）搬到一个单独的分析里，原来的分析照常往下算。"""
+    import FemGui
+    import ObjectsFem
+
+    doc = an.Document
+    keep = ObjectsFem.makeAnalysis(doc, "SavedResults")
+    keep.Label = tr("{}（{}结果）", "{} ({} results)").format(an.Label, kind_name(modal))
+    for o in list(an.Group):
+        if o.isDerivedFrom("Fem::FemResultObject") or o.TypeId in ("Fem::FemPostPipeline", "App::TextDocument"):
+            if o.TypeId == "Fem::FemPostPipeline":
+                o.ViewObject.Visibility = False
+            an.removeObject(o)
+            keep.addObject(o)
+    FemGui.setActiveAnalysis(an)
+    return keep
+
+
+def may_solve(solver):
+    """求解前问一句。返回可不可以往下算。"""
+    found = other_kind(solver)
+    if found is None or not FreeCAD.GuiUp:
+        return True
+    import FreeCADGui as Gui
+    from PySide import QtWidgets
+
+    an, modal = found
+    b = QtWidgets.QMessageBox(Gui.getMainWindow())
+    b.setObjectName("WQ_KeepResults")
+    b.setIcon(QtWidgets.QMessageBox.Question)
+    b.setWindowTitle(tr("已有{}结果", "{} results exist").format(kind_name(modal)))
+    b.setText(tr("这个分析里已有{}结果，这次要算{}。旧结果怎么办？", "This analysis already has {} results; the new run is {}. What about the old results?")
+              .format(kind_name(modal), kind_name(not modal)))
+    save = b.addButton(tr("另存一份", "Keep a copy"), QtWidgets.QMessageBox.AcceptRole)
+    over = b.addButton(tr("覆盖", "Replace"), QtWidgets.QMessageBox.DestructiveRole)
+    b.addButton(tr("取消", "Cancel"), QtWidgets.QMessageBox.RejectRole)
+    b.setDefaultButton(save)
+    b.exec()
+    if b.clickedButton() is save:
+        set_aside(an, modal)
+        return True
+    return b.clickedButton() is over
+
+
+def _solve():
+    from femsolver import run
+    from femtaskpanels import task_solver_ccxtools as S
+
+    old = run.run_fem_solver
+
+    def run_fem_solver(solver, working_dir=None, blocking=False):
+        if may_solve(solver):
+            return old(solver, working_dir, blocking)
+        FreeCAD.Console.PrintMessage(tr("没有求解：保留原来的结果\n", "Not solved: old results kept\n"))
+        return None
+
+    run.run_fem_solver = run_fem_solver
+    P = S._TaskPanel
+    go = P.runCalculix
+
+    def runCalculix(self):
+        if may_solve(self.fea.solver):
+            go(self)
+
+    P.runCalculix = runCalculix
+
+
 def install():
     try:
         from femtaskpanels import task_result_mechanical as T
@@ -99,4 +185,5 @@ def install():
         T._TaskPanel._wq_panels = True
         _mesh_panel()
         _result_panel()
+        _solve()
     return True
