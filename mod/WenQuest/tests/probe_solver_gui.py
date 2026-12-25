@@ -79,7 +79,7 @@ def test_probe_solver():
 
     def ccx_run(self):
         rc = run(self)
-        keep["inp"], keep["ccx"] = self.inp_file_name, self.ccx_binary
+        keep["inp"], keep["ccx"], keep["out"] = self.inp_file_name, self.ccx_binary, self.ccx_stdout
         return rc
 
     ccxtools.FemToolsCcx.ccx_run = ccx_run
@@ -94,7 +94,9 @@ def test_probe_solver():
             with open(os.path.splitext(keep["inp"])[0] + ".dat", encoding="latin-1") as f:
                 r = total(f.read())
             wrong = abs(r / FORCE - 1) > 0.01
-            say(k, "mesh threads", n, "nodes", info["nodes"], "bad elements", len(M.check(m)), "reaction %.3f" % r, "vm %.2f" % max(res[0].vonMises), "WRONG" if wrong else "ok")
+            say(k, "mesh threads", n, "nodes", info["nodes"], "bad elements", len(M.check(m)), "reaction %.3f" % r, "vm %.2f" % max(res[0].vonMises), "WRONG" if wrong else "ok",
+                next((t.Text.split("\n")[-1][-60:] for o in doc.Objects if o.TypeId == "Fem::FemAnalysis" for t in o.Group if t.Name.startswith("WQLoadCheck")), ""),
+                re.findall(r"Using up to (\d+) cpu\(s\) for spooles", keep["out"]))
             if wrong:
                 bad += 1
                 src = os.path.join(OUT, "wrong%d.inp" % bad)
@@ -137,7 +139,7 @@ def test_same_input_repeated(mode):
         return run(self)
 
     for k in MODES["one"]:
-        os.environ.pop(k, None)
+        os.environ.pop(k, None)                       # 问渠层在 Windows 上缺省已是单核，对比时先拿掉
     os.environ.update(MODES[mode])
     ccxtools.FemToolsCcx.ccx_run = ccx_run
     try:

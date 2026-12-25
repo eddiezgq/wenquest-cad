@@ -570,3 +570,18 @@ def test_dimension_lands_where_you_click():
     d = place((bottom,), (0, 30), (70, 5))
     assert d.Type.startswith("Distance") and abs(d.getRawValue() - 60) < 1e-6, (d.Type, d.getRawValue())
     App.closeDocument(doc.Name)
+
+
+def test_windows_solves_on_one_core():
+    """卡点 75：Windows 上 CalculiX 单核；自己设过的不动；另一条求解路（QProcess）也带得过去。"""
+    from PySide import QtCore
+    from wenquest import ccxfix
+
+    env = {"CCX_NPROC_RESULTS": "4"}
+    ccxfix.one_core(env, windows=True)
+    assert env == {"CCX_NPROC_RESULTS": "4", "CCX_NPROC_EQUATION_SOLVER": "1", "CCX_NPROC_STIFFNESS": "1"}
+    env = {}
+    ccxfix.one_core(env, windows=False)
+    assert env == {}
+    if os.name == "nt":
+        assert QtCore.QProcessEnvironment.systemEnvironment().value("CCX_NPROC_EQUATION_SOLVER") == "1"
