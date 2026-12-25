@@ -54,6 +54,7 @@ def _texts(root):
                     out.append((type(w).__name__ + "." + f, s))
         if isinstance(w, W.QTableWidget):
             out += [("header", w.horizontalHeaderItem(i).text()) for i in range(w.columnCount()) if w.horizontalHeaderItem(i)]
+            out += [("cell", w.item(r, c).text()) for r in range(w.rowCount()) for c in range(w.columnCount()) if w.item(r, c)]
         if isinstance(w, W.QTabWidget):
             out += [("tab", w.tabText(i)) for i in range(w.count())]
     return out

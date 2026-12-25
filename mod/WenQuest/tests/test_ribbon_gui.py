@@ -72,7 +72,8 @@ def test_part_document_pages_and_buttons():
               "PartDesign_Thickness", "PartDesign_LinearPattern", "PartDesign_Hole", "PartDesign_Plane"]:
         assert c in feats, c
     # 没装 AI 工作台：问渠 AI 页只有“加载问渠 AI”
-    assert r.page("ai").commands() == []
+    if "FAP_Selection" not in Gui.listCommands():        # 同一次运行里别的测试可能已经加载了 AI 工作台
+        assert r.page("ai").commands() == []
 
 
 def test_assembly_and_drawing_documents_switch_pages():
