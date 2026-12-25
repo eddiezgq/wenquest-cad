@@ -93,6 +93,7 @@ def _box_mesh(name):
     an = ObjectsFem.makeAnalysis(doc, "Analysis")
     m = ObjectsFem.makeMeshGmsh(doc, "Mesh")
     m.Shape = o
+    m.ElementOrder = "2nd"
     m.CharacteristicLengthMax = 4
     an.addObject(m)
     doc.recompute()
