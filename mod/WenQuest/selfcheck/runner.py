@@ -200,13 +200,16 @@ def beam(kind, tmp, load=100.0):
     return doc, fea, mesh
 
 
+SOLVE_LIMIT_S = 120          # 这几道小题几秒就解完；卡住的要报出来，不能一直等
+
+
 def solve(inp, ccx, tag):
     """同一个输入文件解一次，返回 (位移块 {节点: (x, y, z)}, .dat 文字)。"""
     import subprocess
 
     d = os.path.dirname(inp)
     shutil.copy(inp, os.path.join(d, tag + ".inp"))
-    r = subprocess.run([ccx, "-i", tag], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600, stdin=subprocess.DEVNULL,
+    r = subprocess.run([ccx, "-i", tag], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=SOLVE_LIMIT_S, stdin=subprocess.DEVNULL,
                        env=dict(os.environ, OMP_NUM_THREADS=os.environ.get("OMP_NUM_THREADS", "1")))
     if r.returncode != 0 or not os.path.isfile(os.path.join(d, tag + ".frd")):
         raise RuntimeError("CalculiX: " + r.stdout.decode("utf-8", "replace")[-300:])
@@ -374,7 +377,7 @@ def main():
         sys.path.insert(0, mod)
     from wenquest import ccxfix
 
-    ccxfix.one_core()                                        # 和界面里算的时候一样：Windows 单核
+    ccxfix.install()                                         # 和界面里算的时候一样：写明 SPOOLES（缺省的 PaStiX 在 Windows 上会崩、会卡住）、Windows 单核
     only = [x for x in os.environ.get("WQ_SELFCHECK_ONLY", "").split(",") if x]
     for name, fn in GROUPS.items():
         if not only or name in only:
