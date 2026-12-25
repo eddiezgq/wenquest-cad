@@ -292,3 +292,40 @@ def test_ok_in_the_mesh_panel_meshes_first():
     U.ok()
     U.until(lambda: not Gui.Control.activeDialog(), 10, "关面板")
     assert m.FemMesh.NodeCount == n
+
+
+def test_modes_store_shapes_only_and_stress_on_demand():
+    """卡点 51、56：十阶模态存盘 ≤ 100 MB；每阶只有位移和应力分量、共用一份网格；等效应力、主应力、应变要看时才算，和原来存的一样；名字带频率。"""
+    import FreeCAD as App
+    import numpy as np
+    import test_walk_ls_gui as T
+    from wenquest import femresults as F
+
+    if T._ccx_path() is None:
+        pytest.skip("没有 CalculiX（ccx）")
+    keep = {}
+    fn = F.slim
+
+    def spy(results, an):
+        r = results[0]
+        keep.update({n: np.array(getattr(r, n)) for n in ("NodeStressYZ", "NodeStrainXX", "NodeStrainXZ", "vonMises", "PrincipalMax", "PrincipalMin", "MaxShear")})
+        return fn(results, an)
+
+    F.slim = spy
+    try:
+        doc, res, info = T._shaft_fea("modal", n_modes=10)
+    finally:
+        F.slim = fn
+    modes = sorted((r for r in res if r.Eigenmode), key=lambda r: r.Eigenmode)
+    assert len(modes) == 10 and len({r.Mesh.Name for r in modes}) == 1 and all(F.is_slim(r) for r in modes)
+    assert "{:.1f} Hz".format(modes[0].EigenmodeFrequency) in modes[0].Label, modes[0].Label
+    f = os.path.join(App.getTempPath(), "wq_modes.FCStd")
+    doc.saveAs(f)
+    mb = os.path.getsize(f) / 1e6
+    os.remove(f)
+    assert F.ensure(modes[0])
+    err = {n: float(np.abs(np.array(getattr(modes[0], n)) - v).max() / np.abs(v).max()) for n, v in keep.items()}
+    print("MODES nodes", info["nodes"], "file %.0f MB" % mb, "stress vs ccx", {k: round(v, 5) for k, v in err.items()})
+    assert mb <= 100 and all(v < 1e-4 for v in err.values()), (mb, err)
+    F.drop(modes[0])
+    assert F.is_slim(modes[0])

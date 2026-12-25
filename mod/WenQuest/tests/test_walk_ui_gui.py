@@ -1068,6 +1068,10 @@ def ui_shaft_fea():
     U.shot("fem_mode1")
     f = U.visible(U.W().QDoubleSpinBox, "sb_displacement_factor")[0].value()
     out["mode_mm"] = f * max(v.Length for v in first.DisplacementVectors)       # 屏幕上最大变形多少 mm
+    U.check("rb_vm_stress")                              # 应力没存，点了当场算
+    pump(1)
+    out["mode_vm"] = U.visible(U.W().QWidget, "le_max")[0].text()
+    U.shot("fem_mode1_stress")
     out["labels"] = [(o.Name, o.Label) for o in modes()]
     still = [o for o in res() if not getattr(o, "Eigenmode", 0)]
     out["kept"] = [round(max(o.vonMises), 6) for o in still] == [round(out["vm"], 6)]
@@ -1101,7 +1105,7 @@ def test_ui_shaft_fea():
     assert abs(out["sigma"] / hand - 1) <= 0.05
     assert "不平衡" not in out["check"][0] and "NOT" not in out["check"][0]
     # 视图里显示的就是结果：算完是等效应力云图；开着结果面板时不留另一套色标（femview）
-    assert out["view"] == ("von Mises Stress", True, False, False), out["view"]
+    assert out["view"] == ("von Mises Stress [MPa]", True, False, False), out["view"]
     assert out["open"] == (False, False, True), out["open"]
     assert abs(float(out["panel"][1].split()[0]) - out["vm"]) < 0.01 and "MPa" in out["panel"][1], (out["panel"], out["vm"])
     # 模态：一阶频率对阶梯梁

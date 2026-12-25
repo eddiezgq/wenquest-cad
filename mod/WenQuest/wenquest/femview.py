@@ -2,14 +2,14 @@
 
 FreeCAD 算完后，结果管线的显示项是“无”，色标固定写着 −0.5 … 0.5；网格、零件、结果三层叠在一起，云图被黑网格线盖住。
 打开结果面板选“等效应力”，右边的色标仍是 −0.5 … 0.5，和面板里的最大值对不上，照着读就读错。改成：
-- 静力算完：直接显示等效应力云图，色标是它的（数是 Pa，FreeCAD 定的）；网格和零件先隐藏；
+- 静力算完：直接显示等效应力云图，色标是它的（MPa，femresults 换算）；网格和零件先隐藏；
 - 模态算完：管线里只剩最后一阶，不显示，免得被当成第一阶；
 - 开着结果面板时：只显示面板里选的那一项，管线和它的色标收起来，最小、最大值看面板。
 """
 
 import FreeCAD
 
-FIELD = "von Mises Stress"
+FIELD = "von Mises Stress [MPa]"
 _state = {"obs": None, "shown": None}
 
 
@@ -78,7 +78,7 @@ def opened(res):
         _show(p, False)
     _clear(an)
     for r in _results(an):
-        if r is not res:
+        if r.Mesh is not None and r.Mesh is not res.Mesh:      # 各阶模态共用一份网格
             _show(r.Mesh, False)
     if res.Mesh is not None:
         res.Mesh.ViewObject.DisplayMode = "Faces"
