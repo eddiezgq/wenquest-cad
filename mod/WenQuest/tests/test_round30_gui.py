@@ -562,8 +562,10 @@ def test_dimension_lands_where_you_click():
         assert len(new) == 1, (subs, spots, [x.Name for x in new])
         return new[0]
 
+    place((bottom, right), (15, -12))                                  # 热身：窗口刚打开，测试把画面滚过去，Windows 上第一下坐标不准
     ref = place((bottom, right), (15, -12))                            # 空白处：标签和鼠标差多少，是 FreeCAD 自己的规矩
     ox, oy = ref.X.Value - 15, ref.Y.Value + 12
+    assert abs(ox) < 10 and abs(oy) < 10, (ox, oy)
     for x, y in ((-10, -30), (-50, 10), (-50, -30), (0, 30)):          # 边上、左边上、顶点上、上边上
         d = place((bottom, right), (x, y))
         assert d.Type == "Angle" and abs(d.X.Value - x - ox) < 1 and abs(d.Y.Value - y - oy) < 1, (x, y, d.X, d.Y, ox, oy)
