@@ -363,3 +363,141 @@ def test_component_names_in_the_assembly_tree():
     App.closeDocument(part.Name)
     os.remove(f)
     os.remove(g)
+
+
+def _click_relate(s, cmd, *subs):
+    import walkui as U
+    from fcutil import pump
+
+    U.pick(s.sk, *[s.vtx(*q[1:]) if q[0] == "v" else "Edge%d" % (q[1] + 1) if q[0] == "e" else q for q in subs])
+    U.button("sketch", cmd)
+    pump(1.0)
+
+
+def test_automatic_constraint_gives_way():
+    """卡点 29：画水平线自动带“水平”，再加对称就多余——自动的删掉；人自己加的水平不删，照旧报过定义。"""
+    import FreeCAD as App
+    import FreeCADGui as Gui
+    import walkui as U
+    from fcutil import new_doc, pump
+    from wenquest import autocons as A
+
+    U.LOG.part("自动约束")
+    doc = new_doc("AutoCons")
+    s = U.Sketch("XY")
+    s.view(0, 0, 60)
+    s.draw("Sketcher_CreateLine", [(-10, 6), (12, 6)])
+    assert [c.Type for c in s.sk.Constraints] == ["Horizontal"], [c.Type for c in s.sk.Constraints]
+    _click_relate(s, "Sketcher_ConstrainSymmetric", ("v", 0, 1), ("v", 0, 2), "V_Axis")
+    assert [c.Type for c in s.sk.Constraints] == ["Symmetric"], [c.Type for c in s.sk.Constraints]
+    assert s.sk.solve() == 0 and not A.over(s.sk)
+    msg = Gui.getMainWindow().statusBar().currentMessage()
+    assert "水平" in msg or "horizontal" in msg, msg
+    U.shot("autocons")
+
+    # 人自己加的水平：斜着画一条，点“水平”，再加对称 → 不删，照旧过定义
+    s.draw("Sketcher_CreateLine", [(-10, -8), (12, -14)])
+    _click_relate(s, "Sketcher_ConstrainHorizontal", ("e", 1))
+    n = s.sk.ConstraintCount
+    _click_relate(s, "Sketcher_ConstrainSymmetric", ("v", 1, 1), ("v", 1, 2), "V_Axis")
+    types = [c.Type for c in s.sk.Constraints]
+    assert types.count("Horizontal") == 1 and s.sk.ConstraintCount == n + 1 and A.over(s.sk), (types, A.over(s.sk))
+    s.sk.delConstraint(s.sk.ConstraintCount - 1)
+    pump(0.5)
+    s.done()
+    App.closeDocument(doc.Name)
+
+
+def test_new_file_view_width_and_first_fit():
+    """卡点 28：新文件的视图 200 mm 宽；第一个实体画完自动适应一次，之后不再动。"""
+    import FreeCAD as App
+    import FreeCADGui as Gui
+    from fcutil import new_doc, pump
+
+    doc = new_doc("NewView")
+    pump(1.0)
+    v = Gui.activeView()
+
+    def width():
+        w, h = v.getSize()
+        return v.getCameraNode().height.getValue() * w / h
+
+    assert abs(width() - 200) < 0.5, width()
+    b = doc.addObject("Part::Box", "Box")
+    b.Length, b.Width, b.Height = 1000, 600, 300
+    doc.recompute()
+    pump(1.0)
+    w1 = width()
+    assert 1000 < w1 < 4000, w1
+    v.getCameraNode().height.setValue(50)
+    b.Length = 500
+    doc.recompute()
+    pump(1.0)
+    assert abs(v.getCameraNode().height.getValue() - 50) < 0.1        # 第二次不再动
+    f = os.path.join(App.getTempPath(), "wq_newview.FCStd")
+    doc.saveAs(f)
+    App.closeDocument(doc.Name)
+    doc = App.openDocument(f)
+    pump(1.0)
+    from wenquest import newview as N
+
+    assert doc.Name not in N._new                                      # 打开的文件不管
+    App.closeDocument(doc.Name)
+    os.remove(f)
+
+
+def test_dimension_lands_where_you_click():
+    """卡点 48：选好两个对象后，点在线上、顶点上、框里，尺寸都放在点的地方；只选一个时点第二条边仍是量两者之间。"""
+    import FreeCAD as App
+    import FreeCADGui as Gui
+    import Part
+    import walkui as U
+    from fcutil import new_doc, pump
+
+    U.LOG.part("尺寸放哪儿")
+    doc = new_doc("DimPlace")
+    o = doc.addObject("Part::Feature", "Box")
+    o.Shape = Part.makeBox(100, 60, 10)
+    page = doc.addObject("TechDraw::DrawPage", "Page")
+    t = doc.addObject("TechDraw::DrawSVGTemplate", "T")
+    t.Template = App.getResourceDir() + "Mod/TechDraw/Templates/Default_Template_A4_Landscape.svg"
+    page.Template = t
+    v = doc.addObject("TechDraw::DrawViewPart", "View")
+    page.addView(v)
+    v.Source, v.Direction, v.XDirection, v.X, v.Y = [o], (0, 0, 1), (1, 0, 0), 140, 110
+    doc.recompute()
+    page.ViewObject.show()
+    pump(1.5)
+    Gui.SendMsgToActiveView("ViewFit")
+    pump(0.5)
+    mids = {}
+    for i in range(4):
+        c = v.getEdgeByIndex(i).BoundBox.Center
+        mids[(round(c.x), round(c.y))] = "Edge%d" % i
+    bottom, right = mids[(0, -30)], mids[(50, 0)]
+
+    def place(subs, *spots):
+        n = {x.Name for x in page.Views}
+        Gui.Selection.clearSelection()
+        for s in subs:
+            Gui.Selection.addSelection(v, s)
+        pump(0.3)
+        Gui.runCommand("TechDraw_Dimension")
+        pump(0.5)
+        for x, y in spots:
+            U.sheet_click(140 + x, 110 + y)
+            pump(0.4)
+        U.key("Escape")
+        pump(0.4)
+        new = [x for x in page.Views if x.Name not in n]
+        assert len(new) == 1, (subs, spots, [x.Name for x in new])
+        return new[0]
+
+    ref = place((bottom, right), (15, -12))                            # 空白处：标签和鼠标差多少，是 FreeCAD 自己的规矩
+    ox, oy = ref.X.Value - 15, ref.Y.Value + 12
+    for x, y in ((-10, -30), (-50, 10), (-50, -30), (0, 30)):          # 边上、左边上、顶点上、上边上
+        d = place((bottom, right), (x, y))
+        assert d.Type == "Angle" and abs(d.X.Value - x - ox) < 1 and abs(d.Y.Value - y - oy) < 1, (x, y, d.X, d.Y, ox, oy)
+    d = place((bottom,), (0, 30), (70, 5))
+    assert d.Type.startswith("Distance") and abs(d.getRawValue() - 60) < 1e-6, (d.Type, d.getRawValue())
+    App.closeDocument(doc.Name)

@@ -143,6 +143,15 @@ def setup():
         from . import mates
 
         mates.install()  # 宽度、对称配合：零件改了自动重算
+        from . import dimplace
+
+        dimplace.install()  # 智能尺寸：选好两个对象后点哪儿放哪儿（细则-对标SW-30）
+        from . import autocons
+
+        autocons.install()  # 画线时自动加的约束多余了，自动让路（细则-对标SW-30）
+        from . import newview
+
+        newview.install()  # 新文件视图 200 mm 宽，第一个实体画完自动适应（细则-对标SW-30）
         from . import asmnames
 
         asmnames.install()  # 插入零件：装配树里用零件文件的名字，不再全叫 Body（细则-对标SW-30）
