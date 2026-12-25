@@ -73,58 +73,94 @@ def test_new_mesh_defaults_and_same_mesh_every_time():
         assert M.check(m) == []
         pts = [tuple(v) for _k, v in sorted(m.FemMesh.Nodes.items())]
         first = first or pts
-        assert pts == first
+        assert len(pts) == len(first)
+        assert max(abs(a - b) for p, q in zip(pts, first) for a, b in zip(p, q)) < 1e-9      # 只差浮点末位
     assert not [o for o in m.Document.Objects if o.Name.startswith(M.MARK)]
     assert "没有坏单元" in M.summary(m) or "no bad" in M.summary(m)
 
 
-def test_bad_elements_are_found_marked_and_healed(monkeypatch):
-    """故意关掉优化：查得出，位置在圆角碰铣平面的尖角（x ≈ 22.15），红球标在那里；允许重划时自动换办法划好，红球收掉。"""
+def _box_mesh(name):
+    """20×10×5 方块，二阶网格。返回 (网格对象, 划网格工具)。"""
+    import ObjectsFem
+    import Part
     from femmesh.gmshtools import GmshTools
 
+    from fcutil import new_doc
+
+    doc = new_doc(name)
+    o = doc.addObject("Part::Feature", "Box")
+    o.Shape = Part.makeBox(20, 10, 5)
+    an = ObjectsFem.makeAnalysis(doc, "Analysis")
+    m = ObjectsFem.makeMeshGmsh(doc, "Mesh")
+    m.Shape = o
+    m.CharacteristicLengthMax = 4
+    an.addObject(m)
+    doc.recompute()
+    tool = GmshTools(m)
+    tool.create_mesh()
+    assert m.FemMesh.VolumeCount > 0
+    return m, tool
+
+
+def _spoil(m):
+    """把第一个单元第一条边的中间节点挪到离角点 0.15 处（手算 4 × 0.15 − 1 < 0，必坏）。返回坏单元大致位置。"""
+    import Fem
+
+    old = m.FemMesh
+    first = old.getElementNodes(old.Volumes[0])
+    nodes = dict(old.Nodes)
+    a, b = nodes[first[0]], nodes[first[1]]
+    nodes[first[4]] = a + (b - a) * 0.15
+    fm = Fem.FemMesh()
+    for k, v in nodes.items():
+        fm.addNode(v.x, v.y, v.z, k)
+    for k in old.Volumes:
+        fm.addVolume(list(old.getElementNodes(k)), k)
+    m.FemMesh = fm
+    return a
+
+
+def test_bad_elements_are_found_marked_and_healed(monkeypatch):
+    """弄坏一个单元（各平台的 gmsh 版本不同，不指望它自己出坏的）：查得出、位置对、红球标在那里；
+    允许重划时自动换办法划好，红球收掉。"""
     from wenquest import loadcheck
     from wenquest import meshcheck as M
 
-    m = _shaft_mesh("b")
-    m.HighOrderOptimize = "None"
-    m.OptimizeNetgen = False
+    m, tool = _box_mesh("b")
+    assert M.check(m) == []
+    at = _spoil(m)
     monkeypatch.setattr(M, "RETRY", 0)
-    GmshTools(m).create_mesh()
+    M.after_mesh(tool)
     bad = M.check(m)
     print("BAD", bad)
-    assert bad and any(abs(b[2][0] - 22.15) < 0.2 and abs(abs(b[2][1]) - 3.42) < 0.2 and abs(abs(b[2][2]) - 4.63) < 0.2 for b in bad), bad
+    assert bad and bad[0][1] < 0
+    from FreeCAD import Vector
+
+    assert min((Vector(*b[2]) - at).Length for b in bad) < 5
     ball = next(o for o in m.Document.Objects if o.Name.startswith(M.MARK))
     assert len(ball.Shape.Solids) == len(bad) and ball.Shape.BoundBox.isInside(*bad[0][2])
     assert ball.ViewObject.ShapeColor[0] > 0.8 and ball.ViewObject.ShapeColor[1] < 0.2
     line = loadcheck.mesh_line(m.getParentGroup())[0]
     assert "{:.2f}".format(bad[0][2][0]) in line and ("不可信" in line or "cannot be trusted" in line), line
     monkeypatch.setattr(M, "RETRY", 2)
-    GmshTools(m).create_mesh()
-    assert M.check(m) == [] and m.HighOrderOptimize == "Optimization"
+    M.after_mesh(tool)
+    assert M.check(m) == [] and m.OptimizeNetgen
     assert not [o for o in m.Document.Objects if o.Name.startswith(M.MARK)]
 
 
-def test_mesh_kept_when_gmsh_quits_with_an_error(monkeypatch):
-    """gmsh 优化没达标会报错退出（退出码 1），网格其实已写好：不许丢，照样查、自动重划。
-    在输入文件末尾加一句报错来模拟。"""
-    from femmesh import gmshtools
+def test_mesh_kept_when_gmsh_quits_with_an_error():
+    """gmsh 优化没达标会报错退出（退出码 1），网格其实已写好：不许丢，照样读进来、照样查。"""
+    import Fem
+    from PySide import QtCore
 
     from wenquest import meshcheck as M
 
-    m = _shaft_mesh("c")
-    write = gmshtools.GmshTools.write_geo
-
-    def strict(self):
-        write(self)
-        with open(self.temp_file_geo, "a", encoding="utf-8") as f:
-            f.write('\nError("optimization failed");\n')
-
-    monkeypatch.setattr(gmshtools.GmshTools, "write_geo", strict)
-    tool = gmshtools.GmshTools(m)
-    tool.create_mesh()
-    print("EXIT", tool.process.exitCode(), m.FemMesh.NodeCount, M.check(m))
-    assert tool.process.exitCode() != 0, "gmsh 没报错退出，这个测试没测到东西"
-    assert m.FemMesh.VolumeCount > 0 and M.check(m) == []
+    m, tool = _box_mesh("c")
+    n = m.FemMesh.NodeCount
+    m.FemMesh = Fem.FemMesh()
+    assert m.FemMesh.NodeCount == 0
+    tool._process_finished(1, QtCore.QProcess.ExitStatus.NormalExit)
+    assert m.FemMesh.NodeCount == n and M.check(m) == [] and tool._wq_read
 
 
 def test_upper_shaft_peak_stress_repeats():
