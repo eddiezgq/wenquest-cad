@@ -61,12 +61,12 @@ def main():
 
     os.environ.setdefault("WQ_UI_SHOTS", os.path.join(os.environ["WQ_WALK_OUT"], "ui_shots"))   # 细则-对标SW-29：真点界面的截图
     only = os.environ.get("WQ_ONLY", "").strip()
-    pytest.main(["-q", "-p", "no:cacheprovider"] + (["-k", only] if only else []) + [os.path.join(os.environ["WQ_TESTS_DIR"], f) for f in ("test_walk_ls_gui.py", "test_walk_ui_gui.py")], plugins=[Collect()])
+    pytest.main(["-q", "-p", "no:cacheprovider"] + (["-k", only] if only else []) + [os.path.join(os.environ["WQ_TESTS_DIR"], f) for f in (os.environ.get("WQ_FILES", "").split() or ("test_walk_ls_gui.py", "test_walk_ui_gui.py"))], plugins=[Collect()])
     bad = {k: v for k, v in res.items() if v != "passed"}
     log("共 %d 项，没过 %d 项 %s，%.0f 秒" % (len(res), len(bad), bad, time.time() - t0))
     log("ALL PASS" if res and not bad else "NOT PASS")
-    if only:
-        log("（只跑了一部分：%s，不算验收）" % only)
+    if only or os.environ.get("WQ_FILES", "").strip():
+        log("（只跑了一部分：%s，不算验收）" % (only or os.environ["WQ_FILES"]))
 
 
 def go():
