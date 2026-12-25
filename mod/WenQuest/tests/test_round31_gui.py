@@ -1,7 +1,8 @@
-"""第三十一轮（细则-对标SW-31）：软件自检（T4）。"""
+"""第三十一轮（细则-对标SW-31）：软件自检（T4）、AI 出图（T6）、选型（T1）。"""
 
 import filecmp
 import os
+import re
 import sys
 
 import pytest
@@ -191,3 +192,75 @@ def test_ai_shaft_drawing_is_ready_for_the_shop(case, tmp_path):
     print("AIDRAW", case, note.Text, out["todo"], bad, flush=True)
     assert bad == [], bad
     App.closeDocument(doc.Name)
+
+
+T1_CASES = [("10", "25", "30", "", "order"), ("15", "35", "30", "", "order"), ("30", "80", "25", "", "order"),
+            ("60", "150", "20", "", "unknown"), ("100", "250", "15", "20", "unknown")]
+
+
+def test_selection_says_order_to_drawing_or_what_is_missing(tmp_path):
+    """T1：选型面板对 5 种关节给明确结论：能用的“通过，法兰按图订货”并出订货图，图上每个数等于电机样本；库里没有够大的驱动器时写明要什么样的。"""
+    import time
+
+    import FreeCAD as App
+    from fcutil import pump
+
+    if FAP not in sys.path:
+        sys.path.insert(0, FAP)
+    from assist.i18n import lang
+    from freecad_addon.core import order_flange
+    from freecad_addon.gui.host import get_host
+    from freecad_addon.gui.selection_panel import SelectionPanel
+    from wenquest import arrange
+
+    panel = SelectionPanel(None, host=get_host())
+    panel.resize(760, 900)
+    panel.show()
+    zh = lang() == "zh"
+    shots = os.environ.get("WQ_UI_SHOTS")
+    try:
+        for cont, peak, rpm, temp, want in T1_CASES:
+            for k, v in zip(("output_torque_cont_nm", "output_torque_peak_nm", "output_speed_rpm", "ambient_temp_c"), (cont, peak, rpm, temp)):
+                panel.inputs[k].setText(v)
+            assert panel.find()
+            t = time.time()
+            while not panel.find_button.isEnabled() and time.time() - t < 120:
+                pump(0.2)
+            assert panel.rows, (cont, panel.status.text())
+            row, text = panel.selected(), panel.detail.toPlainText()
+            assert row.verdict["key"] == want, (cont, row.verdict)
+            assert panel.order_button.isEnabled() == (want == "order")
+            print("T1", cont, panel.table.item(0, 1).text(), "|", text.split("\n")[0:4], flush=True)
+            if want == "unknown":
+                assert "4.2 A" in text, text
+            if not zh:
+                assert not re.search("[\u4e00-\u9fff]", text), text
+            if shots and os.path.isdir(shots):
+                panel.grab().save(os.path.join(shots, "t1_panel_%s.png" % cont))
+            if want != "order":
+                continue
+            doc = panel.order_drawing()
+            assert doc is not None, panel.status.text()
+            pump(1.0)
+            d = order_flange.flange_data(row.verdict["order"][0], get_host().library().get)
+            page = next(o for o in doc.Objects if o.TypeId == "TechDraw::DrawPage")
+            got = sorted(round(float(o.getRawValue()), 3) for o in page.Views if o.TypeId == "TechDraw::DrawViewDimension")
+            assert got == sorted(round(v, 3) for v in (d["pcd"], d["hole"], d["pilot"], d["square"]) if v), got
+            shape = next(o for o in doc.Objects if o.isDerivedFrom("Part::Feature")).Shape
+            holes = [f for f in shape.Faces if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - d["hole"] / 2) < 1e-6]
+            assert shape.isValid() and len(holes) == d["holes"]
+            for f in holes:
+                assert abs((f.Surface.Center.x ** 2 + f.Surface.Center.y ** 2) ** 0.5 - d["pcd"] / 2) < 1e-6
+            if not zh:
+                note = "".join("".join(o.Text) for o in page.Views if o.TypeId == "TechDraw::DrawViewAnnotation")
+                assert not re.search("[\u4e00-\u9fff]", note + page.Template.EditableTexts["title"]), note
+            if shots and os.path.isdir(shots):
+                import TechDrawGui
+
+                TechDrawGui.exportPageAsPdf(page, os.path.join(shots, "t1_order_%s.pdf" % cont))
+            bad = arrange.overlaps(page)
+            assert bad == [], bad
+            App.closeDocument(doc.Name)
+    finally:
+        panel.close()
+        panel.deleteLater()
