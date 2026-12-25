@@ -188,6 +188,12 @@ def setup():
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: FEM mesh check not installed: {}\n".format(e))
     try:
+        from . import fempanels
+
+        fempanels.install()  # 划网格面板直接点“确定”也划；振型倍数按零件大小定（细则-对标SW-30 第二批）
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: FEM panels not adjusted: {}\n".format(e))
+    try:
         from . import femview
 
         femview.install()  # 算完直接显示等效应力云图，色标对得上（细则-对标SW-29 第 4 步）

@@ -186,3 +186,32 @@ def _record_old_setting(rows):
         M.RETRY = retry
     with open(os.path.join(os.environ["WQ_BENCH_OUT"], "mesh_repeat.json"), "w", encoding="utf-8") as f:
         json.dump({"new": rows, "old": old}, f, indent=1)
+
+
+def test_ok_in_the_mesh_panel_meshes_first():
+    """卡点 54：打开划网格面板直接点“确定”，先划好再关，网格不是空的；划过的再打开，点“确定”就直接关。"""
+    import FreeCADGui as Gui
+    import Part
+    import walkui as U
+    from fcutil import new_doc, pump
+
+    U.LOG.part("划网格 确定")
+    doc = new_doc("OkMesh")
+    o = doc.addObject("Part::Feature", "Box")
+    o.Shape = Part.makeBox(20, 10, 5)
+    import ObjectsFem
+
+    m = ObjectsFem.makeMeshGmsh(doc, "Mesh")
+    m.Shape = o
+    m.CharacteristicLengthMax = 4
+    doc.recompute()
+    Gui.ActiveDocument.setEdit(m.Name)
+    pump(1.0)
+    U.ok()
+    U.until(lambda: m.FemMesh.NodeCount > 0 and not Gui.Control.activeDialog(), 60, "划网格并关面板")
+    n = m.FemMesh.NodeCount
+    Gui.ActiveDocument.setEdit(m.Name)
+    pump(1.0)
+    U.ok()
+    U.until(lambda: not Gui.Control.activeDialog(), 10, "关面板")
+    assert m.FemMesh.NodeCount == n

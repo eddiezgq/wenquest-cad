@@ -998,6 +998,9 @@ def ui_shaft_fea():
     U.button("simulation", "FEM_MeshGmshFromShape")
     U.fill("qsb_max_size", 2)
     m = next(o for o in doc.Objects if hasattr(o, "FemMesh"))
+    B = U.W().QDialogButtonBox
+    names = [b.button(B.Apply).text() for b in U.visible(B) if b.button(B.Apply) is not None]
+    assert names and names[0] in ("划网格", "Mesh"), names
     U.apply_()
     t = U.until(lambda: m.FemMesh.NodeCount > 0, 180, "网格")
     pump(1.0)
@@ -1055,6 +1058,8 @@ def ui_shaft_fea():
     U.check("cb_show_displacement")
     pump(1)
     U.shot("fem_mode1")
+    f = U.visible(U.W().QDoubleSpinBox, "sb_displacement_factor")[0].value()
+    out["mode_mm"] = f * max(v.Length for v in first.DisplacementVectors)       # 屏幕上最大变形多少 mm
     out["labels"] = [(o.Name, o.Label) for o in modes()]
     U.close_panel()
     return out
@@ -1094,6 +1099,7 @@ def test_ui_shaft_fea():
     fb = beam_freqs(SEGS, X_BRG_MID, q(m["YoungsModulus"], "MPa"), q(m["Density"], "kg/mm^3") * 1e-3)
     print("UI FEA f1 %.1f Hz, beam %.1f Hz, %.2f %%" % (out["freq"][0], fb[0], (out["freq"][0] / fb[0] - 1) * 100), flush=True)
     assert abs(out["freq"][0] / fb[0] - 1) <= 0.05
+    assert abs(out["mode_mm"] / 297 - 0.10) < 0.002, out["mode_mm"]          # 轴长 297：显示成 10 %（原卡点 49）
     with open(os.path.join(UI_DIR, "fea.json"), "w", encoding="utf-8") as fh:      # 交付包的分析报告用
         json.dump({"nodes": out["nodes"], "force": out["force"], "sigma": out["sigma"], "hand": hand, "vm": out["vm"],
                    "f1": out["freq"][0], "beam": fb[0]}, fh)
