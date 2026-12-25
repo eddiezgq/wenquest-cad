@@ -3440,6 +3440,7 @@ WQ31_ROWS = {
                 ("geometry.plate_volume", "solver.repeat", "solver.balance", "crash.geometry.cone_inertia")], "test_bundled_kernel_tests_are_the_same_files"],
            "新加“软件自检”（问渠工具页）：在用户自己的电脑上算 26 组题（几何 3、内核回归 16、有限元 3、求解器 2、接触 1、多体 1），"
            "对照值由公式现算，出中英文报告；故意弄坏一项（算错、解得不一样、受力不平衡、程序崩溃），只有那一项标红、写明影响什么"),
+    # T1、T6 要 freecad-ai-parts 的待测提交，在 bench-walk.yml 里验（files=test_round31_gui.py）
 }
 
 
