@@ -79,6 +79,7 @@ jobs:
           WQ_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuest\tests
           WQ_LS_DIR: ${{ github.workspace }}\ai\examples\wenquest-mbd\06-lockstitch
           WQ_WQLS_DIR: C:\wqls
+          WQ_FAP_DIR: ${{ github.workspace }}\ai
           WQ_ONLY: ${{ inputs.only }}
           WQ_FILES: ${{ inputs.files }}
         run: |
