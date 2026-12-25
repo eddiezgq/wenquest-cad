@@ -97,6 +97,15 @@ def _boxed(title, lines, name):
     return b
 
 
+def mesh_line(analysis):
+    """网格质量那一行（细则-对标SW-30）；没有实体网格返回空列表。"""
+    from . import meshcheck
+
+    m = next((o for o in analysis.Group if o.isDerivedFrom("Fem::FemMeshObject") and hasattr(o, "Shape")), None)
+    text = meshcheck.summary(m) if m is not None else ""
+    return [text] if text else []
+
+
 # ---------------------------------------------------------------- 求解前
 def before(writer):
     """写输入文件之前：列载荷，可疑的提醒。"""
@@ -177,7 +186,7 @@ def after(base, dat):
             t = doc.addObject("App::TextDocument", "WQLoadCheck")
             t.Label = tr("载荷核对", "Load check")
             an.addObject(t)
-        t.Text = "\n".join(report(an)[0] + [text])
+        t.Text = "\n".join(report(an)[0] + mesh_line(an) + [text])
     if ok is False:
         _boxed(tr("载荷核对", "Load Check"), [text], "WQ_BalanceBox")
     return text, ok
@@ -274,7 +283,7 @@ class LoadCheckCommand:
         an = self._analysis()
         if an is None:
             return None
-        lines, _bad = report(an)
+        lines = report(an)[0] + mesh_line(an)
         t = next((o for o in an.Group if o.Name.startswith("WQLoadCheck")), None)
         if t is not None:
             lines.append(tr("上次求解：", "Last run: ") + t.Text.split("\n")[-1])

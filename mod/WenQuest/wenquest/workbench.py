@@ -182,6 +182,12 @@ def setup():
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: FEM load check not installed: {}\n".format(e))
     try:
+        from . import meshcheck
+
+        meshcheck.install()  # 曲边单元优化缺省打开，划完就查坏单元（细则-对标SW-30 第一批）
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: FEM mesh check not installed: {}\n".format(e))
+    try:
         from . import femview
 
         femview.install()  # 算完直接显示等效应力云图，色标对得上（细则-对标SW-29 第 4 步）

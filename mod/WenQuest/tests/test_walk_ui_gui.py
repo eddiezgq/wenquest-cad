@@ -1001,6 +1001,8 @@ def ui_shaft_fea():
     U.apply_()
     t = U.until(lambda: m.FemMesh.NodeCount > 0, 180, "网格")
     pump(1.0)
+    log = U.visible(U.W().QTextEdit, "te_output")[0].toPlainText()
+    assert "没有坏单元" in log or "no bad elements" in log, log[-400:]    # 划完当场查（细则-30）
     U.shot("fem_meshed")
     U.ok()
     U.button("simulation", "FEM_SolverCalculiX")
