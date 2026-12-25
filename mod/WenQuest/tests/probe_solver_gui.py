@@ -112,3 +112,50 @@ def test_probe_solver():
         ccxtools.FemToolsCcx.ccx_run = run
         shutil.rmtree(os.path.join(OUT, "work"), ignore_errors=True)
     say("runs", k, "wrong", bad)
+
+
+# ---------------------------------------------------------------- 第二步：同一个输入文件，换并行方式各解几十次
+MODES = {"four": {},                                                                  # 现在的缺省：全部核
+         "one": {"CCX_NPROC_STIFFNESS": "1", "CCX_NPROC_RESULTS": "1", "CCX_NPROC_EQUATION_SOLVER": "1"},
+         "mixed": {"CCX_NPROC_STIFFNESS": "1", "CCX_NPROC_RESULTS": "1"}}             # 组装刚度、算应力单核，解方程多核
+
+
+@pytest.mark.parametrize("mode", sorted(MODES))
+def test_same_input_repeated(mode):
+    """照 FreeCAD 自己的办法起 CalculiX（ccx_run），同一个输入文件反复解。"""
+    import statistics
+
+    import test_walk_ls_gui as T
+    from femtools import ccxtools
+
+    os.makedirs(OUT, exist_ok=True)
+    keep = {}
+    run = ccxtools.FemToolsCcx.ccx_run
+
+    def ccx_run(self):
+        keep["fea"] = self
+        return run(self)
+
+    for k in MODES["one"]:
+        os.environ.pop(k, None)
+    os.environ.update(MODES[mode])
+    ccxtools.FemToolsCcx.ccx_run = ccx_run
+    try:
+        T._shaft_fea("static")
+    finally:
+        ccxtools.FemToolsCcx.ccx_run = run
+    fea, rows, t0 = keep["fea"], [], time.time()
+    base = os.path.splitext(fea.inp_file_name)[0]
+    while time.time() - t0 < MINUTES * 60:
+        for e in (".dat", ".frd"):
+            if os.path.exists(base + e):
+                os.remove(base + e)
+        t = time.time()
+        rc = run(fea)
+        with open(base + ".dat", encoding="latin-1") as f:
+            rows.append((rc, total(f.read()), vm_max(base + ".frd"), time.time() - t))
+        cpu = re.findall(r"Using up to (\d+) cpu\(s\) for ([^\n.]*)", fea.ccx_stdout)
+        say(mode, len(rows), "rc", rc, "reaction %.3f vm %.2f %.0f s" % rows[-1][1:], cpu if len(rows) == 1 else "")
+    mid = statistics.median(r[2] for r in rows)
+    wrong = [r for r in rows if abs(r[2] / mid - 1) > 0.001 or abs(r[1] / FORCE - 1) > 0.002]
+    say("SUM", mode, "runs", len(rows), "wrong", len(wrong), "median vm %.2f" % mid, "mean %.0f s" % statistics.mean(r[3] for r in rows))

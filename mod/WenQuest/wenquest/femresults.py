@@ -191,7 +191,7 @@ def refresh_title(doc):
     if text:
         view = Gui.getDocument(doc.Name).mdiViewsOfType("Gui::View3DInventor")
         if view:
-            _titles[doc.Name] = (ScreenText(view[0], (0.98, -0.78, 0), text, right=True), text)
+            _titles[doc.Name] = (ScreenText(view[0], (0.93, -0.845, 0), text, right=True), text)
     return text
 
 
