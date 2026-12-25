@@ -76,6 +76,7 @@ jobs:
           WQ_BENCH_OUT: ${{ runner.temp }}\bench
           WQ_WALK_OUT: ${{ runner.temp }}\bench\out
           WQ_PYTEST_PATH: C:\wqpy
+          WQ_UI_SHOTS: ${{ runner.temp }}\bench\shots       # 测试里存的截图、PDF，随产出上传
           WQ_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuest\tests
           WQ_LS_DIR: ${{ github.workspace }}\ai\examples\wenquest-mbd\06-lockstitch
           WQ_WQLS_DIR: C:\wqls
@@ -84,6 +85,7 @@ jobs:
           WQ_FILES: ${{ inputs.files }}
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
+          New-Item -ItemType Directory -Force $env:WQ_UI_SHOTS | Out-Null
           $extra = @{ AiLib = "$env:RUNNER_TEMP\ailib" }
           if ("${{ inputs.wenquest_mod }}" -eq "true") { $extra.AddMod = (Resolve-Path kit\mod\WenQuest).Path }
           & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_walk.py -MaxWait 11400 @extra
