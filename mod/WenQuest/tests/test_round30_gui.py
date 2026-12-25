@@ -329,3 +329,37 @@ def test_modes_store_shapes_only_and_stress_on_demand():
     assert mb <= 100 and all(v < 1e-4 for v in err.values()), (mb, err)
     F.drop(modes[0])
     assert F.is_slim(modes[0])
+
+
+def test_component_names_in_the_assembly_tree():
+    """卡点 30：通用名（Body、STEP 翻译器的名字）换成文件名；起过名字的不动；第二个加 -2。"""
+    import Part
+    from fcutil import new_doc
+    from wenquest import asmnames as A
+
+    import FreeCAD as App
+
+    part = new_doc("P")
+    o = part.addObject("Part::Feature", "Body")
+    o.Shape = Part.makeBox(1, 2, 3)
+    f = os.path.join(App.getTempPath(), "曲柄盘 LS-102.FCStd")
+    part.saveAs(f)
+    for label in ("Body", "Body001", "实体", "Open CASCADE STEP translator 7.8 1"):
+        o.Label = label
+        assert A.real_name(o) == "曲柄盘 LS-102", label
+    o.Label = "我的零件"
+    assert A.real_name(o) == "我的零件"
+    o.Label = "Body"
+    doc = new_doc("Asm")
+    g = os.path.join(App.getTempPath(), "wq_asm_names.FCStd")
+    doc.saveAs(g)
+    names = []
+    for _i in range(3):
+        k = doc.addObject("App::Link", "L")
+        k.LinkedObject = o
+        names.append(A.rename(k, o))
+    assert names == ["曲柄盘 LS-102", "曲柄盘 LS-102-2", "曲柄盘 LS-102-3"] == [k.Label for k in doc.Objects]
+    App.closeDocument(doc.Name)
+    App.closeDocument(part.Name)
+    os.remove(f)
+    os.remove(g)

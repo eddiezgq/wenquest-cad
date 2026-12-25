@@ -4,6 +4,8 @@
 - 仅限零件：子装配全展开，只列零件，数量 = 各层数量连乘后加起来；
 - 缩进：顶层一行一行列，子装配下面缩进列它自己的零件（数量是“每个子装配里”的数量，和 SolidWorks 一样），层号 1、1.1……
 同一个零件 / 子装配（链接指向同一个对象）合并成一行。名称、零件号取自定义属性（4.4），没填用零件名。
+后面四栏是标准号、材料、单重、总重（细则-对标SW-30 卡点 72）：和图纸明细表同一套取法（bom.py、drawing.material_of），
+没设材料的写“未知”，不猜；子装配的单重 = 里面零件加起来，有一个未知就是未知。
 结果做成一张电子表格（“装配体 BOM”），改了装配再点一次就重算。
 """
 
@@ -74,15 +76,49 @@ def _grouped(container):
     return [(t, sub, count[k], first[k]) for k, t, sub in order]
 
 
+def _weight(inst, target, sub):
+    """(材料名, 单重 kg)；不知道的是 None。"""
+    from . import drawing
+
+    if sub or target.TypeId == "App::Part":
+        tot = 0.0
+        for q, t, s in _children(_sub_container(inst, target)):
+            kg = _weight(q, t, s)[1]
+            if kg is None:
+                return None, None
+            tot += kg
+        return None, tot or None
+    mat, rho = drawing.material_of(target)
+    if not (mat and rho):
+        return mat, None
+    shape = inst.Shape if hasattr(inst, "Shape") and not inst.Shape.isNull() else target.Shape      # 配置不同，形体不同
+    return mat, shape.Volume * rho
+
+
+def _more(row, inst, target, sub):
+    """补上标准号、材料、单重、总重；标准件的名称栏去掉标准号（和图纸明细表一样）。"""
+    from . import bom, custprops
+
+    std = "" if sub else bom.standard_name(target)
+    code, rest = bom.split_standard(std)
+    if code and "Description" not in custprops.get(target):
+        from . import stdparts
+
+        row["name"] = ((stdparts.gb_name(code) or "") + " " + rest).strip()
+    mat, kg = _weight(inst, target, sub)
+    row.update(standard=code, material=mat, unit=kg, total=None if kg is None else kg * row["qty"])
+    return row
+
+
 def rows(asm, kind="indented"):
-    """[{level: '1' / '1.2', depth, name, number, qty, assembly}]。"""
+    """[{level: '1' / '1.2', depth, name, number, qty, assembly, standard, material, unit, total}]。"""
     from . import bom
 
     if kind not in KINDS:
         raise ValueError(kind)
     out = []
     if kind == "parts":
-        tot, order, tgt = {}, [], {}
+        tot, order, tgt, ins = {}, [], {}, {}
 
         def walk(c, mult):
             for t, sub, n, inst in _grouped(c):
@@ -93,21 +129,21 @@ def rows(asm, kind="indented"):
                     k = ("std", std) if std else (t.Document.Name, t.Name)
                     if k not in tot:
                         order.append(k)
-                        tot[k], tgt[k] = 0, t
+                        tot[k], tgt[k], ins[k] = 0, t, inst
                     tot[k] += mult * n
 
         walk(asm, 1)
         walk = None  # 拆掉递归闭包的自引用环，不把零件对象留给垃圾回收
         for i, k in enumerate(order):
             name, num = _info(tgt[k])
-            out.append({"level": str(i + 1), "depth": 0, "name": name, "number": num, "qty": tot[k], "assembly": False})
+            out.append(_more({"level": str(i + 1), "depth": 0, "name": name, "number": num, "qty": tot[k], "assembly": False}, ins[k], tgt[k], False))
         return out
 
     def walk(c, prefix, depth):
         for i, (t, sub, n, inst) in enumerate(_grouped(c)):
             lv = "{}{}".format(prefix, i + 1)
             name, num = _info(t)
-            out.append({"level": lv, "depth": depth, "name": name, "number": num, "qty": n, "assembly": sub})
+            out.append(_more({"level": lv, "depth": depth, "name": name, "number": num, "qty": n, "assembly": sub}, inst, t, sub))
             if sub and kind == "indented":
                 walk(_sub_container(inst, t), lv + ".", depth + 1)
 
@@ -126,14 +162,20 @@ def make_sheet(asm, kind="indented"):
     sh.clearAll()
     zh, en = KIND_NAMES[kind]
     sh.Label = tr("装配体 BOM（{}）", "Assembly BOM ({})").format(tr(zh, en))
-    heads = [tr("项目号", "Item"), tr("零件号", "Part Number"), tr("名称", "Description"), tr("数量", "Qty")]
-    for c, h in zip("ABCD", heads):
+    heads = [tr("项目号", "Item"), tr("零件号", "Part Number"), tr("名称", "Description"), tr("数量", "Qty"),
+             tr("标准号", "Standard"), tr("材料", "Material"), tr("单重 kg", "Unit kg"), tr("总重 kg", "Total kg")]
+    no = tr("未知", "unknown")
+    for c, h in zip("ABCDEFGH", heads):
         sh.set(c + "1", h)
     for r, row in enumerate(rows(asm, kind), start=2):
         sh.set("A{}".format(r), "'" + row["level"])
         sh.set("B{}".format(r), "'" + row["number"] if row["number"] else "")
         sh.set("C{}".format(r), "'" + "    " * row["depth"] + row["name"])
         sh.set("D{}".format(r), str(row["qty"]))
+        sh.set("E{}".format(r), "'" + row["standard"] if row["standard"] else "")
+        sh.set("F{}".format(r), "" if row["assembly"] else "'" + (row["material"] or no))
+        for c, k in (("G", "unit"), ("H", "total")):
+            sh.set("{}{}".format(c, r), "'" + no if row[k] is None else "{:.4g}".format(row[k]))
     doc.recompute()
     return sh
 

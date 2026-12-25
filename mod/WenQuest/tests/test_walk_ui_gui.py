@@ -500,6 +500,8 @@ def ui_assembly():
     U.ok()
     assert asked["done"], asked["err"]
     U.shot("inserted")
+    want = {k: ("NeedleBar" if k == "NB" else k) for k in parts}
+    assert {k: links[k].Label for k in parts} == want, {k: v.Label for k, v in links.items()}        # 树里是真名（原卡点 30）
     _std("轴承|earing", "276", "^6201$")
     _std("轴承|earing", "276", "^6201$")
     _std("螺钉|crew", "GB/T 78", "^M4$", "^16$")
@@ -1634,6 +1636,17 @@ def ui_package():
     with open(csv, "w", encoding="utf-8-sig") as fh:       # Excel 要有 BOM 头才认得汉字
         fh.write(text)
     print("PKG bom", repr(text[:900]), flush=True)
+    # 材料、重量和图纸明细表一致（原卡点 72）
+    from wenquest import bom
+
+    asm = asmbom.top_assembly(doc)
+    draw = {r["name"]: (r["material"], r["unit"], r["total"], r["qty"]) for r in bom.rows_of(asm)}
+    mine = {r["name"]: (r["material"] or "", "" if r["unit"] is None else "%.4g" % r["unit"], "" if r["total"] is None else "%.4g" % r["total"], r["qty"])
+            for r in asmbom.rows(asm, "parts")}
+    print("PKG bom vs drawing", mine, flush=True)
+    assert mine == draw and len(mine) >= 6, (mine, draw)
+    kg = vol["LS-101"] * 7.85e-6
+    assert abs(float(mine["上轴"][1]) - kg) / kg < 2e-3, (mine["上轴"], kg)                              # 45 钢 7.85 g/cm³，体积手算过
     rows.append(("4_明细表 BOM", "LS-100_明细表.csv", "明细表，Excel 能直接打开"))
     # 分析报告、程序
     r = json.load(open(os.path.join(UI_DIR, "fea.json"), encoding="utf-8"))

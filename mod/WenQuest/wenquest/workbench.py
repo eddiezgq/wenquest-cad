@@ -143,6 +143,9 @@ def setup():
         from . import mates
 
         mates.install()  # 宽度、对称配合：零件改了自动重算
+        from . import asmnames
+
+        asmnames.install()  # 插入零件：装配树里用零件文件的名字，不再全叫 Body（细则-对标SW-30）
     except Exception as e:
         FreeCAD.Console.PrintWarning("WenQuest: collision detection not restored: {}\n".format(e))
     try:
