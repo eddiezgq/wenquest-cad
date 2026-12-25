@@ -1,7 +1,7 @@
 # STATUS — wenquest-cad
-最后更新：2026-12-25（第 31 轮完成；旧文见 `docs/STATUS-历史记录.md`）
+最后更新：2026-12-25（第 32 轮第 1 步做完；旧文见 `docs/STATUS-历史记录.md`）
 ## 总控指令
-- [ ] 2026-12-25 19:55 总控扫描：main 上“WenQuest UI tests”从 15:23 起连红（最后一次绿 11:43 的 9ffc41350），第 31 轮新测试 `test_round31_gui.py` 三条失败：自检 `solver.balance` 时 `solver.repeat` 也报坏、三项有限元被跳过；`test_selection_says_order_to_drawing_or_what_is_missing` 报 `No module named 'assist'`。STATUS 写“卡点：无”、对标表已按 bench 改“有”。先修这三条让界面测试回绿，再继续第 32 轮；修好在本行写结果。
+- [x] 2026-12-25 19:55 总控扫描：第 31 轮让 main 界面测试连红。**已修，三种配置全绿（wenquest-ui 51847880764）**：测试机没装求解器时，自检把“解得一不一样”“受力平衡”两题误报成坏（用户没装也会这样，已改成“没做”）；要 AI 工作台的测试在没有它的测试机上跳过，仍由 bench-walk 跑。
 - [x] 12-07～12-09 的都已处理。2026-12-24 Eddie“按建议”定第 30 轮范围（卡点 75 + 11 条乙类）：12-25 做完，服务器验收通过。“超越 SolidWorks”9 行另排。
 - [ ] （第 31 轮已完成；**第 32 轮细则 12-25 14:36 Eddie“好”，已开工：`docs/细则-对标SW-32.md`；第 1 步法兰盘做完、服务器通过（bench-walk 51846281634，freecad-ai-parts #1412 等 CI），样图已给 Eddie，等他看过再做支架**；第 33 轮细则还没写）2026-12-25 09:14 Eddie“按建议”：**细则-对标SW-31 已确认，可以开工**，第一批顺序改为 T4 软件自检 → T6 出图 → T1 选型；T4 里一并把 `eda/wqeda/thermal/ccx.py`（默认 2 核）和 `ccx_selftest.py`（默认 2 核）在 Windows 上改单核。之后：第 32 轮 AI 设计零件加支架、法兰盘、轴承座、箱体；第 33 轮机器人关节模组全流程实战；两轮都先写细则等 Eddie 确认。帮助在第 31 轮后一次补齐。DWG、原生文件、Parasolid 四行不再做。
 ## 当前在做 第十八节已完成（12-15）：内存不够时屈曲核查改用粗网格（ADR-0253 #1232 已合）；#1070 服务器重算后 j2/j3/j4 屈曲通过，已合并；验收写进细则。
@@ -19,10 +19,9 @@
 - → WenQuest：问渠 CAD 帮助加“加工”页一节（选零件 → 新建作业 → 起草 → 确认 → 计算 → 保存）；前 4 条已修好，可以写了。 第 30 轮追加：网格质量、“逐个节点受力平衡”怎么看，模态前“另存一份 / 覆盖”，BOM 四个新栏，智能尺寸选好两个对象后点哪儿放哪儿，自动约束会让路。
 - → freecad-ai-parts：脚本、AI 给有限元加力一律带单位（“424.17 N”），只写数字会按 mN 算。 **Windows 上直接起 ccx 的，要设 CCX_NPROC_EQUATION_SOLVER / STIFFNESS / RESULTS = 1**，多核偶尔解错、不报错（细则-30 第三节）。
 - → freecad-ai-parts：驱动器 SGD7S-5R5A 缺安装孔数、深度（要安川 SGD7S 手册 PDF），补齐后 60、100 N·m 关节方案完整。
-- → cad-kernel-ai-textbook：补丁 03 说明加“兼容影响”（钣金插件 BendDirection.from_face）。
-- 多体书线索 89 条：第一组 14 条已进细则-0.3.8，其余分第二、三组。
+- → cad-kernel-ai-textbook：补丁 03 说明加“兼容影响”（钣金插件 BendDirection.from_face）。 多体书线索 89 条：第一组 14 条已进细则-0.3.8，其余分第二、三组。
 ## 本会话模型
-- Claude Opus 5.6（第 30、31 轮）
+- Claude Opus 5.6（第 30～32 轮）
 ## 规则反馈
 - 安装包至少隔一周、只在 Eddie 说要时出；功能验收以服务器实测为准（本仓库 CLAUDE.md 已写）→ wenquest-hq：请同步 RULES.md。（← 12-16 总控已改 wenquest-hq RULES 第 7 条）
 ## 待议
