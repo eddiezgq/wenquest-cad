@@ -227,6 +227,9 @@ def test_upper_shaft_peak_stress_repeats():
             an = next(o for o in doc.Objects if o.TypeId == "Fem::FemAnalysis")
             txt = next(t for t in an.Group if t.Name.startswith("WQLoadCheck")).Text
             diff = float(re.search(r"(?:相差|difference) ([\d.e+-]+) %", txt).group(1))
+            assert "逐个节点受力平衡" in txt or "every node in balance" in txt, txt
+            dat = next((t for t in doc.Objects if t.TypeId == "App::TextDocument" and "dat" in t.Name.lower()), None)
+            assert dat is None or len(dat.Text) < 20000, len(dat.Text)         # 节点受力那一段不进文件
             rows.append((1 + i % 3, info["nodes"], len(M.check(m)), max(res[0].vonMises), diff))
             print("REPEAT", rows[-1], flush=True)
             App.closeDocument(doc.Name)
@@ -238,6 +241,72 @@ def test_upper_shaft_peak_stress_repeats():
     assert all(r[4] <= 1 for r in rows), rows
     if os.environ.get("WQ_BENCH_OUT"):                           # 服务器上另记一笔：老设置（不优化、不修、多线程）划 10 次，坏在哪里
         _record_old_setting(rows)
+
+
+def _small_job(tmp, load):
+    """10×10×10 的方块（C3D8 两层），底面固定，自己写输入文件、自己算。"""
+    import subprocess
+
+    import test_walk_ls_gui as T
+
+    from wenquest import residual as R
+
+    nid = lambda i, j, k: 1 + i + 3 * j + 9 * k                                        # noqa: E731
+    out = ["*NODE, NSET=Nall"] + ["{}, {}, {}, {}".format(nid(i, j, k), 5 * i, 5 * j, 5 * k) for k in range(3) for j in range(3) for i in range(3)]
+    out += ["*ELEMENT, TYPE=C3D8, ELSET=E"]
+    q = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    for e, (i, j, k) in enumerate((i, j, k) for k in range(2) for j in range(2) for i in range(2)):
+        out.append(", ".join(str(x) for x in [e + 1] + [nid(i + a, j + b, k + c) for c in (0, 1) for a, b in q]))
+    out += ["*NSET, NSET=Fix"] + ["%d," % nid(i, j, 0) for j in range(3) for i in range(3)]
+    out += ["*MATERIAL, NAME=S", "*ELASTIC", "210000, 0.3", "*SOLID SECTION, ELSET=E, MATERIAL=S", "*STEP", "*STATIC, SOLVER=SPOOLES", "*BOUNDARY", "Fix, 1, 3"]
+    out += load + ["*NODE FILE", "U", "*END STEP", ""]
+    inp = R.ask("\n".join(out))
+    f = os.path.join(str(tmp), "job")
+    with open(f + ".inp", "w") as h:
+        h.write(inp)
+    subprocess.run([T._ccx_path(), "-i", "job"], cwd=str(tmp), check=True, stdout=subprocess.DEVNULL)
+    return f, inp
+
+
+def test_every_node_in_balance(tmp_path):
+    """卡点 75：逐个节点核对受力。解对时不平衡力 < 外载的 1e-6；动一个节点 0.1 % 的外载就要查出来，而总支反力看不出。"""
+    import test_walk_ls_gui as T
+
+    from wenquest import loadcheck
+    from wenquest import residual as R
+
+    if T._ccx_path() is None:
+        pytest.skip("没有 CalculiX（ccx）")
+    for load in (["*CLOAD", "19, 1, 60.", "27, 3, -80."], ["*DLOAD", "5, P2, 3."]):
+        f, inp = _small_job(tmp_path, load)
+        with open(f + ".dat") as h:
+            dat = h.read()
+        rest, arr = R.take(dat)
+        assert len(arr) == 27 and "WQNODES" not in rest.upper()
+        assert R.worst(inp, arr)[0] < 1e-6, R.worst(inp, arr)
+        r = R.strip_file(f)                                             # 真走一遍：读、拿掉、判
+        assert r[0] < 1e-6 < r[2] and R.strip_file(f) is None
+        bad = arr.copy()
+        k = [i for i, n in enumerate(bad[:, 0]) if n == 12][0]             # 不在受压单元上的节点
+        bad[k, 1] += 0.1
+        w = R.worst(inp, bad)
+        assert w[1] == 12 and w[0] > R.limit(inp), w
+    loadcheck._last[os.path.normcase(os.path.abspath(f))] = (App_V(0, 0, 75), "x", "x")
+    text, ok = loadcheck.after(f, " total force (fx,fy,fz) for set " + loadcheck.SET + " and time 1.\n\n 0. 0. -75.\n", (4e-4, 14, 1e-5))
+    assert ok is False and "14" in text and ("没解对" in text or "not solved correctly" in text), text
+    from PySide import QtWidgets
+    for b in QtWidgets.QApplication.topLevelWidgets():
+        if b.objectName() == "WQ_BalanceBox":
+            b.close()
+    # 自重、接触：节点上本来就有别的力，不做这项
+    assert R.ask(inp.replace("5, P2, 3.", "E, GRAV, 9810., 0., 0., -1.")).count("WQNODES") == inp.count("WQNODES")
+    assert "WQNODES" not in R.ask("*TIE, NAME=T\na, b\n*STEP\n*STATIC\n*CLOAD\n1, 1, 1.\n*END STEP")
+
+
+def App_V(*a):
+    import FreeCAD
+
+    return FreeCAD.Vector(*a)
 
 
 def _record_old_setting(rows):

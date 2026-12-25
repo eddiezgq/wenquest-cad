@@ -159,8 +159,8 @@ def balance(applied, react):
     return d, d / max(applied.Length, react.Length, 1e-12)
 
 
-def after(base, dat):
-    """求解后核对。返回 (文字, 平衡吗 / None)。"""
+def after(base, dat, res=None):
+    """求解后核对。res 是逐个节点核对的结果（residual.strip_file）。返回 (文字, 平衡吗 / None)。"""
     key = os.path.normcase(os.path.abspath(base))
     if key not in _last:
         return None
@@ -177,6 +177,13 @@ def after(base, dat):
         ok = e <= 0.01
         text += tr("；外载合计 {:.6g} N，相差 {:.2g} %（{}）", "; applied {:.6g} N, difference {:.2g} % ({})").format(
             applied.Length, e * 100, tr("平衡", "in balance") if ok else tr("不平衡！结果不可信：检查载荷和约束", "NOT in balance: check loads and supports"))
+    if res is not None and res[0] > res[2]:
+        ok = False
+        text += tr("；节点 {} 附近受力不平衡（差外载的 {:.2g} %）：方程没解对，这次的应力不能用，请再求解一次",
+                   "; forces do not balance near node {} ({:.2g} % of the load): the equations were not solved correctly, do not use these stresses, "
+                   "solve again").format(res[1], res[0] * 100)
+    elif res is not None:
+        text += tr("；逐个节点受力平衡", "; every node in balance")
     (FreeCAD.Console.PrintError if ok is False else FreeCAD.Console.PrintMessage)(tr("载荷核对：", "Load check: ") + text + "\n")
     doc = FreeCAD.listDocuments().get(doc_name)
     an = doc.getObject(an_name) if doc else None
@@ -201,6 +208,8 @@ def install():
         return False
     if getattr(writer.FemInputWriterCcx, "_wq_loads", False):
         return True
+    from . import residual
+
     write = writer.FemInputWriterCcx.write_solver_input
 
     def write_solver_input(self):
@@ -213,7 +222,7 @@ def install():
             if name and self.analysis_type == "static" and not self.split_inpfile:
                 with open(name, encoding="utf-8") as f:
                     text = f.read()
-                new = ask_reactions(text, supports(self))
+                new = residual.ask(ask_reactions(text, supports(self)))
                 if new != text:
                     with open(name, "w", encoding="utf-8") as f:
                         f.write(new)
@@ -232,26 +241,36 @@ def install():
     writer.FemInputWriterCcx.write_solver_input = write_solver_input
     writer.FemInputWriterCcx._wq_loads = True
 
-    def check_file(base):
+    def strip(base):
+        try:
+            return residual.strip_file(base)
+        except Exception as e:
+            FreeCAD.Console.PrintWarning("WenQuest load check: {}\n".format(e))
+
+    def check_file(base, res):
         try:
             if os.path.isfile(base + ".dat"):
                 with open(base + ".dat", encoding="utf-8", errors="replace") as f:
-                    after(base, f.read())
+                    after(base, f.read(), res)
         except Exception as e:
             FreeCAD.Console.PrintWarning("WenQuest load check: {}\n".format(e))
 
     old = ccxtools.FemToolsCcx.load_results_ccxdat
 
     def load_results_ccxdat(self):
+        base = os.path.splitext(self.inp_file_name)[0]
+        res = strip(base)                             # 先拿掉节点受力那一大段，再让 FreeCAD 读
         old(self)
-        check_file(os.path.splitext(self.inp_file_name)[0])
+        check_file(base, res)
 
     ccxtools.FemToolsCcx.load_results_ccxdat = load_results_ccxdat
     new = calculixtools.CalculiXTools._load_dat_results
 
     def _load_dat_results(self):
+        base = os.path.splitext(self.model_file)[0]
+        res = strip(base)
         new(self)
-        check_file(os.path.splitext(self.model_file)[0])
+        check_file(base, res)
 
     calculixtools.CalculiXTools._load_dat_results = _load_dat_results
     return True
