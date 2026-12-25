@@ -57,6 +57,12 @@ class Log:
 LOG = Log()
 
 
+def gui():
+    from PySide import QtGui
+
+    return QtGui
+
+
 def shot(name):
     """整个问渠窗口的截图（看得见面板）。"""
     import FreeCADGui as Gui
@@ -507,8 +513,13 @@ def sheet_click(x, y):
     q = g.mapFromScene(p)
     vp = g.viewport()
     for k in (12, 6, 0):                                    # 鼠标移过去，尺寸跟着走
-        QT().mouseMove(vp, core().QPoint(q.x() + k, q.y() + k))
+        at = core().QPoint(q.x() + k, q.y() + k)
+        QT().mouseMove(vp, at)
         pump(0.2)
+        # Windows 服务器上没有真桌面，上面只挪光标、不发事件：补发一个
+        N = core().Qt.NoButton
+        ev = gui().QMouseEvent(core().QEvent.MouseMove, core().QPointF(at), core().QPointF(vp.mapToGlobal(at)), N, N, core().Qt.NoModifier)
+        W().QApplication.sendEvent(vp, ev)
     if os.environ.get("WQ_UI_DEBUG"):
         print("SHEET", (x, y), q, vp.rect(), flush=True)
         shot("sheet_click")

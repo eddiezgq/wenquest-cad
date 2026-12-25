@@ -156,21 +156,30 @@ class ScreenText:
         for n in (cam, move, self.node):
             self.sep.addChild(n)
         self.set_text(text)
-        self.render = view.getViewer().getSoRenderManager()
-        self.sup = self.render.addSuperimposition(self.sep)
+        self.view = view
+        self.sup = view.getViewer().getSoRenderManager().addSuperimposition(self.sep)
 
     def set_text(self, text):
         f = self.node.getField("string")
         f.setNum(1)
         f.set1Value(0, text)
 
+    def alive(self):
+        """放字的那个视图还开着吗。"""
+        import FreeCADGui as Gui
+
+        return any(v is self.view for n in FreeCAD.listDocuments() for v in Gui.getDocument(n).mdiViewsOfType("Gui::View3DInventor"))
+
     def hide(self):
-        if self.sup is not None:
-            self.render.removeSuperimposition(self.sup)
-            self.sup = None
+        sup, self.sup = self.sup, None
+        if sup is None:
+            return
+        if not self.alive():                          # 视图关掉以后再碰，会写坏内存（FreeCAD 不报错，照样给出野指针）
+            return
+        self.view.getViewer().getSoRenderManager().removeSuperimposition(sup)
 
 
-_titles = {}                                          # 文档名 → (ScreenText, 文字)
+_titles = {}                                          # 文档名 → (ScreenText, 文字, 文档)；关了再打开的同名文档不是同一个
 
 
 def refresh_title(doc):
@@ -183,6 +192,9 @@ def refresh_title(doc):
         if o.TypeId.startswith("Fem::FemPost") and v is not None and v.Visibility and getattr(v, "Field", None) not in (None, "None"):
             text = field_text(v.Field)
     old = _titles.get(doc.Name)
+    if old and old[2] is not doc:                     # 同名文档关了又打开：原来的视图已经没了
+        del _titles[doc.Name]
+        old[0].sup = old = None
     if (old[1] if old else "") == text:
         return text
     if old:
@@ -191,7 +203,7 @@ def refresh_title(doc):
     if text:
         view = Gui.getDocument(doc.Name).mdiViewsOfType("Gui::View3DInventor")
         if view:
-            _titles[doc.Name] = (ScreenText(view[0], (0.93, -0.845, 0), text, right=True), text)
+            _titles[doc.Name] = (ScreenText(view[0], (0.93, -0.845, 0), text, right=True), text, doc)
     return text
 
 

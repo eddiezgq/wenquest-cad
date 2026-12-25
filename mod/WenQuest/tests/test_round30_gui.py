@@ -587,3 +587,39 @@ def test_windows_solves_on_one_core():
     assert env == {}
     if os.name == "nt":
         assert QtCore.QProcessEnvironment.systemEnvironment().value("CCX_NPROC_EQUATION_SOLVER") == "1"
+
+
+def test_result_title_survives_reopening_the_same_file():
+    """带云图的文件关掉、马上再打开同名文件：标题不去碰已经关掉的视图（12-25 服务器上崩过，0xC0000374）。"""
+    import FreeCAD as App
+    import FreeCADGui as Gui
+    from fcutil import new_doc, pump
+    from wenquest import femresults as R
+
+    R._state["timer"].stop()                                           # 定时器停掉，由测试决定什么时候查
+    f = os.path.join(App.getTempPath(), "wq_title.FCStd")
+    doc = new_doc("wq_title")
+    doc.saveAs(f)
+    seen = []
+    for _i in range(5):
+        view = Gui.getDocument(doc.Name).mdiViewsOfType("Gui::View3DInventor")[0]
+        t = R.ScreenText(view, (0.9, -0.8, 0), "等效应力  MPa", right=True)
+        R._titles[doc.Name] = (t, "等效应力  MPa", doc)
+        pump(0.1)
+        App.closeDocument(doc.Name)
+        doc = App.openDocument(f)
+        assert doc.Name in R._titles                                   # 同名：定时器还没来得及清
+        assert R._titles[doc.Name][2] is not doc
+        assert R.refresh_title(doc) == "" and doc.Name not in R._titles
+        assert not t.alive()
+        t2 = R.ScreenText(Gui.getDocument(doc.Name).mdiViewsOfType("Gui::View3DInventor")[0], (0.9, -0.8, 0), "x")
+        assert t2.alive()
+        t2.hide()
+        assert t2.sup is None
+        seen.append(t2)
+        t.sup = object()
+        t.hide()                                                       # 视图没了再拆：安全返回
+        pump(0.2)
+    R._state["timer"].start(500)
+    App.closeDocument(doc.Name)
+    os.remove(f)
