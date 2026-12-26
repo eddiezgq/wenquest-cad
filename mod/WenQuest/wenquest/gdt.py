@@ -281,8 +281,8 @@ def layout_tolerance(sym, view, sub, data, offset, at=0.5, elbow=0.0):
     _tag(sym, view, sub, key, value, diameter, modifier, list(datums), frame={"w": w, "h": h, "dx": left, "dy": cy})
 
 
-def add_datum(view, sub, letter, offset=12.0):
-    """在 view 的边 sub 上放基准符号（三角贴边、方框朝外）。返回符号对象。"""
+def add_datum(view, sub, letter, offset=12.0, toward=None):
+    """在 view 的边 sub 上放基准符号（三角贴边、方框朝外）。toward：指定方框朝哪边（视图方向）。返回符号对象。"""
     doc = view.Document
     page = view.findParentPage()
     k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
@@ -293,7 +293,7 @@ def add_datum(view, sub, letter, offset=12.0):
     if n.Length < 1e-9:
         n = V(0, -1, 0)
     n.normalize()
-    if n.dot(p) < 0:
+    if n.dot(p if toward is None else V(toward[0], toward[1], 0)) < 0:
         n = -n
     svg, w, h, cx, cy = datum_svg(letter, (n.x, n.y))
     sym = doc.addObject("TechDraw::DrawViewSymbol", "Datum" + letter)

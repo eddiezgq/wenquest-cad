@@ -61,17 +61,25 @@ def find(page):
     return None
 
 
-def width(text):
-    """最长一行大约多宽（图纸 mm）：汉字 1.35 个字高，西文约一半。"""
-    return max(sum(1.0 if ord(c) > 255 else 0.55 for c in t) for t in text) * TEXT_SIZE * 1.35
+def width(text, size=TEXT_SIZE):
+    """最长一行大约多宽（图纸 mm，对着 PDF 量，12-25）：仿宋汉字 1.35 个字高、西文 0.75；纯英文的 osifont 0.58，按 0.6。文字以注释的 X 为中心。"""
+    wide = any(ord(c) > 0x2E80 for t in text for c in t)
+    return max((sum(1.35 if ord(c) > 0x2E80 else (0.75 if wide else 0.6) for c in t) for t in text), default=0) * size
+
+
+def height(text, size=TEXT_SIZE):
+    """整块大约多高（图纸 mm）。行距对着 PDF 量：仿宋 1.86 个字高，纯英文的 osifont 2.23 个（12-25；原来都按 1.6，英文图最后一行压到图框）。"""
+    return len(text) * size * (1.86 if any(ord(c) > 0x2E80 for t in text for c in t) else 2.23)
+
+
+MARK = 12.0          # 对中符号伸进图框里的长度（ISO 图框 10 mm）加一点空
 
 
 def _place(page, note):
-    """放在标题栏左边、下边和标题栏对齐；左边不够宽（A4 竖放）就放到标题栏上面。"""
+    """放在标题栏左边、下边和标题栏对齐；左边不够宽（A4 竖放）就放到标题栏上面。不压图框下边中间的对中符号。"""
     from . import gbsheets
 
-    n = len(note.Text)
-    h = n * TEXT_SIZE * 1.6
+    h = height(note.Text)
     w = width(note.Text)
     W, H = float(page.PageWidth), float(page.PageHeight)
     left, right, bottom, th = 10.0, W - 10.0 - gbsheets.TB_W, 10.0, gbsheets.TB_H
@@ -80,7 +88,8 @@ def _place(page, note):
         left, right, th = g["frame"][0], g["titleblock"][0], g["titleblock"][3]
         bottom = H - (g["frame"][1] + g["frame"][3])
     if right - left - 2 * GAP >= w:
-        note.X, note.Y = right - GAP - w / 2, bottom + GAP + h / 2
+        low = MARK if g is not None and right - GAP > W / 2 > right - GAP - w else GAP
+        note.X, note.Y = right - GAP - w / 2, bottom + low + h / 2
     else:
         note.X, note.Y = left + GAP + w / 2, bottom + th + GAP + h / 2
 

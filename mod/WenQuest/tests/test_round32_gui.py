@@ -41,8 +41,10 @@ def fap():
 @pytest.fixture
 def doc():
     d = App.newDocument("r32")
+    name = d.Name
     yield d
-    App.closeDocument(d.Name)
+    if name in App.listDocuments():
+        App.closeDocument(name)
 
 
 def _run(fap, tmp_path, status="pass"):
@@ -93,9 +95,32 @@ def test_flange_drawing_reads_back_and_has_no_overlaps(fap, doc, tmp_path):
     assert not bad, bad
 
 
-@pytest.mark.skipif(not os.path.isfile(os.path.join(FAP, "tests", "recordings", "flange_design", "fea.json")), reason="没有法兰盘的录制")
-def test_flange_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
-    """面板上：选“法兰盘” → 载入示例 → 开始设计（回放录制）→ 三维、工程图、BOM 放进文档，依据和请人补的列出来。"""
+def _note_inside(page):
+    """技术要求在屏幕上真正占的大小（不是估的）：整块在图框里面，不压标题栏。"""
+    from fcutil import pump
+    from PySide import QtGui
+    from wenquest import gbsheets, techreq
+
+    page.ViewObject.show()
+    pump(1.5)
+    note = techreq.find(page)
+    g = gbsheets.geometry_of(page)
+    bottom = g["height"] - g["frame"][1] - g["frame"][3]
+    real = [(i.boundingRect().height() / 10.0, i.boundingRect().width() / 10.0) for w in QtGui.QApplication.allWidgets() if isinstance(w, QtGui.QGraphicsView) and w.scene()
+            for i in w.scene().items() if isinstance(i, QtGui.QGraphicsTextItem) and note.Text[0] in i.toPlainText()]
+    assert real, "没找到技术要求的文字"
+    h, w = max(real)
+    x, y = float(note.X), float(note.Y)
+    print("NOTE", x, y, (h, w), techreq.height(note.Text), techreq.width(note.Text), flush=True)
+    assert y - h / 2 > bottom + 2, (y, h, bottom)
+    left, top = g["titleblock"][0], bottom + g["titleblock"][3]
+    assert x + w / 2 < left + 1 or y - h / 2 > top, (x, w, left)
+    assert x - w / 2 > g["frame"][0], (x, w)
+    assert abs(techreq.height(note.Text) - h) < 0.15 * h and abs(techreq.width(note.Text) - w) < 0.15 * w, (h, w)
+
+
+def _panel(index, shot, least):
+    """面板上：选零件类型 → 载入示例 → 开始设计（回放录制）→ 三维、工程图、BOM 放进文档，依据和请人补的列出来。"""
     import re
 
     from fcutil import new_doc, pump
@@ -103,9 +128,9 @@ def test_flange_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
     from kb.library import JsonLibrary
     from wenquest import arrange, i18n
 
-    doc = new_doc("AiFlange")
+    doc = new_doc("AiPart")
     p = AiDesignPanel(JsonLibrary(os.path.join(FAP, "data", "library")), None, client_factory=lambda: None)
-    p.kind.setCurrentIndex(2)
+    p.kind.setCurrentIndex(index)
     p.load_example()
     p.start()
     for _ in range(600):
@@ -116,12 +141,13 @@ def test_flange_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
     assert p.placed, p.model_info.text()
     pl = p.placed
     assert pl["part"].TypeId == "PartDesign::Body" and pl["part"].AiDesignState == "pass"
-    assert len(pl["dimension_checks"]) >= 8 and pl["todo"] and pl["marks"]
+    assert len(pl["dimension_checks"]) >= least and pl["todo"] and pl["marks"]
     assert arrange.overlaps(pl["page"]) == []
+    _note_inside(pl["page"])
     note = "\n".join(next(o for o in pl["page"].Views if o.Name.startswith("TechReq")).Text)
     if i18n.lang() == "en":
         assert not re.search("[\u4e00-\u9fff]", note + p.views["questions"].toPlainText().split("\n", 2)[0] + "".join(pl["part"].Group[i].Label for i in range(3))), note
-    print("FLANGE", len(p.out["result"]["rounds"]), p.out["result"]["chosen_round"], p.model_info.text(), note, flush=True)
+    print("AIPART", shot, len(p.out["result"]["rounds"]), p.out["result"]["chosen_round"], p.model_info.text(), note, flush=True)
     if SHOTS:
         import FreeCADGui as Gui
         import TechDrawGui
@@ -129,16 +155,114 @@ def test_flange_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
         os.makedirs(SHOTS, exist_ok=True)
         pl["page"].ViewObject.show()
         pump(1.5)
-        TechDrawGui.exportPageAsPdf(pl["page"], os.path.join(SHOTS, "r32_flange_panel.pdf"))
+        TechDrawGui.exportPageAsPdf(pl["page"], os.path.join(SHOTS, shot + ".pdf"))
         p.form.resize(620, 860)
         p.form.show()
         p.tabs.setCurrentIndex(1)
         pump(0.5)
-        p.form.grab().save(os.path.join(SHOTS, "r32_flange_panel.png"))
+        p.form.grab().save(os.path.join(SHOTS, shot + ".png"))
         p.form.close()
         view = Gui.getDocument(doc.Name).mdiViewsOfType("Gui::View3DInventor")[0]
         view.viewIsometric()
         view.fitAll()
         pump(0.5)
-        view.saveImage(os.path.join(SHOTS, "r32_flange_3d.png"), 1400, 1000, "White")
+        view.saveImage(os.path.join(SHOTS, shot.replace("_panel", "_3d") + ".png"), 1400, 1000, "White")
     App.closeDocument(doc.Name)
+
+
+@pytest.mark.skipif(not os.path.isfile(os.path.join(FAP, "tests", "recordings", "flange_design", "fea.json")), reason="没有法兰盘的录制")
+def test_flange_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
+    _panel(2, "r32_flange_panel", 8)
+
+
+# ---------------------------------------------------------------- 第 2 步 电机安装支架
+BRACKET_COND = {
+    "motor": {"square_mm": 80.0, "pilot_mm": 70.0, "mass_kg": 2.2, "body_length_mm": 97.0, "size": "M6", "count": 4, "pcd_mm": 90.0, "hole_d_mm": 7.0, "offset_deg": 45.0},
+    "axis_height_mm": 80.0, "interface_friction": 0.15, "required_safety": 1.5, "material": "6061-T6",
+    "loads": [{"name": "急加速", "alternating": False, "belt_force_n": 700.0, "direction": "down", "offset_mm": 25.0, "torque_nm": 8.36}],
+    "bolts_motor": {"property_class": "8.8", "tightening_torque_nm": 9.0, "friction": 0.12, "size": "M6"},
+    "bolts_base": {"property_class": "8.8", "tightening_torque_nm": 22.0, "friction": 0.12, "size": "M8"}}
+RIBBED = dict(length_mm=90, width_mm=98, base_thickness_mm=8, plate_thickness_mm=8, rib_thickness_mm=5, hole_x1_mm=22, hole_x2_mm=80, hole_pitch_y_mm=60)
+PLAIN = dict(length_mm=80, width_mm=86, base_thickness_mm=12, plate_thickness_mm=13, rib_thickness_mm=0, hole_x1_mm=27, hole_x2_mm=70, hole_pitch_y_mm=66)
+
+
+@pytest.fixture
+def bracket(fap):
+    from assist import bracket_design, bracket_model
+    from freecad_addon.fc import ai_bracket_doc
+
+    pytest.importorskip("gmsh")
+    return bracket_design, bracket_model, ai_bracket_doc
+
+
+def _bracket_run(bracket, prop, out):
+    D, M, _B = bracket
+    rep = D.evaluate(prop, BRACKET_COND)
+    assert rep["overall"] == "pass", D.L.feedback(rep)
+    res = {"part_type": "bracket", "status": "pass", "chosen_round": 1, "conditions": BRACKET_COND, "rounds": [{**rep, "proposal": prop}]}
+    return {"result": res, "model": M.generate(res, out), "out_dir": str(out), "kind": "电机安装支架"}
+
+
+@pytest.mark.parametrize("prop", [RIBBED, PLAIN], ids=["ribs", "plain"])
+def test_bracket_follows_its_size_table(fap, bracket, doc, tmp_path, prop):
+    """尺寸表里改一格，零件整个跟着变（筋、孔、圆角都在），结论标过期；改回来就恢复。"""
+    D, _M, Bd = bracket
+    out = _bracket_run(bracket, prop, tmp_path)
+    body = Bd.build_body(doc, out["result"]["rounds"][0]["geometry"], "Bracket")
+    assert abs(body.Shape.Volume - out["model"]["volume_mm3"]) < 5
+    fap[2].track(body, "pass")
+    sheet = doc.getObject("AiPartSizes")
+    cell = sheet.getCellFromAlias("Width")
+    sheet.set(cell, str(prop["width_mm"] + 10))
+    doc.recompute()
+    assert not [(o.Label, o.getStatusString()) for o in body.Group if "Invalid" in o.State]
+    g2 = D.geometry(dict(prop, width_mm=prop["width_mm"] + 10), BRACKET_COND)
+    lo, gain = D.volume_mm3(g2), D.fillet_gain_mm3(g2)[0]
+    assert lo - 5 <= body.Shape.Volume <= lo + gain + 5 and abs(body.Shape.BoundBox.YLength - prop["width_mm"] - 10) < 1e-6
+    assert body.AiDesignState == "pass|stale"
+    sheet.set(cell, str(prop["width_mm"]))
+    doc.recompute()
+    assert body.AiDesignState == "pass" and body.Label == "Bracket"
+    f = str(tmp_path / "b.FCStd")                             # 存盘重开以后照样能改
+    doc.saveAs(f)
+    App.closeDocument(doc.Name)
+    d2 = App.openDocument(f)
+    try:
+        d2.getObject("AiPartSizes").set(cell, str(prop["width_mm"] + 6))
+        d2.getObject("AiPartSizes").set(d2.getObject("AiPartSizes").getCellFromAlias("PlateThk"), str(prop["plate_thickness_mm"] + 2))
+        d2.recompute()
+        b2 = d2.getObject("AiBracket")
+        assert not [(o.Label, o.getStatusString()) for o in b2.Group if "Invalid" in o.State]
+        g3 = D.geometry(dict(prop, width_mm=prop["width_mm"] + 6, plate_thickness_mm=prop["plate_thickness_mm"] + 2), BRACKET_COND)
+        assert D.volume_mm3(g3) - 5 <= b2.Shape.Volume <= D.volume_mm3(g3) + D.fillet_gain_mm3(g3)[0] + 5
+    finally:
+        App.closeDocument(d2.Name)
+
+
+@pytest.mark.parametrize("prop", [RIBBED, PLAIN], ids=["ribs", "plain"])
+def test_bracket_drawing_reads_back(fap, bracket, doc, tmp_path, prop, request):
+    from wenquest import arrange
+
+    out = _bracket_run(bracket, prop, tmp_path)
+    placed = fap[2].place(doc, out, name="Motor bracket", drawing_no="AI-BRACKET-1")
+    if SHOTS:
+        import TechDrawGui
+        from fcutil import pump
+
+        placed["page"].ViewObject.show()
+        pump(1.5)
+        TechDrawGui.exportPageAsPdf(placed["page"], os.path.join(SHOTS, "r32_bracket_%s.pdf" % request.node.callspec.id))
+    got = {c["what"]: c["drawing"] for c in placed["dimension_checks"]}
+    assert len(got) == (14 if prop["rib_thickness_mm"] else 13), got
+    assert placed["todo"] and placed["marks"]
+    bad = arrange.overlaps(placed["page"])
+    assert not bad, bad
+    from wenquest import drawviews
+
+    faces = drawviews.cut_faces(doc.getObject("FullSection"))      # L 形侧面的形心在面外，原来会被当成剖面打上剖面线
+    assert faces and all(abs(f.CenterOfMass.y) < 1e-6 for f in faces), [f.BoundBox for f in faces]
+
+
+@pytest.mark.skipif(not os.path.isfile(os.path.join(FAP, "tests", "recordings", "bracket_design", "fea.json")), reason="没有支架的录制")
+def test_bracket_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
+    _panel(3, "r32_bracket_panel", 12)

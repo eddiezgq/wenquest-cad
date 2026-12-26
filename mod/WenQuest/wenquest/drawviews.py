@@ -197,7 +197,7 @@ def cut_faces(view):
         nf = f.normalAt(*_mid(f))
         if abs(abs(nf.dot(n)) - 1) > 1e-9:
             continue
-        c = f.CenterOfMass
+        c = _inner_point(f)
         if src.distToShape(_vertex(c))[0] < 1e-7 and _on_surface(src, c):
             continue
         out.append(f)
@@ -207,6 +207,15 @@ def cut_faces(view):
 def _mid(f):
     u0, u1, v0, v1 = f.ParameterRange
     return (u0 + u1) / 2, (v0 + v1) / 2
+
+
+def _inner_point(f):
+    """面里面的一点。形心不行：L 形、带大孔的面形心落在面外，会把原来的侧面当成剖出来的面打上剖面线。"""
+    pts, tris = f.tessellate(1.0)
+    if not tris:
+        return f.CenterOfMass
+    a, b, c = max(tris, key=lambda t: (pts[t[1]] - pts[t[0]]).cross(pts[t[2]] - pts[t[0]]).Length)
+    return (pts[a] + pts[b] + pts[c]) * (1.0 / 3)
 
 
 def _vertex(p):
