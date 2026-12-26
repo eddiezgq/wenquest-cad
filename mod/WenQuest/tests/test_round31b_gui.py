@@ -63,7 +63,7 @@ def _texts(root):
 
 PANELS = [
     ("selection_panel", "SelectionPanel"), ("browser", "LibraryBrowser"), ("check_panel", "CheckPanel"), ("bom_panel", "BomPanel"),
-    ("joint_panel", "JointPanel"),
+    ("joint_panel", "JointPanel"), ("mbd_panel", "MbdPanel"),
 ]
 
 

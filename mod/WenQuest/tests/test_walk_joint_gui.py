@@ -1,0 +1,304 @@
+"""细则-对标SW-33：机器人关节模组（示范臂肘关节 J3），从需求到交付，真点界面走一遍。
+
+第 1 步 载荷（多体动力学窗口）→ 第 2 步 选型、订货图 → 第 3 步 AI 设计输出法兰（AI 应答用录好的，其余现算）。
+步数记在 walkui.LOG。要 freecad-ai-parts（WQ_FAP_DIR）。"""
+
+import math
+import os
+import re
+import sys
+import time
+
+import pytest
+
+import walkui as U
+from fcutil import close_all, pump
+
+FAP = os.environ.get("WQ_FAP_DIR") or ""
+pytestmark = [pytest.mark.gui, pytest.mark.skipif(not FAP or not os.path.isdir(os.path.join(FAP, "freecad_addon")), reason="没有 AI 工作台（WQ_FAP_DIR）")]
+CJK = re.compile("[\u4e00-\u9fff]")
+
+# 示范臂（examples/ai-design/cobot-j2）：公开的 UR5e 臂长、质量；节拍取自《机械设计》33.10
+ARM = {"l1_mm": "425", "m1_kg": "8.393", "l2_mm": "392.25", "m2_kg": "2.275", "payload_kg": "6.626",
+       "j2_start_deg": "20", "j3_start_deg": "-34", "j2_deg": "54", "j3_deg": "-75", "move_s": "1", "dwell_s": "0.5"}
+CHAIN = ["SGM7J-02A（轴端代码 6）", "CSF-25-100-2UH", "SGD7S-1R6A"]
+
+
+@pytest.fixture(autouse=True)
+def _clean():
+    if FAP not in sys.path:
+        sys.path.insert(0, FAP)
+    close_all()
+    _ai()
+    yield
+    for n in ("FapMbdPanel", "FapSelectionPanel", "FapAiDesignPanel", "FapCheckPanel"):
+        for w in U.visible(U.W().QWidget, n):
+            w.close()
+    close_all()
+    print(U.LOG.table(), flush=True)
+
+
+def _ai():
+    """AI 工作台没随软件加载时（本机测试环境）先登记它，再点“加载问渠 AI”那一步。安装版里它随软件加载。"""
+    import FreeCADGui as Gui
+    from wenquest import ribbon
+
+    if "FAP_Mbd" in Gui.listCommands():
+        return
+    from freecad_addon.gui import workbench
+
+    if "AiPartsWorkbench" not in Gui.listWorkbenches():
+        workbench.register()
+    ribbon.load_ai()
+    pump(1.0)
+    ribbon.ribbon().build()
+    pump(0.5)
+
+
+def _until(cond, seconds, what):
+    t = time.time()
+    while not cond():
+        assert time.time() - t < seconds, what() if callable(what) else what
+        pump(0.1)
+
+
+def _win(name):
+    ws = U.visible(U.W().QWidget, name)
+    assert ws, "没有打开 " + name
+    return ws[0]
+
+
+def _press(b):
+    assert b.isEnabled(), b.text() + " 是灰的"
+    U.QT().mouseClick(b, U.core().Qt.LeftButton)
+    U.LOG.add("按钮")
+    pump(0.3)
+
+
+def _english(w):
+    """英文界面里窗口上不许有中文（示例里的零件名除外）"""
+    from wenquest import i18n
+
+    if i18n.lang() != "en":
+        return
+    from test_round31b_gui import _texts
+
+    left = sorted({t for _k, t in _texts(w) if CJK.search(t)})
+    assert not left, left[:10]
+
+
+def _fits():
+    """开了几个窗口以后，主窗口不许比屏幕高（按钮会掉到屏幕外面）"""
+    import FreeCADGui as Gui
+
+    mw = Gui.getMainWindow()
+    have = mw.screen().availableGeometry().height()
+    assert mw.height() <= have, (mw.height(), have)
+
+
+def _tree_english(doc):
+    from wenquest import i18n
+
+    if i18n.lang() == "en":
+        left = [o.Label for o in doc.Objects if CJK.search(o.Label)]
+        assert not left, left
+
+
+def _loads():
+    """第 1 步：填机械臂和往返节拍，读 J3 的扭矩、转速、受力。"""
+    U.LOG.part("1 载荷：多体动力学")
+    U.button("simulation", "FAP_Mbd")
+    p = _win("FapMbdPanel")
+    for k, v in ARM.items():
+        U._type(p.inputs[k], v)
+    if not p.there_and_back.isChecked():
+        U.LOG.add("选择")
+        p.there_and_back.click()
+    _press(p.run_button)
+    _until(lambda: not p.busy, 120, "多体没算完")
+    assert p.result and p.result["status"] == "ok", p.status.text()
+    row = next(r for r in range(p.table.rowCount()) if p.table.item(r, 0).text() == "j3")
+    shown = [float(p.table.item(row, c).text().split()[0]) for c in (1, 2, 3, 5)]
+    print("J3", shown, flush=True)
+    s = p.result["data"]["series"]
+    for t, angle in ((1.25, 54 - 75), (2.75, 20 - 34)):            # 停着的时候：质量 × 力臂 × cos 角
+        k = min(range(len(s["t_s"])), key=lambda i: abs(s["t_s"][i] - t))
+        hand = 9.81 * (2.275 * 0.39225 / 2 + 6.626 * 0.39225) * math.cos(math.radians(angle))
+        print("DWELL", angle, s["j3"]["drive"][k], hand, flush=True)
+        assert abs(s["j3"]["drive"][k]) == pytest.approx(hand, rel=0.01)
+    pump(0.5)
+    U.shot("w33_1_loads")
+    assert p.table.viewport().rect().contains(p.table.visualItemRect(p.table.item(row, 0))), "J3 那一行被挡住"
+    assert p.plot is not None and p.plot.height() >= 150, "曲线被压扁"
+    _fits()
+    assert p.widget().widget().width() <= p.widget().viewport().width(), "窗口右边被裁掉"
+    _english(p)
+    return p, shown
+
+
+def _select(p):
+    """第 2 步：送去选型 → 补数 → 查找方案。"""
+    U.LOG.part("2 选型、订货图")
+    p.joint.setCurrentText("j3")
+    U.LOG.add("选择")
+    _press(p.send_button)
+    q = _win("FapSelectionPanel")
+    for k, v in (("output_torque_cont_nm", "30"), ("output_torque_peak_nm", "36"), ("output_speed_rpm", "16"), ("ambient_temp_c", "20"),
+                 ("voltage_v", "220"), ("phases", "3")):          # 载荷往上取整留余量，供电是现场条件
+        U._type(q.inputs[k], v)
+    _press(q.find_button)
+    _until(lambda: q.find_button.isEnabled(), 180, "选型没查完")
+    assert q.rows, q.status.text()
+    return q
+
+
+def test_step1_loads_from_the_duty_cycle():
+    _p, (peak, rms, rpm, force) = _loads()
+    # 峰值在起步那一刻：重力 + 惯性。梯形速度（加速段占 1/4）：角加速度 = 16/3 × 转角 / 时间²
+    a2, a3 = (16 / 3 * math.radians(x) for x in (54 - 20, -75 + 34))
+    ml = 2.275 * 0.39225 / 2 + 6.626 * 0.39225
+    inertia = 2.275 * 0.39225 ** 2 / 3 + 6.626 * 0.39225 ** 2
+    hand = 9.81 * ml * math.cos(math.radians(-14)) + ml * 0.425 * a2 * math.cos(math.radians(34)) + inertia * (a2 + a3)
+    print("PEAK", peak, hand, flush=True)
+    assert peak == pytest.approx(hand, rel=0.01)
+    assert rpm == pytest.approx(abs(4 / 3 * math.radians(41)) * 30 / math.pi, rel=0.01)
+    assert 27.9 < rms < peak and force == pytest.approx(96.8, abs=0.5)
+
+
+def test_step2_selection_and_order_drawing():
+    import FreeCAD as App
+
+    from engine.compose import compose_chain
+    from freecad_addon.gui.host import get_host
+
+    p, _shown = _loads()
+    q = _select(p)
+    lib = get_host().library()
+    req, err = q.requirement()
+    assert err is None and req["load_inertia_kgm2"] > 0, (err, req)              # 负载惯量由多体窗口带过来，不用人算
+    want = [[lib.get(k["component"])["model"] for k in d.system["components"]] for d in compose_chain(req, lib.all(), top_n=20, include_unknown=True, allow_missing_drive=True)]
+    names = [[lib.get(k["component"])["model"] for k in r.system["components"]] for r in q.rows]
+    print("ROWS", names[:5], flush=True)
+    assert names[0] == want[0], (names, want[:3])
+    i = names.index(CHAIN)
+    U.LOG.add("选择")
+    q.table.selectRow(i)
+    pump(0.3)
+    row = q.selected()
+    text = q.detail.toPlainText()
+    print("DETAIL", text[:1500], flush=True)
+    U.shot("w33_2_selection")
+    _english(q)
+    assert row.verdict["order"], row.verdict
+    _press(q.place_button)
+    _until(lambda: q.find_button.isEnabled(), 180, "没放完")
+    insts = {k["component"].split(".")[-1] for k in get_host().layout["instances"]}
+    assert {"sgm7j-02a-6", "csf-25-100-2uh"} <= insts, (insts, q.status.text())
+    pump(1.0)
+    U.shot("w33_2_layout")
+    _fits()
+    _tree_english(App.ActiveDocument)
+    before = set(App.listDocuments())
+    _press(q.order_button)
+    pump(1.5)
+    new = [App.getDocument(n) for n in set(App.listDocuments()) - before]
+    assert len(new) == 1, q.status.text()
+    pages = [o for o in new[0].Objects if o.isDerivedFrom("TechDraw::DrawPage")]
+    assert len(pages) == 1
+    motor = next(x for x in lib.get("servo_motor.yaskawa-electric-corporation.sgm7j-02a-6")["ports"] if x["type"] == "mechanical.flange")["spec"]
+    dims = sorted(round(float(o.getRawValue()), 3) for o in pages[0].Views if o.isDerivedFrom("TechDraw::DrawViewDimension"))
+    print("ORDER", dims, {k: v.get("value", v.get("nominal")) for k, v in motor.items()}, flush=True)
+    assert any(abs(d - motor["pcd_mm"]["value"]) < 1e-3 for d in dims), (dims, motor["pcd_mm"]["value"])
+    U.shot("w33_2_order")
+
+
+REQ = os.path.join(FAP, "examples", "ai-design", "cobot-j3-flange", "requirement.txt")
+REC = os.path.join(FAP, "tests", "recordings", "flange_j3_design")
+
+
+@pytest.fixture
+def enterprise(tmp_path, monkeypatch):
+    """企业库已经设好（菜单“企业库”选过文件夹、重启过）。"""
+    from freecad_addon.core import library_choice
+    from freecad_addon.gui.host import get_host
+    from kb.enterprise import EnterpriseLibrary
+
+    d = tmp_path / "enterprise"
+    EnterpriseLibrary(d, create=True)
+    host = get_host()
+    old = host._factory, host._lib
+    monkeypatch.setenv("FAP_ENTERPRISE_LIBRARY", str(d))
+    choice = library_choice.choose(os.environ, pack_allowed=False)
+    host._factory, host._lib = (lambda: library_choice.load(choice)), None
+    yield host
+    host._factory, host._lib = old
+
+
+def _flange(host, monkeypatch):
+    """第 3 步：贴需求原话 → 开始设计 → 通过、放进文档 → 填图号、确认人 → 入企业库。AI 应答用录好的，有限元现算。"""
+    from fcutil import new_doc
+
+    U.LOG.part("3 AI 设计输出法兰")
+    monkeypatch.setenv("FAP_LLM_REPLAY", REC)
+    monkeypatch.setenv("FAP_AI_PROVIDER", "claude")
+    doc = new_doc("J3Flange")
+    U.button("ai", "FAP_AiDesign")
+    from freecad_addon.gui import ai_design_panel as A
+
+    p = A._LAST_PANEL
+    p.library, p.enterprise = host.library(), host.library().top        # 面板可能是换企业库之前开的
+    run = A.C.run                    # 录制时原话末尾有换行，窗口会去掉：补回来，回放才对得上
+    monkeypatch.setattr(A.C, "run", lambda st, *a, **k: run(st + "\n", *a, **k))
+    i = A.C.PART_TYPES.index("法兰盘")
+    p.kind.setCurrentIndex(i)
+    U.LOG.add("选择")
+    with open(REQ, encoding="utf-8") as f:
+        p.text.setPlainText(f.read())
+    U.LOG.add("填数")
+    pump(0.3)
+    _press(p.go)
+    _until(lambda: p.go.isEnabled(), 1500, lambda: "设计没跑完：" + p.progress.text())
+    assert p.out and p.out["result"]["status"] == "pass", (p.progress.text(), p.model_info.text())
+    assert p.placed, p.model_info.text()
+    U.shot("w33_3_designed")
+    U._type(p.name, "J3 output flange")
+    U._type(p.drawing_no, "WQ-C5-J3-01")
+    U._type(p.vendor, "WenQuest Demo")
+    U._type(p.by, "Eddie")
+    _press(p.ok)
+    pump(0.5)
+    print("INFO", p.model_info.text(), flush=True)
+    comps = host.library().top.all("custom_part")
+    assert len(comps) == 1, p.model_info.text()
+    return doc, p, comps[0]
+
+
+@pytest.mark.skipif(not os.path.isfile(os.path.join(REC, "result.json")), reason="没有 J3 法兰的录制")
+def test_step3_ai_flange_into_the_library(enterprise, monkeypatch):
+    from wenquest import arrange
+
+    _doc, p, comp = _flange(enterprise, monkeypatch)
+    r = p.out["result"]
+    assert p.out["replay"] is False and p.placed["part"].AiDesignState == "pass"
+    stop = next(x for x in r["conditions"]["loads"] if not x["alternating"])
+    lib = enterprise.library()
+    motor, red = (lib.get(c) for c in ("servo_motor.yaskawa-electric-corporation.sgm7j-02a-6", "reducer.harmonic-drive-llc.csf-25-100-2uh"))
+    # 急停扭矩 = 电机峰值扭矩 × 速比 × 效率（选型校验 C6 用的 0.77）
+    want = motor["params"]["peak_torque_nm"]["value"] * red["params"]["ratio"]["value"] * 0.77
+    assert stop["torque_nm"] == pytest.approx(want, rel=1e-3), (stop, want)
+    assert len(p.placed["dimension_checks"]) >= 8
+    p.placed["page"].ViewObject.show()
+    pump(1.5)
+    U.shot("w33_3_drawing")
+    if os.environ.get("WQ_UI_SHOTS"):
+        import TechDrawGui
+
+        TechDrawGui.exportPageAsPdf(p.placed["page"], os.path.join(os.environ["WQ_UI_SHOTS"], "w33_3_flange.pdf"))
+    assert arrange.overlaps(p.placed["page"]) == []
+    t = dict(p.placed["page"].Template.EditableTexts)
+    assert (t["drawing_number"], t["approver"], t["title"]) == ("WQ-C5-J3-01", "Eddie", "J3 output flange"), t
+    assert p.placed["part"].Label == "J3 output flange"
+    assert comp["model"] == "WQ-C5-J3-01" and comp["params"]["mass_kg"]["value"] == pytest.approx(r["rounds"][r["chosen_round"] - 1]["mass_kg"], rel=2e-3)
+    from freecad_addon.gui import ai_design_panel as A
+
+    A._DOCK.close()
