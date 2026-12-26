@@ -380,19 +380,17 @@ def _process_state():
     return out
 
 
-_FIRST_STATE = _process_state()
-
-
 def test_self_check_still_runs_after_an_ai_design(fap, tmp_path):
     """先用 AI 设计、再点软件自检：自检的进程要起得来（12-26 在 Windows 上起不来，20 项全报“不过”）。"""
     from test_round31_gui import _run as self_check
 
+    first = _process_state()                                  # 要用 PySide，不能放在导入时：收集测试的那一步没有它
     _panel(2, "r32_flange_panel", 8)
     now = _process_state()
     if SHOTS:
         with open(os.path.join(SHOTS, "process_state.txt"), "w", encoding="utf-8") as f:
-            for k in sorted(set(now) | set(_FIRST_STATE)):
-                a, b = _FIRST_STATE.get(k), now.get(k)
+            for k in sorted(set(now) | set(first)):
+                a, b = first.get(k), now.get(k)
                 f.write("{} {} [{}]\n  {}\n  {}\n".format("SAME" if a == b else "CHANGED", k, "{} {}".format(len(a or ""), len(b or "")), a, b))
     d, rows = self_check(only=["geometry"])
     assert len(rows) == 3 and all(r["status"] == "pass" for r in rows.values()), (rows, d.run.why)

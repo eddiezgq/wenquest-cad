@@ -48,6 +48,9 @@ def each(argv):
         tag = "通过" if ok else ("崩溃（进程中止，返回码 {}）".format(rc) if crashed else "失败（返回码 {}）".format(rc))
         print("== {}  {}  {:.0f} 秒".format(name, tag, time.time() - t0), flush=True)
         if not ok:
+            k = out.find("Fatal Python error")
+            if k > 0:                                          # 崩溃前几行：glibc 报的内存错误、正在跑哪条测试
+                print("-- 崩溃前：\n" + out[max(0, k - 1500):k], flush=True)
             print(out[-6000:], flush=True)
         results.append((name, ok, tag))
     bad = [(n, t) for n, ok, t in results if not ok]
