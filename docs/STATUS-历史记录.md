@@ -43,3 +43,4 @@
 - ← freecad-ai-parts M51：出包带 MSYS2 CalculiX 2.23，出包前跑 `tests/test_fea_contact_f4.py::test_solver_selftest_runs_on_this_ccx`；`accept-fea.yml` 加了 `lang`（zh / en）、`ccx_from=msys2`。
 - ← freecad-ai-parts M49：问渠 CAM 补丁 31–41 已在整包编译通过；补丁 36 已同步回源头。
 - ← WenQuest 第 203 轮：标准件库中文界面全空、填充“充满”91 %、平面结果上色三处已修（5dd409e、b12a52c、31e14a9），都进 0.21.0-beta。
+- [x] 2026-12-25 19:55 总控扫描：第 31 轮让 main 界面测试连红。**已修，三种配置全绿（wenquest-ui 51847880764）**：测试机没装求解器时，自检把“解得一不一样”“受力平衡”两题误报成坏（用户没装也会这样，已改成“没做”）；要 AI 工作台的测试在没有它的测试机上跳过，仍由 bench-walk 跑。
