@@ -16,7 +16,7 @@ jobs:
   hunt:
     if: ${{ inputs.hunt }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
