@@ -95,15 +95,13 @@ def _place(page, note):
 
 
 def clear_of(page, obj):
-    """刚放的注释、表压着别的字、表或视图时，换个空地方：左上角 → 右上角 → 压着的那几个上面。都不空就留在原处。只在第一次放时用。"""
+    """刚放的注释、表压着别的字、表或视图时，换个空地方：左上角 → 右上角 → 压着的那几个上面。都不空就在全图找最近的空位；还没有就留在原处。只在第一次放时用。"""
     from . import arrange, gbsheets
 
     doc = page.Document
 
-    def look():
-        mine = next((b for o, b in arrange.text_boxes(page) if o == obj), None)
-        if mine is None:
-            return None, []
+    def taken():
+        """别的字、表、视图占的框"""
         others = [b for o, b in arrange.text_boxes(page) if o != obj]
         for v in page.Views:
             for w in (v.Views if v.TypeId == "TechDraw::DrawProjGroup" else [v]):
@@ -112,7 +110,11 @@ def clear_of(page, obj):
                         others.append(arrange._view_box(w))
                     except Exception:                      # 视图还没算出边
                         pass
-        return mine, [b for b in others if b and arrange._hit(mine, b)]
+        return others
+
+    def look():
+        mine = next((b for o, b in arrange.text_boxes(page) if o == obj), None)
+        return mine, [b for b in taken() if b and arrange._hit(mine, b)] if mine is not None else []
 
     mine, hit = look()
     if mine is None or not hit:
@@ -128,8 +130,18 @@ def clear_of(page, obj):
         now, bad = look()
         if not bad and now[1] >= y0 and now[3] <= y1:
             return
+    # 三个备选都不空：全图按 10 mm 一格找离原处最近、什么都不压的位置
     obj.X, obj.Y = home
     doc.recompute()
+    mine, _hit = look()
+    w, h = mine[2] - mine[0], mine[3] - mine[1]
+    others = [b for b in taken() if b]
+    spots = [(x0 + GAP + 10 * i, y0 + GAP + 10 * j) for i in range(int((x1 - x0 - 2 * GAP - w) // 10) + 1) for j in range(int((y1 - y0 - 2 * GAP - h) // 10) + 1)]
+    free = [(x, y) for x, y in spots if not any(arrange._hit((x - 2, y - 2, x + w + 2, y + h + 2), b) for b in others)]
+    if free:
+        x, y = min(free, key=lambda q: (q[0] - mine[0]) ** 2 + (q[1] - mine[1]) ** 2)
+        obj.X, obj.Y = home[0] + x - mine[0], home[1] + y - mine[1]
+        doc.recompute()
 
 
 def put(page, texts, state=None):

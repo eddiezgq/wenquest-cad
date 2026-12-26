@@ -99,7 +99,7 @@ def _note_inside(page):
     """技术要求在屏幕上真正占的大小（不是估的）：整块在图框里面，不压标题栏。"""
     from fcutil import pump
     from PySide import QtGui
-    from wenquest import gbsheets, techreq
+    from wenquest import arrange, gbsheets, techreq
 
     page.ViewObject.show()
     pump(1.5)
@@ -116,6 +116,9 @@ def _note_inside(page):
     left, top = g["titleblock"][0], bottom + g["titleblock"][3]
     assert x + w / 2 < left + 1 or y - h / 2 > top, (x, w, left)
     assert x - w / 2 > g["frame"][0], (x, w)
+    box = (x - w / 2, y - h / 2, x + w / 2, y + h / 2)             # 不压任何视图
+    hit = [v.Label for v in page.Views if v.isDerivedFrom("TechDraw::DrawViewPart") and arrange._hit(box, arrange._view_box(v))]
+    assert not hit, hit
     assert abs(techreq.height(note.Text) - h) < 0.15 * h and abs(techreq.width(note.Text) - w) < 0.15 * w, (h, w)
 
 
@@ -164,6 +167,9 @@ def _panel(index, shot, least):
         p.form.close()
         view = Gui.getDocument(doc.Name).mdiViewsOfType("Gui::View3DInventor")[0]
         view.viewIsometric()
+        if index == 4:                                       # 轴承座从装轴承的一面看
+            pump(0.5)
+            view.setCameraOrientation(App.Rotation(App.Vector(0, 0, 1), -90).multiply(view.getCameraOrientation()))
         view.fitAll()
         pump(0.5)
         view.saveImage(os.path.join(SHOTS, shot.replace("_panel", "_3d") + ".png"), 1400, 1000, "White")
@@ -268,6 +274,96 @@ def test_bracket_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
     _panel(3, "r32_bracket_panel", 12)
 
 
+# ---------------------------------------------------------------- 第 3 步 轴承座
+HOUSING_COND = {
+    "bearing": {"outer_d_mm": 32.0, "width_mm": 10.0, "cr_n": 7500.0, "c0_n": 3050.0, "shoulder_max_d_mm": 28.0, "fillet_max_mm": 0.6, "id": "bearing.nsk-ltd.6201", "model": "6201"},
+    "outer_ring": "stationary", "axis_height_mm": 45.0, "speed_rpm": 5500.0, "life_h": 20000.0, "equivalent_load_n": 371.0, "interface_friction": 0.15, "required_safety": 2.0,
+    "material": "HT200", "cover_screws": {"size": "M4", "count": 4},
+    "bolts_base": {"size": "M6", "property_class": "8.8", "tightening_torque_nm": 9.0, "friction": 0.12},
+    "loads": [{"name": "向上", "alternating": True, "radial_force_n": 555.0, "direction": "up", "axial_force_n": 0.0}]}
+ONE_SCREW = dict(width_mm=90, length_mm=18, base_thickness_mm=9, barrel_diameter_mm=52, holes_per_side=1, hole_pitch_y_mm=72, hole_pitch_x_mm=0, rib_thickness_mm=0)
+WITH_RIB = dict(width_mm=100, length_mm=38, base_thickness_mm=8, barrel_diameter_mm=52, holes_per_side=2, hole_pitch_y_mm=76, hole_pitch_x_mm=24, rib_thickness_mm=5)
+
+
+@pytest.fixture
+def housing(fap):
+    pytest.importorskip("gmsh")
+    housing_design = pytest.importorskip("assist.housing_design")
+    from assist import housing_model
+    from freecad_addon.fc import ai_housing_doc
+
+    return housing_design, housing_model, ai_housing_doc
+
+
+def _housing_run(housing, prop, out):
+    D, M, _B = housing
+    rep = D.evaluate(prop, HOUSING_COND)
+    assert rep["overall"] == "pass", D.L.feedback(rep)
+    res = {"part_type": "housing", "status": "pass", "chosen_round": 1, "conditions": HOUSING_COND, "rounds": [{**rep, "proposal": prop}]}
+    return {"result": res, "model": M.generate(res, out), "out_dir": str(out), "kind": "轴承座"}
+
+
+@pytest.mark.parametrize("prop", [ONE_SCREW, WITH_RIB], ids=["one", "rib"])
+def test_housing_follows_its_size_table(fap, housing, doc, tmp_path, prop):
+    """尺寸表里改底脚宽、孔筒外径、轴线高，零件整个跟着变；存盘重开以后照样能改。"""
+    D, _M, Hd = housing
+    out = _housing_run(housing, prop, tmp_path)
+    body = Hd.build_body(doc, out["result"]["rounds"][0]["geometry"], "Housing")
+    assert abs(body.Shape.Volume - out["model"]["volume_mm3"]) < 5
+    fap[2].track(body, "pass")
+
+    def change(d, b, cells, prop2, cond):
+        t = d.getObject("AiPartSizes")
+        for k, v in cells.items():
+            t.set(t.getCellFromAlias(k), str(v))
+        d.recompute()
+        assert not [(o.Label, o.getStatusString()) for o in b.Group if "Invalid" in o.State]
+        g = D.geometry({**prop, **prop2}, cond)
+        lo, gain = D.volume_mm3(g), D.fillet_gain_mm3(g)[0]
+        assert lo - 5 <= b.Shape.Volume <= lo + gain + 5, (lo, gain, b.Shape.Volume)
+    change(doc, body, {"Width": prop["width_mm"] + 10}, {"width_mm": prop["width_mm"] + 10}, HOUSING_COND)
+    assert body.AiDesignState == "pass|stale"
+    change(doc, body, {"Width": prop["width_mm"]}, {}, HOUSING_COND)
+    assert body.AiDesignState == "pass"
+    f = str(tmp_path / "h.FCStd")
+    doc.saveAs(f)
+    App.closeDocument(doc.Name)
+    d2 = App.openDocument(f)
+    try:
+        change(d2, d2.getObject("AiHousing"), {"AxisHeight": 50, "BaseThk": prop["base_thickness_mm"] + 2}, {"base_thickness_mm": prop["base_thickness_mm"] + 2},
+               dict(HOUSING_COND, axis_height_mm=50.0))
+    finally:
+        App.closeDocument(d2.Name)
+
+
+@pytest.mark.parametrize("prop", [ONE_SCREW, WITH_RIB], ids=["one", "rib"])
+def test_housing_drawing_reads_back(fap, housing, doc, tmp_path, prop, request):
+    from wenquest import arrange
+
+    out = _housing_run(housing, prop, tmp_path)
+    placed = fap[2].place(doc, out, name="Bearing housing", drawing_no="AI-HOUSING-1")
+    if SHOTS:
+        import TechDrawGui
+        from fcutil import pump
+
+        placed["page"].ViewObject.show()
+        pump(1.5)
+        TechDrawGui.exportPageAsPdf(placed["page"], os.path.join(SHOTS, "r32_housing_%s.pdf" % request.node.callspec.id))
+    got = {c["what"]: c["drawing"] for c in placed["dimension_checks"]}
+    assert len(got) == (15 if prop["rib_thickness_mm"] else 13), got
+    assert placed["todo"] and placed["marks"]
+    kinds = [json.loads(o.WQGeomTol)["data"][0] for o in placed["page"].Views if "WQGeomTol" in o.PropertiesList]
+    assert sorted(kinds) == ["circular_runout", "cylindricity", "datum", "datum", "position"], kinds
+    bad = arrange.overlaps(placed["page"])
+    assert not bad, bad
+
+
+@pytest.mark.skipif(not os.path.isfile(os.path.join(FAP, "tests", "recordings", "housing_design", "fea.json")), reason="没有轴承座的录制")
+def test_housing_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
+    _panel(4, "r32_housing_panel", 13)
+
+
+# ---------------------------------------------------------------- 自检不受 AI 设计影响
 def _process_state():
     """本进程会传给子进程的东西：环境变量、Windows 的 DLL 目录、当前目录。"""
     from PySide import QtCore
