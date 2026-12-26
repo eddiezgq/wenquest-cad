@@ -145,8 +145,9 @@ def _panel(index, shot, least):
     pl = p.placed
     assert pl["part"].TypeId == "PartDesign::Body" and pl["part"].AiDesignState == "pass"
     assert len(pl["dimension_checks"]) >= least and pl["todo"] and pl["marks"]
-    assert arrange.overlaps(pl["page"]) == []
-    _note_inside(pl["page"])
+    for page in pl.get("pages") or [pl["page"]]:
+        assert arrange.overlaps(page) == []
+        _note_inside(page)
     note = "\n".join(next(o for o in pl["page"].Views if o.Name.startswith("TechReq")).Text)
     if i18n.lang() == "en":
         assert not re.search("[\u4e00-\u9fff]", note + p.views["questions"].toPlainText().split("\n", 2)[0] + "".join(pl["part"].Group[i].Label for i in range(3))), note
@@ -361,6 +362,100 @@ def test_housing_drawing_reads_back(fap, housing, doc, tmp_path, prop, request):
 @pytest.mark.skipif(not os.path.isfile(os.path.join(FAP, "tests", "recordings", "housing_design", "fea.json")), reason="没有轴承座的录制")
 def test_housing_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
     _panel(4, "r32_housing_panel", 13)
+
+
+# ---------------------------------------------------------------- 第 4 步 减速箱箱体
+_M = lambda size, torque: {"size": size, "property_class": "8.8", "tightening_torque_nm": torque, "friction": 0.12}
+GEARBOX_COND = {
+    "center_distance_mm": 120.0, "face_width_mm": 30.0, "pressure_angle_deg": 20.0, "torque_nm": 50.0, "axis_height_mm": 135.0, "side_clearance_mm": 10.0,
+    "tip_clearance_mm": 12.0, "bottom_clearance_mm": 25.0, "interface_friction": 0.15, "required_safety": 2.0, "alternating": True, "material": "HT200",
+    "pinion": {"pitch_d_mm": 60.0, "tip_d_mm": 65.0}, "gear": {"pitch_d_mm": 180.0, "tip_d_mm": 185.0},
+    "pinion_bearing": {"outer_d_mm": 68.0, "width_mm": 15.0, "model": "6008"}, "gear_bearing": {"outer_d_mm": 80.0, "width_mm": 16.0, "model": "6010"},
+    "cover_screws": {"size": "M5", "count": 4}, "bolts_joint": _M("M8", 22.0), "bolts_base": _M("M10", 44.0)}
+GEARBOX = dict(wall_mm=8, flange_thickness_mm=15, side_flange_mm=19.5, end_flange_mm=19.5, foot_thickness_mm=14, foot_end_mm=38, boss_wall_mm=12, rib_thickness_mm=8)
+
+
+@pytest.fixture
+def gearbox(fap):
+    pytest.importorskip("gmsh")
+    gearbox_design = pytest.importorskip("assist.gearbox_design")
+    from assist import gearbox_model
+    from freecad_addon.fc import ai_gearbox_doc
+
+    return gearbox_design, gearbox_model, ai_gearbox_doc
+
+
+def _gearbox_run(gearbox, out):
+    D, M, _B = gearbox
+    rep = D.evaluate(GEARBOX, GEARBOX_COND)
+    assert rep["overall"] == "pass", D.L.feedback(rep)
+    res = {"part_type": "gearbox", "status": "pass", "chosen_round": 1, "conditions": GEARBOX_COND, "rounds": [{**rep, "proposal": GEARBOX}]}
+    model = M.generate(res, out)
+    assert model["readback"] == "pass", model["problems"]
+    return {"result": res, "model": model, "out_dir": str(out), "kind": "减速箱箱体"}
+
+
+def test_gearbox_halves_share_one_size_table(fap, gearbox, doc, tmp_path):
+    """箱座、箱盖用一张尺寸表：改中心距、壁厚，两件一起变；存盘重开以后照样能改。"""
+    D, _M2, Gd = gearbox
+    out = _gearbox_run(gearbox, tmp_path)
+    g = out["result"]["rounds"][0]["geometry"]
+    sizes = Gd.size_table(doc, g, "Gearbox")
+    bodies = [Gd.build_part(doc, g, sizes, part, part) for part in ("base", "lid")]
+    for b, row in zip(bodies, out["model"]["parts"]):
+        assert abs(b.Shape.Volume - row["volume_mm3"]) < 2e-5 * row["volume_mm3"], (b.Name, b.Shape.Volume, row)
+        fap[2].track(b, "pass")
+    assert bodies[0].Shape.common(bodies[1].Shape).Volume < 1e-3          # 合在一起不重叠
+
+    def change(d, cells, prop2, cond):
+        t = d.getObject("AiPartSizes")
+        for k, v in cells.items():
+            t.set(t.getCellFromAlias(k), str(v))
+        d.recompute()
+        g2 = D.geometry({**GEARBOX, **prop2}, cond)
+        gain = D.fillet_gain_mm3(g2)
+        for i, name in enumerate(("AiGearBase", "AiGearLid")):
+            b, want = d.getObject(name), D.volumes_mm3(g2)[i]
+            assert not [(o.Label, o.getStatusString()) for o in b.Group if "Invalid" in o.State]
+            assert want - 0.002 * want <= b.Shape.Volume <= want * 1.002 + 1.5 * gain[i], (name, want, gain[i], b.Shape.Volume)
+    change(doc, {"FootThk": 15}, {"foot_thickness_mm": 15}, GEARBOX_COND)
+    assert [b.AiDesignState for b in bodies] == ["pass|stale", "pass"]        # 底脚只在箱座上
+    change(doc, {"FootThk": 14}, {}, GEARBOX_COND)
+    assert bodies[0].AiDesignState == "pass"
+    f = str(tmp_path / "g.FCStd")
+    doc.saveAs(f)
+    App.closeDocument(doc.Name)
+    d2 = App.openDocument(f)
+    try:
+        change(d2, {"AxisHeight": 145}, {}, dict(GEARBOX_COND, axis_height_mm=145.0))
+        assert all(d2.getObject(n).AiDesignState == "pass|stale" for n in ("AiGearBase", "AiGearLid"))
+    finally:
+        App.closeDocument(d2.Name)
+
+
+def test_gearbox_drawings_read_back(fap, gearbox, doc, tmp_path):
+    from wenquest import arrange
+
+    out = _gearbox_run(gearbox, tmp_path)
+    placed = fap[2].place(doc, out, name="Gearbox housing", drawing_no="AI-GEARBOX")
+    if SHOTS:
+        import TechDrawGui
+        from fcutil import pump
+
+        for i, page in enumerate(placed["pages"], 1):
+            page.ViewObject.show()
+            pump(1.5)
+            TechDrawGui.exportPageAsPdf(page, os.path.join(SHOTS, "r32_gearbox_%d.pdf" % i))
+    got = [c["what"] for c in placed["dimension_checks"]]
+    assert len(got) >= 36, got
+    assert placed["todo"] and placed["marks"] and len(placed["pages"]) == 2
+    bad = [arrange.overlaps(p) for p in placed["pages"]]
+    assert not any(bad), bad
+
+
+@pytest.mark.skipif(not os.path.isfile(os.path.join(FAP, "tests", "recordings", "gearbox_design", "fea.json")), reason="没有箱体的录制")
+def test_gearbox_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
+    _panel(5, "r32_gearbox_panel", 37)
 
 
 # ---------------------------------------------------------------- 自检不受 AI 设计影响
