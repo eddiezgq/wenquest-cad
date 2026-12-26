@@ -408,3 +408,58 @@ def test_step4_mounting_seat():
     assert b.Shape.isValid() and len(b.Shape.Solids) == 1
     print("SEAT", b.Shape.Volume, seat_volume(), b.Shape.Volume * 7.85e-6, "kg", flush=True)
     assert b.Shape.Volume == pytest.approx(seat_volume(), rel=1e-4)
+
+
+# ---------------------------------------------------------------- 第 5 步：拼装
+def _layout(host, monkeypatch):
+    """第 1～3 步的结果放进同一个布局：电机 + 减速器（选型窗口放的）+ AI 法兰（零件库里挑，两个接口一选、点“连接”）。"""
+    import FreeCAD as App
+    import FreeCADGui as Gui
+
+    doc, p3, comp = _flange(host, monkeypatch)
+    from freecad_addon.gui import ai_design_panel as A
+
+    A._DOCK.close()
+    App.closeDocument(doc.Name)
+    p, _shown = _loads()
+    q = _select(p)
+    _press(q.place_button)
+    _until(lambda: q.find_button.isEnabled(), 180, "没放完")
+    U.LOG.part("5 拼装")
+    U.button("ai", "FAP_Browser")
+    b = _win("FapLibraryBrowser")
+    if b.host is not host:
+        b.host = host
+    b.refresh()
+    b.select_node("custom_part")
+    rows = [r.id for r in b._rows]
+    assert comp["id"] in rows, rows
+    b.table.selectRow(rows.index(comp["id"]))
+    U.LOG.add("选择", 2)
+    n = len(host.layout["instances"])
+    _press(b.place_button)
+    _until(lambda: len(host.layout["instances"]) > n and b.place_button.isEnabled(), 60, lambda: b.status.text())
+    name = next(i["instance"] for i in host.layout["instances"] if i["component"] == comp["id"])
+    lay = App.getDocument("FapLayout")
+    red = next(i["instance"] for i in host.layout["instances"] if i["component"].startswith("reducer"))
+    Gui.Selection.clearSelection()
+    for r in (red + "__output_flange", name + "__a_face"):
+        Gui.Selection.addSelection(lay.getObject(r))
+        U.LOG.add("选择")
+    pump(0.3)
+    n = len(host.layout["connections"])
+    U.button("ai", "FAP_Connect")
+    _until(lambda: len(host.layout["connections"]) == n + 1, 60, "没接上")
+    pump(1.0)
+    return lay, red, name, comp
+
+
+def test_step5_flange_snaps_onto_the_reducer(enterprise, monkeypatch):
+    import FreeCAD as App
+
+    lay, red, name, comp = _layout(enterprise, monkeypatch)
+    U.shot("w33_5_layout")
+    f, r = lay.getObject(name).Shape, lay.getObject(red).Shape
+    assert f.Volume == pytest.approx(comp["params"]["volume_mm3"]["value"], rel=1e-3)          # 真实形状，不是包络
+    assert (f.BoundBox.ZMin, f.BoundBox.ZMax) == pytest.approx((r.BoundBox.ZMax, r.BoundBox.ZMax + 12), abs=1e-6), (f.BoundBox, r.BoundBox)     # 贴在输出端面外侧
+    print("POSE", f.BoundBox, r.BoundBox, enterprise.layout["connections"], flush=True)
