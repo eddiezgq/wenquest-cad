@@ -310,3 +310,101 @@ def test_step3_ai_flange_into_the_library(enterprise, monkeypatch):
     from freecad_addon.gui import ai_design_panel as A
 
     A._DOCK.close()
+
+
+# ---------------------------------------------------------------- 第 4 步：安装座
+# 圆盘 Φ156 × 10，中间 Φ84（输出法兰 Φ80 从里面转）；朝减速器一面有定位凸圈 Φ122 / Φ108 × 8（减速器外壳 Φ107）；
+# 8 × M5 通、分布圆 96 接减速器外壳的 Φ5.5 孔；6 × Φ6.6、分布圆 140 固定到大臂。凸圈外根部 R2，外圆底边 C1。
+SEAT = {"d": 156, "bore": 84, "t": 10, "collar_d": 122, "collar_bore": 108, "collar_h": 8, "fillet": 2, "chamfer": 1,
+        "a": (8, 96, 4.2), "b": (6, 140, 6.6)}
+
+
+def seat_volume(q=SEAT):
+    ring = lambda a, b, h: math.pi / 4 * (a * a - b * b) * h
+    v = ring(q["d"], q["bore"], q["t"]) + ring(q["collar_d"], q["collar_bore"], q["collar_h"])
+    r = q["fillet"]
+    v += 2 * math.pi * (q["collar_d"] / 2 + 0.22340 * r) * (1 - math.pi / 4) * r * r
+    v -= 2 * math.pi * (q["d"] / 2 - q["chamfer"] / 3) * q["chamfer"] ** 2 / 2
+    for n, _pcd, d in (q["a"], q["b"]):
+        v -= n * math.pi / 4 * d * d * q["t"]
+    return v
+
+
+def ui_seat(doc):
+    from FreeCAD import Vector as V
+
+    from test_walk_ui_gui import THRU, _plane_face
+
+    q, Z = SEAT, V(0, 0, 1)
+    U.LOG.part("4 画安装座")
+    body = lambda: next(o for o in doc.Objects if o.TypeId == "PartDesign::Body")
+
+    def rings(s, d1, d2):
+        s.view(0, 0, 220)
+        s.draw("Sketcher_CreateCircle", [(0, 0), (d1 / 2 - 3, 4)])
+        s.draw("Sketcher_CreateCircle", [(0, 0), (d2 / 2 - 3, -4)])
+        s.dim(d1, ("e", 0, 0.12), put=(95, 60))
+        s.dim(d2, ("e", 1, 0.62), put=(-95, -60))
+        s.done()
+        assert s.free[2], s.free
+
+    def pad(h):
+        U.button("features", "PartDesign_Pad")
+        U.fill("lengthEdit", h)
+        U.ok()
+
+    def top(inner):
+        """z = 盘面的平面：凸圈里面那圈 / 外面那圈"""
+        sh = body().Tip.Shape
+        lim = q["collar_bore"] / 2
+        return "Face%d" % next(i for i, f in enumerate(sh.Faces, 1) if f.Surface.TypeId == "Part::GeomPlane" and abs(f.BoundBox.ZMin - q["t"]) < 1e-6
+                               and f.BoundBox.ZLength < 1e-6 and (f.BoundBox.XMax < lim + 0.01) == inner)
+
+    def holes(inner, n, pcd, **pick):
+        s = U.Sketch(face=(body().Tip, top(inner)))
+        s.view(0, 0, 220)
+        s.draw("Sketcher_CreatePoint", [(0, pcd / 2 + 3)])
+        s.dim(pcd / 2, "O", ("v", 0, 1), put=(-20, pcd / 4))
+        s.done()
+        assert s.free[2], s.free
+        U.button("features", "PartDesign_Hole")
+        for k, v in pick.items():
+            U.choose(k, v) if isinstance(v, str) else U.fill(k, v)
+        U.choose("DepthType", THRU)
+        U.ok()
+        U.pick(body().Tip)
+        U.button("features", "PartDesign_PolarPattern")
+        U.fill("spinOccurrences", n)
+        U.ok()
+
+    rings(U.Sketch("XY"), q["d"], q["bore"])
+    pad(q["t"])
+    rings(U.Sketch(face=(body().Tip, _plane_face(body().Tip.Shape, Z, q["t"]))), q["collar_d"], q["collar_bore"])
+    pad(q["collar_h"])
+    edge = lambda z, r: "Edge%d" % next(i for i, e in enumerate(body().Tip.Shape.Edges, 1) if getattr(e.Curve, "Radius", 0) == pytest.approx(r)
+                                        and abs(e.BoundBox.ZMin - z) < 1e-6 and e.BoundBox.ZLength < 1e-6)
+    for cmd, name, size, e in (("PartDesign_Fillet", "filletRadius", q["fillet"], (q["t"], q["collar_d"] / 2)),
+                               ("PartDesign_Chamfer", "chamferSize", q["chamfer"], (0, q["d"] / 2))):
+        U.pick(body().Tip, edge(*e))
+        U.button("features", cmd)
+        U.fill(name, size)
+        U.ok()
+    holes(True, q["a"][0], q["a"][1], ThreadType="ISO metric regular|ISOMetricProfile|米制普通", ThreadSize=r"^M5(x0\.8)?$", HoleType="Tap drill|Tapped|攻|底孔")
+    holes(False, q["b"][0], q["b"][1], Diameter=q["b"][2])
+    return body()
+
+
+def test_step4_mounting_seat():
+    import FreeCADGui as Gui
+
+    from fcutil import new_doc
+
+    doc = new_doc("J3Seat")
+    b = ui_seat(doc)
+    Gui.activeView().viewIsometric()
+    Gui.SendMsgToActiveView("ViewFit")
+    pump(0.5)
+    U.shot("w33_4_seat")
+    assert b.Shape.isValid() and len(b.Shape.Solids) == 1
+    print("SEAT", b.Shape.Volume, seat_volume(), b.Shape.Volume * 7.85e-6, "kg", flush=True)
+    assert b.Shape.Volume == pytest.approx(seat_volume(), rel=1e-4)
