@@ -244,9 +244,11 @@ def register():
     Gui.addCommand("WQ_PathMate", PathCommand())
     Gui.addCommand("WQ_LinearCoupler", LinearCouplerCommand())
     from .fembearing import BearingSupportCommand
+    from .femtorque import TorqueCommand
     from .loadcheck import LoadCheckCommand
 
     Gui.addCommand("WQ_BearingSupport", BearingSupportCommand())
+    Gui.addCommand("WQ_Torque", TorqueCommand())
     Gui.addCommand("WQ_LoadCheck", LoadCheckCommand())
     from .holdmates import AngleDriveCommand, LockCommand
 

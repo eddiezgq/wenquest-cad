@@ -657,3 +657,151 @@ def test_step5_assembly(enterprise, monkeypatch):
     U.shot("w33_5_module")
     _keep(doc, "J3-module")
     print("ROWS", rows, flush=True)
+
+
+# ---------------------------------------------------------------- 第 6 步：校核
+T_STOP = 171.7                          # 急停扭矩 N·m（第 3 步的那个数）
+
+
+def ui_seat_fea():
+    """安装座：6 个 Φ6.6 孔壁固定（接大臂），8 个 M5 孔壁加急停扭矩 → 静力，再算一阶频率。"""
+    import FreeCAD as App
+    import FreeCADGui as Gui
+
+    doc = App.openDocument(_file("J3-seat"))
+    pump(0.8)
+    U.LOG.part("6 校核：安装座静力")
+    U.front(doc)
+    body = next(o for o in doc.Objects if o.TypeId == "PartDesign::Body")
+    walls = lambda r: ["Face%d" % i for i, f in enumerate(body.Shape.Faces, 1) if f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - r) < 1e-3]
+    U.button("simulation", "FEM_Analysis")
+    U.button("simulation", "FEM_MaterialSolid")
+    U.material("45")
+    U.ok()
+    assert (len(walls(3.3)), len(walls(2.1))) == (6, 8), (walls(3.3), walls(2.1))
+    U.none()
+    U.button("simulation", "FEM_ConstraintFixed")
+    U.push("btnAdd")
+    for w in walls(3.3):
+        U.pick(body, w)
+    U.push("btnAdd")
+    U.shot("w33_6_fixed")
+    U.ok()
+    fix = next(o for o in doc.Objects if o.TypeId == "Fem::ConstraintFixed")
+    print("FIXED", fix.References, flush=True)
+    U.pick(body, *walls(2.1))
+    U.button("simulation", "WQ_Torque")
+    d = U.dialog("WQ_TorqueDialog")
+    U.fill("WQ_TorqueValue", T_STOP, d)
+    U.shot("w33_6_torque")
+    U.ok(d)
+    U.pick(body)
+    U.button("simulation", "FEM_MeshGmshFromShape")
+    U.fill("qsb_max_size", 4)
+    m = next(o for o in doc.Objects if hasattr(o, "FemMesh"))
+    U.apply_()
+    U.until(lambda: m.FemMesh.NodeCount > 0, 300, "网格")
+    pump(1.0)
+    U.shot("w33_6_mesh")
+    U.ok()
+    sol = next((o for o in doc.Objects if o.isDerivedFrom("Fem::FemSolverObject")), None)
+    if sol is None:
+        U.button("simulation", "FEM_SolverCalculiX")
+        sol = next(o for o in doc.Objects if o.isDerivedFrom("Fem::FemSolverObject"))
+    U.pick(sol)
+    U.button("simulation", "FEM_SolverRun")
+    res = lambda: [o for o in doc.Objects if o.isDerivedFrom("Fem::FemResultObject")]
+    U.until(res, 600, "求解")
+    pump(2.0)
+    U.shot("w33_6_result")
+    r = res()[0]
+    nodes = r.Mesh.FemMesh.Nodes
+    out = {"nodes": m.FemMesh.NodeCount, "vm": max(r.vonMises), "u": max(r.DisplacementLengths)}
+    # 环形截面上的平均切应力对手算 T / (2π r² t)：取凸圈外、固定孔里面那一圈（盘厚 10）
+    R = 64.5
+    sx, sy, txy = (dict(zip(r.NodeNumbers, getattr(r, k))) for k in ("NodeStressXX", "NodeStressYY", "NodeStressXY"))
+    cell = {}
+    for n, p in nodes.items():
+        q = math.hypot(p.x, p.y)
+        if abs(q - R) < 1.2 and p.z < SEAT["t"] + 1e-6:
+            a = math.atan2(p.y, p.x)
+            t = ((sy[n] - sx[n]) * math.sin(2 * a) / 2 + txy[n] * math.cos(2 * a)) * (q / R) ** 2          # 换算到半径 R 上
+            cell.setdefault((int((a + math.pi) / (2 * math.pi) * 24) % 24, min(4, int(p.z / SEAT["t"] * 5))), []).append(t)
+    # 孔边、表面的节点密，直接平均会偏：角度分 24 格、厚度分 5 层，每格先平均
+    layer = [[sum(v) / len(v) for (i, k), v in cell.items() if k == z] for z in range(5)]
+    assert min(len(x) for x in layer) >= 20, [len(x) for x in layer]
+    out["layers"] = [round(sum(x) / len(x), 3) for x in layer]
+    out["tau"] = abs(sum(sum(x) / len(x) for x in layer) / 5)
+    out["tau_hand"] = T_STOP * 1000 / (2 * math.pi * R * R * SEAT["t"])
+    # 内圈（减速器贴着的那圈）绕轴线转了多少
+    disp = dict(zip(r.NodeNumbers, r.DisplacementVectors))
+    turn = [(-disp[n].x * p.y + disp[n].y * p.x) / (p.x ** 2 + p.y ** 2) for n, p in nodes.items() if abs(math.hypot(p.x, p.y) - SEAT["bore"] / 2) < 0.05]
+    out["turn_rad"] = abs(sum(turn) / len(turn))
+
+    U.LOG.part("6 校核：安装座频率")
+    Gui.ActiveDocument.setEdit(sol.Name)
+    U.LOG.add("选择")
+    pump(1)
+    U.check("rb_frequency_analysis")
+    U.close_panel()
+    U.pick(sol)
+    asked = U.soon(lambda w: U.press("另存一份|Keep a copy", w))
+    U.button("simulation", "FEM_SolverRun")
+    assert asked["done"] and asked["err"] is None, asked
+    modes = lambda: [o for o in res() if getattr(o, "EigenmodeFrequency", 0) > 0]
+    U.until(modes, 600, "模态")
+    pump(2.0)
+    out["freq"] = sorted(o.EigenmodeFrequency for o in modes())[:3]
+    U.shot("w33_6_modes")
+    return out
+
+
+def _stiffness(lib, seat, flange_rad_per_nm):
+    """整个关节的扭转：减速器（样本三段刚度）+ 法兰 + 安装座串联。返回扭矩 → (减速器转角, 总转角) 角分"""
+    v = lambda k: lib.get("reducer.harmonic-drive-llc.csf-25-100-2uh")["params"][k]["value"]
+    k1, k2, k3, t1, t2 = (v(k) for k in ("torsional_stiffness_k1_nm_per_arcmin", "torsional_stiffness_k2_nm_per_arcmin",
+                                         "torsional_stiffness_k3_nm_per_arcmin", "torsion_t1_nm", "torsion_t2_nm"))
+    arc = 60 * 180 / math.pi
+
+    def at(t):
+        red = min(t, t1) / k1 + max(0, min(t, t2) - t1) / k2 + max(0, t - t2) / k3
+        return red, red + (seat["turn_rad"] / T_STOP + flange_rad_per_nm) * t * arc
+    return at
+
+
+def test_step6_seat_strength_and_joint_stiffness(enterprise, monkeypatch):
+    import json
+
+    from test_walk_ls_gui import _ccx_path
+    from test_walk_ui_gui import UI_DIR
+
+    if _ccx_path() is None:
+        pytest.skip("没有 CalculiX（ccx）")
+    import FreeCAD as App
+
+    from fcutil import new_doc
+    from test_walk_ui_gui import _keep
+
+    if not os.path.isfile(_file("J3-seat")):
+        d = new_doc("J3Seat")
+        ui_seat(d).Label = "J3 seat"
+        _keep(d, "J3-seat")
+        App.closeDocument(d.Name)
+    out = ui_seat_fea()
+    print("SEATFEA", out, flush=True)
+    assert out["tau"] == pytest.approx(out["tau_hand"], rel=0.05)              # 扭矩真的传过去了，大小也对
+    yield_mpa = 355                                                            # 45 钢调质，零件库材料 45-QT 的屈服
+    assert yield_mpa / out["vm"] > 1.5
+    # 法兰的转角：第 3 步有限元给的最大位移（急停）除以外圆半径，偏大估
+    with open(os.path.join(REC, "fea.json"), encoding="utf-8") as f:
+        runs = json.load(f)[-1]["result"]["runs"]
+    u = next(x["u_max_mm"] for x in runs if x["load"] == "急停")
+    at = _stiffness(enterprise.library(), out, u / 40 / T_STOP)
+    rows = {t: at(t) for t in (28.55, 31.64, T_STOP)}
+    sag = {t: math.tan(math.radians(q[1] / 60)) * 392.25 for t, q in rows.items()}
+    print("STIFF 扭矩 N·m → 减速器角分、总角分：", {k: (round(a, 3), round(b, 3)) for k, (a, b) in rows.items()},
+          "小臂末端下沉 mm：", {k: round(v, 3) for k, v in sag.items()}, flush=True)
+    assert rows[28.55][0] == pytest.approx(14 / 9.0175 + 14.55 / 14.5444, rel=1e-3)
+    assert rows[28.55][1] < 1.02 * rows[28.55][0]                              # 两个自制件加起来不到减速器的 2 %
+    with open(os.path.join(UI_DIR, "J3-fea.json"), "w", encoding="utf-8") as f:
+        json.dump({**out, "stiffness": {str(k): v for k, v in rows.items()}, "sag_mm": {str(k): v for k, v in sag.items()}}, f)

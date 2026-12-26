@@ -134,7 +134,7 @@ ICON_FROM = {"FAP_CamNewTurnJob": "WQ_CamTurnJob", "FAP_CamNewMillJob": "WQ_CamM
              "WQ_Interference": "Part_Common", "WQ_Clearance": "Std_MeasureDistance",
              "WQ_CollisionDetection": "Part_CheckGeometry", "WQ_StopAtCollision": "Std_DlgParameter",
              "WQ_LimitDistance": "Assembly_CreateJointSlider", "WQ_LimitAngle": "Assembly_CreateJointRevolute",
-             "WQ_BearingSupport": "FEM_ConstraintBearing", "WQ_LoadCheck": "FEM_ConstraintForce",
+             "WQ_BearingSupport": "FEM_ConstraintBearing", "WQ_Torque": "FEM_ConstraintForce", "WQ_LoadCheck": "FEM_ConstraintForce",
              "WQ_LockMate": "Assembly_CreateJointFixed", "WQ_AngleDrive": "Assembly_CreateJointAngle",
              "WQ_WidthMate": "Assembly_CreateJointDistance", "WQ_SymmetricMate": "Assembly_CreateJointParallel",
              "WQ_PathMate": "Assembly_CreateJointCylindrical", "WQ_LinearCoupler": "Assembly_CreateJointRackPinion",

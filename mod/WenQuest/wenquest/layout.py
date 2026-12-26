@@ -133,6 +133,7 @@ SIMULATION = [
     "FEM_ConstraintFixed",
     "WQ_BearingSupport",
     "FEM_ConstraintForce",
+    "WQ_Torque",
     "FEM_ConstraintPressure",
     "FEM_MeshGmshFromShape",
     "FEM_MeshNetgenFromShape",
