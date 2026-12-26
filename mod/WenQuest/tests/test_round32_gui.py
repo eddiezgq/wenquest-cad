@@ -270,7 +270,11 @@ def test_bracket_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
 
 def _process_state():
     """本进程会传给子进程的东西：环境变量、Windows 的 DLL 目录、当前目录。"""
-    out = dict(os.environ, _cwd=os.getcwd())
+    from PySide import QtCore
+
+    e = QtCore.QProcessEnvironment.systemEnvironment()         # 系统那一份；C 层改的 os.environ 看不见
+    out = {k: e.value(k) for k in e.keys()}
+    out["_cwd"] = os.getcwd()
     if os.name == "nt":
         import ctypes
 
@@ -290,6 +294,8 @@ def test_self_check_still_runs_after_an_ai_design(fap, tmp_path):
     _panel(2, "r32_flange_panel", 8)
     now = _process_state()
     for k in sorted(set(now) | set(_FIRST_STATE)):
+        if k in ("_dll_directory", "PATH", "Path"):
+            print("STATE", k, now.get(k), flush=True)
         if now.get(k) != _FIRST_STATE.get(k) and not k.startswith("PYTEST"):
             print("CHANGED", k, "|", _FIRST_STATE.get(k), "|", now.get(k), flush=True)
     d, rows = self_check(only=["geometry"])
