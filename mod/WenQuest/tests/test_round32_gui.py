@@ -266,3 +266,32 @@ def test_bracket_drawing_reads_back(fap, bracket, doc, tmp_path, prop, request):
 @pytest.mark.skipif(not os.path.isfile(os.path.join(FAP, "tests", "recordings", "bracket_design", "fea.json")), reason="没有支架的录制")
 def test_bracket_from_requirement_to_drawing_in_the_panel(fap, tmp_path):
     _panel(3, "r32_bracket_panel", 12)
+
+
+def _process_state():
+    """本进程会传给子进程的东西：环境变量、Windows 的 DLL 目录、当前目录。"""
+    out = dict(os.environ, _cwd=os.getcwd())
+    if os.name == "nt":
+        import ctypes
+
+        buf = ctypes.create_unicode_buffer(32768)
+        ctypes.windll.kernel32.GetDllDirectoryW(32768, buf)
+        out["_dll_directory"] = buf.value
+    return out
+
+
+_FIRST_STATE = _process_state()
+
+
+def test_self_check_still_runs_after_an_ai_design(fap, tmp_path):
+    """先用 AI 设计、再点软件自检：自检的进程要起得来（12-26 在 Windows 上起不来，20 项全报“不过”）。"""
+    from test_round31_gui import _run as self_check
+
+    _panel(2, "r32_flange_panel", 20)
+    now = _process_state()
+    for k in sorted(set(now) | set(_FIRST_STATE)):
+        if now.get(k) != _FIRST_STATE.get(k) and not k.startswith("PYTEST"):
+            print("CHANGED", k, "|", _FIRST_STATE.get(k), "|", now.get(k), flush=True)
+    d, rows = self_check(only=["geometry"])
+    assert len(rows) == 3 and all(r["status"] == "pass" for r in rows.values()), (rows, d.run.why)
+    d.close()
