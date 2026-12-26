@@ -24,6 +24,14 @@ ARM = {"l1_mm": "425", "m1_kg": "8.393", "l2_mm": "392.25", "m2_kg": "2.275", "p
 CHAIN = ["SGM7J-02A（轴端代码 6）", "CSF-25-100-2UH", "SGD7S-1R6A"]
 
 
+def _shut():
+    """关掉 AI 工作台的窗口：开着会把三维视图挤小，草图点不准（人也会先关掉）"""
+    for n in ("FapMbdPanel", "FapSelectionPanel", "FapAiDesignPanel", "FapCheckPanel", "FapJointPanel", "FapBomPanel", "FapLibraryBrowser"):
+        for w in U.visible(U.W().QWidget, n):
+            w.close()
+    pump(0.5)
+
+
 @pytest.fixture(autouse=True)
 def _clean():
     if FAP not in sys.path:
@@ -31,9 +39,7 @@ def _clean():
     close_all()
     _ai()
     yield
-    for n in ("FapMbdPanel", "FapSelectionPanel", "FapAiDesignPanel", "FapCheckPanel", "FapJointPanel", "FapBomPanel"):
-        for w in U.visible(U.W().QWidget, n):
-            w.close()
+    _shut()
     close_all()
     print(U.LOG.table(), flush=True)
 
@@ -463,3 +469,191 @@ def test_step5_flange_snaps_onto_the_reducer(enterprise, monkeypatch):
     assert f.Volume == pytest.approx(comp["params"]["volume_mm3"]["value"], rel=1e-3)          # 真实形状，不是包络
     assert (f.BoundBox.ZMin, f.BoundBox.ZMax) == pytest.approx((r.BoundBox.ZMax, r.BoundBox.ZMax + 12), abs=1e-6), (f.BoundBox, r.BoundBox)     # 贴在输出端面外侧
     print("POSE", f.BoundBox, r.BoundBox, enterprise.layout["connections"], flush=True)
+
+
+def _file(name):
+    from test_walk_ui_gui import UI_DIR
+
+    return os.path.join(UI_DIR, name + ".FCStd")
+
+
+def _ready(enterprise, monkeypatch):
+    """前几步的成品：布局、安装座。已经做过就用存盘的那份。"""
+    import FreeCAD as App
+
+    from fcutil import new_doc
+    from test_walk_ui_gui import _keep
+
+    if not os.path.isfile(_file("J3-layout")):
+        lay, *_ = _layout(enterprise, monkeypatch)
+        _keep(lay, "J3-layout")
+        App.closeDocument(lay.Name)
+        _shut()
+    if not os.path.isfile(_file("J3-seat")):
+        d = new_doc("J3Seat")
+        ui_seat(d).Label = "J3 seat"
+        _keep(d, "J3-seat")
+        App.closeDocument(d.Name)
+    close_all()
+
+
+def ui_joint_assembly():
+    """新建装配体 → 插入减速器、电机、法兰、安装座 → 配合。"""
+    import FreeCAD as App
+
+    from test_walk_ui_gui import _keep, _new_assembly
+
+    lay, seat = (App.openDocument(_file(n)) for n in ("J3-layout", "J3-seat"))
+    pump(1.0)
+    U.LOG.part("5 拼装：装配体")
+    doc = _new_assembly()
+    _keep(doc, "J3-module")
+    asm = next(o for o in doc.Objects if o.TypeId == "Assembly::AssemblyObject")
+    App.ParamGet("User parameter:BaseApp/Preferences/Mod/Assembly").SetInt("GroundFirstPart", 1)
+    U.button("assembly", "Assembly_Insert")
+    tree = U.visible(U.W().QTreeWidget, "partList")[0]
+    out = []
+
+    def walk(i, n=0):
+        out.append(i)
+        print("INSERT", "  " * n + i.text(0), flush=True)
+        for k in range(i.childCount()):
+            walk(i.child(k), n + 1)
+    for k in range(tree.topLevelItemCount()):
+        walk(tree.topLevelItem(k))
+    U.shot("w33_5_insert")
+    links = {}
+    for k in ("reducer", "motor", "custom_part", "J3 seat"):
+        it = next(i for i in out if i.text(0) == k)
+        had = {o.Name for o in doc.Objects}
+        tree.scrollToItem(it)
+        U.QT().mouseClick(tree.viewport(), U.core().Qt.LeftButton, U.core().Qt.NoModifier, tree.visualItemRect(it).center())
+        U.LOG.add("选择")
+        pump(0.8)
+        links[k] = next(o for o in doc.Objects if o.Name not in had and o.TypeId == "App::Link")
+    U.ok()
+    U.shot("w33_5_inserted")
+    for k, o in links.items():
+        print("LINK", k, o.Label, o.Placement, o.LinkTransform, o.getLinkedObject().Placement, o.Shape.BoundBox, flush=True)
+    return doc, asm, links
+
+
+def _pos(a, b):
+    return a.Placement.inverse() * b.Placement
+
+
+def ui_joint_mates(doc, asm, L):
+    from FreeCAD import Vector as V
+
+    from test_walk_ui_gui import _mate, _ring
+
+    red, mot, fl, seat = (L[k] for k in ("reducer", "motor", "custom_part", "J3 seat"))
+    Z = V(0, 0, 1)
+    _mate(asm, "Assembly_CreateJointFixed", (red, _ring(red, 2, 0, 7)), (mot, _ring(mot, 2, 30, 7)), offset=OFF["motor"][0], flip=OFF["motor"][1])
+    j = _mate(asm, "Assembly_CreateJointRevolute", (red, _ring(red, 2, 46, 53.5)), (fl, _ring(fl, 2, 46, 28.5)), flip=OFF["flange"][1])
+    _mate(asm, "Assembly_CreateJointFixed", (red, _ring(red, 2, 46, 53.5)), (seat, _ring(seat, 2, 10, 54)), flip=OFF["seat"][1])
+    for k, o in L.items():
+        q = _pos(red, o)
+        print("AT", k, q.Base, q.Rotation.multVec(Z), flush=True)
+    U.shot("w33_5_mated")
+    for o, base, axis in ((mot, V(0, 0, 0), Z), (fl, V(0, 0, 46), Z), (seat, V(0, 0, 56), -Z)):
+        q = _pos(red, o)
+        assert (q.Base - base).Length < 0.01 and (q.Rotation.multVec(Z) - axis).Length < 1e-6, (o.Label, q)
+    return j
+
+
+OFF = {"motor": (-30, False), "flange": (None, False), "seat": (None, True)}
+
+
+def ui_joint_screws(doc, asm, L):
+    """法兰的 8 个沉孔各装一个 GB/T 70.1 M8×12：装一个、固定在法兰上，圆周阵列。头下剩 3 mm，拧进减速器 9 mm（样本螺孔深 12）。"""
+    from test_walk_ui_gui import _mate, _ring, _std
+
+    fl = L["custom_part"]
+    had = {o.Name for o in doc.Objects}
+    _std("螺钉|crew", "GB/T 70\\.1", "^M8$", "^12$")
+    new = [o for o in doc.Objects if o.Name not in had and hasattr(o, "Shape") and not o.Shape.isNull() and o.isDerivedFrom("Part::Feature")]
+    assert len(new) == 1, [o.Name for o in new]
+    sc = new[0]
+    _mate(asm, "Assembly_CreateJointFixed", (fl, _ring(fl, 2, 49, 7.5, (21, 0))), (sc, _ring(sc, 2, 0, 4)), flip=OFF["screw"][1])
+    print("SCREW", sc.Label, _pos(fl, sc), sc.Shape.BoundBox, flush=True)
+    U.pick(asm, sc.Name + ".")
+    b = U.numbers(1, 8, 45, 2)
+    U.button("assembly", "WQ_ComponentPattern")
+    pump(1.0)
+    assert b["done"], b["err"]
+    pat = [o for o in doc.Objects if getattr(o, "WQType", "") == "WQComponentPattern"]
+    assert len(pat) == 1 and len(pat[0].Instances) == 7, pat
+    U.shot("w33_5_screws")
+    return sc, pat[0]
+
+
+def _heads(pat):
+    """阵列出来的每个螺钉的轴线位置"""
+    return [(round(x.Placement.Base.x, 3), round(x.Placement.Base.y, 3)) for x in pat.Instances]
+
+
+def _holes_at(fl):
+    """法兰 A 面孔现在在哪（装配坐标）"""
+    from FreeCAD import Vector as V
+
+    return [fl.Placement.multVec(V(21 * math.cos(math.radians(45 * i)), 21 * math.sin(math.radians(45 * i)), 0)) for i in range(8)]
+
+
+def ui_joint_checks(doc, asm, L, rev, sc, pat):
+    """干涉检查，再把输出端转一整圈。"""
+    from FreeCAD import Vector as V
+
+    U.button("assembly", "WQ_Interference")
+    pump(1.0)
+    U.shot("w33_5_interference")
+    t = U.visible(U.W().QTableWidget)[0]
+    rows = [[t.item(r, k).text() if t.item(r, k) else "" for k in range(t.columnCount())] for r in range(t.rowCount())]
+    print("INTERF", rows, flush=True)
+    U.push("WQ_TaskCancel")
+    # 只剩螺钉拧进减速器的那一段：库里的减速器是包络，没有螺孔（M8 × 9 mm，8 个）
+    assert len(rows) == 8 and all("reducer" in r[:2] and any("M8" in x for x in r[:2]) for r in rows), rows
+    assert all(float(r[2]) <= math.pi / 4 * 64 * 9 + 1 for r in rows), rows
+    fl, seat = L["custom_part"], L["J3 seat"]
+    s0 = seat.Placement
+    U.pick(rev)
+    U.button("assembly", "WQ_AngleDrive")
+    d = U.visible(U.W().QDialog, "WQ_AngleDriveDialog")[0]
+    worst, first = 0.0, None
+    for a in range(0, 361, 45):
+        if a:
+            U._type(U.visible(U.W().QDoubleSpinBox, None, d)[0], a)
+            pump(0.4)
+        x = fl.Placement.Rotation.multVec(V(1, 0, 0))
+        ang = math.degrees(math.atan2(x.y, x.x))
+        first = ang if first is None else first
+        assert min(abs((ang - first - k * a + 180) % 360 - 180) for k in (1, -1)) < 1e-6, (a, ang)
+        assert (fl.Placement.Base - V(0, 0, 46)).Length < 1e-6 and seat.Placement.isSame(s0, 1e-9)
+        got = _heads(pat) + [(round(sc.Placement.Base.x, 3), round(sc.Placement.Base.y, 3))]
+        for h in _holes_at(fl):
+            worst = max(worst, min(math.hypot(h.x - q[0], h.y - q[1]) for q in got))
+    print("TURN 孔对螺钉最大偏差 %.4f mm，%d 个螺钉" % (worst, len(set(got))), flush=True)
+    assert worst < 0.01 and len(set(got)) == 8
+    b = [q for q in d.findChildren(U.W().QPushButton) if q.isVisible()][-1]
+    U.QT().mouseClick(b, U.core().Qt.LeftButton)
+    U.LOG.add("确定")
+    pump(0.5)
+    return rows
+
+
+OFF = {"motor": (-30, False), "flange": (None, False), "seat": (None, True), "screw": (None, False)}
+
+
+def test_step5_assembly(enterprise, monkeypatch):
+    pytest.importorskip("FastenersCmd")                 # 国标螺钉要紧固件插件；推送检查的机器没装，服务器实测有
+    from test_walk_ui_gui import _fit, _keep
+
+    _ready(enterprise, monkeypatch)
+    doc, asm, L = ui_joint_assembly()
+    rev = ui_joint_mates(doc, asm, L)
+    sc, pat = ui_joint_screws(doc, asm, L)
+    rows = ui_joint_checks(doc, asm, L, rev, sc, pat)
+    _fit()
+    U.shot("w33_5_module")
+    _keep(doc, "J3-module")
+    print("ROWS", rows, flush=True)

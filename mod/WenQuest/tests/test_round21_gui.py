@@ -109,6 +109,17 @@ def test_component_pattern_mirror_and_replace():
                       for c in (_center(asm, i) for i in circ.Instances))
         assert angs == [60, 120, 180, 240, 300]
         assert all(abs(math.hypot(c.x, c.y) - 50) < 1e-9 for c in (_center(asm, i) for i in circ.Instances))
+        # 直接放进装配里的零件（标准件就是这样，不是链接）也要能阵列（细则-对标SW-33 第 5 步：螺钉只阵列出一个空对象）
+        d = asm.newObject("Part::Feature", "Direct")
+        d.Shape = Part.makeBox(4, 4, 4)
+        d.Placement = FreeCAD.Placement(V(18, -2, 0), FreeCAD.Rotation())
+        doc.recompute()
+        pdfeature.ASK["numbers"] = lambda title, fields: [1, 8, 45, 2]
+        _select_comp(asm, "Direct.")
+        _click("assembly", "WQ_ComponentPattern")
+        direct = [o for o in doc.Objects if getattr(o, "WQType", "") == "WQComponentPattern"][-1]
+        assert len(direct.Instances) == 7
+        assert all(abs(math.hypot(c.x, c.y) - 20) < 1e-9 for c in (_center(asm, i) for i in direct.Instances))
     finally:
         pdfeature.ASK["numbers"] = keep
 

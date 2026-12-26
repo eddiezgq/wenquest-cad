@@ -31,6 +31,11 @@ def global_shape(asm, link):
 
 
 # ---------------------------------------------------------------- 零部件阵列
+def _part_of(comp):
+    """零部件背后的零件：链接取它指向的；标准件是直接放进装配里的，就是它自己（细则-对标SW-33：螺钉阵列不出来）"""
+    return comp.LinkedObject if comp.TypeId == "App::Link" else comp
+
+
 class ComponentPattern:
     TYPE = "WQComponentPattern"
 
@@ -69,7 +74,7 @@ class ComponentPattern:
             asm.Document.removeObject(dead.Name)
         while len(insts) < want:
             k = asm.newObject("App::Link", src.Name + "_P")
-            k.LinkedObject = src.LinkedObject
+            k.LinkedObject = _part_of(src)
             k.Label = "{}<{}>".format(src.Label, len(insts) + 2)
             insts.append(k)
         obj.Instances = insts
@@ -79,8 +84,9 @@ class ComponentPattern:
             pl = self.transform(obj, k).multiply(obj.Source.Placement)
             if not inst.Placement.isSame(pl, 1e-12):
                 inst.Placement = pl
-            if inst.LinkedObject is not obj.Source.LinkedObject:
-                inst.LinkedObject = obj.Source.LinkedObject
+            part = _part_of(obj.Source)
+            if inst.LinkedObject is not part:
+                inst.LinkedObject = part
 
     def onDocumentRestored(self, obj):
         obj.Proxy = self
