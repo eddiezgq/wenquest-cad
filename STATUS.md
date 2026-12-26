@@ -1,6 +1,7 @@
 # STATUS — wenquest-cad
 最后更新：2026-12-25（第 32 轮第 3 步做完；旧文见 `docs/STATUS-历史记录.md`）
 ## 总控指令
+- [ ] 2026-12-26 03:59 总控扫描：main“WenQuest UI tests”从 12-25 00:18 起红（最近 02:04 47720f3），原因是 `mod/WenQuest/tests/test_round32_gui.py` 第 383 行 `_FIRST_STATE = _process_state()` 在导入时就执行，里面 `from PySide import QtCore`，纯 Python 那一步收集测试时没有 PySide 就报 ImportError。改法：把这次调用挪进用到它的测试函数（或 `_FIRST_STATE = _process_state() if App else None`），推送后看三种配置全绿。
 - [x] 2026-12-25 19:55 总控扫描：第 31 轮让 main 界面测试连红。**已修，三种配置全绿（wenquest-ui 51847880764）**：测试机没装求解器时，自检把“解得一不一样”“受力平衡”两题误报成坏（用户没装也会这样，已改成“没做”）；要 AI 工作台的测试在没有它的测试机上跳过，仍由 bench-walk 跑。
 - [x] 12-07～12-09 的都已处理。2026-12-24 Eddie“按建议”定第 30 轮范围（卡点 75 + 11 条乙类）：12-25 做完，服务器验收通过。“超越 SolidWorks”9 行另排。
 - [ ] （第 31 轮已完成；**第 32 轮细则 12-25 14:36 Eddie“好”，已开工：`docs/细则-对标SW-32.md`；第 1 步法兰盘完成（#1412 已合，Eddie 12-25 17:45“好”）；第 2 步支架做完、服务器通过（bench-walk 51873415218，freecad-ai-parts #1416 等 CI）；第 3 步轴承座做完、服务器通过（51885016687，分支 `m48/ai-housing`，#1416 合并后开 PR），下一步第 4 步箱体**；第 33 轮细则还没写）2026-12-25 09:14 Eddie“按建议”：**细则-对标SW-31 已确认，可以开工**，第一批顺序改为 T4 软件自检 → T6 出图 → T1 选型；T4 里一并把 `eda/wqeda/thermal/ccx.py`（默认 2 核）和 `ccx_selftest.py`（默认 2 核）在 Windows 上改单核。之后：第 32 轮 AI 设计零件加支架、法兰盘、轴承座、箱体；第 33 轮机器人关节模组全流程实战；两轮都先写细则等 Eddie 确认。帮助在第 31 轮后一次补齐。DWG、原生文件、Parasolid 四行不再做。
