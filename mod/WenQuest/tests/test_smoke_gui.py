@@ -48,6 +48,9 @@ def test_open_change_a_size_and_make_the_drawing(tmp_path):
 
     close_all()
     U.MESSAGES.clear()
+    FreeCAD.Console.PrintError("smoke probe\n")
+    pump(0.3)
+    assert "smoke probe" in _report(), "读不到报告窗口，命令报错会漏掉"
     seen = len(_report())
     f = str(tmp_path / "plate.FCStd")
     shutil.copyfile(SRC, f)

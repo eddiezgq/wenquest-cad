@@ -5,8 +5,47 @@ on:
   push:
     paths: ["mod/WenQuest/**", ".github/workflows/wenquest-ui.yml"]
   workflow_dispatch:
+    inputs:
+      hunt:
+        description: 捉偶发崩溃：这个测试文件反复跑，崩了用 gdb 打出调用栈（空 = 平常的界面测试）
+        default: ""
 jobs:
+  hunt:
+    if: ${{ inputs.hunt }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: fc
+          create-args: freecad=1.1 python=3.11 pytest
+          cache-environment: true
+      - name: 反复跑，崩了打调用栈
+        shell: bash -el {0}
+        env:
+          FILE: ${{ inputs.hunt }}
+        run: |
+          sudo apt-get install -y -qq xvfb gdb > /dev/null
+          python -m pip install -q fonttools
+          export WQ_FONT_DIR="$RUNNER_TEMP/fonts"; PYTHONPATH=mod/WenQuest python -c "from wenquest import fonts; print(fonts.fetch('$WQ_FONT_DIR'))"
+          export LIBC_FATAL_STDERR_=1 WQ_LANG=English PYTHONPATH="$CONDA_PREFIX/lib"
+          bad=0
+          for i in 1 2 3 4 5 6 7 8; do
+            xvfb-run -a -s "-screen 0 1024x728x24" gdb -q -batch -ex "handle SIGPIPE SIG33 nostop noprint" -ex run -ex "bt 60" -ex "thread apply all bt 12" \
+              --args "$CONDA_PREFIX/bin/python" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -q > "run$i.txt" 2>&1 || true
+            if grep -q "received signal SIG\(SEGV\|ABRT\|BUS\)" "run$i.txt"; then
+              echo "== 第 $i 次崩了"; bad=1; grep -n "received signal" -B 25 -A 75 "run$i.txt" | cut -c1-400; break
+            fi
+            echo "第 $i 次没崩"; grep "passed\|failed" "run$i.txt" | tail -1 || true
+          done
+          exit $bad
   test:
+    if: ${{ !inputs.hunt }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:                       # 三个配置各跑一台、同时跑：原来排队跑，12-23 加了第 28 轮的测试后超过 60 分钟被掐断
