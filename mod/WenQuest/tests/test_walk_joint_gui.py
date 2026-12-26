@@ -31,7 +31,7 @@ def _clean():
     close_all()
     _ai()
     yield
-    for n in ("FapMbdPanel", "FapSelectionPanel", "FapAiDesignPanel", "FapCheckPanel"):
+    for n in ("FapMbdPanel", "FapSelectionPanel", "FapAiDesignPanel", "FapCheckPanel", "FapJointPanel", "FapBomPanel"):
         for w in U.visible(U.W().QWidget, n):
             w.close()
     close_all()
@@ -198,6 +198,14 @@ def test_step2_selection_and_order_drawing():
     U.shot("w33_2_layout")
     _fits()
     _tree_english(App.ActiveDocument)
+    import FreeCADGui as Gui
+
+    for cmd, name in (("FAP_Joints", "FapJointPanel"), ("FAP_Bom", "FapBomPanel"), ("FAP_Checks", "FapCheckPanel")):     # 放进布局以后，写着零件名的窗口
+        Gui.runCommand(cmd)
+        pump(0.5)
+        _english(_win(name))
+        if cmd != "FAP_Checks":
+            _win(name).close()
     before = set(App.listDocuments())
     _press(q.order_button)
     pump(1.5)
