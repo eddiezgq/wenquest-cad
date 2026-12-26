@@ -28,6 +28,8 @@ def _run(seconds=600, **kw):
     t = time.time()
     while not d.run.over and time.time() - t < seconds:
         pump(0.5)
+    if d.run.why:
+        print("SELFCHECK-WHY", d.run.why, flush=True)
     if not d.run.over or any(r["status"] == "fail" for r in d.rows.values() if isinstance(r, dict)):   # 服务器上看原因用
         for f in sorted(os.listdir(d.run.dir)) if os.path.isdir(d.run.dir) else []:
             with open(os.path.join(d.run.dir, f), encoding="utf-8", errors="replace") as h:

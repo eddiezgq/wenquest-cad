@@ -130,7 +130,7 @@ def _num(x, unit):
     return s + (" " + unit if unit else "")
 
 
-def report(rows, wanted=None, seconds=None):
+def report(rows, wanted=None, seconds=None, why=""):
     """一页中英对照的 HTML 报告。"""
     wanted = list(ITEMS) if wanted is None else wanted
     ok, bad, skip = summary(rows, wanted)
@@ -177,6 +177,8 @@ def report(rows, wanted=None, seconds=None):
                 " class='bad'" if st == "fail" else "", two(what), two(ref or ("内核测试", "Kernel tests")), e(_num(r.get("expected"), u)),
                 e(_num(r.get("got"), u)), pct(r.get("error_pct")), pct(r.get("limit_pct")), cell))
         out.append("</table>")
+    if why:
+        out.append("<h2>没有结果的原因 <span class='en'>Why some items have no result</span></h2><pre>{}</pre>".format(e(why)))
     out.append("<p class='en'>内核测试一栏写的是“应过几条、过了几条”。对照值由公式现算，不是预存的。<br>Kernel rows show tests expected and passed. "
                "Reference values are computed from the formulas.</p></body></html>")
     return "".join(out)
@@ -193,6 +195,7 @@ class Run:
         self.out = os.path.join(self.dir, "result.jsonl")
         self.only = only
         self.wanted = [i for i in ITEMS if not only or i.split(".")[0] in only or (i.startswith("solver.") and "fem" in only)]
+        self.why = ""
         self.runs, self.t0, self.proc, self.stopped, self.over = 0, time.time(), None, False, False
         self.timer = QtCore.QTimer()
         self.timer.setInterval(500)
@@ -242,9 +245,22 @@ class Run:
         self.timer.stop()
         import shutil
 
+        if not self.stopped and any(i not in rows for i in self.wanted):
+            self.why = self._last_words()
+
         shutil.rmtree(self.dir, ignore_errors=True)
         if self.done and not self.stopped:
             self.done(rows, time.time() - self.t0)
+
+    def _last_words(self):
+        """有的项没有结果：退出码和进程最后的输出，写进报告，不然看不出为什么。"""
+        out = ["exit code {}, {}, runs {}".format(self.proc.exitCode(), self.proc.errorString(), self.runs)]
+        try:
+            with open(os.path.join(self.dir, "log%d.txt" % self.runs), encoding="utf-8", errors="replace") as f:
+                out.append(f.read()[-1500:])
+        except OSError as e:
+            out.append(str(e))
+        return "\n".join(out).strip()
 
     def stop(self):
         self.stopped = True
@@ -300,7 +316,7 @@ def show(only=None, env=None):
             now.setText(tr("正在做：", "Now: ") + tr(*ITEMS[cur][0]))
 
     def finished(rows, seconds):
-        d.rows, d.html = rows, report(rows, d.run.wanted, seconds)
+        d.rows, d.html = rows, report(rows, d.run.wanted, seconds, d.run.why)
         page.setHtml(d.html)
         ok, bad, skip = summary(rows, d.run.wanted)
         bar.setValue(bar.maximum())
