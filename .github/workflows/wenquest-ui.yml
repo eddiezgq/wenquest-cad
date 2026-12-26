@@ -9,6 +9,9 @@ on:
       hunt:
         description: 捉偶发崩溃：这个测试文件反复跑，崩了用 gdb 打出调用栈（空 = 平常的界面测试）
         default: ""
+      only:
+        description: 和 hunt 一起用：只跑这几条测试（pytest -k），用 valgrind 逐条查内存读写，慢几十倍（空 = 用 gdb 反复跑）
+        default: ""
 jobs:
   hunt:
     if: ${{ inputs.hunt }}
@@ -17,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4]
+        n: ${{ fromJSON(inputs.only && '[1]' || '[1, 2, 3, 4]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: mamba-org/setup-micromamba@v2
@@ -29,11 +32,21 @@ jobs:
         shell: bash -el {0}
         env:
           FILE: ${{ inputs.hunt }}
+          ONLY: ${{ inputs.only }}
         run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb gdb > /dev/null
           python -m pip install -q fonttools
           export WQ_FONT_DIR="$RUNNER_TEMP/fonts"; PYTHONPATH=mod/WenQuest python -c "from wenquest import fonts; print(fonts.fetch('$WQ_FONT_DIR'))"
           export LIBC_FATAL_STDERR_=1 WQ_LANG=English PYTHONPATH="$CONDA_PREFIX/lib"
+          if [ -n "$ONLY" ]; then
+            sudo apt-get install -y -qq valgrind > /dev/null
+            QT_XCB_NO_XI2=1 PYTHONMALLOC=malloc QT_ENABLE_REGEXP_JIT=0 QV4_FORCE_INTERPRETER=1 xvfb-run -a -s "-screen 0 1024x728x24" valgrind --undef-value-errors=no --num-callers=40 --error-limit=no \
+              "$CONDA_PREFIX/bin/python" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -q -s -k "$ONLY" > vg.txt 2>&1 || true
+            grep -n "Invalid \(read\|write\|free\)\|Mismatched\|ERROR SUMMARY\|passed\|FAILED" vg.txt | sort -k2 | uniq -c -f1 | head -40
+            grep -n "Invalid write" -A 95 vg.txt | cut -c1-260 | head -400
+            echo "---- Invalid read"; grep "Invalid read" -A 60 vg.txt | cut -c1-260 | head -400
+            tail -30 vg.txt; exit 0
+          fi
           bad=0
           for i in 1 2 3 4 5 6 7 8; do
             xvfb-run -a -s "-screen 0 1024x728x24" gdb -q -batch -ex "handle SIGPIPE SIG33 nostop noprint" -ex run -ex "bt 60" -ex "thread apply all bt 12" \
