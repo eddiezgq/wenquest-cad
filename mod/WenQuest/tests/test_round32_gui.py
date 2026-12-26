@@ -287,7 +287,7 @@ def test_self_check_still_runs_after_an_ai_design(fap, tmp_path):
     """先用 AI 设计、再点软件自检：自检的进程要起得来（12-26 在 Windows 上起不来，20 项全报“不过”）。"""
     from test_round31_gui import _run as self_check
 
-    _panel(2, "r32_flange_panel", 20)
+    _panel(2, "r32_flange_panel", 8)
     now = _process_state()
     for k in sorted(set(now) | set(_FIRST_STATE)):
         if now.get(k) != _FIRST_STATE.get(k) and not k.startswith("PYTEST"):
