@@ -272,6 +272,23 @@ def overlaps(page):
     return sorted({(a.Name, b.Name) for i, (a, x) in enumerate(bs) for b, y in bs[i + 1:] if a != b and _hit(x, y, -0.05)})
 
 
+def struck(page):
+    """字压在别的长度尺寸的尺寸线上：[(字, 尺寸线)]，都是名字。overlaps 只查字和字。"""
+    lines = []
+    for d in page.Views:
+        if d.TypeId != "TechDraw::DrawViewDimension" or d.Type not in ("DistanceX", "DistanceY") or not d.References2D:
+            continue
+        i = 0 if d.Type == "DistanceX" else 1
+        ps, half = [p[i] for p in _dim_points(d)], _len(d) / 2
+        at = (float(d.X), float(d.Y))
+        c = at[1] - _font(d) if i == 0 else at[0] + _font(d)          # 字中心到尺寸线：横的在线上方，竖的在线左边
+        lo, hi = min(ps + [at[i] - half]), max(ps + [at[i] + half])
+        a, b = ((lo, c), (hi, c)) if i == 0 else ((c, lo), (c, hi))
+        vx, vy = gdt._view_xy(_dim_view(d))
+        lines.append((d, ((a[0] + vx, a[1] + vy), (b[0] + vx, b[1] + vy))))
+    return sorted({(o.Name, d.Name) for o, b in text_boxes(page) for d, s in lines if o != d and _through(s, b)})
+
+
 # ---------------------------------------------------------------- 一个视图里排
 class _Place:
     """一个候选位置：代价、文字框、线段（种类, 段）、落实的动作。"""
@@ -961,6 +978,7 @@ def _once(page, views, loose):
                 continue                              # 还没排到的视图：它的字等会儿才动
             fixed.append(b)
         fixed += [_view_box(o) for o in views if o != v and o not in mates and (sect or not getattr(o, "WQSectionLetter", ""))]
+        fixed += [b for o in views if o != v and o not in mates and o.Name in lines for b in lines[o.Name]]    # 排好的视图的尺寸线：字也不压
         b_, seg = arrange_view(page, v, [b for b in fixed if b])
         bad += b_
         if sect and not _step_aside(page, v, views, [b for q in lines.values() for b in q]):

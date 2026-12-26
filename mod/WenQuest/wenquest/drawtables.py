@@ -221,6 +221,31 @@ def _extreme_dim(page, view, typ):
                                  [(view, "Vertex{}".format(i1)), (view, "Vertex{}".format(i2))])
 
 
+def _center_lines(view):
+    """顺着视线的孔各画十字中心线（GB/T 4458.1）；同轴的只按最大的画一个"""
+    from . import partdraw
+
+    if view is None:
+        return
+    n = V(view.Direction)
+    n.normalize()
+    big = {}
+    for f in drawviews._source_solid(view).Faces:
+        s = f.Surface
+        if "Cylinder" not in s.TypeId or abs(abs(V(s.Axis).dot(n)) - 1) > 1e-9:
+            continue
+        u0, u1, v0, v1 = f.ParameterRange
+        p, c, ax = f.valueAt((u0 + u1) / 2, (v0 + v1) / 2), V(s.Center), V(s.Axis)
+        if ((p - c) - ax * (p - c).dot(ax)).dot(f.normalAt((u0 + u1) / 2, (v0 + v1) / 2)) >= 0:
+            continue                                    # 凸出来的圆角、圆柱，不是孔
+        foot = c - n * c.dot(n)
+        k = tuple(round(q, 3) for q in foot)
+        if k not in big or s.Radius > big[k][1]:
+            big[k] = (c, s.Radius)
+    for c, r in big.values():
+        partdraw.center_cross(view, c, r)
+
+
 def auto_drawing(obj):
     """零件 → 一张 A3 工程图（中文界面国标、英文界面 ISO）。返回 (图纸, {视图类型: 视图}, [尺寸])。"""
     from . import newdoc
@@ -249,7 +274,7 @@ def auto_drawing(obj):
     iso.Label = tr("轴测图", "Isometric")
     doc.recompute()
     views["FrontTopRight"] = iso
-    from . import cosmetic
+    from . import arrange, cosmetic
 
     for v in views.values():  # 消隐线在后台算：等视图有了边再标尺寸
         cosmetic._geometry_ready(v, 10)
@@ -279,7 +304,10 @@ def auto_drawing(obj):
     from . import modelitems
 
     modelitems._nudge(dims)  # 新建的尺寸让图纸窗口按属性位置画（同模型项目）
+    _center_lines(top)
     drawing.autofill_title_block(page)
+    doc.recompute()
+    arrange.arrange(page)   # 尺寸新建出来都在视图中心，不排开就全叠在一起（每晚“真用一遍”12-26 抓到）
     doc.recompute()
     return page, views, dims
 
