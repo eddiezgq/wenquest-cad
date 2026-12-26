@@ -434,6 +434,7 @@ def _layout(host, monkeypatch):
     U.LOG.part("5 拼装")
     U.button("ai", "FAP_Browser")
     b = _win("FapLibraryBrowser")
+    _fits()
     if b.host is not host:
         b.host = host
     b.refresh()
@@ -463,7 +464,10 @@ def _layout(host, monkeypatch):
 def test_step5_flange_snaps_onto_the_reducer(enterprise, monkeypatch):
     import FreeCAD as App
 
+    from test_walk_ui_gui import _keep
+
     lay, red, name, comp = _layout(enterprise, monkeypatch)
+    _keep(lay, "J3-layout")                                                                    # 后面装装配体用，不用再算一遍
     U.shot("w33_5_layout")
     f, r = lay.getObject(name).Shape, lay.getObject(red).Shape
     assert f.Volume == pytest.approx(comp["params"]["volume_mm3"]["value"], rel=1e-3)          # 真实形状，不是包络
