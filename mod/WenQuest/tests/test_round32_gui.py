@@ -293,11 +293,11 @@ def test_self_check_still_runs_after_an_ai_design(fap, tmp_path):
 
     _panel(2, "r32_flange_panel", 8)
     now = _process_state()
-    for k in sorted(set(now) | set(_FIRST_STATE)):
-        if k in ("_dll_directory", "PATH", "Path"):
-            print("STATE", k, now.get(k), flush=True)
-        if now.get(k) != _FIRST_STATE.get(k) and not k.startswith("PYTEST"):
-            print("CHANGED", k, "|", _FIRST_STATE.get(k), "|", now.get(k), flush=True)
+    if SHOTS:
+        with open(os.path.join(SHOTS, "process_state.txt"), "w", encoding="utf-8") as f:
+            for k in sorted(set(now) | set(_FIRST_STATE)):
+                a, b = _FIRST_STATE.get(k), now.get(k)
+                f.write("{} {} [{}]\n  {}\n  {}\n".format("SAME" if a == b else "CHANGED", k, "{} {}".format(len(a or ""), len(b or "")), a, b))
     d, rows = self_check(only=["geometry"])
     assert len(rows) == 3 and all(r["status"] == "pass" for r in rows.values()), (rows, d.run.why)
     d.close()
