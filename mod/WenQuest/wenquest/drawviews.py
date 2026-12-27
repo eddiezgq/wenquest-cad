@@ -10,6 +10,9 @@
   或“⌀8 ↧10”（深度）。
 """
 
+import math
+import re
+
 import FreeCAD
 
 from .i18n import tr
@@ -98,6 +101,13 @@ def _axes(direction, xdir):
     return u, v, n
 
 
+def view_axes(view):
+    """图纸上的 (右, 上, 朝观察者) 对应的三维方向：剖视图常常转过角度（Rotation），算在里面。"""
+    u, v, n = _axes(view.Direction, view.XDirection)
+    a = math.radians(float(getattr(view, "Rotation", 0.0)))
+    return (u * math.cos(a) - v * math.sin(a), u * math.sin(a) + v * math.cos(a), n) if a else (u, v, n)
+
+
 def _source_shape(srcs):
     import Part
 
@@ -117,6 +127,12 @@ def _extent(shape, d):
     bb = shape.BoundBox
     corners = [V(x, y, z) for x in (bb.XMin, bb.XMax) for y in (bb.YMin, bb.YMax) for z in (bb.ZMin, bb.ZMax)]
     vs += [c.dot(d) for c in corners]
+    return min(vs), max(vs)
+
+
+def _extent_exact(face, d):
+    """圆柱面沿自己轴线的起止：只看边上的点，不看包围盒。"""
+    vs = [p.dot(d) for e in face.Edges for p in e.discretize(9)]
     return min(vs), max(vs)
 
 
@@ -341,6 +357,170 @@ def _page_xy(view):
     return x, y
 
 
+def first_angle(page):
+    """这张图用第一角画法？有投影组的看投影组，没有的看图框（国标、ISO 是第一角，ANSI / ASME 是第三角）。"""
+    kind = projection_of(page)
+    if kind in ("First angle", "Third angle"):
+        return kind == "First angle"
+    name = str(getattr(page.Template, "Template", "")).replace("\\", "/").rsplit("/", 1)[-1]
+    return not name.upper().startswith(("ANSI", "ASME", "US_"))
+
+
+SECTION_GAP = (45.0, 35.0, 25.0, 15.0)               # 两个视图轮廓之间留的空（放尺寸），图纸放不下就收小
+
+
+def place_section(page, sec):
+    """剖视图放到原视图旁边：第一角放在箭头指的那一侧，第三角放在另一侧；另一个方向和原视图对齐。"""
+    base = sec.BaseView
+    u, v, _n = view_axes(base)
+    look = V(sec.SectionNormal) * -1                  # 箭头：观察者看过去的方向
+    dx, dy = look.dot(u), look.dot(v)
+    L = math.hypot(dx, dy)
+    if L < 1e-9:
+        return False
+    k = 1.0 if first_angle(page) else -1.0
+    dx, dy = k * dx / L, k * dy / L
+    shape = _source_shape(base.Source)
+    kb, ks = _scale_of(base), float(sec.getScale()) if hasattr(sec, "getScale") else float(sec.Scale)
+
+    def half(view, scale, d):
+        """轮廓在图纸方向 d 上的半宽"""
+        a, b, _c = view_axes(view)
+        (a0, a1), (b0, b1) = _extent(shape, a), _extent(shape, b)
+        return (abs(d[0]) * (a1 - a0) + abs(d[1]) * (b1 - b0)) / 2 * scale
+    reach = half(base, kb, (dx, dy)) + half(sec, ks, (dx, dy))
+    # 对齐：剖视图的中心是留下那一半的中心，原视图的中心是整个零件的中心，沿剖切线方向差多少就补多少
+    t = V(u) * -dy + V(v) * dx
+    lo, hi = _extent(shape, t)
+    n = V(sec.SectionNormal).normalize()
+    keep = _behind(shape, V(sec.SectionOrigin), n)
+    shift = 0.0
+    if keep is not None:
+        a, b = _extent(keep, t)
+        shift = ((a + b) - (lo + hi)) / 2 * kb
+    x0, y0 = _page_xy(base)
+    W_, H = float(page.PageWidth), float(page.PageHeight)
+    hw, hh = half(sec, ks, (1, 0)), half(sec, ks, (0, 1))
+    for gap in SECTION_GAP:
+        d = reach + gap
+        x, y = x0 + dx * d - dy * shift, y0 + dy * d + dx * shift
+        if hw + 27 <= x <= W_ - 12 - hw and hh + 12 <= y <= H - 12 - hh:
+            break
+    sec.X, sec.Y = x, y
+    return True
+
+
+def _behind(shape, origin, normal):
+    """剖切面后面留下的那一部分（剖不成返回 None）。"""
+    import Part
+
+    try:
+        big = shape.BoundBox.DiagonalLength * 2 + 10
+        box = Part.makeBox(big, big, big, V(-big / 2, -big / 2, -big))
+        box.Placement = FreeCAD.Placement(origin, FreeCAD.Rotation(V(0, 0, 1), normal)).multiply(box.Placement)
+        out = shape.common(box)
+        return out if out.Vertexes else None
+    except Exception:
+        return None
+
+
+SEAMS = "WQHiddenSeams"
+_seen = {}
+
+
+def _hide_seams(sec):
+    """圆柱面的接缝不是零件上的棱。FreeCAD 剖开以后有的接缝变成了实线（孔中间多一条线）：藏起来。
+    零件、剖切位置变了，边号会变：等形体稳定下来（连着两次看到一样）重新找一遍。"""
+    key = (sec.Document.Name, sec.Name)
+    sign = (tuple(s.Shape.hashCode() for s in sec.Source if hasattr(s, "Shape")), tuple(sec.SectionNormal), tuple(sec.SectionOrigin),
+            float(sec.Rotation), float(sec.getScale()))
+    old = _seen.get(key)
+    if old != (sign, 0):
+        if old != (sign, 1):
+            _seen[key] = (sign, 0)                      # 头一次看到：下一次再动
+        return 0
+    if not sec.getVisibleEdges():
+        return 0
+    _seen[key] = (sign, 1)
+    from . import modelitems
+
+    if SEAMS not in sec.PropertiesList:
+        sec.addProperty("App::PropertyIntegerList", SEAMS, "WenQuest", tr("藏起来的接缝线", "Hidden seam lines"))
+        sec.setEditorMode(SEAMS, 2)
+    shape = _source_shape(sec.Source)
+    lines = []
+    m = None
+    n = V(sec.SectionNormal).normalize()
+    for f in shape.Faces:
+        if "Cylinder" not in f.Surface.TypeId and "Cone" not in f.Surface.TypeId:
+            continue
+        for e in f.Edges:
+            if e.isSeam(f) and e.Curve.TypeId == "Part::GeomLine" and all((p.Point - V(sec.SectionOrigin)).dot(n) < -1e-6 for p in e.Vertexes):
+                m = m or modelitems.ViewMap(sec, shape)
+                a, b = (m.to_view(p.Point) for p in (e.Vertexes[0], e.Vertexes[-1]))
+                if (a - b).Length > 1e-6:
+                    lines.append((a, b))
+    hide = []
+    for i, e in enumerate(m.edges if m else []):
+        if e.Curve.TypeId == "Part::GeomLine":
+            p, q = e.Vertexes[0].Point, e.Vertexes[-1].Point
+            if any(_on(p, a, b) and _on(q, a, b) for a, b in lines):
+                hide.append(i)
+    was = list(getattr(sec, SEAMS))
+    if hide == was:
+        return 0
+    for i in was:
+        if i not in hide:
+            sec.formatGeometricEdge(i, 1, 0.7, (0.0, 0.0, 0.0, 0.0), True)
+    for i in hide:
+        sec.formatGeometricEdge(i, 1, 0.7, (0.0, 0.0, 0.0, 0.0), False)
+    setattr(sec, SEAMS, hide)
+    return len(hide)
+
+
+def _on(p, a, b):
+    """p 在线段 ab 上"""
+    d = b - a
+    t = (p - a).dot(d) / d.dot(d)
+    return -1e-3 < t < 1 + 1e-3 and (p - a - d * t).Length < 2e-3
+
+
+def _caption(page, sec):
+    """剖视图上方写“A—A”（GB/T 4458.6）。字母改了跟着改。"""
+    c = str(sec.SectionSymbol)
+    want = ["{0}—{0}".format(c)]
+    cap = next((o for o in page.Views if o.TypeId == "TechDraw::DrawViewAnnotation" and getattr(o, "Owner", None) == sec
+                and o.Name.startswith("SectionCaption")), None)
+    if not c or (cap is not None and list(cap.Text) == want):
+        return 0
+    if cap is None:
+        cap = page.Document.addObject("TechDraw::DrawViewAnnotation", "SectionCaption")
+        cap.Label = tr("剖视图名称", "Section Name")
+        page.addView(cap)
+        cap.TextSize = 5.0
+        cap.Owner = sec
+        lo, hi = _extent(_source_shape(sec.BaseView.Source), view_axes(sec)[1])
+        cap.X, cap.Y = 0.0, (hi - lo) / 2 * float(sec.getScale()) + 8.0
+    cap.Text = want
+    return 1
+
+
+def place_sections(page):
+    """刚建好、还压在原视图正中的剖视图放到旁边；人拖过的（不在正中）不动。命令区每 3 秒看一次，标尺寸前也看。"""
+    n = 0
+    for sec in page.Views:
+        if sec.TypeId != "TechDraw::DrawViewSection" or getattr(sec, "BaseView", None) is None:
+            continue
+        x, y = _page_xy(sec.BaseView)
+        if abs(float(sec.X) - x) < 1e-6 and abs(float(sec.Y) - y) < 1e-6:
+            n += bool(place_section(page, sec))
+        n += _caption(page, sec)
+        _hide_seams(sec)
+    if n:
+        page.Document.recompute()
+    return n
+
+
 class _Observer:
     """文档重算完：剖切形体重算过的，重画对应视图的剖面线（零件改了剖面线跟着变）。
     只在放了半剖 / 断裂剖视之后才挂上，只用“文档重算完”这一个通知。"""
@@ -470,10 +650,20 @@ def _source_solid(view):
 def hole_info(view, edge_name):
     """(直径, 同径孔个数, 深度或 None=穿透)：按视图里这个圆找零件里的孔。"""
     e = view.getEdgeBySelection(edge_name)
-    r_page = e.Curve.Radius
-    scale = float(_scale_of(view))
-    r = r_page / scale
-    circles = [x for x in view.getVisibleEdges() if hasattr(x.Curve, "Radius") and x.Closed]
+    r = r_page = e.Curve.Radius                         # 视图里的边是零件尺寸，没乘比例（1:2 的图上除一次就找不到孔）
+    circles, i = [], 0                                  # 按编号取：getVisibleEdges 给的是乘过比例的
+    while True:
+        try:
+            x = view.getEdgeByIndex(i)
+        except Exception:
+            break
+        if x is None:
+            break
+        i += 1
+        if hasattr(x.Curve, "Radius") and x.Closed:
+            c0 = x.Curve.Center
+            if not any(abs(q.Curve.Radius - x.Curve.Radius) < 1e-6 and (q.Curve.Center - c0).Length < 1e-6 for q in circles):
+                circles.append(x)
     n = sum(1 for x in circles if abs(x.Curve.Radius - r_page) < 1e-6)
     shape = _source_solid(view)
     u, vv, dn = _axes(view.Direction, view.XDirection)
@@ -487,20 +677,59 @@ def hole_info(view, edge_name):
             continue
         lo, hi = _extent(f, dn)
         if deepest is None or (hi - lo) > deepest[1] - deepest[0]:
-            deepest = (lo, hi)
+            deepest = (lo, hi, V(s.Center))
     if deepest is None:
         raise ValueError(tr("零件里没找到这个孔", "no matching hole in the part"))
-    through = abs(deepest[0] - nmin) < 1e-6 and abs(deepest[1] - nmax) < 1e-6
+    c = V(deepest[2])
+    c = c - dn * c.dot(dn)
+    through = _open(shape, c + dn * deepest[1], dn, nmax) and _open(shape, c + dn * deepest[0], dn * -1, -nmin)
     return 2 * r, n, None if through else deepest[1] - deepest[0]
+
+
+def _open(shape, p, d, far):
+    """从孔口 p 沿 d 一直到零件外面都没有料"""
+    import Part
+
+    L = far - p.dot(d)
+    if L < 1e-6:
+        return True
+    return Part.makeLine(p + d * 1e-4, p + d * (L + 1.0)).common(shape).Length < 1e-4
+
+
+def hole_thread(view, d):
+    """这个直径的孔是孔向导做的螺纹底孔：返回规格（如 M5；细牙带螺距），不是返回空。"""
+    size = set()
+    for s in view.Source:
+        t = s.getLinkedObject(True) if hasattr(s, "getLinkedObject") else s
+        for f in getattr(t, "Group", []) if t.TypeId == "PartDesign::Body" else []:
+            if f.TypeId == "PartDesign::Hole" and abs(float(f.Diameter) - d) < 1e-6:
+                size.add(thread_size(f))
+    if len(size) > 1:                                   # 同一个直径既有螺纹孔又有光孔：不猜
+        FreeCAD.Console.PrintWarning(tr("孔标注：直径 {} 的孔有几种（{}），只标了直径，规格请自己核对\n",
+                                        "Hole Callout: holes of diameter {} are of several kinds ({}); only the diameter is shown, check the thread\n")
+                                     .format(_num(d), "、".join(sorted(x or tr("光孔", "plain") for x in size))))
+        return ""
+    return size.pop() if size else ""
+
+
+def thread_size(f):
+    """孔特征的螺纹规格；没攻丝的是空。粗牙只写公称直径（GB/T 197），细牙写螺距。"""
+    if not getattr(f, "Threaded", False) or str(getattr(f, "ThreadType", "None")) == "None":
+        return ""
+    t = str(f.ThreadSize)
+    t = t.split("x")[0] if "Fine" not in str(f.ThreadType) and "细" not in str(f.ThreadType) else t
+    c = str(getattr(f, "ThreadClass", ""))              # 螺纹公差带，如 6H（GB/T 197）
+    return t + "-" + c if re.match(r"^\d[A-Za-z]$", c) else t
 
 
 def _num(x):
     return ("{:.3f}".format(x)).rstrip("0").rstrip(".")
 
 
-def callout_text(d, n, depth):
-    t = ("{}× ".format(n) if n > 1 else "") + "⌀" + _num(d)
-    return t + (" THRU" if depth is None else " ↧" + _num(depth))
+def callout_text(d, n, depth, thread=""):
+    head = "{}× ".format(n) if n > 1 else ""
+    tail = " THRU" if depth is None else " ↧" + _num(depth)
+    return head + (thread + tail + " (⌀" + _num(d) + ")" if thread else "⌀" + _num(d) + tail)
 
 
 def hole_callout(view, edge_name):
@@ -514,7 +743,8 @@ def hole_callout(view, edge_name):
     dim.References2D = [(view, edge_name)]
     head = ("{}× ".format(n) if n > 1 else "")
     tail = " THRU" if depth is None else " ↧" + _num(depth)
-    dim.FormatSpec = head + "⌀%.4w" + tail
+    th = hole_thread(view, d)
+    dim.FormatSpec = head + (th + tail + " (⌀%.4w)" if th else "⌀%.4w" + tail)
     page = _page_of(view)
     page.addView(dim)
     dim.Label = tr("孔标注", "Hole Callout")

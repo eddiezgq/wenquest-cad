@@ -4,6 +4,7 @@
 """
 
 import json
+import re
 
 from .i18n import lang, tr, using
 
@@ -51,7 +52,24 @@ def lines(texts):
     texts = [t.strip().replace("⌀", "Ø") for t in texts if t and t.strip()]
     if len(texts) == 1:
         return [tr("技术要求", "Technical requirements"), texts[0]]
-    return [tr("技术要求", "Technical requirements")] + ["{}. {}".format(i, t) for i, t in enumerate(texts, 1)]
+    out = [tr("技术要求", "Technical requirements")]
+    for i, t in enumerate(texts, 1):
+        out += _wrap("{}. {}".format(i, t))
+    return out
+
+
+WRAP = 95.0         # 一行最宽（图纸 mm），再长就折行
+
+
+def _wrap(text):
+    """太长的一条折成几行。汉字在哪里都能断（不让标点落到行首），英文在空格处断。"""
+    out, line = [], ""
+    for part in re.findall(r"（?[^\u2e80-\uffff\s]+\s*|\s+|（?[\u2e80-\uffff]", text):
+        if line.strip() and width([line + part]) > WRAP and part not in "，。；：、）”":
+            out.append(line.rstrip())
+            line = ""
+        line += part
+    return out + [line.rstrip()]
 
 
 def find(page):
@@ -94,15 +112,15 @@ def _place(page, note):
         note.X, note.Y = left + GAP + w / 2, bottom + th + GAP + h / 2
 
 
-def clear_of(page, obj):
-    """刚放的注释、表压着别的字、表或视图时，换个空地方：左上角 → 右上角 → 压着的那几个上面。都不空就在全图找最近的空位；还没有就留在原处。只在第一次放时用。"""
+def clear_of(page, obj, lines=()):
+    """注释、表压着别的字、表、视图或尺寸线（lines）时，换个空地方：左上角 → 右上角 → 压着的那几个上面。都不空就在全图找最近的空位；还没有就留在原处。"""
     from . import arrange, gbsheets
 
     doc = page.Document
 
     def taken():
         """别的字、表、视图占的框"""
-        others = [b for o, b in arrange.text_boxes(page) if o != obj]
+        others = [b for o, b in arrange.text_boxes(page) if o != obj] + list(lines)
         for v in page.Views:
             for w in (v.Views if v.TypeId == "TechDraw::DrawProjGroup" else [v]):
                 if w.isDerivedFrom("TechDraw::DrawViewPart"):

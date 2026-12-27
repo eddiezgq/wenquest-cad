@@ -377,7 +377,10 @@ def ui_seat(doc):
         for k, v in pick.items():
             U.choose(k, v) if isinstance(v, str) else U.fill(k, v)
         U.choose("DepthType", THRU)
+        pump(0.6)
         U.ok()
+        f = body().Tip
+        assert not f.Threaded or str(f.ThreadClass) == "6H", f.ThreadClass       # FreeCAD 缺省是 4G
         U.pick(body().Tip)
         U.button("features", "PartDesign_PolarPattern")
         U.fill("spinOccurrences", n)
@@ -809,3 +812,273 @@ def test_step6_seat_strength_and_joint_stiffness(enterprise, monkeypatch):
     assert rows[28.55][1] < 1.02 * rows[28.55][0]                              # 两个自制件加起来不到减速器的 2 %
     with open(os.path.join(UI_DIR, "J3-fea.json"), "w", encoding="utf-8") as f:
         json.dump({**out, "stiffness": {str(k): v for k, v in rows.items()}, "sag_mm": {str(k): v for k, v in sag.items()}}, f)
+
+
+# ---------------------------------------------------------------- 第 7 步：出图
+def _dims(page, view=None):
+    return [o for o in page.Views if o.TypeId == "TechDraw::DrawViewDimension" and (view is None or o.References2D[0][0] == view)]
+
+
+def _pdf(page, name):
+    import shutil
+
+    import TechDrawGui
+
+    from test_walk_ui_gui import UI_DIR
+
+    pump(1.0)
+    f = os.path.join(UI_DIR, name + ".pdf")
+    TechDrawGui.exportPageAsPdf(page, f)
+    if os.environ.get("WQ_UI_SHOTS"):
+        shutil.copyfile(f, os.path.join(os.environ["WQ_UI_SHOTS"], name + ".pdf"))
+    return f
+
+
+def _vertical(view, x, y0):
+    """视图里 x 处的竖线中，跨过高度 y0 的那条"""
+    from test_walk_ls_gui import _edge_where
+
+    return _edge_where(view, lambda e: e.Curve.TypeId == "Part::GeomLine" and all(abs(q.Point.x - x) < 0.01 for q in e.Vertexes)
+                       and min(q.Point.y for q in e.Vertexes) < y0 < max(q.Point.y for q in e.Vertexes))
+
+
+def _type_lines(d, text):
+    """技术要求对话框最下面的“其他要求”"""
+    w = d.findChild(U.W().QPlainTextEdit)
+    w.setFocus()
+    w.setPlainText(text)
+    U.LOG.add("填数")
+    pump(0.2)
+
+
+def ui_seat_drawing(doc):
+    """安装座零件图：圆视图 + A—A 全剖 → 模型项目 → 轴线、螺纹线 → 孔标注 → 基准、位置度、粗糙度、技术要求 → 自动排尺寸。"""
+    from test_walk_ls_gui import _edge_where
+    from test_walk_ui_gui import _dlg, _props, _sheet
+
+    U.LOG.part("7 出图：安装座")
+    U.front(doc)
+    body = next(o for o in doc.Objects if o.TypeId == "PartDesign::Body")
+    _props(body, number="WQ-C5-J3-02", name="J3 安装座", material="45")
+    page = _sheet()
+    U.pick(body)
+    U.button("layout", "TechDraw_View")
+    U.push("butDownRotate")                             # 从凸圈一面看
+    U.ok()
+    v = page.Views[0]
+    pump(1.0)
+    U.pick(v)
+    U.button("layout", "TechDraw_SectionView")
+    pump(0.5)
+    U.push("pbLeft")
+    U.fill("leSymbol", "A")
+    U.ok()
+    sec = next(o for o in page.Views if o.TypeId == "TechDraw::DrawViewSection")
+    U.until(lambda: abs(float(sec.X) - float(v.X)) > 90, 20, "剖视图没有自己放到旁边")
+    U.until(lambda: list(getattr(sec, "WQHiddenSeams", [])), 20, "孔里的接缝线没有藏起来")
+    U.none()
+    for cmd in ("WQ_ModelItems", "WQ_AxisLines", "WQ_ThreadsToDrawing"):
+        U.button("annotate", cmd)
+        pump(1.0)
+    q = SEAT
+    ring = lambda n, pcd, d: _edge_where(v, lambda e: e.Closed and abs(getattr(e.Curve, "Radius", 0) - d / 2) < 1e-4
+                                         and abs(math.hypot(e.Curve.Center.x, e.Curve.Center.y) - pcd / 2) < 1e-3)
+    for g in (q["a"], q["b"]):
+        U.pick(v, ring(*g))
+        U.button("annotate", "WQ_HoleCallout")
+    size = lambda val: next(d for d in _dims(page) if abs(float(d.getRawValue()) - val) < 1e-6)
+    for val, tol in ((q["d"], "h8"), (q["collar_d"], "h11"), (q["collar_bore"], "H11"), (q["bore"], "H11"),
+                     (q["t"], "±0.1"), (q["collar_h"], "±0.1"), (q["b"][2], "H13")):     # 让位的孔、凸圈 11 级；通孔 H13（GB/T 5277 中等装配）
+        U.pick(size(val))
+        _dlg("WQ_FitTolerance", tol)
+    back, seat = _vertical(sec, 9.0, 62.0), _vertical(sec, -1.0, 52.5)          # 贴大臂的端面；贴减速器的端面
+    rim = _edge_where(sec, lambda e: e.Curve.TypeId == "Part::GeomLine" and all(abs(p.Point.y - q["d"] / 2) < 0.01 for p in e.Vertexes))
+    for sub, c in ((back, "A"), (rim, "B")):
+        U.pick(sec, sub)
+        _dlg("WQ_Datum", c)
+    U.pick(sec, back)
+    _dlg("WQ_GeomTolerance", "^平面度|^Flatness", "0.03")
+    U.pick(sec, seat)
+    _dlg("WQ_GeomTolerance", "^平行度|^Parallelism", "0.04", None, None, "A")
+    for g, tol in ((q["a"], "0.25"), (q["b"], "0.3")):    # 螺钉 M5 配减速器 Ø5.5 孔、M6 配 Ø6.6 孔：间隙一半给本件（GB/T 13319 固定紧固件）
+        U.pick(v, _edge_where(v, lambda e: e.Closed and abs(getattr(e.Curve, "Radius", 0) - g[2] / 2) < 1e-4                # 左边的一个孔
+                              and abs(math.hypot(e.Curve.Center.x, e.Curve.Center.y) - g[1] / 2) < 1e-3 and e.Curve.Center.x < -0.4 * g[1]))
+        _dlg("WQ_GeomTolerance", "^位置度|^Position", tol, True, None, "A", "B")
+    for sub in (back, seat):
+        U.pick(sec, sub)
+        _dlg("WQ_Roughness", "3.2")
+    U.none()
+    _dlg("WQ_Roughness", "6.3")
+    U.button("annotate", "WQ_TechReq")
+    d = U.dialog("WQ_TechReqDialog")
+    boxes, texts = d.findChildren(U.W().QCheckBox), d.findChildren(U.W().QLineEdit)
+    zh = CJK.search(texts[0].text())
+    for i, text in ((2, "外圆底边倒角 C1。" if zh else "Chamfer C1 at the bottom outer edge."),
+                    (3, "凸圈根部圆角 R2。" if zh else "Fillet R2 at the root of the collar."),
+                    (5, None)):                         # 调质 220～250 HBW
+        U.put(boxes[i], True)
+        if text:
+            U.put(texts[i], text)
+    U.ok(d)
+    U.button("annotate", "WQ_ArrangeDims")
+    pump(1.5)
+    return page, v, sec
+
+
+def test_step7_seat_drawing(enterprise, monkeypatch):
+    import FreeCAD as App
+
+    from wenquest import arrange
+
+    _ready(enterprise, monkeypatch)
+    doc = App.openDocument(_file("J3-seat"))
+    pump(1.0)
+    page, v, sec = ui_seat_drawing(doc)
+    q = SEAT
+    got = sorted(round(float(d.getRawValue()), 3) for d in _dims(page))
+    assert got == sorted([q["d"], q["bore"], q["collar_d"], q["collar_bore"], q["t"], q["collar_h"], q["a"][1], q["b"][1], q["a"][2], q["b"][2]]), got
+    # 直径标在剖视图上，分布圆和孔标在圆视图上
+    assert sorted(round(float(d.getRawValue())) for d in _dims(page, sec)) == [8, 10, 84, 108, 122, 156]
+    said = sorted(d.FormatSpec for d in _dims(page, v) if "THRU" in d.FormatSpec)
+    assert said == ["6× ⌀%.4wH13 THRU", "8× M5-6H THRU (⌀%.4w)"], said
+    lim = {round(float(d.getRawValue()), 3): (float(d.OverTolerance), float(d.UnderTolerance)) for d in _dims(page)}
+    want = {156: (0, -0.063), 122: (0, -0.25), 108: (0.22, 0), 84: (0.22, 0), 10: (0.1, -0.1), 8: (0.1, -0.1)}   # GB/T 1800.1-2020 表 1
+    assert all(lim[k] == pytest.approx(v, abs=1e-6) for k, v in want.items()), lim
+    assert all(d.TheoreticalExact for d in _dims(page, v) if round(float(d.getRawValue())) in (96, 140))        # 有位置度的分布圆：理论正确尺寸
+    from wenquest import drawcheck
+
+    assert drawcheck.check(page) == [], drawcheck.check(page)
+    assert float(sec.X) < float(v.X) and abs(float(sec.Y) - float(v.Y)) < 1e-6          # 第一角：箭头朝左，剖视图在左，上下对齐
+    assert any(o.TypeId == "TechDraw::DrawViewAnnotation" and list(o.Text) == ["A—A"] for o in page.Views)
+    et = page.Template.EditableTexts
+    assert et["material"] == "45  GB/T 699-2015" and et["title"] == "J3 安装座" and et.get("drawing_number") == "WQ-C5-J3-02", et
+    U.shot("w33_7_seat")
+    _pdf(page, "WQ-C5-J3-02 seat")
+    assert arrange.overlaps(page) == [] and arrange.struck(page) == [], (arrange.overlaps(page), arrange.struck(page))
+
+
+def test_step7_flange_drawing(enterprise, monkeypatch):
+    """输出法兰的图是 AI 工作台出的：材料、公差带、基准、几何公差、粗糙度都要自己带齐，不留给人补（甲14）。"""
+    from wenquest import arrange, drawcheck
+
+    _doc, p, _comp = _flange(enterprise, monkeypatch)
+    page = p.placed["page"]
+    from freecad_addon.gui import ai_design_panel as A
+
+    A._DOCK.close()
+    U.LOG.part("7 出图：输出法兰")
+    page.ViewObject.show()
+    pump(1.5)
+    U.shot("w33_7_flange")
+    _pdf(page, "WQ-C5-J3-01 output flange")
+    print("TODO", p.placed["todo"], flush=True)
+    print("MARKS", p.placed["marks"], flush=True)
+    assert drawcheck.check(page) == [], drawcheck.check(page)
+    lim = {round(float(d.getRawValue()), 3): (float(d.OverTolerance), float(d.UnderTolerance)) for d in _dims(page)}
+    for k, v in {80: (0, -0.046), 57: (0, -0.19), 18: (0.11, 0), 12: (0.1, -0.1), 3: (0.1, -0.1)}.items():      # GB/T 1800.1-2020 表 1
+        assert lim[k] == pytest.approx(v, abs=1e-6), (k, lim)
+    assert any("H13 THRU" in d.FormatSpec for d in _dims(page)) and any("M6-6H" in d.FormatSpec for d in _dims(page))
+    assert not any("没标上" in t for t in p.placed["todo"]), p.placed["todo"]
+    assert arrange.overlaps(page) == [] and arrange.struck(page) == [], (arrange.overlaps(page), arrange.struck(page))
+
+
+def ui_module_drawing():
+    """模组装配图：自定义属性 → 端视图 → 装配剖视（电机、减速器是外购件，不剖）→ 选中剖视出明细表、序号 → 外形和安装尺寸 → 技术要求。"""
+    import FreeCAD as App
+
+    from test_walk_ls_gui import _edge_where
+    from test_walk_ui_gui import _props, _sheet, _smart
+    from wenquest import modelitems
+
+    lay, seat = (App.openDocument(_file(n)) for n in ("J3-layout", "J3-seat"))
+    doc = App.openDocument(_file("J3-module"))
+    pump(1.5)
+    U.LOG.part("7 出图：模组装配图")
+    U.front(seat)
+    _props(next(o for o in seat.Objects if o.TypeId == "PartDesign::Body"), number="WQ-C5-J3-02", name="J3 安装座", material="45")
+    U.front(lay)
+    _props(lay.getObject("custom_part"), name="J3 输出法兰")          # 图号、材料、重量库里带过来
+    U.front(doc)
+    asm = next(o for o in doc.Objects if o.TypeId == "Assembly::AssemblyObject")
+    U.pick(asm)
+    U.button("assembly", "WQ_CustomProperties")
+    d = U.dialog(title="自定义属性|Custom Prop")
+    f = U.form(d)
+    U.put(f[0], "WQ-C5-J3-00")
+    U.put(f[1], "J3 关节模组")
+    U.ok(d)
+    page = _sheet()
+    U.pick(asm)
+    U.button("layout", "TechDraw_View")
+    U.push("butDownRotate")
+    U.choose("cmbScaleType", "Custom|自定义")
+    U.fill("sbScaleDen", 2)
+    U.ok()
+    v = page.Views[0]
+    pump(1.5)
+    U.pick(v)
+    U.button("layout", "WQ_AsmSection")
+    d = U.dialog("WQ_AsmSectionDialog")
+    lw = d.findChild(U.W().QListWidget)
+    print("LIST", [lw.item(i).text() for i in range(lw.count())], flush=True)
+    for i in range(lw.count()):
+        if lw.item(i).text() in ("motor", "reducer"):
+            lw.item(i).setCheckState(U.core().Qt.Checked)
+            U.LOG.add("选择")
+    U.ok(d)
+    pump(2.0)
+    sec = next(o for o in page.Views if o.Name.startswith("AssemblySectionView"))
+    U.pick(sec)
+    U.button("annotate", "WQ_BOM")
+    pump(1.5)
+    U.none()
+    U.button("annotate", "WQ_AxisLines")
+    U.pick(v, _edge_where(v, lambda e: e.Closed and abs(getattr(e.Curve, "Radius", 0) - 3.3) < 1e-4))
+    U.button("annotate", "WQ_HoleCallout")
+    # 外形尺寸：总长、最大外径
+    pts = modelitems.ViewMap(sec, sec.Source[0].Shape).vx
+    pick = lambda key: "Vertex%d" % min(range(len(pts)), key=lambda i: key(pts[i]))
+    y0, y1 = min(p.y for p in pts), max(p.y for p in pts)
+    _smart(page, sec, (pick(lambda p: (round(p.y, 3), -p.x)), pick(lambda p: (-round(p.y, 3), -p.x))), 60, 0, y1 - y0)
+    rim = _edge_where(v, lambda e: e.Closed and abs(getattr(e.Curve, "Radius", 0) - SEAT["d"] / 2) < 1e-4)
+    _smart(page, v, (rim,), 60, 20, SEAT["d"])
+    U.none()
+    U.button("annotate", "WQ_TechReq")
+    d = U.dialog("WQ_TechReqDialog")
+    boxes = d.findChildren(U.W().QCheckBox)
+    zh = CJK.search(d.findChildren(U.W().QLineEdit)[0].text())
+    for i, b in enumerate(boxes):
+        U.put(b, i == 14)                                   # 装配后转动灵活，无卡滞
+    _type_lines(d, "\n".join(("找正：安装座外圆对减速器输出法兰的径向圆跳动不大于 0.05，再拧紧螺钉。",
+                              "安装座与减速器用 8 个 M5 螺钉（GB/T 70.1）连接，长度按减速器外壳法兰厚度定，未列入明细表。") if zh else
+                             ("Centre the seat on the reducer output flange: runout of its rim 0.05 max before tightening.",
+                              "Seat to reducer: 8 screws M5 (ISO 4762), length to suit the reducer housing flange, not in the parts list.")))
+    U.ok(d)
+    U.button("annotate", "WQ_ArrangeDims")
+    pump(1.5)
+    return page, asm, v, sec
+
+
+def test_step7_module_drawing(enterprise, monkeypatch):
+    pytest.importorskip("FastenersCmd")
+    from wenquest import arrange, bom, i18n
+
+    if not os.path.isfile(_file("J3-module")):
+        test_step5_assembly(enterprise, monkeypatch)
+        close_all()
+    page, asm, v, sec = ui_module_drawing()
+    with i18n.using("zh"):
+        rows = bom.rows_of(asm, bom.saved_order(page))
+    for r in rows:
+        print("ROW", {k: r[k] for k in ("no", "code", "name", "qty", "material", "unit", "total", "note")}, flush=True)
+    U.shot("w33_7_module_sheet")
+    _pdf(page, "WQ-C5-J3-00 joint module")
+    got = {r["code"]: (r["name"], r["qty"], bool(r["material"]), bool(r["unit"])) for r in rows}
+    assert got == {"SGM7J-02A": ("伺服电机", 1, False, True), "CSF-25-100-2UH": ("减速器", 1, False, True),
+                   "WQ-C5-J3-01": ("J3 输出法兰", 1, True, True), "WQ-C5-J3-02": ("J3 安装座", 1, True, True),
+                   "GB/T 70.1-2008": ("内六角圆柱头螺钉 M8×12", 8, False, False)}, got
+    bs = [o for o in page.Views if o.TypeId == "TechDraw::DrawViewBalloon"]
+    assert len(bs) == 5 and all(b.SourceView == sec for b in bs)
+    assert sorted(round(float(d.getRawValue()), 2) for d in _dims(page)) == [6.6, 127.5, 156.0]
+    assert any(d.FormatSpec.startswith("6× ") for d in _dims(page))
+    assert arrange.overlaps(page) == [] and arrange.struck(page) == [], (arrange.overlaps(page), arrange.struck(page))

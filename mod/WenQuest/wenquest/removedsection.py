@@ -86,7 +86,7 @@ def _frame(view):
     """视图的 u、v、n 和零件在 u、v 上的范围。"""
     from . import drawviews
 
-    u, v, n = drawviews._axes(view.Direction, view.XDirection)
+    u, v, n = drawviews.view_axes(view)
     shape = drawviews._source_shape(view.Source)
     return u, v, n, shape, _span(shape, u), _span(shape, v)
 

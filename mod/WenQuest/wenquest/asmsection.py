@@ -323,6 +323,20 @@ def assembly_in(view):
     return bom.assembly_of(view.Document)
 
 
+def _keep_inside(page, view, cut, up):
+    """剖视图连同标题顶到图框外（压上边的对中符号）：两个视图一起往下挪，下面的留在图框里。"""
+    from . import removedsection as rs
+
+    over = float(cut.Y) + up - (float(page.PageHeight) - 15.0)
+    low = min((b[2] for b in rs._view_boxes(page, None)), default=0.0) - 20.0
+    d = min(over, low)
+    if d <= 0:
+        return
+    base = next((o for o in view.InList if o.TypeId == "TechDraw::DrawProjGroup"), view)
+    base.Y = float(base.Y) - d
+    cut.Y = float(cut.Y) - d
+
+
 def add_asm_section(view, how="across", at=None, uncut=None, xy=None):
     """给装配视图加一张全剖视。uncut：不剖的实例名，缺省按规则。返回剖视图。"""
     from . import bom, cosmetic, drawviews, removedsection as rs
@@ -373,6 +387,7 @@ def add_asm_section(view, how="across", at=None, uncut=None, xy=None):
     cap.TextSize = 5.0
     cap.Owner = cut
     cap.X, cap.Y = 0.0, h / 2 + 8.0
+    _keep_inside(page, view, cut, h / 2 + 14.0)
     if how == "across":                               # 原视图两端的剖切符号，箭头朝看的方向（往上）
         _u, vb, _n = drawviews._axes(view.Direction, view.XDirection)
         lo, hi = _depth(asm.Shape, _u)

@@ -14,6 +14,7 @@ from .i18n import tr
 BOTH, CODE, DEVIATION = "both", "code", "deviation"
 TYPES = ("Diameter", "DistanceX", "DistanceY", "Distance")
 _CODE_TAIL = re.compile(r"\s*(?<![%\w.])?[A-Za-z]{1,2}\d{1,2}$")
+_CODE_HEAD = re.compile(r"^[A-Za-z]{1,2}\d{1,2}(?=\s)")
 _VALUE = re.compile(r"%[-+ 0#]*\d*(?:\.\d+)?[a-zA-Z]")
 
 
@@ -28,8 +29,38 @@ def base_format(spec):
         pass
     if m is None:
         return spec
-    tail = _CODE_TAIL.sub("", spec[m.end():])
+    tail = _CODE_HEAD.sub("", _CODE_TAIL.sub("", spec[m.end():]))
     return spec[:m.end()] + tail
+
+
+def _end(spec):
+    """数值写到哪为止"""
+    m = None
+    for m in _VALUE.finditer(spec):
+        pass
+    return len(spec) if m is None else m.end()
+
+
+def with_code(spec, code):
+    """公差带代号紧跟在数值后面：孔标注是“6× ⌀6.6H13 THRU”，不是“THRUH13”"""
+    m = None
+    for m in _VALUE.finditer(spec):
+        pass
+    return spec + code if m is None else spec[:m.end()] + code + spec[m.end():]
+
+
+def deviations(text):
+    """手填的偏差："±0.1"、"+0.2/0"、"0/-0.05" → (上, 下) mm；不是这种写法返回 None。"""
+    t = text.replace(" ", "").replace("−", "-").replace("＋", "+")
+    m = re.match(r"^(?:±|\+/-|\+-)(\d+(?:\.\d+)?)$", t)
+    if m:
+        v = float(m.group(1))
+        return (v, -v) if v > 0 else None
+    m = re.match(r"^([+-]?\d+(?:\.\d+)?)/([+-]?\d+(?:\.\d+)?)$", t)
+    if m:
+        a, b = float(m.group(1)), float(m.group(2))
+        return (a, b) if a > b else None
+    return None
 
 
 def _text_len(dim):
@@ -40,6 +71,8 @@ def _text_len(dim):
         return 0.0
     main = _VALUE.sub("{:g}".format(round(abs(float(dim.getRawValue())), 2)), dim.FormatSpec)
     tol = 0
+    if dim.EqualTolerance and dim.OverTolerance:          # “ ± 0.1”和正文一样大
+        return fs * 0.53 * (len(main) + 3 + len("{:g}".format(round(abs(float(dim.OverTolerance)), 4))))
     if dim.OverTolerance or dim.UnderTolerance:
         tol = max(len("(+{:g})".format(round(abs(float(t)), 4))) for t in (dim.OverTolerance, dim.UnderTolerance))
     return fs * (0.53 * len(main) + 0.25 * tol)
@@ -70,12 +103,28 @@ def _keep_clear(dim, grown):
 def apply(dim, code, mode=BOTH):
     """给尺寸加公差带。返回 (上偏差, 下偏差) mm；标准没有这个代号就报错，不猜。"""
     size = abs(float(dim.getRawValue()))
+    dev = deviations(code)
+    if dev is not None:
+        before = _text_len(dim)
+        dim.FormatSpec = base_format(dim.FormatSpec)
+        dim.EqualTolerance = dev[0] == -dev[1]
+        dim.OverTolerance = dev[0]
+        if dim.EqualTolerance:
+            dim.FormatSpecOverTolerance = "%.6w"             # ± 是 FreeCAD 自己加的
+        else:
+            dim.UnderTolerance = dev[1]
+            dim.FormatSpecOverTolerance, dim.FormatSpecUnderTolerance = _tol_fmt(dev[0]), _tol_fmt(dev[1])
+        _keep_clear(dim, _text_len(dim) - before)
+        dim.Document.recompute()
+        return dev
     lim = fits.limits(round(size, 6), code)
     if lim is None:
         raise ValueError(tr("公称尺寸 {:g} 没有公差带 {}", "No tolerance class {1} for size {0:g}").format(size, code))
     up, low = lim[0] / 1000.0, lim[1] / 1000.0
+    if mode == BOTH and base_format(dim.FormatSpec) != dim.FormatSpec[:_end(dim.FormatSpec)]:
+        mode = CODE                                       # 孔标注后面还有 THRU、深度：偏差会排到最后去，只写代号
     before = _text_len(dim)
-    dim.FormatSpec = base_format(dim.FormatSpec) + (code if mode != DEVIATION else "")
+    dim.FormatSpec = with_code(base_format(dim.FormatSpec), code) if mode != DEVIATION else base_format(dim.FormatSpec)
     dim.EqualTolerance = False
     if mode == CODE:
         dim.OverTolerance = dim.UnderTolerance = 0.0
@@ -113,6 +162,9 @@ def guess_hole(dim):
 
 
 def _text(size, code):
+    dev = deviations(code)
+    if dev is not None:
+        return "  ".join("0" if v == 0 else "{:+g}".format(v) for v in dev)
     lim = fits.limits(size, code)
     if lim is None:
         return ""
@@ -144,7 +196,8 @@ class FitDialog:
         self.code = QtWidgets.QComboBox()
         self.code.setEditable(True)
         self.code.setMaxVisibleItems(20)
-        form.addRow(tr("公差带代号", "Tolerance class"), self.code)
+        self.code.setToolTip(tr("公差带代号（H7），或直接写偏差：±0.1、+0.2/0", "A class such as H7, or limits: ±0.1, +0.2/0"))
+        form.addRow(tr("公差带代号或偏差", "Class or limits"), self.code)
         self.preview = QtWidgets.QLabel()
         form.addRow(tr("上、下偏差（mm）", "Limits (mm)"), self.preview)
         self.mode = QtWidgets.QComboBox()

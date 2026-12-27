@@ -281,6 +281,7 @@ DRAWING_ANNOTATE = [
     "WQ_Datum",
     "WQ_Roughness",
     "WQ_ArrangeDims",
+    "WQ_DrawCheck",
     "|",
     "WQ_TechReq",
     "TechDraw_Annotation",

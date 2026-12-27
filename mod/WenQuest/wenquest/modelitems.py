@@ -17,6 +17,8 @@
 两者之间只差一个比例和平移：用整个零件的顶点投影包围盒对上视图顶点的包围盒求出来。
 """
 
+import math
+
 import FreeCAD
 
 V = FreeCAD.Vector
@@ -34,6 +36,7 @@ class Item:
         self.normal = normal  # 草图法向（草图尺寸）或拉伸方向（深度）
         self.source = source
         self.radius = radius
+        self.round = False
         self.loose = None  # 0 / 1：p1 / p2 是草图原点、坐标轴或垂足，图上不一定有这个顶点
 
     def __repr__(self):
@@ -126,7 +129,48 @@ def feature_items(body):
         except Exception:
             continue
         L = float(f.Length)
-        out.append(Item("len", a, a + n * L, value=L, normal=n, source="{}.Length".format(f.Label)))
+        it = Item("len", a, a + n * L, value=L, normal=n, source="{}.Length".format(f.Label))
+        it.round = all("Circle" in e.Curve.TypeId for e in prof.Shape.Edges)   # 圆没有角点：两头平面上随便哪个点都能量
+        out.append(it)
+    return out
+
+
+def circle_patterns(body):
+    """圆周阵列的孔：[(Item "pcd", 草图名)]。中心从阵列轴（草图法向轴、原点轴）来，直径 = 2 × 草图里那个点（圆心）到轴的距离。"""
+    out = []
+    for f in body.Group:
+        if f.TypeId != "PartDesign::PolarPattern" or not f.Originals or not f.Axis or f.Axis[0] is None:
+            continue
+        sk = _profile(f.Originals[0]) if f.Originals[0].TypeId in ("PartDesign::Hole", "PartDesign::Pocket", "PartDesign::Pad") else None
+        ref, sub = f.Axis[0], (list(f.Axis[1]) or [""])[0]
+        if sk is None or sk.TypeId != "Sketcher::SketchObject":
+            continue
+        if ref.TypeId == "Sketcher::SketchObject" and sub in ("N_Axis", ""):
+            d = V(0, 0, 1)
+        elif ref.TypeId == "App::Line":                 # 原点的 Z 轴等：沿自己的 X 方向（FreeCAD 1.1 沿 Z，按名字认）
+            d = None
+        else:
+            continue
+        pl = ref.getGlobalPlacement()
+        base = pl.multVec(V())
+        axis = pl.Rotation.multVec(d) if d else V(*[1.0 if q in ref.Name[:2] else 0.0 for q in "XYZ"])
+        if axis.Length < 0.5:
+            continue
+        spl = sk.getGlobalPlacement()
+        pts = [spl.multVec(V(g.X, g.Y, 0)) if g.TypeId == "Part::GeomPoint" else spl.multVec(g.Center)
+               for i, g in enumerate(sk.Geometry) if g.TypeId in ("Part::GeomPoint", "Part::GeomCircle") and not sk.getConstruction(i)]
+        if len(pts) != 1:
+            continue
+        w = pts[0] - base
+        c = base + axis * w.dot(axis)
+        r = (pts[0] - c).Length
+        if r < 1e-6:
+            continue
+        it = Item("pcd", c, value=2 * r, normal=axis, source="{}.⌀{:g}".format(f.Label, round(2 * r, 4)), radius=r)
+        n, whole = int(f.Occurrences), abs(float(f.Angle) - 360.0) < 1e-6
+        step = float(f.Angle) / (n if whole else max(1, n - 1)) * (-1 if f.Reversed else 1)
+        it.centers = [c + FreeCAD.Rotation(axis, step * i).multVec(pts[0] - c) for i in range(n)]
+        out.append((it, sk.Name))
     return out
 
 
@@ -205,13 +249,17 @@ def revolve_items(body):
 def part_items(body):
     items = []
     revolved = {_profile(f).Name for f in body.Group if f.TypeId in REV_TYPES and _profile(f) is not None}
+    rings = circle_patterns(body)
     for o in body.Group:
         if o.TypeId == "Sketcher::SketchObject":
             found = sketch_items(o)
+            for it, name in rings:                      # 分布圆直径代替“到圆心多远”
+                if name == o.Name:
+                    found = [i for i in found if not (i.kind in ("d", "dx", "dy") and i.loose is not None and abs(i.value - it.radius) < 1e-6)]
             if o.Name in revolved:  # 轮廓里的长度、半径由 revolve_items 按直径和段长给；圆弧半径照旧
                 found = [i for i in found if i.kind in ("r", "dia")]
             items += found
-    items += feature_items(body)
+    items += [it for it, _name in rings] + feature_items(body)
     items = [i for i in items if i.value is None or abs(i.value) > 1e-6]
     return items + revolve_items(body)
 
@@ -227,7 +275,8 @@ class ViewMap:
             bb = shape.optimalBoundingBox()
         except Exception:
             bb = shape.BoundBox
-        c = view.projectPoint(bb.Center)
+        self.turn = math.radians(float(getattr(view, "Rotation", 0.0)))
+        c = self._proj(bb.Center)
         self.s = 1.0
         self.k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
         self.cx, self.cy = -c.x, -c.y
@@ -246,16 +295,27 @@ class ViewMap:
             self.bbox = (min(xs), min(ys), max(xs), max(ys))
             self._fit_offset(shape)
 
+    def _proj(self, p):
+        """投影坐标；视图转过角度的（剖视图常见），图上的坐标是转过以后的"""
+        q = self.view.projectPoint(p)
+        if not self.turn:
+            return q
+        c, s = math.cos(self.turn), math.sin(self.turn)
+        return V(q.x * c - q.y * s, q.x * s + q.y * c, 0)
+
     def _fit_offset(self, shape):
         """TechDraw 把几何移到自己算的中心，和包围盒中心差一点点（曲面零件）。用零件顶点的投影去对视图顶点，
         取对上最多的那个平移，替换按包围盒算的平移。"""
-        proj = [self.view.projectPoint(v.Point) for v in shape.Vertexes][:200]
+        proj = [self._proj(v.Point) for v in shape.Vertexes][:200]
         if not proj:
             return
         tol = 1e-4
         best, best_n = None, 0
+        section = self.view.isDerivedFrom("TechDraw::DrawViewSection")
         for vv in self.vx:
             tx, ty = vv.x - proj[0].x, vv.y - proj[0].y
+            if section and abs(tx - self.cx) + abs(ty - self.cy) > 0.05:
+                continue                                # 剖视图切掉了一半的点，离得远的平移也能凑上不少：只信包围盒附近的
             n = 0
             for q in proj:
                 x, y = q.x + tx, q.y + ty
@@ -265,6 +325,14 @@ class ViewMap:
                 best, best_n = (tx, ty), n
         if best is not None and best_n >= max(2, len(proj) // 2):
             self.cx, self.cy = best
+        elif section:
+            # 剖视图里圆的接缝点大多切掉了，对不上：横、竖各看两头——总宽一样、只差一点点平移的，按两头对齐
+            for a in "xy":
+                c = "c" + a
+                have, want = [getattr(p, a) for p in self.vx], [getattr(q, a) + getattr(self, c) for q in proj]
+                d0, d1 = min(have) - min(want), max(have) - max(want)
+                if abs(d0 - d1) < 1e-5 and abs(d0) < 0.05:
+                    setattr(self, c, getattr(self, c) + d0)
         self.ok = bool(self.vx)
 
     def _read(self):
@@ -285,7 +353,7 @@ class ViewMap:
             i += 1
 
     def to_view(self, p):
-        q = self.view.projectPoint(p)
+        q = self._proj(p)
         return V(self.s * q.x + self.cx, self.s * q.y + self.cy, 0)
 
     def vertex(self, p):
@@ -400,6 +468,8 @@ def candidate_views(item, views):
     if item.kind in ("rdia", "rlen"):
         side = [v for v in views if _perpendicular(V(v.Direction), V(item.axis))]
         return side + ([v for v in views if _parallel(V(v.Direction), V(item.axis))] if item.kind == "rdia" else [])
+    if item.kind == "pcd":
+        return [v for v in views if _parallel(v.Direction, item.normal) and not v.isDerivedFrom("TechDraw::DrawViewSection")]
     if item.kind == "len":
         return [v for v in views if _perpendicular(v.Direction, item.normal)]
     first = [v for v in views if _parallel(v.Direction, item.normal)]
@@ -408,6 +478,49 @@ def candidate_views(item, views):
         return first
     seg = item.p2 - item.p1
     return first + [v for v in rest if seg.Length > 1e-9 and _perpendicular(v.Direction, seg)]
+
+
+def _on_section(it, views, axes):
+    """盘、套类零件的直径标在非圆的剖视图上，不在圆视图里交叉（同轴的圆多了看不清）：换成回转体的写法。"""
+    if it.kind != "dia" or it.radius is None:
+        return None
+    ax = next((a for a in axes if a.outer and a.same(it.p1, V(it.normal))), None)
+    if ax is None or len(ax.radii()) < 2:
+        return None
+    side = [v for v in views if v.isDerivedFrom("TechDraw::DrawViewSection") and _perpendicular(V(v.Direction), V(it.normal))]
+    return (RevItem("rdia", V(ax.p), V(ax.d), ax.t0, ax.t1, it.value, it.source, it.radius), side) if side else None
+
+
+def _pitch_circles(views, items):
+    """圆周阵列的分布圆和过圆心的短中心线。先画线、后标尺寸：后面加线，前面的边号不变。返回 {项目: 视图}。"""
+    from . import axislines, cosmetic, partdraw
+
+    todo = {}
+    for it in items:
+        v = next(iter(candidate_views(it, views)), None)
+        if v is not None and it.source not in list(getattr(v, partdraw.PCD_TAGS, [])):
+            todo.setdefault(v.Name, (v, []))[1].append(it)
+    for v, its in todo.values():
+        had = [t for t in (axislines.TAGS, cosmetic.TAGS) if list(getattr(v, t, []))]
+        for t in had:                                   # 已有的轴线、螺纹线拿掉，画完分布圆再画回来
+            for q in getattr(v, t):
+                try:
+                    v.removeCosmeticEdge(q)
+                except Exception:
+                    pass
+            setattr(v, t, [])
+        partdraw.pitch_circles_of(v, its)
+        v.Document.recompute()
+        if axislines.TAGS in had:
+            axislines.annotate_view(v)
+        if cosmetic.TAGS in had:
+            cosmetic.annotate_page(_page_of(v))
+
+
+def _page_of(view):
+    from . import drawviews
+
+    return drawviews._page_of(view)
 
 
 def insert_model_items(page, body=None):
@@ -421,7 +534,12 @@ def insert_model_items(page, body=None):
         body = src if src.TypeId == "PartDesign::Body" else None
     if body is None:
         return [], []
+    from . import axislines, drawviews
+
+    drawviews.place_sections(page)
     shape = body.Shape
+    todo, axes = part_items(body), axislines.axes_of(shape)
+    _pitch_circles(views, [it for it in todo if it.kind == "pcd"])
     maps = {v.Name: ViewMap(v, shape) for v in views}
     placed, missed, seen = [], [], set()
     for o in page.Views:  # 已经在图上的尺寸不再放（再点一次“模型项目”不重复）
@@ -443,12 +561,21 @@ def insert_model_items(page, body=None):
             except Exception:
                 pass
     stack = {(v.Name, t): 0 for v in views for t in ("x", "y")}  # 每个视图横、竖各排了几道尺寸（往外排）
-    for it in part_items(body):
+    for it in todo:
         done = False
-        for v in candidate_views(it, views):
+        rev = _on_section(it, views, axes)
+        for v in (rev[1] if rev else []) + candidate_views(it, views):
             m = maps[v.Name]
             if not m.ok:
                 continue
+            if rev and v in rev[1]:
+                got = _place_rev(doc, page, v, m, rev[0], seen, stack)
+                if got is None:
+                    continue
+                if got is not True:
+                    placed.append(got)
+                done = True
+                break
             if it.kind in ("rdia", "rlen") and _perpendicular(V(v.Direction), V(it.axis)):
                 got = _place_rev(doc, page, v, m, it, seen, stack)
                 if got is None:
@@ -457,7 +584,7 @@ def insert_model_items(page, body=None):
                     placed.append(got)
                 done = True
                 break
-            if it.kind in ("r", "dia", "rdia"):
+            if it.kind in ("r", "dia", "rdia", "pcd"):
                 ei = m.circle(it.at(it.t0) if it.kind == "rdia" else it.p1, it.radius)
                 if ei is None:
                     continue
@@ -472,6 +599,15 @@ def insert_model_items(page, body=None):
             else:
                 i1, a = m.vertex(it.p1)
                 i2, b = m.vertex(it.p2)
+                if it.kind == "len" and it.round and None in (i1, i2):
+                    q1, q2 = m.to_view(it.p1), m.to_view(it.p2)
+                    flat = "x" if abs(q1.y - q2.y) < 1e-6 else "y" if abs(q1.x - q2.x) < 1e-6 else ""
+                    if not flat:
+                        continue
+                    (i1, a), (i2, b) = m.level(it.p1, flat), m.level(it.p2, flat)
+                    if i1 is not None and i2 is not None:
+                        a, b = V(a), V(b)
+                        setattr(a, "y" if flat == "x" else "x", getattr(b, "y" if flat == "x" else "x"))
                 if (i1 is None) != (i2 is None) and it.loose == (0 if i1 is None else 1):
                     q1, q2 = m.to_view(it.p1), m.to_view(it.p2)
                     flat = "x" if it.kind == "dx" or abs(q1.y - q2.y) < 1e-6 else "y" if it.kind == "dy" or abs(q1.x - q2.x) < 1e-6 else ""

@@ -211,7 +211,9 @@ def title_values(page):
         out["designer"] = cp["DrawnBy"]
     mat, rho = material_of(src)
     if mat:
-        out["material"] = mat
+        from . import gbmaterials
+
+        out["material"] = gbmaterials.with_standard(mat)      # 牌号后面写标准号：45  GB/T 699-2015
         try:
             vol = src.Shape.Volume  # mm³
         except Exception:

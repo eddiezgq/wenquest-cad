@@ -22,6 +22,7 @@ HALF = 3.4          # 尺寸文字半高（字高 5）
 LEVEL = 10.0        # 尺寸线一层一层往外的距离
 FIRST = 10.0        # 第一层离轮廓
 PAD = 0.8           # 文字框之间至少留的空
+V = FreeCAD.Vector
 BIG = 1e5
 
 
@@ -272,6 +273,21 @@ def overlaps(page):
     return sorted({(a.Name, b.Name) for i, (a, x) in enumerate(bs) for b, y in bs[i + 1:] if a != b and _hit(x, y, -0.05)})
 
 
+def _line_at(dim):
+    """尺寸线在哪（视图坐标）：竖的给 X，横的给 Y"""
+    return float(dim.X) + _font(dim) if dim.Type == "DistanceY" else float(dim.Y) - _font(dim)
+
+
+def _on_axis(o, dim):
+    """基准三角本来就立在这个直径的尺寸界线上（指的是它的轴线），不算压字"""
+    if "WQGeomTol" not in o.PropertiesList:
+        return False
+    t = json.loads(o.WQGeomTol)
+    if t["data"][0] != "datum" or getattr(o, "Owner", None) != _dim_view(dim) or not _is_dia(dim):
+        return False
+    return t["edge"] in _subs(dim) or abs((float(o.X) if dim.Type == "DistanceY" else float(o.Y)) - _line_at(dim)) < 0.5
+
+
 def struck(page):
     """字压在别的长度尺寸的尺寸线上：[(字, 尺寸线)]，都是名字。overlaps 只查字和字。"""
     lines = []
@@ -286,7 +302,7 @@ def struck(page):
         a, b = ((lo, c), (hi, c)) if i == 0 else ((c, lo), (c, hi))
         vx, vy = gdt._view_xy(_dim_view(d))
         lines.append((d, ((a[0] + vx, a[1] + vy), (b[0] + vx, b[1] + vy))))
-    return sorted({(o.Name, d.Name) for o, b in text_boxes(page) for d, s in lines if o != d and _through(s, b)})
+    return sorted({(o.Name, d.Name) for o, b in text_boxes(page) for d, s in lines if o != d and _through(s, b) and not _on_axis(o, d)})
 
 
 # ---------------------------------------------------------------- 一个视图里排
@@ -331,6 +347,8 @@ class _Sheet:
                     c[0], c[1] = min(c[0], y), max(c[1], y)
         xs = [p[0] for _i, _e, ps in self.lines for p in ps]
         ys = [p[1] for _i, _e, ps in self.lines for p in ps]
+        b = _view_box(view)
+        self.end = (b[2] - b[0]) / 2 if b else 1e9       # 零件最外两个端面离视图中心多远（轴线还要伸出去一点）
         self.box = (min(xs), min(ys), max(xs), max(ys)) if xs else (0, 0, 0, 0)
 
     def clear(self):
@@ -419,6 +437,18 @@ class _Sheet:
         return low
 
 
+def _thin(sh):
+    """剖视图是薄盘（轴向不到径向的一半）：返回轴的方向 "x" / "y"，不是返回空。"""
+    w, h = sh.box[2] - sh.box[0], sh.box[3] - sh.box[1]
+    return "x" if w < h / 2 else "y" if h < w / 2 else ""
+
+
+def _span(dim):
+    p = _dim_points(dim)
+    a = 1 if dim.Type == "DistanceY" else 0
+    return max(q[a] for q in p) - min(q[a] for q in p)
+
+
 def _set(o, x, y):
     def do():
         o.X, o.Y = x, y
@@ -503,10 +533,16 @@ def _targets(sh, sub):
 
     if (b - a).Length < 1e-9:                        # 整圆：只有正上方那一点
         p, _d = at_(0.5)
-        return [(0.0, 0.5, p, 1, [0.0])]
+        out = [(0.0, 0.5, p, 1, [0.0])]
+        for t, f, edge in ((0.25, 1, sh.box[2]), (0.75, -1, sh.box[0])):     # 从左右两边水平引到零件外面再拐：不用穿过整个零件
+            q, _d = at_(t)
+            far = (edge - q[0]) * f
+            if 0.0 <= far < 0.4 * (sh.box[2] - sh.box[0]):
+                out += [(4.0 + 0.3 * far, t, q, up, [f * (far + m) for m in (3.0, 8.0, 14.0)]) for up in (1, -1)]
+        return out
     if _straight(e) and abs(a.x - b.x) < 1e-6:
         for f in (1, -1):                           # 空的一边：这一侧 1.6 mm 处没有材料的那几段
-            c = sh.cols.get(int(math.floor(a.x * sh.k + f * 1.6)))
+            c = None if abs(a.x * sh.k - f * sh.end) < 0.05 else sh.cols.get(int(math.floor(a.x * sh.k + f * 1.6)))    # 最外的端面，外面只有轴线
             free = []
             for n in range(101):
                 p, _d = at_(n / 100.0)
@@ -514,9 +550,15 @@ def _targets(sh, sub):
                     free.append((n / 100.0, p))
             for up in (1, -1):
                 part = [q for q in free if (q[1][1] >= 0) == (up > 0)]
-                if part and (c is not None or sh.box[0] + 1 > a.x * sh.k or a.x * sh.k > sh.box[2] - 1):
+                if part and (c is not None or abs(a.x * sh.k - f * sh.end) < 0.05 or sh.box[0] + 1 > a.x * sh.k or a.x * sh.k > sh.box[2] - 1):
                     t, p = part[len(part) // 2]
-                    out.append((0.0 if up > 0 else 4.0, t, p, up, [2.6 * f, 3.5 * f, 5.0 * f, 7.0 * f]))
+                    out.append((0.0 if up > 0 else 4.0, t, p, up, [q * f for q in (2.6, 3.5, 5.0, 7.0, 13.0, 25.0, 31.0)]))
+        if not out:                                 # 藏在里面的端面（沉孔底、止口底）：水平引到零件外面再拐
+            for n, t in enumerate((0.5, 0.3, 0.7)):
+                p, _d = at_(t)
+                for f, edge in ((1, sh.box[2]), (-1, sh.box[0])):
+                    far = (edge - p[0]) * f
+                    out += [(4.0 + 0.6 * far + n, t, p, up, [f * (far + m) for m in (3.0, 7.0, 12.0)]) for up in (1, -1)]
         return out
     for n, t in enumerate((0.5, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9)):
         p, d = at_(t)
@@ -685,14 +727,15 @@ def _row_places(sh, row, a):
             else:
                 line = sh.box[2] + d if side == 0 else sh.box[0] - d
             # 字挤不下两条界线之间的，挪到旁边：先都居中，再把挤的往外挪
-            for out_ in (0, 1, -1):
+            for out_ in (0, 1, -1, 2) if len(row) > 1 else (0, 1, -1):    # 2：两头的字各往外挪（8±0.1、10±0.1 挨着时）
                 boxes, segs, acts = [], [], []
-                for dim, c0, c1 in row:
+                for j_, (dim, c0, c1) in enumerate(row):
                     off, h = _font(dim), _len(dim) / 2
                     c = (c0 + c1) / 2
                     seg0, seg1 = c0, c1
-                    if out_ and 2 * h > c1 - c0:
-                        c = c1 + h + 1.5 if out_ > 0 else c0 - h - 1.5
+                    way = out_ if out_ != 2 else -1 if j_ == 0 else 1 if j_ == len(row) - 1 else 0
+                    if way and 2 * h > c1 - c0:
+                        c = c1 + h + 1.5 if way > 0 else c0 - h - 1.5
                         seg0, seg1 = min(c0, c - h), max(c1, c + h)
                     x, y = (c, line + off) if a == 0 else (line - off, c)
                     boxes.append(_dim_box(dim, x, y))
@@ -711,7 +754,7 @@ def _row_places(sh, row, a):
                     acts.append(_set(dim, x, y))
                 own = sum(1 for i, b in enumerate(boxes) for c_ in boxes[i + 1:] if _hit(b, c_, PAD))
                 own_s = sum(1 for i, b in enumerate(boxes) for j, s in enumerate(segs) if s[0] == "ext" and _through(s[1], b))
-                cost = 4.0 * n + 60.0 * side + 6.0 * abs(out_) + BIG * own + 40.0 * own_s
+                cost = 4.0 * n + 60.0 * side + (6.0 if out_ else 0.0) + BIG * own + 40.0 * own_s
 
                 def do(acts=acts):
                     for f in acts:
@@ -753,10 +796,17 @@ def _circle_places(sh, dim):
 def _aligned_datum(sh, syms, dim):
     """贴在这段圆柱轮廓线上的基准符号（没有返回 None）。"""
     edges = set(_subs(dim))
+    i = 1 if dim.Type == "DistanceY" else 0
+    rims = [q[i] for q in _dim_points(dim)] if _is_dia(dim) else []
     for s in syms:
         if "WQGeomTol" in s.PropertiesList:
             t = json.loads(s.WQGeomTol)
-            if t["data"][0] == "datum" and t["edge"] in edges:
+            if t["data"][0] != "datum":
+                continue
+            if t["edge"] in edges:
+                return s
+            ps = next((q for j, _e, q in sh.lines if j == int(t["edge"][4:])), [])      # 直径是从两个角点量的：贴在同一条轮廓线上也算
+            if len(ps) == 2 and abs(ps[0][i] - ps[1][i]) < 0.01 and any(abs(ps[0][i] - r) < 0.01 for r in rims):
                 return s
     return None
 
@@ -780,17 +830,26 @@ def arrange_view(page, view, others):
     for s in syms:
         if s.Name not in move:
             still += [(s, _shift(b, float(s.X), float(s.Y))) for b in _symbol_boxes(s)]
+    still += [(q, b) for q in page.Views if q.TypeId == "TechDraw::DrawViewSection" and getattr(q, "BaseView", None) == view
+              for b in _cut_marks(sh, q)]
+    still += [(q, (float(q.X) * sh.k - 7, float(q.Y) * sh.k - 7, float(q.X) * sh.k + 7, float(q.Y) * sh.k + 7))
+              for q in page.Views if q.TypeId == "TechDraw::DrawViewBalloon" and q.SourceView == view]       # 零件序号
     for a in page.Views:
         if a.TypeId == "TechDraw::DrawViewAnnotation" and getattr(a, "Owner", None) == view:
             still.append((a, _shift(_note_box(a), float(a.X), float(a.Y))))
-    dia = [d for d in dims if _is_dia(d)]
+    cut = view.isDerivedFrom("TechDraw::DrawViewSection") or any(getattr(o, "WQType", "") == "WQAlignedCut" for o in view.Source)
+    flat = cut and _thin(sh)
+    disc = [d for d in dims if flat and _is_dia(d) and d.Type == ("DistanceY" if flat == "x" else "DistanceX")]   # 盘类：直径像长度一样一层层排在两侧
+    dia = [d for d in dims if _is_dia(d) and d not in disc]
     rnd = [d for d in dims if d.Type in ("Diameter", "Radius")]
-    rows = {0: [d for d in dims if d.Type == "DistanceX" and d not in dia],
-            1: [d for d in dims if d.Type == "DistanceY" and d not in dia]}
+    rows = {0: [d for d in dims if d.Type == "DistanceX" and d not in dia + disc],
+            1: [d for d in dims if d.Type == "DistanceY" and d not in dia + disc]}
     for d in dims:                                    # 斜的、角度：不动
-        if d not in dia and d not in rnd and d not in rows[0] and d not in rows[1]:
+        if d not in dia + disc and d not in rnd and d not in rows[0] and d not in rows[1]:
             still += [(d, b) for b in _dim_boxes(d)]
     datum = {d.Name: _aligned_datum(sh, syms, d) for d in dia}
+    ring = {d.Name: _aligned_datum(sh, syms, d) for d in disc}
+    datum.update(ring)
     moving = {x.Name for x in datum.values() if x is not None}
     fixed = [b for o, b in still if o.Name not in moving]
     short = [d for d in dia if datum[d.Name] is not None or _crowded(sh, d, calls)]
@@ -835,6 +894,29 @@ def arrange_view(page, view, others):
                     q.cost += 200.0                 # 对齐的地方实在放不下才错开
                 put([sym.Name], (_axis_places(sh, c, end) if end else []) + loose)
 
+        def put_rows():
+            for a in (0, 1):
+                for row in layers[a]:
+                    put([d.Name for d, _p, _q in row], _row_places(sh, row, a))
+
+        if flat:                                      # 盘类：厚度就在盘的正下方，先占住；粗糙度、公差框让它
+            put_rows()
+        for d in sorted(disc, key=lambda q: _span(q)):
+            a = 1 if d.Type == "DistanceY" else 0
+            c = sorted(q[a] for q in _dim_points(d))
+            ps = _row_places(sh, [(d, c[0], c[-1])], a)
+            near = sum(q[1 - a] for q in _dim_points(d)) / len(_dim_points(d))      # 从近的那一侧引出，界线不穿过零件
+            mid = (sh.box[1 - a] + sh.box[3 - a]) / 2
+            for p in ps:
+                line = p.segs[0][1][0][1 - a]
+                p.cost += 80.0 if (line > mid) != (near > mid) else 0.0
+            put([d.Name], ps)
+            s = ring[d.Name]
+            if s is not None and sh.last:             # 基准是这个圆柱的轴线：三角放在尺寸界线上，和尺寸线对齐
+                line = sh.last.segs[0][1][0][1 - a]
+                x, y = (line, float(s.Y)) if a == 1 else (float(s.X), line)
+                sh.boxes += [_shift(b, x, y) for b in _symbol_boxes(s)]
+                sh.acts.append(_set(s, x, y))
         for d in short + [d for d in dia if d not in short]:
             put_dia(d, _dia_places(sh, d, choice.get(d.Name)))
             s = datum[d.Name]
@@ -850,9 +932,8 @@ def arrange_view(page, view, others):
             put([sym.Name], _keep_off(sh, sub, places) if stand is None else places)
             if stand is None and len(sh.boxes) > n:
                 sh.frames[sub] = sh.boxes[-1]
-        for a in (0, 1):
-            for row in layers[a]:
-                put([d.Name for d, _p, _q in row], _row_places(sh, row, a))
+        if not flat:
+            put_rows()
         for d in rnd:
             put_dia(d, _circle_places(sh, d))
         return sh.total, bad
@@ -877,6 +958,25 @@ def arrange_view(page, view, others):
     return bad, thin
 
 
+def _cut_marks(sh, sec):
+    """FreeCAD 剖视图在原视图两端画的剖切符号（粗短线、箭头、字母）占的框：不是图上的对象，要自己算。"""
+    from . import drawviews
+
+    u, v, _n = drawviews.view_axes(sh.view)
+    look = V(sec.SectionNormal) * -1
+    dx, dy = look.dot(u), look.dot(v)
+    if min(abs(dx), abs(dy)) > 1e-6 or abs(dx) + abs(dy) < 1e-6:
+        return []                                       # 斜着剖的不管
+    c = drawviews._source_shape(sh.view.Source)
+    lo, hi = drawviews._extent(c, u if abs(dx) > 0.5 else v)
+    o = V(sec.SectionOrigin)
+    if abs(dx) > 0.5:
+        x = (o.dot(u) - (lo + hi) / 2) * sh.k
+        return [(x - 16.0, y0, x + 16.0, y0 + 14.0) for y0 in (sh.box[3] + 1.0, sh.box[1] - 15.0)]
+    y = (o.dot(v) - (lo + hi) / 2) * sh.k
+    return [(x0, y - 16.0, x0 + 14.0, y + 16.0) for x0 in (sh.box[2] + 1.0, sh.box[0] - 15.0)]
+
+
 def _view_box(view):
     from . import removedsection
 
@@ -895,6 +995,11 @@ def _owner_view(o):
     if o.TypeId == "TechDraw::DrawViewBalloon":
         return o.SourceView
     return getattr(o, "Owner", None)
+
+
+def _removed(v):
+    """移出断面：可以挪开让位。装配全剖视要和原视图对正，不挪。"""
+    return bool(getattr(v, "WQSectionLetter", "")) and not any(getattr(q, "WQType", "") == "WQAsmSection" for q in v.Source)
 
 
 def _step_aside(page, view, views, lines):
@@ -959,25 +1064,28 @@ def _spread(page, views, lines):
     return grew
 
 
-def _once(page, views, loose):
-    """每个视图排一遍。loose：同一投影组里别的视图先不管（随后把视图间距拉开）。返回 (没空位的, {视图: 尺寸线占的细框})。"""
-    from . import cosmetic
+def _once(page, views, loose, settled=False):
+    """每个视图排一遍。loose：同一投影组里别的视图先不管（随后把视图间距拉开）。settled：已经排过一遍，后面视图的字也要让。返回 (没空位的, {视图: 尺寸线占的细框})。"""
+    from . import cosmetic, techreq
 
+    note = techreq.find(page)
     bad, lines = [], {}
     for v in views:
         cosmetic._geometry_ready(v, 2.0)
-        sect = bool(getattr(v, "WQSectionLetter", ""))
+        sect = _removed(v)
         fixed = []
         mates = [x for g in v.InList if loose and g.TypeId == "TechDraw::DrawProjGroup" and getattr(g, "AutoDistribute", False)
                  for x in g.Views]
         for o, b in text_boxes(page):
             own = _owner_view(o)
-            if own == v or own in mates or (getattr(own, "WQSectionLetter", "") and not sect):
+            if o == note:
+                continue                              # 技术要求可以挪：尺寸先排，排完它再让
+            if own == v or own in mates or (_removed(own) and not sect):
                 continue                              # 断面后面会自己让开，主视图不迁就它
-            if own in views and own.Name not in lines and own != v:
+            if own in views and own.Name not in lines and own != v and not settled:
                 continue                              # 还没排到的视图：它的字等会儿才动
             fixed.append(b)
-        fixed += [_view_box(o) for o in views if o != v and o not in mates and (sect or not getattr(o, "WQSectionLetter", ""))]
+        fixed += [_view_box(o) for o in views if o != v and o not in mates and (sect or not _removed(o))]
         fixed += [b for o in views if o != v and o not in mates and o.Name in lines for b in lines[o.Name]]    # 排好的视图的尺寸线：字也不压
         b_, seg = arrange_view(page, v, [b for b in fixed if b])
         bad += b_
@@ -994,7 +1102,7 @@ def arrange(page):
     doc = page.Document
     views = [v for v in cosmetic._part_views(page) if v.Source and not v.isDerivedFrom("TechDraw::DrawViewSection")]
     views += [v for v in cosmetic._part_views(page) if v not in views and getattr(v, "Source", None)]
-    views.sort(key=lambda v: bool(getattr(v, "WQSectionLetter", "")))
+    views.sort(key=_removed)
     for v in views:
         cosmetic._geometry_ready(v, 2.0)
     _square([o for o in page.Views if o.TypeId == "TechDraw::DrawViewDimension" and o.References2D])
@@ -1003,6 +1111,15 @@ def arrange(page):
         if not _spread(page, views, lines) and n:
             break
     doc.recompute()
+    ours = {v.Name for v in views}
+    if any(all(getattr(_owner_view(page.Document.getObject(n)), "Name", "") in ours for n in q) for q in overlaps(page)):
+        bad, lines = _once(page, views, False, settled=True)      # 先排的视图没料到后排的视图要占哪里：再排一遍
+        doc.recompute()
+    from . import techreq
+
+    note = techreq.find(page)
+    if note is not None:
+        techreq.clear_of(page, note, [b for q in lines.values() for b in q])
     modelitems._nudge([o for o in page.Views if o.TypeId == "TechDraw::DrawViewDimension"])
     return bad
 

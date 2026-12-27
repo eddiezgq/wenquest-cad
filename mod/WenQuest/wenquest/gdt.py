@@ -262,8 +262,24 @@ def add_tolerance(view, sub, key, value, diameter=False, modifier="", datums=(),
     sym = doc.addObject("TechDraw::DrawViewSymbol", "GeomTolerance")
     page.addView(sym)
     layout_tolerance(sym, view, sub, [key, value, diameter, modifier, list(datums)], (ox, oy))
+    if key == "position":
+        _exact(page, view, sub)
     doc.recompute()
     return sym
+
+
+def _exact(page, view, sub):
+    """标了位置度的孔，它所在的分布圆直径是理论正确尺寸，加方框（GB/T 1182）。"""
+    c = view.getEdgeByIndex(int(sub[4:])).Curve
+    if not hasattr(c, "Radius"):
+        return
+    for d in page.Views:
+        if d.TypeId != "TechDraw::DrawViewDimension" or d.Type != "Diameter" or d.References2D[0][0] != view:
+            continue
+        s = d.References2D[0][1]
+        q = view.getEdgeByIndex(int((s if isinstance(s, str) else s[0])[4:])).Curve
+        if hasattr(q, "Radius") and abs((q.Center - c.Center).Length - q.Radius) < 1e-3 and "TheoreticalExact" in d.PropertiesList:
+            d.TheoreticalExact = True
 
 
 def layout_tolerance(sym, view, sub, data, offset, at=0.5, elbow=0.0):

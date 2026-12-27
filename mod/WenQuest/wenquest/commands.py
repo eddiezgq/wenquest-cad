@@ -215,6 +215,9 @@ def register():
 
     Gui.addCommand("WQ_Roughness", RoughnessCommand())
     Gui.addCommand("WQ_ArrangeDims", ArrangeCommand())
+    from .drawcheck import DrawCheckCommand
+
+    Gui.addCommand("WQ_DrawCheck", DrawCheckCommand())
     Gui.addCommand("WQ_AsmSection", AsmSectionCommand())
 
     Gui.addCommand("WQ_ExportDXF", ExportDXFCommand())

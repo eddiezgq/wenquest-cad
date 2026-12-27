@@ -190,6 +190,33 @@ def dock_left(raise_tasks=True):
     return mw.dockWidgetArea(tasks) == left
 
 
+_hole_plain = set()
+
+
+def hole_class():
+    """新攻丝的孔，螺纹公差带缺省给 6H（中等精度，GB/T 197 推荐的内螺纹公差带）。FreeCAD 缺省是单子里的第一个 4G，
+    不改就会标到图上去。只在这次面板里刚选了螺纹的孔上改；打开时已经有螺纹的不动。"""
+    e = getattr(Gui, "ActiveDocument", None)
+    vp = e.getInEdit() if e else None
+    o = getattr(vp, "Object", None)
+    if o is None or o.TypeId != "PartDesign::Hole":
+        _hole_plain.clear()
+        return
+    if not o.Threaded and str(o.ThreadType) == "None":
+        _hole_plain.add(o.Name)
+        return
+    if o.Name not in _hole_plain or not o.Threaded:
+        return
+    box = next((w for w in Gui.getMainWindow().findChildren(QtWidgets.QComboBox, "ThreadClass") if w.isVisible() and w.isEnabled()), None)
+    if box is None:
+        return
+    _hole_plain.discard(o.Name)
+    i = box.findText("6H")
+    if i >= 0 and box.currentIndex() != i:
+        box.setCurrentIndex(i)
+        box.activated.emit(i)
+
+
 def decorate():
     """给当前的任务面板加标题、✓ ✗。已经加过的不重复加。返回加了几个。"""
     try:

@@ -127,7 +127,7 @@ ICON_FROM = {"FAP_CamNewTurnJob": "WQ_CamTurnJob", "FAP_CamNewMillJob": "WQ_CamM
              "WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "TechDraw_LengthDimension",
              "WQ_FitTolerance": "TechDraw_HoleShaftFit", "WQ_AxisLines": "TechDraw_2LineCenterLine",
              "WQ_RemovedSection": "TechDraw_SectionView", "WQ_AsmSection": "TechDraw_SectionView", "WQ_TechReq": "TechDraw_Annotation",
-             "WQ_Roughness": "TechDraw_SurfaceFinishSymbols", "WQ_ArrangeDims": "TechDraw_ExtensionPosVertChainDimension",
+             "WQ_Roughness": "TechDraw_SurfaceFinishSymbols", "WQ_ArrangeDims": "TechDraw_ExtensionPosVertChainDimension", "WQ_DrawCheck": "Part_CheckGeometry",
              "WQ_ExportDXF": "TechDraw_ExportPageDXF",
              "WQ_GeomTolerance": "TechDraw_Annotation", "WQ_Datum": "TechDraw_Annotation",
              "WQ_BOM": "TechDraw_SpreadsheetView", "WQ_AutoBalloon": "TechDraw_Balloon",
@@ -538,6 +538,10 @@ class Ribbon(QtWidgets.QWidget):
             active = Gui.Control.activeDialog()
         except Exception:
             active = False
+        if active:
+            from . import taskpanel
+
+            taskpanel.hole_class()
         if active and not self._task_done:
             from . import taskpanel
 
@@ -562,6 +566,7 @@ class Ribbon(QtWidgets.QWidget):
                 bom.refresh(page)  # 装配改了：明细表、序号跟着改（对标表 6.9）
                 from . import drawviews
 
+                drawviews.place_sections(page)  # 刚建好的剖视图放到原视图旁边（细则-33 甲10）
                 drawviews.fix_page_symbols(page)  # 粗糙度符号写成 ISO 的“Ra 3,2”（对标表 6.7）
                 from . import fonts
 

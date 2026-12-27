@@ -378,7 +378,7 @@ def test_title_block_uses_one_font():
 
 
 def test_gb_material_reaches_the_title_block():
-    """第 6 项：选“45”→ 标题栏材料“45”，重量按 7850；12 个牌号都在自定义属性的材料表最前面、密度都读得到。"""
+    """第 6 项：选“45”→ 标题栏材料“45  GB/T 699-2015”（12-26 起带标准号，细则-33 甲14），重量按 7850；12 个牌号都在自定义属性的材料表最前面、密度都读得到。"""
     from wenquest import custprops, drawing, gbmaterials
 
     names = custprops._material_names()
@@ -392,7 +392,7 @@ def test_gb_material_reaches_the_title_block():
     custprops.set_material(body, "45")
     drawing.autofill_title_block(page)
     et = dict(page.Template.EditableTexts)
-    assert "45" in et.values(), et
+    assert et["material"] == "45  GB/T 699-2015", et
     assert abs(custprops.get(body)["Weight"] - body.Shape.Volume * 7.85e-6) < 1e-9
 
 

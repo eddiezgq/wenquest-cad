@@ -81,6 +81,27 @@ def standard_name(obj):
     return v.strip() if isinstance(v, str) else ""
 
 
+def _library(part):
+    """AI 工作台放零件时写在件上的资料（FapModel、FapName、FapMassKg、FapMaterial、FapVendor）；没有的不给。"""
+    out = {}
+    for key, prop in (("code", "FapModel"), ("name", "FapName"), ("material", "FapMaterial"), ("note", "FapVendor"), ("mass", "FapMassKg")):
+        v = getattr(part, prop, "")
+        if isinstance(v, str) and v.strip():
+            out[key] = tr(*NAMES[v]) if key == "name" and v in NAMES else v.strip()
+    if "mass" in out:
+        try:
+            out["mass"] = float(out["mass"])
+        except ValueError:
+            del out["mass"]
+    if "note" in out:                                           # 备注栏窄：厂家只写头两个词
+        out["note"] = " ".join(out["note"].replace(",", " ").split()[:2])
+    return out
+
+
+NAMES = {"伺服电机": ("伺服电机", "Servo motor"), "减速器": ("减速器", "Reducer"),
+         "驱动器": ("驱动器", "Servo drive"), "轴承": ("轴承", "Bearing")}
+
+
 def rows_of(asm, first=()):
     """明细表的行（按 first 给的零件次序，其余按零件第一次出现的顺序）：dict(no, key, code, name, qty, material, unit, total, note)。"""
     from . import configs
@@ -129,8 +150,15 @@ def rows_of(asm, first=()):
 
             full = stdparts.gb_name(std_code)     # 国标紧固件：名称写全（内六角锥端紧定螺钉 M4×16）
             code, name = std_code, (full + " " + stdparts.shown_name(std_rest)).strip()  # 国标明细栏没有“规格”栏，配置名写在名称后
+        lib = _library(part)                                    # 从 AI 工作台零件库放进来的：型号、名称、重量、材料照库里写
+        code = code or lib.get("code", "")
+        if lib.get("name") and "Description" not in cp:
+            name = lib["name"]
+        mat = mat or lib.get("material")
+        if not unit and lib.get("mass"):
+            unit, total = "{:.4g}".format(lib["mass"]), "{:.4g}".format(lib["mass"] * count[key])
         rows.append({"no": i + 1, "key": key, "code": code, "name": name, "qty": count[key],
-                     "material": mat or "", "unit": unit, "total": total, "note": "", "instance": inst[key][0], "instances": inst[key]})
+                     "material": mat or "", "unit": unit, "total": total, "note": lib.get("note", ""), "instance": inst[key][0], "instances": inst[key]})
     return rows
 
 
@@ -264,7 +292,8 @@ def _ink(view):
         if e is None:
             return out
         a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
-        out.append(((a.x * k + vx, a.y * k + vy), (b.x * k + vx, b.y * k + vy)))
+        ps = [a, b] if e.Curve.TypeId == "Part::GeomLine" else e.discretize(25)      # 圆不能只看两个端点
+        out += [((p.x * k + vx, p.y * k + vy), (q.x * k + vx, q.y * k + vy)) for p, q in zip(ps, ps[1:])]
         i += 1
 
 
@@ -276,29 +305,59 @@ def clear_view(page, asm, margin=5.0):
     sym, view = bom_symbol(page), _assembly_view(page, asm)
     if sym is None or view is None:
         return None
-    cosmetic._geometry_ready(view)
+    views = [v for v in cosmetic._part_views(page) if v == view or any(q == asm or getattr(q, "Assembly", None) == asm for q in v.Source or [])]
+    for v in views:                                                # 端视图和剖视图对着放：一起挪
+        cosmetic._geometry_ready(v)
     boxes = [b for o, b in arrange.text_boxes(page) if o == sym]
-    ink = _ink(view)
+    ink = [q for v in views for q in _ink(v)]
     if not boxes or not ink:
         return None
     x0, y0, x1, y1 = boxes[0]
-    hit = lambda up: any(arrange._through(((a[0], a[1] + up), (b[0], b[1] + up)), (x0 - margin, 0.0, x1, y1 + margin)) for a, b in ink)
+    hit = lambda up, left=0.0: any(arrange._through(((a[0] - left, a[1] + up), (b[0] - left, b[1] + up)), (x0 - margin, 0.0, x1, y1 + margin)) for a, b in ink)
     if not any(arrange._through(s, boxes[0]) for s in ink):
         return None
     room = float(page.PageHeight) - 15.0 - max(p[1] for s in ink for p in s)
     up = next((u for u in range(1, int(max(room, 0)) + 1) if not hit(float(u))), None)
-    if up is None:
+    left = None
+    if up is None:                                                 # 上面没地方：往左
+        room = min(p[0] for s in ink for p in s) - 30.0
+        left = next((u for u in range(1, int(max(room, 0)) + 1) if not hit(0.0, float(u))), None)
+    if up is None and left is None:
         FreeCAD.Console.PrintWarning(tr("明细表盖住了视图，上面也放不下：请改小视图比例或换视图方向\n",
                                         "The parts list covers the view and there is no room above: use a smaller scale or another direction\n"))
         return False
-    top = next((o for o in view.InList if o.TypeId == "TechDraw::DrawProjGroup"), view)     # 投影组整组一起挪
-    top.Y = float(top.Y) + up
+    moved = set()
+    for v in views:
+        top = next((o for o in v.InList if o.TypeId == "TechDraw::DrawProjGroup"), v)       # 投影组整组一起挪
+        if top.Name not in moved:
+            moved.add(top.Name)
+            top.X, top.Y = float(top.X) - (left or 0), float(top.Y) + (up or 0)
     page.Document.recompute()
     return True
 
 
 # ---------------------------------------------------------------- 零件序号
+def _picked_view(asm):
+    """选中的装配视图或装配剖视：序号标在它上面"""
+    try:
+        import FreeCADGui as Gui
+
+        for o in Gui.Selection.getSelection():
+            if o.isDerivedFrom("TechDraw::DrawViewPart") and any(s == asm or getattr(s, "Assembly", None) == asm for s in o.Source):
+                return o
+    except Exception:
+        pass
+    return None
+
+
 def _assembly_view(page, asm):
+    b = next((o for o in page.Views if o.TypeId == "TechDraw::DrawViewBalloon" and BALLOON_TAG in o.PropertiesList), None)
+    want = _picked_view(asm) or (b.SourceView if b is not None else None)      # 已经标在哪个视图上，补新的也标在那里
+    for v in page.Views:
+        views = list(v.Views) if v.TypeId == "TechDraw::DrawProjGroup" else [v]
+        for x in views:
+            if want is not None and x == want:
+                return x
     for v in page.Views:
         views = list(v.Views) if v.TypeId == "TechDraw::DrawProjGroup" else [v]
         for x in views:
@@ -454,7 +513,8 @@ def place_balloons(page, asm=None, view=None, gap=18.0, relayout=False):
     if view is None:
         return []
     k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
-    proj = [view.projectPoint(v.Point) for v in asm.Shape.Vertexes]
+    sec = next((s for s in view.Source if getattr(s, "WQType", "") == "WQAsmSection"), None)      # 序号标在剖视图上
+    proj = [view.projectPoint(v.Point) for v in (sec or asm).Shape.Vertexes]
     x0, x1 = min(p.x for p in proj), max(p.x for p in proj)
     y0, y1 = min(p.y for p in proj), max(p.y for p in proj)
     cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 * k, (y1 - y0) / 2 * k
@@ -470,17 +530,29 @@ def place_balloons(page, asm=None, view=None, gap=18.0, relayout=False):
     todo = [r for r in rows if r["key"] not in existing]
     n = drawviews._axes(view.Direction, view.XDirection)[2]
     solids = []
-    if todo:
+    cut = {}
+    if todo and sec is not None:
+        from . import asmsection
+
+        for o, _part, sh, done in asmsection.pieces(asm, V(sec.Direction), sec.At, set(sec.Uncut)):
+            solids.append((sh, drawviews._extent(sh, n)[1], sh.BoundBox))
+            fs = asmsection.cut_faces(sh, n, sec.At) if done else []
+            cut[o.Name] = (sh, drawviews._inner_point(max(fs, key=lambda f: f.Area)) if fs else None)
+    elif todo:
         for o, _t in _instances(asm):
             if not o.Shape.isNull():
                 solids.append((o.Shape, drawviews._extent(o.Shape, n)[1], o.Shape.BoundBox))
     pts = []
     for r in todo:
         same = [doc.getObject(x) for x in r["instances"]]  # 同一种零件有几个：指看得见的那个，都看不见才指第一个
-        p = next((p for p in (_seen(o.Shape, n, solids) for o in same) if p is not None), None)
+        if sec is not None:                              # 剖到的指剖面上，不剖的指看得见的面
+            got_ = [cut[o.Name] for o in same if o.Name in cut]
+            p = next((p for _s, p in got_ if p is not None), None) or next((p for p in (_seen(s_, n, solids) for s_, _p in got_) if p is not None), None)
+        else:
+            p = next((p for p in (_seen(o.Shape, n, solids) for o in same) if p is not None), None)
         q = view.projectPoint(p if p is not None else same[0].Shape.BoundBox.Center)
-        pts.append(((q.x - cx) * k, (q.y - cy) * k))        # 视图中心为原点、图纸 mm
-    free = _free_slots(page, view, w, h, len(todo), gap, [(float(b.X), float(b.Y)) for b in existing.values()]) if todo else []
+        pts.append(((q.x - cx) * k, (q.y - cy) * k))        # 视图中心为原点、图纸 mm（写进序号时要除回视图比例）
+    free = _free_slots(page, view, w, h, len(todo), gap, [(float(b.X) * k, float(b.Y) * k) for b in existing.values()]) if todo else []
     got = assign(pts, free)
     if not existing and todo:                               # 从左上角起顺时针定号，明细表跟着重排
         clock = sorted(range(len(todo)), key=lambda i: _clock(free[got[i]], w, h))
@@ -502,9 +574,9 @@ def place_balloons(page, asm=None, view=None, gap=18.0, relayout=False):
         b.addProperty("App::PropertyString", BALLOON_TAG, "WenQuest", "这个序号对应的明细表零件")
         setattr(b, BALLOON_TAG, r["key"])
         b.SourceView = view
-        b.OriginX, b.OriginY = p
+        b.OriginX, b.OriginY = p[0] / k, p[1] / k
         page.addView(b)
-        b.X, b.Y = free[s]
+        b.X, b.Y = free[s][0] / k, free[s][1] / k
         b.BubbleShape = "Circular"
         b.Text = number[r["key"]]
         out.append(b)

@@ -356,4 +356,10 @@ class AutoDrawingCommand:
         return self._obj() is not None
 
     def Activated(self):
-        return auto_drawing(self._obj())
+        from . import drawcheck
+
+        out = auto_drawing(self._obj())
+        found = drawcheck.check(out[0])
+        if found:                                       # 自动出的图只有形状尺寸：缺的材料、公差当场列出来
+            drawcheck.show(out[0], found)
+        return out

@@ -81,7 +81,7 @@ def chain(length):
     d = (length - n * small) / (n + 1)
     if d < 1.0:
         n, d = 2, (length - 2 * small) / 3
-    if d <= 0.5:
+    if d < 1.5:                                 # 短得只剩几个点：用细实线代替（GB/T 4457.4）
         return [(0.0, length)]
     out, t = [], 0.0
     for k in range(n + 1):
@@ -118,6 +118,9 @@ def annotate_view(view):
     scale = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
     over = OVER / scale
     inside_shown = view.isDerivedFrom("TechDraw::DrawViewSection") or bool(getattr(view, "HardHidden", False))
+    asm = next((q for q in view.Source if getattr(q, "WQType", "") == "WQAsmSection"), None)
+    plane = (V(view.SectionOrigin), V(view.SectionNormal).normalize()) if view.isDerivedFrom("TechDraw::DrawViewSection") else \
+        (V(asm.Direction).normalize() * asm.At, V(asm.Direction).normalize()) if asm is not None else None
     tags, n = [], 0
     done_side = []
     for src in view.Source:
@@ -128,6 +131,8 @@ def annotate_view(view):
             if k < 1e-6:
                 if not (ax.outer or inside_shown):
                     continue
+                if plane and not (ax.outer and asm is None) and abs((ax.p - plane[0]).dot(plane[1])) > 1e-4:
+                    continue                            # 没剖到的孔在剖视图里看不见，不画它的轴线
                 a, b = ax.p + ax.d * (ax.t0 - over), ax.p + ax.d * (ax.t1 + over)
                 qa, qb = [p - look * p.dot(look) for p in (a, b)]  # 前后排着的同一条线只画一次
                 if any((qa - x).Length + (qb - y).Length < 1e-4 or (qa - y).Length + (qb - x).Length < 1e-4
@@ -139,6 +144,8 @@ def annotate_view(view):
             elif k > 1 - 1e-9:
                 if vmap is None:
                     vmap = modelitems.ViewMap(view, shape)
+                if any((w - ax.d * w.dot(ax.d)).Length < 1e-4 for w in (V(q) - ax.p for q in getattr(view, "WQPitchCentres", []))):
+                    continue                            # 分布圆上的孔：已画了分布圆和过圆心的短线，不再画十字
                 seen = [r for r in ax.radii() if vmap.circle(ax.p, r) is not None]
                 if not seen:
                     continue

@@ -42,6 +42,12 @@ _DENSITY = "454661e5-265b-4320-8e6f-fcf6223ac3af"
 _THERMAL = "9959d007-a970-4ea7-bae4-3eb1b8b883c7"
 
 
+def with_standard(name):
+    """标题栏的材料标记：牌号 + 标准号；不是登记过的牌号原样写。"""
+    row = next((r for r in ROWS if r[0] == name), None)
+    return "{}  {}".format(name, row[2]) if row else name
+
+
 def material_uuid(grade):
     return str(uuid.uuid5(_NS, grade))
 

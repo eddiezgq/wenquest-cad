@@ -123,6 +123,44 @@ def threads_of(doc):
     return [o for o in doc.Objects if getattr(o, "WQType", "") == "WQCosmeticThread"]
 
 
+def hole_threads(view):
+    """孔向导做的螺纹孔（没单独画装饰螺纹）：[(孔口圆心, 轴向（往里）, 长度, 大径, 要不要画终止线)]，全局坐标。
+    阵列出来的孔也算：零件里同轴向、同底孔直径的孔都是。同直径里混着光孔的不画（分不清，不猜）。"""
+    from . import drawviews
+
+    V = FreeCAD.Vector
+    out = []
+    for s in getattr(view, "Source", []) or []:
+        t = s.getLinkedObject(True) if hasattr(s, "getLinkedObject") else s
+        if t.TypeId != "PartDesign::Body":
+            continue
+        holes = [f for f in t.Group if f.TypeId == "PartDesign::Hole" and not getattr(f, "ModelThread", False)]
+        for f in holes:
+            size = drawviews.thread_size(f)
+            if not size or any(abs(float(g.Diameter) - float(f.Diameter)) < 1e-6 and drawviews.thread_size(g) != size for g in holes):
+                continue
+            if any(abs(float(g.Diameter) - float(f.Diameter)) < 1e-6 for g in holes[:holes.index(f)]):
+                continue                                # 前面那个同规格的孔已经把它们都算进去了
+            d = float(size[1:].split("-")[0].split("x")[0])
+            n = f.Profile[0].getGlobalPlacement().Rotation.multVec(V(0, 0, 1))
+            plane = f.Profile[0].getGlobalPlacement().Base.dot(n)
+            shape = drawviews._source_shape([s])
+            whole = str(getattr(f, "ThreadDepthType", "Hole Depth")) == "Hole Depth"
+            for g in shape.Faces:
+                q = g.Surface
+                if "Cylinder" not in q.TypeId or abs(q.Radius * 2 - float(f.Diameter)) > 1e-6 or abs(abs(V(q.Axis).dot(n)) - 1) > 1e-9:
+                    continue
+                lo, hi = drawviews._extent_exact(g, n)
+                top = abs(hi - plane) <= abs(lo - plane)    # 靠草图那一头是孔口
+                c = V(q.Center)
+                c = c - n * c.dot(n) + n * (hi if top else lo)
+                L = hi - lo if whole else min(hi - lo, float(f.ThreadDepth))
+                ax = n * (-1 if top else 1)
+                through = L > hi - lo - 1e-6 and drawviews._open(shape, c + ax * L, ax, drawviews._extent(shape, ax)[1])
+                out.append((c, ax, L, d, not through))
+    return out
+
+
 def _bodies_in(view):
     out = set()
     for s in getattr(view, "Source", []) or []:
@@ -189,6 +227,20 @@ def annotate_view(view, threads):
             tags.append(view.makeCosmeticLine3D(e - perp * (d / 2), e + perp * (d / 2), 1, THICK))
         elif abs(abs(k) - 1) < 1e-6:  # 端视：约 3/4 圈细实线圆
             tags.append(view.makeCosmeticCircleArc3d(c, r_thin, 0.0, 270.0, 1, THIN))
+    sect = view.isDerivedFrom("TechDraw::DrawViewSection")
+    for c, ax, L, d, end in hole_threads(view):
+        k = ax.dot(dview)
+        if abs(abs(k) - 1) < 1e-6:                          # 端视：大径约 3/4 圈细实线
+            if k < 0 or not end:                            # 盲孔从背面看不见
+                tags.append(view.makeCosmeticCircleArc3d(c, d / 2, 0.0, 270.0, 1, THIN))
+        elif abs(k) < 1e-6 and sect and abs((c - FreeCAD.Vector(view.SectionOrigin)).dot(FreeCAD.Vector(view.SectionNormal).normalize())) < 1e-4:
+            perp = dview.cross(ax).normalize()               # 剖到的：大径两条细实线，不通的加终止线
+            for q in (1, -1):
+                p = c + perp * (q * d / 2)
+                tags.append(view.makeCosmeticLine3D(p, p + ax * L, 1, THIN))
+            if end:
+                e = c + ax * L
+                tags.append(view.makeCosmeticLine3D(e - perp * (d / 2), e + perp * (d / 2), 1, THICK))
     setattr(view, TAGS, [t for t in tags if t])
     return tags
 
@@ -198,10 +250,11 @@ def annotate_page(page):
     doc = page.Document
     threads = threads_of(doc)
     n = 0
-    if not threads:
+    views = _part_views(page)
+    if not threads and not any(hole_threads(v) for v in views):
         return 0
     doc.recompute()
-    for v in _part_views(page):
+    for v in views:
         n += len(annotate_view(v, threads))
     doc.recompute()
     return n

@@ -14,6 +14,7 @@ from .i18n import tr
 
 V = FreeCAD.Vector
 PCD_TAGS = "WQPitchCircles"
+RADIAL = "WQPitchCentres"
 
 
 class AlignedCut:
@@ -100,6 +101,43 @@ def pitch_circle(view, diameter, z=0.0, centers=()):
     setattr(view, PCD_TAGS, list(getattr(view, PCD_TAGS)) + [t for t in tags if t])
     view.Document.recompute()
     return tag
+
+
+def pitch_circles_of(view, items):
+    """模型项目用：每个圆周阵列一个分布圆，每个孔心一根过轴线的短中心线。画过的记在视图上，不重复画。"""
+    from . import axislines
+
+    if PCD_TAGS not in view.PropertiesList:
+        view.addProperty("App::PropertyStringList", PCD_TAGS, "WenQuest", tr("问渠画的分布圆", "WenQuest pitch circles"))
+        view.setEditorMode(PCD_TAGS, 2)
+    if RADIAL not in view.PropertiesList:
+        view.addProperty("App::PropertyVectorList", RADIAL, "WenQuest", tr("分布圆上的孔心", "Hole centres on pitch circles"))
+        view.setEditorMode(RADIAL, 2)
+    scale = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
+    marks = list(getattr(view, PCD_TAGS))
+    for it in items:
+        c = V(it.p1)
+        view.makeCosmeticCircle3d(c, it.radius, 4, 0.25)
+        for p in it.centers:
+            d = (p - c).normalize()
+            half = _hole_radius(view, p, d) + axislines.OVER / scale
+            axislines._draw(view, p - d * half, p + d * half, scale)
+        marks.append(it.source)
+        setattr(view, RADIAL, list(getattr(view, RADIAL)) + [V(p) for p in it.centers])
+    setattr(view, PCD_TAGS, marks)
+
+
+def _hole_radius(view, p, d):
+    """图上以 p 为圆心的最大的圆（孔、沉孔）"""
+    n = V(view.Direction).normalize()
+    best = 0.0
+    for f in drawviews._source_solid(view).Faces:
+        s = f.Surface
+        if "Cylinder" in s.TypeId and abs(abs(V(s.Axis).dot(n)) - 1) < 1e-9:
+            w = V(s.Center) - p
+            if (w - n * w.dot(n)).Length < 1e-4:
+                best = max(best, s.Radius)
+    return best
 
 
 def thread_marks(section, end, holes, z0, z1, d_major):
@@ -213,7 +251,7 @@ def dash_dot(view, a, b):
 
 def center_cross(view, p, r):
     """圆的十字中心线；p 是三维圆心，r 是圆半径（零件 mm）。"""
-    u, v, _n = drawviews._axes(view.Direction, view.XDirection)
+    u, v, _n = drawviews.view_axes(view)
     for d in (u, v):
         dash_dot(view, V(p) - d * r, V(p) + d * r)
 
