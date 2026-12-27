@@ -259,8 +259,16 @@ def enterprise(tmp_path, monkeypatch):
     monkeypatch.setenv("FAP_ENTERPRISE_LIBRARY", str(d))
     choice = library_choice.choose(os.environ, pack_allowed=False)
     host._factory, host._lib = (lambda: library_choice.load(choice)), None
+    # 换企业库要重启软件：工具服务第一次用时就把库读进去了，前面的步骤用过的话要换新的，布局也从空的开始
+    from freecad_addon.fc.inprocess import InProcessBackend
+    from mcp_server.server import create_server
+
+    tools, layout = host.tools, host.layout
+    host.tools = type(tools)(create_server(host.library, lambda: InProcessBackend(host.executor)))
+    host.layout = {"instances": [], "connections": []}
     yield host
     host._factory, host._lib = old
+    host.tools, host.layout = tools, layout
 
 
 def _flange(host, monkeypatch):
@@ -450,7 +458,12 @@ def _layout(host, monkeypatch):
     App.closeDocument(doc.Name)
     p, _shown = _loads()
     q = _select(p)
-    _press(q.place_button)
+    if q.host.layout.get("instances"):                 # 第 2 步放过一套：软件问“会清空当前场景，继续吗？”，点“是”
+        b = U.soon(lambda w: U.press("Yes|是", w))
+        _press(q.place_button)
+        assert b["done"] and b["err"] is None, b
+    else:
+        _press(q.place_button)
     _until(lambda: q.find_button.isEnabled(), 180, "没放完")
     U.LOG.part("5 拼装")
     U.button("ai", "FAP_Browser")
