@@ -37,11 +37,15 @@ def test_torque_on_a_ring_of_holes():
     doc = new_doc("Torque")
     o, walls, bore = _disc(doc)
     assert len(walls) == 6
-    Gui.Selection.clearSelection()
-    for x, n in walls:
-        Gui.Selection.addSelection(x, n)
-    pump(0.3)
     cmd = T.TorqueCommand()
+    for _ in range(5):                      # 进程里第一条测试：“开始”页可能晚一步打开、抢走当前窗口，选中的面就读不到（12-27 CI）
+        U.front(doc)
+        Gui.Selection.clearSelection()
+        for x, n in walls:
+            Gui.Selection.addSelection(x, n)
+        pump(0.3)
+        if FreeCAD.ActiveDocument is doc and cmd.IsActive():
+            break
     assert cmd.IsActive()
     dlg = cmd.Activated()
     U._type(dlg.value, 171.7)
