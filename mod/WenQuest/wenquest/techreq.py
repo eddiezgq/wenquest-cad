@@ -58,14 +58,15 @@ def lines(texts):
     return out
 
 
-WRAP = 95.0         # 一行最宽（图纸 mm），再长就折行
+WRAP, WRAP_EN = 95.0, 160.0         # 一行最宽（图纸 mm），再长就折行
 
 
 def _wrap(text):
     """太长的一条折成几行。汉字在哪里都能断（不让标点落到行首），英文在空格处断。"""
     out, line = [], ""
+    limit = WRAP if any(ord(c) > 0x2E80 for c in text) else WRAP_EN
     for part in re.findall(r"（?[^\u2e80-\uffff\s]+\s*|\s+|（?[\u2e80-\uffff]", text):
-        if line.strip() and width([line + part]) > WRAP and part not in "，。；：、）”":
+        if line.strip() and width([line + part]) > limit and part not in "，。；：、）”":
             out.append(line.rstrip())
             line = ""
         line += part

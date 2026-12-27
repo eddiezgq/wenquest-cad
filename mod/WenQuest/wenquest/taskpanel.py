@@ -87,6 +87,8 @@ def run(cmd):
         Gui.runCommand(cmd, 0 if state else 1)
         return
     Gui.runCommand(cmd)
+    if cmd == "PartDesign_Hole":
+        _watch_hole()
 
 
 def last_command():
@@ -191,6 +193,19 @@ def dock_left(raise_tasks=True):
 
 
 _hole_plain = set()
+
+
+def _watch_hole():
+    """刚点“孔”新建的：选了螺纹就马上换缺省公差带，不等 0.3 秒一次的查看（选得快时赶不上，12-27 服务器抓到）。"""
+    vp = Gui.ActiveDocument.getInEdit() if Gui.ActiveDocument else None
+    o = getattr(vp, "Object", None)
+    if o is None or o.TypeId != "PartDesign::Hole" or o.Threaded:
+        return
+    _hole_plain.add(o.Name)
+    for name in ("ThreadType", "HoleType", "ThreadSize"):
+        for w in Gui.getMainWindow().findChildren(QtWidgets.QComboBox, name):
+            if w.isVisible():
+                w.currentIndexChanged.connect(lambda *_a: QtCore.QTimer.singleShot(0, hole_class))
 
 
 def hole_class():
