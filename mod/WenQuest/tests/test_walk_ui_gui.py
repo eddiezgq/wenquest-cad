@@ -1543,6 +1543,14 @@ def ui_render():
     U.LOG.add("鼠标", 3)
     pump(0.5)
     U.shot("render_view")
+    out = os.path.join(UI_DIR, "WQ-LS_render.png")
+    return out, render_to(out)
+
+
+def render_to(out):
+    """渲染窗口：选场景、质量、分辨率 → 开始 → 保存到 out。返回图像。"""
+    from wenquest import render
+
     U.button("render", "WQ_Render")
     D = render._DIALOG["d"]
     cb = {k: getattr(D, k) for k in ("scene", "quality", "res")}
@@ -1555,7 +1563,6 @@ def ui_render():
     U.push("start", D.dlg)
     U.until(lambda: getattr(D, "last", {}).get("done"), 900, "渲染")
     U.shot("render_dialog")
-    out = os.path.join(UI_DIR, "WQ-LS_render.png")
     old = render.ASK_SAVE["fn"]
     render.ASK_SAVE["fn"] = lambda: out                  # “另存为”是系统的对话框
     try:
@@ -1565,7 +1572,7 @@ def ui_render():
     img = D.render.image()
     U.press("停止|Stop", D.dlg)
     D.dlg.close()
-    return out, img
+    return img
 
 
 def test_ui_render():

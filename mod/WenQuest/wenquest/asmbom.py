@@ -57,8 +57,8 @@ def _sub_container(inst, target):
 def _info(target):
     from . import bom, custprops
 
-    cp = custprops.get(target)
-    return cp.get("Description", bom.part_name(target)), cp.get("PartNumber", "")
+    cp, lib = custprops.get(target), bom._library(target)      # 零件库放进来的：型号、名称照库里写（和图纸明细表一样）
+    return cp.get("Description", lib.get("name") or bom.part_name(target)), cp.get("PartNumber", "") or lib.get("code", "")
 
 
 def _grouped(container):
@@ -88,9 +88,12 @@ def _weight(inst, target, sub):
                 return None, None
             tot += kg
         return None, tot or None
+    from . import bom
+
+    lib = bom._library(target)
     mat, rho = drawing.material_of(target)
-    if not (mat and rho):
-        return mat, None
+    if not (mat and rho):                                       # 外购件：库里给的材料、重量
+        return mat or lib.get("material"), lib.get("mass")
     shape = inst.Shape if hasattr(inst, "Shape") and not inst.Shape.isNull() else target.Shape      # 配置不同，形体不同
     return mat, shape.Volume * rho
 

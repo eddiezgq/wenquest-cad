@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from fcutil import new_doc, pump
+from fcutil import close_all, new_doc, pump
 
 pytestmark = pytest.mark.gui
 
@@ -180,3 +180,27 @@ def test_coarse_grades_and_typed_limits():
     assert fits.limits(6.6, "H13") == (220, 0) and fits.limits(80, "h12") == (0, -300) and fits.limits(50, "f13") is None
     assert fitcmd.deviations("±0.1") == (0.1, -0.1) and fitcmd.deviations("+0.2/0") == (0.2, 0.0) and fitcmd.deviations("0/0.1") is None
     assert fitcmd.with_code("6× ⌀%.4w THRU", "H13") == "6× ⌀%.4wH13 THRU" and fitcmd.base_format("6× ⌀%.4wH13 THRU") == "6× ⌀%.4w THRU"
+
+
+def test_assembly_bom_reads_library_data_like_the_drawing():
+    """甲27：零件库放进来的外购件，“装配体 BOM”要和图纸明细表一样带型号、名称、材料、重量——原来只有 motor、“未知”。"""
+    from fcutil import new_doc
+
+    from wenquest import asmbom, bom, i18n
+
+    doc = new_doc("LibBom")
+    try:
+        asm = doc.addObject("Assembly::AssemblyObject", "Top")
+        part = doc.addObject("Part::Box", "motor")
+        for k, v in (("FapModel", "SGM7J-02A"), ("FapName", "伺服电机"), ("FapMassKg", "0.8"), ("FapMaterial", "—"), ("FapVendor", "Yaskawa Electric")):
+            part.addProperty("App::PropertyString", k)
+            setattr(part, k, v)
+        for i in range(2):
+            asm.newObject("App::Link", "M%d" % i).LinkedObject = part
+        doc.recompute()
+        with i18n.using("zh"):
+            r, d = asmbom.rows(asm, "parts")[0], bom.rows_of(asm)[0]
+        assert (r["number"], r["name"], r["qty"], r["material"], r["unit"], r["total"]) == ("SGM7J-02A", "伺服电机", 2, "—", 0.8, 1.6), r
+        assert (d["code"], d["name"], d["qty"], d["material"], float(d["unit"]), float(d["total"])) == ("SGM7J-02A", "伺服电机", 2, "—", 0.8, 1.6), d
+    finally:
+        close_all()

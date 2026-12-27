@@ -110,6 +110,17 @@ def _tree_english(doc):
         assert not left, left
 
 
+def _save_json(name, data):
+    """这一步的结果存下来，第 9 步的校核报告用"""
+    import json
+
+    from test_walk_ui_gui import UI_DIR
+
+    os.makedirs(UI_DIR, exist_ok=True)
+    with open(os.path.join(UI_DIR, name + ".json"), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1, default=str)
+
+
 def _loads():
     """第 1 步：填机械臂和往返节拍，读 J3 的扭矩、转速、受力。"""
     U.LOG.part("1 载荷：多体动力学")
@@ -169,6 +180,7 @@ def test_step1_loads_from_the_duty_cycle():
     assert peak == pytest.approx(hand, rel=0.01)
     assert rpm == pytest.approx(abs(4 / 3 * math.radians(41)) * 30 / math.pi, rel=0.01)
     assert 27.9 < rms < peak and force == pytest.approx(96.8, abs=0.5)
+    _save_json("J3-loads", {"peak": peak, "hand": hand, "rms": rms, "rpm": rpm, "force": force})      # 第 9 步的校核报告用
 
 
 def test_step2_selection_and_order_drawing():
@@ -212,6 +224,8 @@ def test_step2_selection_and_order_drawing():
         _english(_win(name))
         if cmd != "FAP_Checks":
             _win(name).close()
+    _save_json("J3-select", {"chain": [lib.get(k["component"])["model"] for k in row.system["components"]], "detail": text,
+                             "status": row.verdict.get("status"), "first": names[0]})
     before = set(App.listDocuments())
     _press(q.order_button)
     pump(1.5)
@@ -224,6 +238,7 @@ def test_step2_selection_and_order_drawing():
     print("ORDER", dims, {k: v.get("value", v.get("nominal")) for k, v in motor.items()}, flush=True)
     assert any(abs(d - motor["pcd_mm"]["value"]) < 1e-3 for d in dims), (dims, motor["pcd_mm"]["value"])
     U.shot("w33_2_order")
+    _pdf(pages[0], "J3-motor-side flange order drawing")
 
 
 REQ = os.path.join(FAP, "examples", "ai-design", "cobot-j3-flange", "requirement.txt")
@@ -814,7 +829,8 @@ def test_step6_seat_strength_and_joint_stiffness(enterprise, monkeypatch):
     assert rows[28.55][0] == pytest.approx(14 / 9.0175 + 14.55 / 14.5444, rel=1e-3)
     assert rows[28.55][1] < 1.02 * rows[28.55][0]                              # 两个自制件加起来不到减速器的 2 %
     with open(os.path.join(UI_DIR, "J3-fea.json"), "w", encoding="utf-8") as f:
-        json.dump({**out, "stiffness": {str(k): v for k, v in rows.items()}, "sag_mm": {str(k): v for k, v in sag.items()}}, f)
+        json.dump({**out, "yield": yield_mpa, "stiffness": {str(k): v for k, v in rows.items()}, "sag_mm": {str(k): v for k, v in sag.items()},
+                   "flange": [{k: x[k] for k in ("load", "vm_max_mpa", "u_max_mm")} for x in runs]}, f)
 
 
 # ---------------------------------------------------------------- 第 7 步：出图
@@ -835,6 +851,13 @@ def _pdf(page, name):
     if os.environ.get("WQ_UI_SHOTS"):
         shutil.copyfile(f, os.path.join(os.environ["WQ_UI_SHOTS"], name + ".pdf"))
     return f
+
+
+def _keep_copy(doc, name):
+    """出过图的模型另存一份（文件 → 另存副本），不动前几步的成品"""
+    from test_walk_ui_gui import UI_DIR
+
+    doc.saveCopy(os.path.join(UI_DIR, name + ".FCStd"))
 
 
 def _vertical(view, x, y0):
@@ -957,6 +980,7 @@ def test_step7_seat_drawing(enterprise, monkeypatch):
     assert et["material"] == "45  GB/T 699-2015" and et["title"] == "J3 安装座" and et.get("drawing_number") == "WQ-C5-J3-02", et
     U.shot("w33_7_seat")
     _pdf(page, "WQ-C5-J3-02 seat")
+    _keep_copy(doc, "J3-seat_drawing")
     assert arrange.overlaps(page) == [] and arrange.struck(page) == [], (arrange.overlaps(page), arrange.struck(page))
 
 
@@ -1076,6 +1100,9 @@ def test_step7_module_drawing(enterprise, monkeypatch):
         print("ROW", {k: r[k] for k in ("no", "code", "name", "qty", "material", "unit", "total", "note")}, flush=True)
     U.shot("w33_7_module_sheet")
     _pdf(page, "WQ-C5-J3-00 joint module")
+    _keep_copy(asm.Document, "J3-module_drawing")
+    for n in ("J3_seat", "J3_layout"):                     # 图号、名称填在零件文件里：全部保存（装配图、明细表引用它们）
+        next(d for d in __import__("FreeCAD").listDocuments().values() if d.FileName and os.path.splitext(os.path.basename(d.FileName))[0] == n.replace("_", "-")).save()
     got = {r["code"]: (r["name"], r["qty"], bool(r["material"]), bool(r["unit"])) for r in rows}
     assert got == {"SGM7J-02A": ("伺服电机", 1, False, True), "CSF-25-100-2UH": ("减速器", 1, False, True),
                    "WQ-C5-J3-01": ("J3 输出法兰", 1, True, True), "WQ-C5-J3-02": ("J3 安装座", 1, True, True),
@@ -1217,6 +1244,15 @@ def _holes_in(path):
     return out
 
 
+def _keep_card(card, nc, key):
+    """工艺卡跟着程序放进交付包：和程序同名"""
+    import shutil
+
+    from test_walk_ui_gui import NC, UI_DIR
+
+    shutil.copy2(card, os.path.join(UI_DIR, "nc_pkg", "_".join(NC[key].split("_")[:2]) + "_工艺卡.docx"))
+
+
 def _on_circle(pts, r, n):
     """n 个孔都在半径 r 的圆上、等分"""
     import math
@@ -1241,6 +1277,7 @@ def test_step8_flange_programs(enterprise, monkeypatch):
     fs = ui_flange_drilling(doc, body)
     cards = [f for f in fs if f.endswith(".docx")]
     nc = _keep_nc(fs, "flange_mill")
+    _keep_card(cards[-1], nc[0], "flange_mill")
     U.ok()                                               # 关掉作业面板再开下一份
     hs = _holes_in(nc[0])
     print("NC holes", {t: q for t, q in hs.items() if t != 1}, flush=True)
@@ -1256,8 +1293,288 @@ def test_step8_flange_programs(enterprise, monkeypatch):
     cards += [f for f in fs if f.endswith(".docx")]
     assert len(set(cards)) == 2, cards                     # 两份工艺卡都在，后存的不许盖掉先存的
     nc = _keep_nc(fs, "flange_turn")
+    _keep_card(cards[-1], nc[0], "flange_turn")
     assert body.Label == "J3 output flange", body.Label    # 掉个头不算改形状，不许标“校核结论已过期”
     ds = {w["X"] for w in _words(nc[0]) if "X" in w}
     assert {80.0, 57.0, 18.0} <= ds, sorted(ds)            # Ø80、Ø57、Ø18 在一次装夹里车出来
     text = open(nc[0], encoding="utf-8").read()
     assert text.count("M30") == 1, text[-300:]
+
+
+# ---------------------------------------------------------------- 第 9 步：渲染和交付包
+def ui_joint_render():
+    """爆炸图：把各件摆开 → 贴外观 → 渲染窗口选白底、正常 → 保存。电机、减速器用展示外形（见 joint_show.py）。"""
+    import FreeCAD as App
+    import FreeCADGui as Gui
+    import joint_show as J
+    from freecad_addon.gui.host import get_host
+    from fcutil import new_doc
+    from test_walk_ui_gui import UI_DIR, _appearance, render_to
+
+    from wenquest import render
+
+    lib = get_host().library()
+    mod = App.openDocument(_file("J3-module"))
+    pump(0.5)
+    ps = J.parts(lib.get, mod, explode=True)
+    doc = new_doc("J3Show")
+    U.LOG.part("9 渲染 模组爆炸图")
+    groups = {}
+    for _g, n, sh, k, c in ps:
+        o = doc.addObject("Part::Feature", "Show")
+        o.Shape, o.Label = sh, n
+        groups.setdefault((k, c), []).append(o)
+    doc.recompute()
+    U.front(doc)
+    name = {"steel": "^钢$|^Steel$", "car_paint": "车漆|Car paint", "plastic_matte": "哑光塑料|Matte plastic", "rubber": "橡胶|Rubber"}
+    for (k, c), objs in groups.items():
+        _appearance(objs, name[k], tuple(round(255 * x) for x in c) if c else None)
+    items = render.scene_items(doc)
+    assert len(items) == len(ps) and {render.appearance_of(i.obj)[0] for i in items} == set(name), [render.appearance_of(i.obj) for i in items]
+    c = J.camera(render.bbox(items), az=-32, dist=4.9)
+    v = Gui.ActiveDocument.ActiveView                    # 摆视角：转、缩放用鼠标，这里直接摆好
+    v.setCameraType("Perspective")
+    z = c["dir"] * -1
+    x = c["up"].cross(z).normalize()
+    v.setCameraOrientation(App.Rotation(x, z.cross(x), z, "ZXY").Q)
+    pump(1.5)
+    n = v.getCameraNode()
+    n.position.setValue(*c["pos"])
+    n.heightAngle.setValue(math.radians(c["fov"]))
+    n.nearDistance.setValue(10)
+    n.farDistance.setValue(9000)
+    U.none()
+    U.LOG.add("鼠标", 3)
+    pump(0.5)
+    out = os.path.join(UI_DIR, "J3-module_exploded.png")
+    return out, render_to(out)
+
+
+def test_step9_render(enterprise, monkeypatch):
+    from wenquest import render
+
+    if not render.available():
+        pytest.skip("没装渲染引擎 pyluxcore")
+    if not os.path.isfile(_file("J3-module")):
+        pytest.importorskip("FastenersCmd")
+        test_step5_assembly(enterprise, monkeypatch)
+        close_all()
+    out, img = ui_joint_render()
+    dark = (img.mean(axis=2) < 200).mean()
+    print("RENDER", img.shape, "mean %.0f std %.0f dark %.3f" % (img.mean(), img.std(), dark), os.path.getsize(out), flush=True)
+    assert img.std() > 15 and 0.05 < dark < 0.6           # 白底上看得见东西，又没撑满
+    e = img.mean(axis=2) < 150
+    assert not e[:3].any() and not e[-3:].any() and not e[:, :3].any() and not e[:, -3:].any()      # 没有被画面边切掉
+
+
+J3_PKG = [   # (文件夹, 成品文件, 包里的名字, 说明)
+    ("1_模型 Models", "J3-module.FCStd", None, "模组装配体，关节能转"),
+    ("1_模型 Models", "J3-layout.FCStd", None, "电机、减速器外形包络（装配体引用它，不要拆开放）"),
+    ("1_模型 Models", "J3-seat.FCStd", None, "安装座 WQ-C5-J3-02，设计树可改"),
+    ("1_模型 Models", "J3-flange.FCStd", None, "输出法兰 WQ-C5-J3-01，AI 设计，设计树可改；带零件图"),
+    ("1_模型 Models", "J3-module_drawing.FCStd", None, "装配图源文件"),
+    ("1_模型 Models", "J3-seat_drawing.FCStd", None, "安装座零件图源文件"),
+    ("3_图纸 Drawings", "WQ-C5-J3-00 joint module.pdf", "WQ-C5-J3-00_关节模组装配图.pdf", "端视图、全剖、序号、明细表"),
+    ("3_图纸 Drawings", "WQ-C5-J3-01 output flange.pdf", "WQ-C5-J3-01_输出法兰.pdf", "材料、公差、几何公差、粗糙度齐全"),
+    ("3_图纸 Drawings", "WQ-C5-J3-02 seat.pdf", "WQ-C5-J3-02_安装座.pdf", "同上"),
+    ("3_图纸 Drawings", "J3-motor-side flange order drawing.pdf", "电机侧法兰_订货图.pdf", "随减速器向厂家订货用"),
+    ("6_加工 NC", os.path.join("nc_pkg", "WQ-C5-J3-01_O1001_车削.nc"), None, "输出法兰车削：棒料一次装夹、切断"),
+    ("6_加工 NC", os.path.join("nc_pkg", "WQ-C5-J3-01_O6001_钻孔沉孔攻丝.nc"), None, "输出法兰沉孔、钻孔、攻丝"),
+    ("6_加工 NC", os.path.join("nc_pkg", "WQ-C5-J3-01_O1001_工艺卡.docx"), None, "车削工艺卡"),
+    ("6_加工 NC", os.path.join("nc_pkg", "WQ-C5-J3-01_O6001_工艺卡.docx"), None, "钻孔攻丝工艺卡"),
+    ("7_渲染 Render", "J3-module_exploded.png", "J3_关节模组_爆炸图.png", "电机、减速器：孔、止口、轴照样本，外壳分缝、散热筋、插头电缆是示意")]
+J3_JSON = ("J3-loads", "J3-select", "J3-fea")
+J3_README = """# WQ-C5 肘关节 J3 模组 · 交付包
+
+- 从需求到这个包，每一步都是在问渠 CAD 界面上点出来的；AI 设计法兰那一步用的是录下来的真实应答。
+- 机械臂是示范件：臂长、质量取自公开资料，不是哪一款真机。
+- **加工程序不能直接上机床**：机床、刀具是示例（虚构），换成自己的机床、刀具重算；首件空运行、单段试切。
+- 模型用问渠 CAD 打开，1_模型 里的文件不要拆开放。STEP 任何 CAD 都能读。
+
+## 不在三维里的件
+
+| 件 | 说明 |
+| --- | --- |
+| 驱动器 SGD7S-1R6A | 装在电柜里 |
+| 电机侧法兰 | 随减速器向厂家订货，见订货图；已包在减速器外形里 |
+| 8 个 M5 螺钉（安装座 ↔ 减速器外壳） | 长度等减速器外壳法兰的厚度，样本里没查到 |
+
+## 用以前要人确认
+
+1. 公差里 h8、h11 / H11、±0.1、平面度、平行度、粗糙度是设计取值；通孔 H13、螺纹 6H 照国标。
+2. 安装座对减速器没有定心止口，靠装配时找正（径向圆跳动 0.05）。拿到减速器外形图后，建议改成止口配合。
+3. 安装座和大臂相连的 6 个 Φ6.6 孔是示意位置，大臂没有真图。
+
+"""
+
+
+def joint_report(path):
+    """校核报告（Word）：载荷、选型、强度、刚度。数都取自前几步存下来的结果，不另写。"""
+    import json
+
+    from docx import Document
+
+    from test_walk_ui_gui import UI_DIR
+
+    lo, se, fe = (json.load(open(os.path.join(UI_DIR, n + ".json"), encoding="utf-8")) for n in J3_JSON)
+    d = Document()
+    d.styles["Normal"].font.name = "Microsoft YaHei"
+    from docx.oxml.ns import qn
+
+    for st in ("Normal", "Title", "Heading 1"):
+        d.styles[st].element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), "微软雅黑")
+
+    def table(head, rows):
+        t = d.add_table(rows=1, cols=len(head), style="Light Grid Accent 1")
+        for c, x in zip(t.rows[0].cells, head):
+            c.text = x
+        for r in rows:
+            for c, x in zip(t.add_row().cells, r):
+                c.text = str(x)
+
+    vm = {x["load"]: x["vm_max_mpa"] for x in fe["flange"]}
+    y = fe["yield"]
+    worst = min(y / fe["vm"], y / max(vm.values()))
+    d.add_heading("WQ-C5 肘关节 J3 模组校核报告", 0)
+    d.add_paragraph("结论：选型通过，只有电机侧法兰要按图向厂家订货；强度通过，两个自制件对屈服的安全系数最小 %.1f。关节的扭转变形几乎全来自减速器。" % worst)
+    d.add_heading("1 载荷（多体动力学，搬运节拍）", 1)
+    table(("项目", "数值", "对照"), [
+        ("峰值扭矩", "%.1f N·m" % lo["peak"], "手算 %.1f N·m，差 %.1f %%" % (lo["hand"], 100 * abs(lo["peak"] / lo["hand"] - 1))),
+        ("均方根扭矩", "%.1f N·m" % lo["rms"], "—"), ("最高转速", "%.1f r/min" % lo["rpm"], "—"),
+        ("关节处最大受力", "%.1f N" % lo["force"], "—"), ("急停扭矩", "%.1f N·m" % T_STOP, "偶尔一次，用来校核强度")])
+    d.add_heading("2 选型", 1)
+    table(("件", "型号"), list(zip(("电机", "减速器", "驱动器"), se["chain"])))
+    d.add_paragraph("选型窗口给出的核对结果：")
+    for ln in se["detail"].splitlines():
+        if ln.strip():
+            d.add_paragraph(ln.strip()).paragraph_format.space_after = 0
+    d.add_heading("3 强度（有限元，45 钢调质，屈服 %g MPa）" % y, 1)
+    table(("件", "工况", "最大等效应力", "安全系数"),
+          [("输出法兰", k, "%.1f MPa" % v, "%.1f" % (y / v)) for k, v in vm.items()] + [("安装座", "急停", "%.1f MPa" % fe["vm"], "%.0f" % (y / fe["vm"]))])
+    d.add_paragraph("安装座环面平均切应力 %.3f MPa，手算 T /（2πr²t）= %.3f MPa，差 %.1f %%。安装座一阶频率 %.0f Hz。"
+                    % (fe["tau"], fe["tau_hand"], 100 * abs(fe["tau"] / fe["tau_hand"] - 1), fe["freq"][0]))
+    d.add_heading("4 扭转刚度（减速器样本三段刚度，串联法兰和安装座）", 1)
+    table(("扭矩 N·m", "减速器转角（角分）", "总转角（角分）", "小臂末端下沉 mm"),
+          [(k, "%.3f" % a, "%.3f" % b, "%.3f" % fe["sag_mm"][k]) for k, (a, b) in fe["stiffness"].items()])
+    d.add_heading("5 没算的", 1)
+    for x in ("减速器输出轴承的倾斜、小臂自己的弯曲没算进下沉。", "安装座的径向力和弯矩手算约 0.06 MPa，没进有限元。",
+              "机械臂是示范件，换成真机要重算载荷。"):
+        d.add_paragraph(x, style="List Bullet")
+    d.save(path)
+    return worst
+
+
+def ui_joint_package():
+    import shutil
+    import zipfile
+
+    import FreeCAD as App
+    import Import
+    import Part
+    from test_walk_ls_gui import _solids_of
+    from test_walk_ui_gui import UI_DIR
+
+    from wenquest import asmbom, bom
+
+    pkg = os.path.join(UI_DIR, "WQ-C5-J3_关节模组_交付包")
+    shutil.rmtree(pkg, ignore_errors=True)
+    put = lambda sub, f="": (os.makedirs(os.path.join(pkg, sub), exist_ok=True), os.path.join(pkg, sub, f))[1]
+    rows = []
+    more = [("7_渲染 Render", f, to, "同上")                   # 正式产品照另渲（tools/render_joint.py），有就一起放
+            for f, to in (("J3-module_hero.png", "J3_关节模组_产品图.png"), ("J3-module_exploded_named.png", "J3_关节模组_爆炸图_标名称.png"))
+            if os.path.isfile(os.path.join(UI_DIR, f))]
+    for sub, f, to, what in J3_PKG + more:
+        to = to or os.path.basename(f)
+        shutil.copy2(os.path.join(UI_DIR, f), put(sub, to))
+        rows.append((sub, to, what))
+    U.LOG.part("9 交付包")
+    # STEP：从包里的副本打开、重算、导出，读回比体积
+    vol = {}
+    for f, step in (("J3-flange", "WQ-C5-J3-01_输出法兰"), ("J3-seat", "WQ-C5-J3-02_安装座"), ("J3-module", "WQ-C5-J3-00_关节模组")):
+        doc = App.openDocument(os.path.join(pkg, "1_模型 Models", f + ".FCStd"))
+        doc.recompute()
+        bad = [o.Name for o in doc.Objects if not o.isValid() and o.TypeId.startswith(("PartDesign", "Part::", "Assembly"))]
+        assert not bad, (f, bad)
+        far = [o.LinkedObject.Document.FileName for o in doc.Objects if o.TypeId == "App::Link" and o.LinkedObject and o.LinkedObject.Document != doc]
+        assert all(os.path.realpath(x).startswith(os.path.realpath(pkg)) for x in far), far          # 引用的是包里的零件，换台电脑也打得开
+        objs = _solids_of(doc)
+        path = put("2_STEP", step + ".step")
+        Import.export(objs, path)
+        U.LOG.add("鼠标", 2)
+        v0, v1 = sum(q.Volume for o in objs for q in o.Shape.Solids), sum(q.Volume for q in Part.read(path).Solids)
+        assert v0 > 0 and abs(v1 - v0) / v0 < 1e-4, (f, v0, v1)
+        vol[f] = v0
+        rows.append(("2_STEP", step + ".step", "%.0f mm³" % v0))
+        close_all()
+    assert vol["J3-flange"] == pytest.approx(34568.76, abs=0.5) and vol["J3-seat"] == pytest.approx(seat_volume(), rel=1e-6), vol
+    # 明细表：装配体页“装配体 BOM” → 表格 → 导出
+    doc = App.openDocument(os.path.join(pkg, "1_模型 Models", "J3-module_drawing.FCStd"))
+    pump(1)
+    U.front(doc)
+    b = U.soon(lambda w: U.ok(w), 500)
+    U.button("assembly", "WQ_AssemblyBom")
+    assert b["err"] is None, b
+    sh = [o for o in doc.Objects if o.TypeId == "Spreadsheet::Sheet"][-1]
+    csv = put("4_明细表 BOM", "WQ-C5-J3-00_明细表.csv")
+    assert sh.exportFile(csv, ",")
+    with open(csv, encoding="utf-8") as fh:
+        text = fh.read()
+    with open(csv, "w", encoding="utf-8-sig") as fh:         # Excel 要有 BOM 头才认得汉字
+        fh.write(text)
+    print("PKG bom", repr(text), flush=True)
+    asm = asmbom.top_assembly(doc)
+    num = lambda x: "" if x in (None, "") else "%.4g" % float(x)
+    qty = lambda rs, code: sorted((r["name"], r[code] or r.get("standard", ""), r["qty"], r["material"] or "", num(r["unit"])) for r in rs)
+    a, b = qty(asmbom.rows(asm, "parts"), "number"), qty(bom.rows_of(asm), "code")
+    assert a == b and len(a) == 5, (a, b)                    # 导出的明细表和图纸上的一致（甲27：原来电机、减速器、法兰没有型号、材料、重量）
+    for w in ("SGM7J-02A", "CSF-25-100-2UH", "WQ-C5-J3-01", "WQ-C5-J3-02", "M8×12"):
+        assert w in text, (w, text)
+    rows.append(("4_明细表 BOM", "WQ-C5-J3-00_明细表.csv", "Excel 能直接打开"))
+    close_all()
+    worst = joint_report(put("5_分析 Analysis", "J3_校核报告.docx"))
+    print("REP min safety", worst, flush=True)
+    assert worst > 1.5
+    rows.append(("5_分析 Analysis", "J3_校核报告.docx", "载荷、选型、强度、刚度，对手算"))
+    # 逐个打开
+    from docx import Document
+
+    for sub, f, _w in rows:
+        q = os.path.join(pkg, sub, f)
+        if f.endswith(".nc"):
+            with open(q, encoding="utf-8") as fh:
+                t = fh.read()
+            assert t.startswith("%") and "EXAMPLE MACHINE" in t and t.rstrip().endswith("%"), f
+        elif f.endswith(".pdf"):
+            with open(q, "rb") as fh:
+                assert fh.read(5) == b"%PDF-", f
+        elif f.endswith(".docx"):
+            assert len(Document(q).tables) >= 3, f
+        elif f.endswith("drawing.FCStd"):
+            dd = App.openDocument(q)
+            pages = [o for o in dd.Objects if o.isDerivedFrom("TechDraw::DrawPage")]
+            assert len(pages) == 1 and len(pages[0].Views) >= 3, f
+            close_all()
+    rows.sort()
+    with open(os.path.join(pkg, "说明.md"), "w", encoding="utf-8") as fh:
+        fh.write(J3_README + "## 清单\n\n| 文件夹 | 文件 | 内容 |\n| --- | --- | --- |\n" + "".join("| %s | %s | %s |\n" % r for r in rows))
+    z = pkg + ".zip"
+    if os.path.exists(z):
+        os.remove(z)
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+        for root, _d, files in os.walk(pkg):
+            for f in files:
+                q = os.path.join(root, f)
+                zf.write(q, os.path.relpath(q, UI_DIR))
+    with zipfile.ZipFile(z) as zf:
+        assert zf.testzip() is None and len(zf.namelist()) == len(rows) + 1
+    return z, rows
+
+
+def test_step9_package():
+    from test_walk_ui_gui import UI_DIR
+
+    miss = [f for f in [q[1] for q in J3_PKG] + [n + ".json" for n in J3_JSON] if not os.path.isfile(os.path.join(UI_DIR, f))]
+    if miss:
+        pytest.skip("前面几步的产出还没有：%s" % miss)
+    z, rows = ui_joint_package()
+    print("PKG", z, os.path.getsize(z), len(rows) + 1, "files", flush=True)
