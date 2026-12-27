@@ -797,7 +797,7 @@ def _aligned_datum(sh, syms, dim):
     """贴在这段圆柱轮廓线上的基准符号（没有返回 None）。"""
     edges = set(_subs(dim))
     i = 1 if dim.Type == "DistanceY" else 0
-    rims = [q[i] for q in _dim_points(dim)] if _is_dia(dim) else []
+    rims = [q[i] for q in _dim_points(dim)] if _is_dia(dim) and all(q.startswith("Vertex") for q in edges) else []     # 选两条边标的，认边就够：同样粗的两段轴不能认错
     for s in syms:
         if "WQGeomTol" in s.PropertiesList:
             t = json.loads(s.WQGeomTol)
