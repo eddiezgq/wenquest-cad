@@ -116,7 +116,10 @@ def ui_shaft(doc):
 
     U.LOG.part("零件 上轴 LS-101")
     U.button("features", "WQ_ShaftWizard")
-    pump(1.0)
+    for _ in range(60):                                  # 冷启动的 Windows 上，第一次打开要几秒（要载入绘图库）
+        pump(0.5)
+        if U.visible(U.W().QTableWidget, "ShaftWizardTable"):
+            break
     t = U.visible(U.W().QTableWidget, "ShaftWizardTable")[0]
     for _k in range(len(SEGS) - t.columnCount()):       # 表头上点右键 → 加一段
         t.actions()[0].trigger()
