@@ -63,6 +63,13 @@ def gui():
     return QtGui
 
 
+def gui_view():
+    """现在最前面的窗口"""
+    import FreeCADGui as Gui
+
+    return Gui.ActiveDocument.ActiveView if Gui.ActiveDocument else None
+
+
 def shot(name):
     """整个问渠窗口的截图（看得见面板）。"""
     import FreeCADGui as Gui

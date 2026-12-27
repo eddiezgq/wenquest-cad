@@ -1186,7 +1186,7 @@ def _save_nc(job):
     return [os.path.join(out, f) for f in sorted(os.listdir(out)) if had.get(f) != os.path.getmtime(os.path.join(out, f))]
 
 
-NC = {"turn_right": "LS-101_O1001_右端车削.nc", "turn_left": "LS-101_O1002_左端车削.nc", "flats": "LS-101_O6001_铣两处平面.nc",
+NC = {"flange_turn": "WQ-C5-J3-01_O1001_车削.nc", "flange_mill": "WQ-C5-J3-01_O6001_钻孔沉孔攻丝.nc", "turn_right": "LS-101_O1001_右端车削.nc", "turn_left": "LS-101_O1002_左端车削.nc", "flats": "LS-101_O6001_铣两处平面.nc",
       "housing": "F-01_O6001_轴承座铣削.nc"}
 
 
@@ -1223,41 +1223,46 @@ def _tick_all():
 TOOL_LIB = "平缝机示例刀具"
 
 
-def ui_tool_library():
-    """示例刀具库里没有的刀，在“刀具库…”窗口里补：另存一份 → 选像的刀 → 复制 → 改直径 → 保存。只做一次。"""
+LS_TOOLS = (("EM10", "EM16", 41, 16, "Ø16 四刃平底立铣刀（虚构）", None), ("DR6.6", "DR5.5", 42, 5.5, "Ø5.5 麻花钻（虚构）", None),
+            ("DR6.6", "DR2.5", 43, 2.5, "Ø2.5 麻花钻（虚构）", None))
+
+
+def ui_tool_library(name=TOOL_LIB, rows=LS_TOOLS):
+    """示例刀具库里没有的刀，在“刀具库…”窗口里补：另存一份 → 选像的刀 → 复制 → 改直径（丝锥再改螺距）→ 保存。只做一次。
+    rows：(照抄哪把, 新刀 id, 刀号, 直径, 名称, 螺距 | None)"""
     from analysis.cam import tools as TL
 
-    if any(x["name"] == TOOL_LIB for x in TL.libraries()):
+    if any(x["name"] == name for x in TL.libraries()):
         return
-    U.LOG.part("加工 补 3 把刀")
+    U.LOG.part(f"加工 补 {len(rows)} 把刀")
     Q = U.W()
 
     def work(d):
-        def name(w):
-            U._type(U.visible(Q.QLineEdit, None, w)[0], TOOL_LIB)
+        def give(w):
+            U._type(U.visible(Q.QLineEdit, None, w)[0], name)
             U.press("OK|确定", w)
 
-        b = U.soon(name, 300, over=d)
+        b = U.soon(give, 300, over=d)
         U.press("另存为|Save as", d)
         assert b["done"] and b["err"] is None, ("另存为…点了没反应（卡点 62）", b["err"])
-        for src, num, dia, label in (("EM10", 41, 16, "Ø16 四刃平底立铣刀（虚构）"),
-                                     ("DR6.6", 42, 5.5, "Ø5.5 麻花钻（虚构）"), ("DR6.6", 43, 2.5, "Ø2.5 麻花钻（虚构）")):
+        for src, tid, num, dia, label, pitch in rows:
             it = next(d.table.item(r, 1) for r in range(d.table.rowCount()) if d.table.item(r, 1).text() == src)
             d.table.scrollToItem(it)
             pump(0.1)
             U.QT().mouseClick(d.table.viewport(), U.core().Qt.LeftButton, U.core().Qt.NoModifier, d.table.visualItemRect(it).center())
             U.LOG.add("选择")
             U.press("^复制$|^Copy$", d)
-            tid = {41: "EM16", 42: "DR5.5", 43: "DR2.5"}[num]
             for w, v in ((d.f_id, tid), (d.f_number, num), (d.f_name, label)):
                 U._type(w, v)
             U._type(d.f_basic["diameter_mm"], dia)
             if d.f_basic["shank_diameter_mm"].text():
                 U._type(d.f_basic["shank_diameter_mm"], dia)
+            if pitch:
+                U._type(d.f_basic["pitch_mm"], pitch)
         U.shot("cam_tools")
         U.press("保存刀具库|Save tool lib", d)
         ids = [t["id"] for t in TL.load(d.path)["tools"]]
-        assert {"EM16", "DR5.5", "DR2.5"} <= set(ids), (ids, d.status.text())
+        assert {r[1] for r in rows} <= set(ids), (ids, d.status.text())
         U.press("^关闭$|^Close$", d)
 
     b = U.soon(work, 500)
@@ -1267,7 +1272,7 @@ def ui_tool_library():
         if d is not None and b["err"] is None:
             work(d)
     assert b["err"] is None, b["err"]
-    assert any(x["name"] == TOOL_LIB for x in TL.libraries()), [x["name"] for x in TL.libraries()]
+    assert any(x["name"] == name for x in TL.libraries()), [x["name"] for x in TL.libraries()]
 
 
 def ui_shaft_turning():
@@ -1312,12 +1317,12 @@ def ui_shaft_turning():
     return _save_nc(job)
 
 
-def _turned_error(job):
+def _turned_error(job, true=None):
     """车出来的形状对手算轮廓最多差多少 mm = 编程轮廓对手算轮廓 + 仿真车出的轮廓对编程轮廓。"""
     from freecad_addon.gui import cam_tree_panels as CP
     from test_walk_ls_gui import _max_dist, _shaft_true_r
 
-    line, true = [(t, d / 2) for t, d in json.loads(job.PartData)["profile"]], _shaft_true_r()
+    line, true = [(t, d / 2) for t, d in json.loads(job.PartData)["profile"]], true or _shaft_true_r()
     prog = max(_max_dist(line, true), _max_dist(true, line))
     sims = [p["sim"] for p in CP._LAST.result["data"]["programs"]]
     cut = max(max(abs(q["dev_max_mm"]), abs(q["dev_min_mm"])) for q in sims)
@@ -1355,10 +1360,7 @@ def ui_housing_milling():
     U.put(U.panel_row("离工作台|above the table"), 40)
     U.press("规则起草|Rule")
     U.ok()
-    op = next(o for s in CO.setups(job) for o in CO.ops(s) if o.OpKind == "profile")
-    U.pick(op)                                          # 外形是铸面，不铣：删掉“铣外轮廓”
-    U.message(lambda: U.menu("Std_Delete"))
-    assert not any(o.OpKind == "profile" for s in CO.setups(job) for o in CO.ops(s))
+    assert not any(o.OpKind == "profile" for s in CO.setups(job) for o in CO.ops(s))     # 外形是铸面、毛坯和零件一样大：不许起草“铣外轮廓”（原来要手工删）
     U.pick(job)
     msg = U.message(lambda: U.button("machining", "FAP_CamOpConfirm"))
     assert msg == "", msg

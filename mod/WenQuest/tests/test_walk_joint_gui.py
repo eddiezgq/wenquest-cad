@@ -284,6 +284,9 @@ def _flange(host, monkeypatch):
     print("INFO", p.model_info.text(), flush=True)
     comps = host.library().top.all("custom_part")
     assert len(comps) == 1, p.model_info.text()
+    from test_walk_ui_gui import _keep
+
+    _keep(doc, "J3-flange")                              # 第 8 步加工用，不用再算一遍
     return doc, p, comps[0]
 
 
@@ -1082,3 +1085,179 @@ def test_step7_module_drawing(enterprise, monkeypatch):
     assert sorted(round(float(d.getRawValue()), 2) for d in _dims(page)) == [6.6, 127.5, 156.0]
     assert any(d.FormatSpec.startswith("6× ") for d in _dims(page))
     assert arrange.overlaps(page) == [] and arrange.struck(page) == [], (arrange.overlaps(page), arrange.struck(page))
+
+
+# ---------------------------------------------------------------- 第 8 步：输出法兰的加工程序
+J3_TOOLS = (("DR6.6", "DR5", 44, 5, "Ø5 麻花钻（虚构）", None), ("TAP-M8", "TAP-M6", 45, 6, "M6×1 机用丝锥（虚构）", 1))
+J3_LIB = "关节示例刀具"
+
+
+def _flange_doc(enterprise, monkeypatch):
+    import FreeCAD as App
+
+    if not os.path.isfile(_file("J3-flange")):
+        doc, *_ = _flange(enterprise, monkeypatch)
+        App.closeDocument(doc.Name)
+        _shut()
+    close_all()
+    doc = App.openDocument(_file("J3-flange"))
+    pump(0.8)
+    U.LOG.part("8 加工 准备")
+    U.front(doc)
+    return doc, next(o for o in doc.Objects if o.TypeId == "PartDesign::Body")
+
+
+def _new_job(doc, body, cmd):
+    from freecad_addon.fc import cam_objects as CO
+
+    U.pick(body)
+    msg = U.message(lambda: U.button("machining", cmd))
+    assert msg == "", msg
+    job = next(o for o in doc.Objects if CO.is_job(o))
+    U.put(U.panel_row("^刀具库|^Tool library"), J3_LIB)
+    U.put(U.panel_row("工件材料|Workpiece material"), "C45E")
+    return job
+
+
+def _confirm_all(job):
+    U.ok()
+    U.pick(job)
+    msg = U.message(lambda: U.button("machining", "FAP_CamOpConfirm"))
+    assert msg == "", msg
+    U.button("machining", "FAP_CamJob")
+
+
+def _words(path):
+    """程序文件 → 逐行的字 [{字母: 数}]，去掉注释"""
+    import re
+
+    with open(path, encoding="utf-8") as f:
+        return [{a: float(v) for a, v in re.findall(r"([A-Z])(-?[0-9.]+)", re.sub(r"\(.*?\)", "", ln))} for ln in f]
+
+
+def flange_true_r(n=60):
+    """法兰的手算轮廓（从左端起的位置, 半径），凸台朝右：Ø80 长 9、根部 R1、Ø57 长 3。"""
+    import math
+
+    arc = [(10 - math.cos(a), 29.5 - math.sin(a)) for a in (i * math.pi / 2 / n for i in range(n + 1))]
+    return [(0.0, 40.0), (9.0, 40.0)] + arc + [(12.0, 28.5)]
+
+
+def ui_flange_turning(doc, body):
+    """车削：法兰掉个头（凸台朝右）→ 新建车削作业 → 棒料车完切下来（一次装夹，三个圆同轴）→ 起草 → 确认 → 计算 → 出程序。"""
+    from freecad_addon.fc import cam_objects as CO
+    from test_walk_ui_gui import _calc, _job_text, _save_nc, _turned_error
+
+    U.LOG.part("8 加工 法兰车削")
+    U.pick(body)                                         # 凸台画在下面，车削时要朝右端（+Z）：编辑 → 位置…，绕 X 转 180°
+    U.menu("Std_Placement")
+    U.fill("xAxis", 1)
+    U.fill("yAxis", 0)
+    U.fill("zAxis", 0)
+    U.fill("angle", 180)
+    U.ok()
+    job = _new_job(doc, body, "FAP_CamNewTurnJob")
+    U.put(U.panel_row("切断刀宽|[Pp]art"), 3)             # 单件毛坯只剩 4 mm 可夹：用棒料，车完切下来
+    U.press("规则起草|Rule")
+    ops = [(o.OpKind, o.ToolId) for s in CO.setups(job) for o in CO.ops(s)]
+    assert [k for k, _t in ops] == ["rough", "finish", "drill", "bore", "part"], ops
+    _confirm_all(job)
+    bad = _calc(job, "w33_8_turn")
+    assert bad == [], bad
+    d = _turned_error(job, flange_true_r())
+    assert d <= 0.01, d
+    print("STEP8 turn", _job_text()[0], "shape error %.4f" % d, flush=True)
+    return _save_nc(job)
+
+
+def ui_flange_drilling(doc, body):
+    """钻孔：毛坯 = 设计树里打孔以前的那一步（车好的盘）→ 沉孔、Ø9、Ø5 底孔、攻 M6 → 出程序。"""
+    from freecad_addon.fc import cam_objects as CO
+    from test_walk_ui_gui import _calc, _job_text, _save_nc
+
+    U.LOG.part("8 加工 法兰钻孔攻丝")
+    job = _new_job(doc, body, "FAP_CamNewMillJob")
+    U.put(U.panel_row("毛坯模型|Stock model"), r"\(Pocket\)")
+    U.put(U.panel_row("^夹具|^Fixture"), "9")                        # 平口钳夹 Ø80 侧面：凸台 3 + 法兰 6；垫铁要用 ≤ 10 宽的（软件按 20 宽摆，Ø9 钻头会碰，填不了宽度：乙10），人确认
+    U.put(U.panel_row("刀长|length"), "EM10=120, DR9=120, DR5=120, TAP-M6=120")
+    U.put(U.panel_row("离工作台|above the table"), 60)
+    U.press("规则起草|Rule")
+    assert "View3D" in str(U.gui_view()), U.gui_view()     # 算刀路时原来会自己跳到工程图窗口
+    U.ok()
+    kinds = [o.OpKind for s in CO.setups(job) for o in CO.ops(s)]
+    assert kinds == ["cbore", "drill", "drill", "helix"], kinds    # 外圆车好了，不许再起草“铣外轮廓”
+    op = next(o for s in CO.setups(job) for o in CO.ops(s) if o.OpKind == "helix")
+    U.pick(op)                                           # 中心孔车好了：删掉“螺旋铣孔 Ø18”
+    U.message(lambda: U.menu("Std_Delete"))
+    U.pick(job)
+    msg = U.message(lambda: U.button("machining", "FAP_CamAddMill_tap"))
+    assert msg == "", msg
+    ops = [(o.OpKind, o.ToolId) for s in CO.setups(job) for o in CO.ops(s)]
+    assert ops == [("cbore", "EM10"), ("drill", "DR5"), ("drill", "DR9"), ("tap", "TAP-M6")], ops
+    _confirm_all(job)
+    bad = _calc(job, "w33_8_drill")
+    txt = _job_text()
+    print("STEP8 drill", txt, flush=True)
+    assert bad == [], bad
+    assert not [t for t in txt[2] if "多留最多" in t or "切进零件" in t], txt[2]      # Ø5 底孔原来没钻穿
+    return _save_nc(job)
+
+
+def _holes_in(path):
+    """程序里每把刀下到的最深处 → {刀号: {(x, y): z}}（循环行、直线进给都算；坐标写在哪一行就从哪一行起生效）"""
+    x = y = z = 0.0
+    t, out = 0, {}
+    for w in _words(path):
+        t = int(w["T"]) if "T" in w else t
+        x, y, z = w.get("X", x), w.get("Y", y), w.get("Z", z)
+        if "Z" in w and z < 0:
+            q = out.setdefault(t, {})
+            k = (round(x, 3), round(y, 3))
+            q[k] = min(z, q.get(k, 0.0))
+    return out
+
+
+def _on_circle(pts, r, n):
+    """n 个孔都在半径 r 的圆上、等分"""
+    import math
+
+    assert len(pts) == n, pts
+    a = sorted(math.degrees(math.atan2(y, x)) % 360 for x, y in pts)
+    assert all(abs(math.hypot(x, y) - r) < 2e-3 for x, y in pts), pts
+    assert all(abs(q - p - 360 / n) < 0.01 for p, q in zip(a, a[1:])), a
+
+
+def test_step8_flange_programs(enterprise, monkeypatch):
+    import math
+
+    from test_walk_ls_gui import _cam
+
+    _cam()                                               # 没带问渠CAM（推送检查的机器）就跳过
+    from test_walk_ui_gui import _cam_page, _keep_nc, ui_tool_library
+
+    doc, body = _flange_doc(enterprise, monkeypatch)
+    _cam_page()
+    ui_tool_library(J3_LIB, J3_TOOLS)
+    fs = ui_flange_drilling(doc, body)
+    cards = [f for f in fs if f.endswith(".docx")]
+    nc = _keep_nc(fs, "flange_mill")
+    U.ok()                                               # 关掉作业面板再开下一份
+    hs = _holes_in(nc[0])
+    print("NC holes", {t: q for t, q in hs.items() if t != 1}, flush=True)
+    # 手算核对：Z0 在沉孔那一面；螺孔在外圈（厚 9），Ø9 在凸台上（厚 12），钻尖 118°，多钻一个钻尖长才钻透
+    tip = lambda d: d / 2 / math.tan(math.radians(59))
+    for t, r, n, z in ((2, 34, 6, -9 - tip(5)), (3, 21, 8, -12 - tip(9)), (4, 34, 6, -9 - 2)):
+        _on_circle(hs[t], r, n)
+        assert all(abs(v - z) < 2e-3 for v in hs[t].values()), (t, z, hs[t])
+    assert max(abs(y) + 4.5 for _x, y in hs[3]) <= 25.5 + 1e-3      # 钻透后让得开两侧 10 宽的垫铁（从 |y| = 30 起）
+    assert min(hs[1].values()) == -9, hs[1]              # 沉孔 Ø15 深 9
+    doc, body = _flange_doc(enterprise, monkeypatch)
+    fs = ui_flange_turning(doc, body)
+    cards += [f for f in fs if f.endswith(".docx")]
+    assert len(set(cards)) == 2, cards                     # 两份工艺卡都在，后存的不许盖掉先存的
+    nc = _keep_nc(fs, "flange_turn")
+    assert body.Label == "J3 output flange", body.Label    # 掉个头不算改形状，不许标“校核结论已过期”
+    ds = {w["X"] for w in _words(nc[0]) if "X" in w}
+    assert {80.0, 57.0, 18.0} <= ds, sorted(ds)            # Ø80、Ø57、Ø18 在一次装夹里车出来
+    text = open(nc[0], encoding="utf-8").read()
+    assert text.count("M30") == 1, text[-300:]
