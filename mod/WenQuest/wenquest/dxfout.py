@@ -1,9 +1,10 @@
 """工程图导出 DXF（细则-对标SW-27 第 8 项，平缝机卡点 16）：FreeCAD 写完以后补写它漏掉的东西，不改 FreeCAD。
 
-FreeCAD 1.1.4 的 DXF（R14 格式）有三处不能直接交给别人用：
+FreeCAD 1.1.4 的 DXF（R14 格式）有四处不能直接交给别人用：
 1. 尺寸没有上、下偏差 → 尺寸文字补成 AutoCAD 的堆叠写法（\\S上^下;），尺寸图块里另加两行小字；
 2. 汉字、⌀、± 按 UTF-8 直接写，R14 按西文编码读会成乱码 → 换成 \\U+XXXX、%%c、%%p；
 3. 注释只写了第一行 → 其余各行补上（技术要求）。
+4. 圆的直径尺寸两个箭头点都写成圆心，图上没有尺寸线、引线 → 按图纸上画的补上线和箭头（细则-对标SW-35）；横的长度尺寸，尺寸线写到了字的上面（应在下面）→ 同样按图纸重画。
 形位公差框、表面粗糙度、明细表是图形符号，FreeCAD 不写进 DXF，这里也没补：要带这些的交 PDF。
 """
 
@@ -76,6 +77,52 @@ def notes(page):
     return out
 
 
+def rounds(page):
+    """{直径、横的长度尺寸名: ([线段], [(箭头尖, 箭头从哪边指过来)])}，图纸 mm。"""
+    import math
+
+    from . import arrange
+
+    lines = {}
+    for o, _kind, s in arrange.lines_of(page):
+        if o.TypeId == "TechDraw::DrawViewDimension" and o.Type in ("Diameter", "DistanceX"):
+            lines.setdefault(o.Name, []).append(s)
+    out = {}
+    for n, segs in lines.items():
+        o = page.Document.getObject(n)
+        if o.Type == "DistanceX":
+            v = arrange._dim_view(o)
+            vx = arrange.gdt._view_xy(v)[0]
+            a, b = min(p[0] for p in arrange._dim_points(o)) + vx, max(p[0] for p in arrange._dim_points(o)) + vx
+            (x0, y), (x1, _y) = segs[0]
+            short = x0 < a - 1 or x1 > b + 1                # 箭头在界线外面
+            out[n] = segs, [((a, y), (a + (-9 if short else 9), y)), ((b, y), (b + (9 if short else -9), y))]
+            continue
+        if arrange._shelf(o):
+            out[n] = segs, [(segs[-1][1], segs[-1][0])]
+            continue
+        v = arrange._dim_view(o)
+        c, (vx, vy) = v.getEdgeByIndex(int(arrange._subs(o)[0][4:])).Curve, arrange.gdt._view_xy(v)
+        k = arrange._k(v)
+        x, y, far = c.Center.x * k + vx, c.Center.y * k + vy, []
+        for q in segs[0]:
+            d = math.hypot(q[0] - x, q[1] - y)
+            far.append(((x + (q[0] - x) * c.Radius * k / d, y + (q[1] - y) * c.Radius * k / d), q))
+        out[n] = segs, far
+    return out
+
+
+def _arrow(tip, frm, size=3.5):
+    """箭头三个角"""
+    import math
+
+    dx, dy = frm[0] - tip[0], frm[1] - tip[1]
+    L = math.hypot(dx, dy) or 1.0
+    dx, dy = dx / L * size, dy / L * size
+    b = tip[0] + dx, tip[1] + dy
+    return tip, (b[0] - dy / 6, b[1] + dx / 6), (b[0] + dy / 6, b[1] - dx / 6)
+
+
 def _entities(pairs):
     """按组码 0 分段。"""
     out = []
@@ -96,8 +143,10 @@ def _with(ent, **codes):
     return [(c, new[c]) if c in new else (c, v) for c, v in ent]
 
 
-def patch(text, tols, extra):
-    """补写。text：FreeCAD 写的 DXF 全文；tols、extra 见上。返回新的全文。"""
+def patch(text, tols, extra, circles=None):
+    """补写。text：FreeCAD 写的 DXF 全文；tols、extra、circles 见上。返回新的全文。"""
+    circles = circles or {}
+    num = "{:.6g}".format
     lines = text.replace("\r\n", "\n").split("\n")
     pairs = [(lines[i].strip(), lines[i + 1]) for i in range(0, len(lines) - 1, 2)]
     handles = []
@@ -113,20 +162,42 @@ def patch(text, tols, extra):
         seed[0] += 1
         return "{:X}".format(seed[0])
 
-    out = []
+    out, block, n, done = [], "", 0, None
     for ent in _entities(pairs):
         kind, layer = ent[0][1].strip(), (_get(ent, "8") or "").strip()
         t = _get(ent, "1")
+        if kind == "BLOCK":
+            block, n = (_get(ent, "2") or "").strip().lstrip("*"), 0
+        elif kind == "ENDBLK":
+            block = ""
+        if block in circles and kind == "LINE":
+            if done == block:                             # 原来有几根线都换成图纸上的
+                continue
+            done = block
+            for i, (a, b) in enumerate(circles[block][0]):
+                out.append(_with(ent, g5=handle() if i else _get(ent, "5"), g10=num(a[0]), g20=num(a[1]), g11=num(b[0]), g21=num(b[1])))
+            continue
+        if block in circles and kind == "SOLID":
+            tips = circles[block][1]
+            n += 1
+            if n <= len(tips):
+                p, q, w = _arrow(*tips[n - 1])
+                out.append(_with(ent, g10=num(p[0]), g20=num(p[1]), g11=num(q[0]), g21=num(q[1]), g12=num(w[0]), g22=num(w[1]), g13=num(w[0]), g23=num(w[1])))
+            continue
+        if kind == "DIMENSION" and layer in circles:
+            tips = circles[layer][1]
+            e, f = tips[0][0], tips[-1][0]
+            ent = _with(ent, g10=num(f[0]), g20=num(f[1]), **({"g15": num(e[0]), "g25": num(e[1])} if _get(ent, "15") else {}))
         if kind == "DIMENSION" and layer in tols and t is not None:
             up, low = tols[layer]
-            full = encode(t) + ("%%p" + low if up == "±" else "{\\H%gx;\\S%s^%s;}" % (SMALL, up, low))
+            full = encode(t) if up == "±" and "±" in t else encode(t) + ("%%p" + low if up == "±" else "{\\H%gx;\\S%s^%s;}" % (SMALL, up, low))
             out.append(_with(ent, g1=full))
             continue
         if kind == "TEXT" and t is not None:
             if layer in tols:
                 up, low = tols[layer]
                 if up == "±":
-                    out.append(_with(ent, g1=encode(t) + "%%p" + low))
+                    out.append(_with(ent, g1=encode(t) + ("" if "±" in t else "%%p" + low)))      # FreeCAD 有的写法自己带了 ±
                     continue
                 out.append(_with(ent, g1=encode(t)))
                 h = float(_get(ent, "40"))
@@ -173,7 +244,7 @@ def export(page, path):
     finally:
         os.remove(tmp)
     with open(path, "w", encoding="ascii", errors="replace", newline="\r\n") as f:
-        f.write(patch(text, tolerances(page), notes(page)))
+        f.write(patch(text, tolerances(page), notes(page), rounds(page)))
     return path
 
 

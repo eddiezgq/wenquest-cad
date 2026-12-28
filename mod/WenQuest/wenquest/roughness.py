@@ -80,7 +80,7 @@ def layout(sym, view, sub, value, offset=None, at=0.5, elbow=0.0):
         body += lead + '<path d="M 0,0 L {:.3f},0" stroke="#000" stroke-width="{}"/>'.format(w, LW * 0.7)
         svg, cx, cy = _svg(body, min(0, tx, knee) - 1, min(-h, ty) - 1, max(w, tx, knee) + 1, max(0, ty) + 1)
         x, y = gx + ox + cx - sx, gy + oy - cy
-        box = {"w": w, "h": h, "dx": -cx, "dy": h / 2 + cy}
+        box = {"w": w, "h": h, "dx": -cx, "dy": h / 2 + cy, "lead": [at, ox, oy, elbow]}
     sym.Symbol = svg
     gdt._own(sym, view, x, y)
     _tag(sym, view=view.Name, edge=sub, value=value, frame=box)

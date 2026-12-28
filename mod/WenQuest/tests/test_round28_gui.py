@@ -1,5 +1,6 @@
 """第二十八轮（细则-对标SW-28）：装配与有限元少绕路。"""
 
+import json
 import math
 import os
 
@@ -621,7 +622,7 @@ def _lead(sym):
 
 
 def test_axis_tolerance_lines_up_with_the_diameter():
-    """孔的位置度：指引线和直径尺寸线在一条直线上，箭头指在没有字的那一头；轴的同轴度同样；圆柱度（表面）仍然错开。"""
+    """孔的位置度：框挂在直径标注下面；轴的同轴度同样；圆柱度（表面）仍然错开。"""
     from test_round27_gui import _pdf, _plate_with_hole, _step_shaft, _text_clear, _views
 
     from wenquest import arrange, drawing, gdt, modelitems, newdoc
@@ -637,16 +638,17 @@ def test_axis_tolerance_lines_up_with_the_diameter():
     hole = next(d for d in placed if d.Type == "Diameter")
     pos = gdt.add_tolerance(top, hole.References2D[0][1][0], "position", "0.1", diameter=True, datums=("A",))
     assert arrange.arrange(page) == [] and arrange.overlaps(page) == []
+    # 第 35 轮起：直径从孔边一根引线、字平写在横线上，位置度框挂在横线下面共用这根引线（GB/T 1182：框跟着尺寸走，管的是轴线）
+    assert arrange._shelf(hole) and "lead" not in json.loads(pos.WQGeomTol)["frame"]
+    box, frame = arrange._dim_boxes(hole)[0], arrange._symbol_box(pos)
+    left, top_y = float(pos.X) + frame[0], float(pos.Y) + frame[3]
+    assert abs(left - box[0]) < 0.6 and 0.3 < arrange._line_at(hole) - top_y < 1.0, (left, box, top_y)
+    lead = next(s for o, _k0, s in arrange.lines_of(page) if o == hole and abs(s[0][1] - s[1][1]) > 1e-6)     # 引线指着孔边，延长线过圆心
     k = arrange._k(top)
     c = top.getEdgeByIndex(int(hole.References2D[0][1][0][4:])).Curve
-    (_s, knee, tip) = _lead(pos)
-    ux, uy = tip[0] - knee[0], -(tip[1] - knee[1])             # 指引线方向（y 向上）
-    L = math.hypot(ux, uy)
-    ux, uy = ux / L, uy / L
-    b = arrange._dim_boxes(hole)
-    tx, ty = sum(q[0] + q[2] for q in b) / 2 / len(b) - c.Center.x * k, sum(q[1] + q[3] for q in b) / 2 / len(b) - c.Center.y * k
-    along, off = tx * ux + ty * uy, abs(tx * uy - ty * ux)
-    assert along > c.Radius * k and abs(off - arrange._font(hole)) < 0.05, (along, off)      # 字在另一头，离尺寸线一个字高
+    vx, vy = gdt._view_xy(top)
+    (kx, ky), (tx, ty) = [(q[0] - vx - c.Center.x * k, q[1] - vy - c.Center.y * k) for q in lead]
+    assert abs(math.hypot(tx, ty) - c.Radius * k) < 1e-6 and abs(kx * ty - ky * tx) < 1e-6
     pump(0.5)
     _pdf(page, "-axis-plate")
     _text_clear(page)

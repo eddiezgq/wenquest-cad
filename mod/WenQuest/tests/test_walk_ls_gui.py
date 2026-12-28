@@ -1464,14 +1464,18 @@ def test_s4_auto_drawing_and_tolerances(name, kind):
         TechDrawGui.exportPageAsPdf(page, os.path.join(os.environ["WQ_UI_SHOTS"], "w34_{}.pdf".format(name)))
     if kind == "block":
         assert len(asked) == 2 and "32" in "".join(asked) and "20" in "".join(asked), asked
-        assert said[5.5] == "4× ⌀%.4wH13 THRU" and said[10.0] == "4× ⌀%.4wH13 ↧5.7" and said[32.0] == "⌀%.4w ↧10" and said[2.5] == "3× M3-6H ↧6 (⌀%.4w)", said
+        assert said[5.5] == "4× ⌀%.4wH13 THRU" and said[32.0] == "⌀%.2w" and sorted(x[0] for x in dims[10.0]) == ["%.2w", "4× ⌀%.4wH13 ↧5.7"] and said[2.5] == "3× M3-6H ↧6 (⌀%.4w)", said
         assert [g[:2] for g in geo] == [("flatness", "0.03"), ("parallelism", "0.04"), ("position", "0.2"), ("position", "0.25")] and let == ["A", "B", "C"], (geo, let)
         assert all(q[3] for v in (7.0, 56.0, 36.0, 38.0, 35.0, 25.0) for q in dims[v]), dims              # 孔的定位尺寸、分布圆都加方框
     else:
-        assert any("10" in x for x in asked) and said[10.0] == "⌀%.4w THRU", (asked, said)
+        assert any("10" in x for x in asked) and said[10.0] == "⌀%.2w" and said[6.4] == "⌀%.2w" and 15.5 in said and {22.0, 30.0} <= set(said), (asked, said)
+        assert said[3.3].startswith("M4") and len(dims[9.0]) == 2, dims
+        assert not dlg.foot.text(), dlg.foot.text()                       # 第 35 轮：没有“图上没有、标不了的”
         assert [g[:2] for g in geo] == [("flatness", "0.03"), ("parallelism", "0.04")] and let == ["A"], (geo, let)          # 没有孔组要用 B：不标
     assert ra == ["3.2", "3.2", "6.3"]
     assert arrange.overlaps(page) == [] and arrange.struck(page) == [], (arrange.overlaps(page), arrange.struck(page))
+    n = len(arrange.crossings(page))                                          # 第 35 轮：线穿过线，第 34 轮是 12 处、1 处（那时曲柄盘只有 4 个尺寸）
+    assert n <= (4 if kind == "block" else 2), arrange.crossings(page)
     assert {k for k, _s in drawcheck.check(page)} <= {"material", "general"}
 
 

@@ -6,6 +6,9 @@
 12-03 Eddie 本机实测：原来这个按钮接的是 FreeCAD 的“投影组”，只放一个视图、方向是 3D 窗口当时的等轴测。
 """
 
+import os
+import shutil
+
 import FreeCAD
 import FreeCADGui as Gui
 
@@ -283,4 +286,49 @@ def autofill_title_block(page):
     after = json.dumps(last, ensure_ascii=False, sort_keys=True)
     if after != before:  # 没变就不写，免得文档白白标成“已修改”
         setattr(page, AUTO_PROP, after)
+    fit_title(page)
     return changed
+
+
+TITLE_MIN = 2.5                                         # 标题栏名称最小字高（mm）
+_fitted = {}
+
+
+def fit_title(page):
+    """零件名称太长：缩小字，不超出标题栏的格子（只改这张图里嵌的图框，模板文件不动）。返回字高；不用动的返回 None。"""
+    import re
+    import tempfile
+
+    from . import gbsheets, isosheets
+
+    tmpl = page.Template
+    base = gbsheets._base(page)
+    room = gbsheets.RIGHT_W - 2.0 if base.startswith("GB_") else isosheets.TITLE_W - 3.0 if base.startswith("ISO_") else None
+    text = dict(tmpl.EditableTexts).get("title", "").strip()
+    key, now = (page.Document.Name, page.Name), (tmpl.Template, text)
+    if room is None or _fitted.get(key) == now:
+        return None
+    _fitted[key] = now
+    try:
+        with open(tmpl.PageResult, encoding="utf-8") as f:
+            svg = f.read()
+        with open(tmpl.Template, encoding="utf-8") as f:
+            full = float(re.search(_TITLE, f.read()).group(2))
+    except (OSError, AttributeError):                     # 别人的模板、模板文件不在这台电脑上：不动
+        return None
+    ems = sum(1.0 if ord(c) > 0x2E80 else 0.56 for c in text)
+    size = max(TITLE_MIN, min(full, int(room / ems * 10) / 10.0)) if ems else full
+    m = re.search(_TITLE, svg)
+    if m is None or abs(float(m.group(2)) - size) < 1e-6:
+        return None
+    folder = tempfile.mkdtemp()
+    out = os.path.join(folder, base)
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        f.write(svg[:m.start(2)] + "{:g}".format(size) + svg[m.end(2):])
+    tmpl.PageResult = out
+    shutil.rmtree(folder, ignore_errors=True)
+    tmpl.touch()
+    return size
+
+
+_TITLE = r'(<text id="title"[^>]*?font-size:)([0-9.]+)(?=px)'

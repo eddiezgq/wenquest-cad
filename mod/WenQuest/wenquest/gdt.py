@@ -289,12 +289,18 @@ def layout_tolerance(sym, view, sub, data, offset, at=0.5, elbow=0.0):
     p, _t = _edge_point(view, sub, at)
     vx, vy = _view_xy(view)
     ox, oy = offset
+    if elbow is None:                                     # 框直接放在孔标注的横线下面，共用它的引线（GB/T 1182）：offset 是框左端中点
+        svg, w, h = frame_svg(key, value, diameter, modifier, datums)
+        sym.Symbol = svg
+        _own(sym, view, vx + p.x * k + ox + w / 2, vy + p.y * k + oy)
+        _tag(sym, view, sub, key, value, diameter, modifier, list(datums), frame={"w": w, "h": h, "dx": -w / 2, "dy": 0.0})
+        return
     svg, w, h, cx, cy = frame_svg(key, value, diameter, modifier, datums, leader=(-ox, -oy), elbow=elbow)
     sym.Symbol = svg
     # 框格近端中点 = 目标点 + (ox, oy)；符号的 X/Y 是整个符号包围盒的中心
     _own(sym, view, vx + p.x * k + ox + cx, vy + p.y * k + oy - cy)
     left = -cx if ox - elbow >= 0 else -cx - w            # 框格左端中点相对符号中心的位置（检验气泡指到框格上）
-    _tag(sym, view, sub, key, value, diameter, modifier, list(datums), frame={"w": w, "h": h, "dx": left, "dy": cy})
+    _tag(sym, view, sub, key, value, diameter, modifier, list(datums), frame={"w": w, "h": h, "dx": left, "dy": cy, "lead": [at, ox, oy, elbow]})
 
 
 def add_datum(view, sub, letter, offset=12.0, toward=None):

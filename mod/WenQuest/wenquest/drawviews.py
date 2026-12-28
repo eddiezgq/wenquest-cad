@@ -521,11 +521,39 @@ def place_sections(page):
     return n
 
 
+def settle():
+    """工程图在后台线程里找视图的面；这时候重算同一个视图，FreeCAD 会把线程正在读的数据删掉，偶尔崩溃
+    （2026-12-28 自动出图连跑 5 次崩 1 次，extractFaces）。重算前先等后台的活干完。"""
+    if not FreeCAD.GuiUp:
+        return
+    try:
+        from PySide6 import QtCore
+    except ImportError:
+        from PySide2 import QtCore
+    # 线程算完，还有一条“算完了”的通知排着队：消隐线的通知一到，才开始找面。只送这一种通知，不处理别的事件（免得界面定时器插进来）
+    pool, kind = QtCore.QThreadPool.globalInstance(), QtCore.QEvent.Type(183)         # QEvent::FutureCallOut
+    for _ in range(4):
+        pool.waitForDone(10000)
+        QtCore.QCoreApplication.sendPostedEvents(None, kind)
+        if pool.activeThreadCount() == 0:
+            break
+
+
 class _Observer:
     """文档重算完：剖切形体重算过的，重画对应视图的剖面线（零件改了剖面线跟着变）。
-    只在放了半剖 / 断裂剖视之后才挂上，只用“文档重算完”这一个通知。"""
+    出图、放半剖 / 断裂剖视时才挂上，只用“要重算了”“重算完”“要删了”三种通知。"""
 
     busy = False
+
+    def slotBeforeRecomputeDocument(self, doc):
+        settle()
+
+    def slotDeletedDocument(self, doc):                 # 关文件、删视图（撤销也算）时后台还在找面，一样会崩
+        settle()
+
+    def slotDeletedObject(self, obj):
+        if obj.TypeId.startswith("TechDraw::DrawView"):
+            settle()
 
     def slotRecomputedDocument(self, doc):
         if _Observer.busy or not _pending:

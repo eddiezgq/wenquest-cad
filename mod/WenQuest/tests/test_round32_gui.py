@@ -466,6 +466,8 @@ def test_gearbox_drawings_read_back(fap, gearbox, doc, tmp_path):
     assert placed["todo"] and placed["marks"] and len(placed["pages"]) == 2
     bad = [arrange.overlaps(p) for p in placed["pages"]]
     assert not any(bad), bad
+    crossed = [arrange.crossings(p) for p in placed["pages"]]                 # 第 35 轮：箱座 13 → 5 以内，箱盖 6 → 3 以内
+    assert len(crossed[0]) <= 5 and len(crossed[1]) <= 3, crossed
     for p in placed["pages"]:
         _complete(dict(placed, page=p))
 

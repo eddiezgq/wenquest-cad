@@ -47,6 +47,7 @@ def geometry(size):
 
 
 # (标签, 字段, autofill, x, y, 宽, 高, 字号)，相对标题栏左上角。字段是 None 的格子只印字或画符号
+TITLE_W = 84                                       # 名称那一格的宽
 CELLS = [
     ("Material", "material", None, 0, 0, 62, 12, 3.5),
     ("Mass (kg)", "weight", None, 62, 0, 22, 12, 3.5),
@@ -62,7 +63,7 @@ CELLS = [
     ("Date of issue", "approver_date", None, 138, 12, 22, 12, 2.8),
     ("Status", "stage", None, 160, 12, 20, 12, 3.0),
     ("Legal owner", "company", "organization", 0, 24, 54, 24, 3.5),
-    ("Title", "title", "title", 54, 24, 84, 12, 4.0),
+    ("Title", "title", "title", 54, 24, TITLE_W, 12, 4.0),
     ("Document type", "document_type", None, 138, 24, 42, 12, 3.0),
     ("Drawing number", "drawing_number", None, 54, 36, 64, 12, 3.5),
     ("Rev.", "rev_mark", None, 118, 36, 14, 12, 3.5),

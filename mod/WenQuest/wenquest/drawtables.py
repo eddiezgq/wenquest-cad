@@ -4,7 +4,7 @@
   单位 mm（真实尺寸，不受视图比例影响）。
 - 修订表：PDM 库（第十轮）里这个文件的修订记录：版本、说明、日期、批准人；标题栏的版本由第十轮的自动填写跟着。
 - 切割清单表：第六轮已有（weldment.cut_list_to_page），工程图页也放一个按钮。
-- 自动出图：选零件 → 国标 A3、三视图 + 轴测图、标准比例、总长宽高、通孔标注、标题栏。确定性规则，不调 AI。
+- 自动出图：选零件 → 国标 A3、三视图 + 轴测图（盘类：剖视 + 圆视图）、标准比例、总长宽高、孔标注、标题栏。确定性规则，不调 AI。
 """
 
 import json
@@ -249,12 +249,9 @@ def _center_lines(view):
         partdraw.center_cross(view, c, r)
 
 
-def auto_drawing(obj):
-    """零件 → 一张 A3 工程图（中文界面国标、英文界面 ISO）。返回 (图纸, {视图类型: 视图}, [尺寸])。"""
-    from . import newdoc
-
-    doc = obj.Document
-    _d, page = newdoc.new_drawing(doc=doc)
+def _three_views(page, obj):
+    """三视图 + 轴测图：{视图类型: 视图}"""
+    doc = page.Document
     grp = drawing.standard_3_view(page, [obj])
     if grp is None:
         raise ValueError(tr("放不了视图", "cannot place views"))
@@ -277,42 +274,59 @@ def auto_drawing(obj):
     iso.Label = tr("轴测图", "Isometric")
     doc.recompute()
     views["FrontTopRight"] = iso
-    from . import arrange, cosmetic
+    return views
 
+
+def auto_drawing(obj):
+    """零件 → 一张 A3 工程图（中文界面国标、英文界面 ISO）。盘、套出剖视加圆视图，带台阶孔的板、块左视图换剖视（autoviews.py）。
+    返回 (图纸, {视图类型: 视图}, [尺寸])。"""
+    from . import arrange, autotol, autotolcmd, autoviews, axislines, cosmetic, holepos, modelitems, newdoc
+
+    drawviews.watch()
+    doc = obj.Document
+    _d, page = newdoc.new_drawing(doc=doc)
+    part = autotol.read(obj.Shape, autotolcmd.threads_of(obj), autotolcmd._screw)
+    disc = part["kind"] == "disc"
+    step = autoviews.block_cut(part) if part["kind"] == "block" else None
+    views = autoviews.disc_views(page, obj, part) if disc else _three_views(page, obj)
+    if step is not None:
+        autoviews.block_section(page, views, obj, step)
     for v in views.values():  # 消隐线在后台算：等视图有了边再标尺寸
         cosmetic._geometry_ready(v, 10)
-    dims = []
-    front = views.get("Front")
-    if front is not None:
-        dims += [d for d in (_extreme_dim(page, front, "DistanceX"), _extreme_dim(page, front, "DistanceY")) if d]
-    top = views.get("Top")
-    if top is not None:
-        d = _extreme_dim(page, top, "DistanceY")
-        if d:
-            dims.append(d)
-    from . import autotol, autotolcmd, holepos
-
-    part = autotol.read(obj.Shape)
-    dims = holepos.round_part(dims, part)
-    facing = [views[k] for k in ("Top", "Front", "Left") if views.get(k) is not None]      # 孔朝哪边，就在正对着的视图里标
+    dims, said = [], set()                                # said：剖视图上标过的直径，圆视图里不再标
+    if disc:
+        dims += autoviews.disc_dims(page, views["Section"], part, obj)
+        dims += autoviews.round_dims(page, views["Round"], part, obj)
+        facing = [views["Round"], views["Section"]]
+    else:
+        front, top = views.get("Front"), views.get("Top")
+        for v, types in ((front, ("DistanceX", "DistanceY")), (top, ("DistanceY",))):
+            dims += [d for d in (_extreme_dim(page, v, t) for t in types if v is not None) if d]
+        dims = holepos.round_part(dims, part)
+        facing = [views[k] for k in ("Top", "Front", "Left", "Right") if views.get(k) is not None]      # 孔朝哪边，就在正对着的视图里标
+        if step is not None:
+            got, said = autoviews.step_dims(page, views["Section"], part, step, obj)
+            dims += got
+    skip = said | ({round(c["d"], 6) for c in part["cyls"] if c["hole"]} - {round(g["d"], 6) for g in part["groups"]} if disc else set())
     for v in facing:
-        done = set()
+        done = set(skip)
         for i, e in enumerate(_edges(v)):
             c = e.Curve
-            if not (hasattr(c, "Radius") and e.Closed) or round(c.Radius, 6) in done:
+            if not (hasattr(c, "Radius") and e.Closed) or round(2 * c.Radius, 6) in done:
                 continue
             try:
                 dims.append(drawviews.hole_callout(v, "Edge{}".format(i)))
-                done.add(round(c.Radius, 6))
+                done.add(round(2 * c.Radius, 6))
             except Exception:
                 pass
     dims += holepos.add(page, facing, obj, autotolcmd.threads_of(obj), autotolcmd._screw)
     doc.recompute()
-    from . import modelitems
-
     modelitems._nudge(dims)  # 新建的尺寸让图纸窗口按属性位置画（同模型项目）
-    for v in facing:
+    for v in facing if not disc else []:
         _center_lines(v)
+    for v in [views["Round"], views["Section"]] if disc else [views["Section"]] if step else []:
+        axislines.annotate_view(v)                        # 后加的线、点排在后面，前面的边号不变
+    cosmetic.annotate_page(page)
     drawing.autofill_title_block(page)
     doc.recompute()
     arrange.arrange(page)   # 尺寸新建出来都在视图中心，不排开就全叠在一起（每晚“真用一遍”12-26 抓到）
@@ -349,8 +363,8 @@ class RevisionTableCommand:
 class AutoDrawingCommand:
     def GetResources(self):
         return {"MenuText": tr("自动出图", "Auto Drawing"),
-                "ToolTip": tr("选零件：出 A3（中文界面国标、英文界面 ISO）三视图 + 轴测图、总尺寸、孔标注、标题栏",
-                              "Select a part: ISO A3 sheet with three views, iso, overall dimensions, hole callouts")}
+                "ToolTip": tr("选零件：出 A3（中文界面国标、英文界面 ISO）图：盘类剖视加圆视图，别的三视图，带尺寸、孔标注、标题栏",
+                              "Select a part: ISO A3 sheet, section and end view for discs, three views otherwise, with dimensions and hole callouts")}
 
     def _obj(self):
         import FreeCADGui as Gui

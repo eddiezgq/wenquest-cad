@@ -276,7 +276,8 @@ def test_boss_is_not_a_hole_and_round_part_is_dimensioned_as_round():
         s = s.cut(_cyl(3.3, 10, 40 * math.cos(a), 40 * math.sin(a)))
     _p, _v, dims = drawtables.auto_drawing(_add(doc, s.removeSplitter(), "Boss"))
     got = sorted((round(float(d.getRawValue()), 3), d.FormatSpec) for d in dims)
-    assert got == [(6.6, "3× ⌀%.4w THRU"), (25.0, "%.2w"), (80.0, "⌀%.4w"), (100.0, "⌀%.2w")], got
+    # 第 35 轮起出剖视图：凸台直径、两段厚度都标上（原来只有总厚 25）
+    assert got == [(6.6, "3× ⌀%.4w THRU"), (10.0, "%.2w"), (15.0, "%.2w"), (60.0, "⌀%.2w"), (80.0, "⌀%.4w"), (100.0, "⌀%.2w")], got
 
 
 def test_cut_marks_of_an_aligned_section():

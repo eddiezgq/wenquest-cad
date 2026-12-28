@@ -891,7 +891,7 @@ def _type_lines(d, text):
 
 
 def ui_seat_drawing(doc):
-    """安装座零件图：圆视图 + A—A 全剖 → 模型项目 → 轴线、螺纹线 → 孔标注 → 自动标公差 → 技术要求 → 自动排尺寸。"""
+    """安装座零件图：自动出图（A—A 全剖 + 圆视图）→ 自动标公差 → 技术要求 → 自动排尺寸。"""
     from test_walk_ls_gui import _edge_where
     from test_walk_ui_gui import _props, _sheet
 
@@ -899,34 +899,8 @@ def ui_seat_drawing(doc):
     U.front(doc)
     body = next(o for o in doc.Objects if o.TypeId == "PartDesign::Body")
     _props(body, number="WQ-C5-J3-02", name="J3 安装座", material="45")
-    page = _sheet()
     U.pick(body)
-    U.button("layout", "TechDraw_View")
-    U.push("butDownRotate")                             # 从凸圈一面看
-    U.ok()
-    v = page.Views[0]
-    pump(1.0)
-    U.pick(v)
-    U.button("layout", "TechDraw_SectionView")
-    pump(0.5)
-    U.push("pbLeft")
-    U.fill("leSymbol", "A")
-    U.ok()
-    sec = next(o for o in page.Views if o.TypeId == "TechDraw::DrawViewSection")
-    U.until(lambda: abs(float(sec.X) - float(v.X)) > 90, 20, "剖视图没有自己放到旁边")
-    U.until(lambda: list(getattr(sec, "WQHiddenSeams", [])), 20, "孔里的接缝线没有藏起来")
-    U.none()
-    for cmd in ("WQ_ModelItems", "WQ_AxisLines", "WQ_ThreadsToDrawing"):
-        U.button("annotate", cmd)
-        pump(1.0)
-    q = SEAT
-    ring = lambda n, pcd, d: _edge_where(v, lambda e: e.Closed and abs(getattr(e.Curve, "Radius", 0) - d / 2) < 1e-4
-                                         and abs(math.hypot(e.Curve.Center.x, e.Curve.Center.y) - pcd / 2) < 1e-3)
-    for g in (q["a"], q["b"]):
-        U.pick(v, ring(*g))
-        U.button("annotate", "WQ_HoleCallout")
-    U.none()
-    U.button("annotate", "WQ_AutoTolerance")            # 第 34 轮：公差、基准、几何公差、粗糙度一次标完（原来这里点 75 次）
+    U.button("features", "WQ_AutoDrawing")              # 第 35 轮：剖视、圆视图、直径、孔标注都自动，接着弹公差表
     d = U.dialog("WQ_AutoToleranceDialog")
     U.shot("w34_autotol")
     U.ok(d)
@@ -944,7 +918,9 @@ def ui_seat_drawing(doc):
     U.ok(d)
     U.button("annotate", "WQ_ArrangeDims")
     pump(1.5)
-    return page, v, sec
+    page = next(o for o in doc.Objects if o.TypeId == "TechDraw::DrawPage")
+    sec = next(o for o in page.Views if o.TypeId == "TechDraw::DrawViewSection")
+    return page, sec.BaseView, sec
 
 
 def test_step7_seat_drawing(enterprise, monkeypatch):
@@ -974,7 +950,9 @@ def test_step7_seat_drawing(enterprise, monkeypatch):
     assert [g[:2] + (g[4],) for g in geo] == [("flatness", "0.03", "[]"), ("parallelism", "0.04", "['A']"), ("position", "0.25", "['A', 'B']"),
                                               ("position", "0.3", "['A', 'B']")] and let == ["A", "B"] and ra == ["3.2", "3.2", "6.3"], (geo, let, ra)
     r = U.LOG.rows["7 出图：安装座"]
-    assert sum(r[k] for k in ("按钮", "鼠标", "填数", "选择", "确定")) <= 40 and not r["绕路"], r
+    print("SEAT CLICKS", {k: v for k, v in r.items() if isinstance(v, int)}, flush=True)
+    assert sum(r[k] for k in ("按钮", "鼠标", "填数", "选择", "确定")) <= 20 and not r["绕路"], r
+    assert len(arrange.crossings(page)) <= 2, arrange.crossings(page)
     from wenquest import drawcheck
 
     assert drawcheck.check(page) == [], drawcheck.check(page)
