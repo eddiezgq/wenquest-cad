@@ -8,13 +8,14 @@ pytestmark = [pytest.mark.gui, pytest.mark.skipif(not sys.platform.startswith("l
 
 
 def test_task_panel_form_leaves_nothing_behind():
-    """划网格面板关掉后，从 .ui 读进来的面板不能还登记着，哪怕面板对象还有人拿着。"""
+    """划网格面板关掉后，从 .ui 读进来的面板和里面的控件不能还登记着，哪怕还有人拿着。"""
     import FreeCADGui as Gui
     import ObjectsFem
     import Part
     import walkui as U
     from fcutil import new_doc, pump
     from femtaskpanels import task_mesh_gmsh as T
+    from PySide import QtCore
     from shiboken6 import Shiboken
 
     U.LOG.part("过期包装")
@@ -24,11 +25,12 @@ def test_task_panel_form_leaves_nothing_behind():
     m = ObjectsFem.makeMeshGmsh(doc, "Mesh")
     m.Shape = o
     doc.recompute()
-    forms, gone, init = [], [], T._TaskPanel.__init__
+    forms, kids, gone, init = [], [], [], T._TaskPanel.__init__
 
     def keep(self, obj):
         init(self, obj)
         forms.append(self.form)
+        kids.extend(w for w in vars(self.form).values() if isinstance(w, QtCore.QObject))
         self.form.destroyed.connect(lambda: gone.append(1))
 
     T._TaskPanel.__init__ = keep
@@ -38,7 +40,10 @@ def test_task_panel_form_leaves_nothing_behind():
         U.ok()
         U.until(lambda: not Gui.Control.activeDialog(), 60, "划网格并关面板")
         U.until(lambda: gone, 10, "面板删掉")
-        assert not any(w is forms[0] for w in Shiboken.getAllValidWrappers())
+        assert len(kids) > 10, len(kids)
+        left = {id(w) for w in Shiboken.getAllValidWrappers()}
+        bad = [type(w).__name__ for w in forms + kids if id(w) in left]
+        assert not bad, bad
     finally:
         T._TaskPanel.__init__ = init
 
