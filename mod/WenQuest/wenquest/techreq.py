@@ -113,15 +113,16 @@ def _place(page, note):
         note.X, note.Y = left + GAP + w / 2, bottom + th + GAP + h / 2
 
 
-def clear_of(page, obj, lines=()):
-    """注释、表压着别的字、表、视图或尺寸线（lines）时，换个空地方：左上角 → 右上角 → 压着的那几个上面。都不空就在全图找最近的空位；还没有就留在原处。"""
+def clear_of(page, obj, lines=(), still=False):
+    """still：只让开不会动的（视图、标题栏上的粗糙度、表），视图上的尺寸、符号不管——它们随后来让它。
+    注释、表压着别的字、表、视图或尺寸线（lines）时，换个空地方：左上角 → 右上角 → 压着的那几个上面。都不空就在全图找最近的空位；还没有就留在原处。"""
     from . import arrange, gbsheets
 
     doc = page.Document
 
     def taken():
         """别的字、表、视图占的框"""
-        others = [b for o, b in arrange.text_boxes(page) if o != obj] + list(lines)
+        others = [b for o, b in arrange.text_boxes(page) if o != obj and not (still and arrange._owner_view(o) is not None)] + list(lines)
         for v in page.Views:
             for w in (v.Views if v.TypeId == "TechDraw::DrawProjGroup" else [v]):
                 if w.isDerivedFrom("TechDraw::DrawViewPart"):

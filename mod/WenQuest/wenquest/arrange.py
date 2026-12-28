@@ -1148,6 +1148,7 @@ def arrange(page):
         techreq.clear_of(page, note, [b for q in lines.values() for b in q])
         if any(note.Name in q for q in overlaps(page)):          # 图挤，技术要求没地方让：放回原处，反过来尺寸让它（12-28 减速箱箱体）
             note.X, note.Y = home
+            techreq.clear_of(page, note, still=True)
             bad, lines = _once(page, views, False, settled=True, keep=True)
             doc.recompute()
     modelitems._nudge([o for o in page.Views if o.TypeId == "TechDraw::DrawViewDimension"])
