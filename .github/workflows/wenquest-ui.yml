@@ -3,7 +3,7 @@
 name: WenQuest UI tests
 on:
   push:
-    paths: ["mod/WenQuest/**", ".github/workflows/wenquest-ui.yml"]
+    paths: ["mod/WenQuest/**", ".github/workflows/wenquest-ui.yml", ".github/actions/freecad-product/**"]
   workflow_dispatch:
     inputs:
       hunt:
