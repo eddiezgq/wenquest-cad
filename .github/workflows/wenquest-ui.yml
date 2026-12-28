@@ -51,7 +51,7 @@ jobs:
           python -m pip install -q fonttools
           export WQ_FONT_DIR="$RUNNER_TEMP/fonts"; PYTHONPATH=mod/WenQuest python -c "from wenquest import fonts; print(fonts.fetch('$WQ_FONT_DIR'))"
           FC_LIB="${FC_LIB:-$CONDA_PREFIX/lib}"; PY="$(which python)"; python -m pip install -q pytest
-          export LIBC_FATAL_STDERR_=1 WQ_LANG=English PYTHONPATH="$FC_LIB"
+          export WQ_WRAPWATCH=1 LIBC_FATAL_STDERR_=1 WQ_LANG=English PYTHONPATH="$FC_LIB"
           if [ "$TOOL" = valgrind ]; then
             sudo apt-get install -y -qq valgrind > /dev/null
             QT_XCB_NO_XI2=1 PYTHONMALLOC=malloc QT_ENABLE_REGEXP_JIT=0 QV4_FORCE_INTERPRETER=1 xvfb-run -a -s "-screen 0 1024x728x24" valgrind --undef-value-errors=no --num-callers=40 --error-limit=no \
@@ -66,9 +66,9 @@ jobs:
             xvfb-run -a -s "-screen 0 1024x728x24" gdb -q -batch -ex "handle SIGPIPE SIG33 nostop noprint" -ex run -ex "bt 60" -ex "thread apply all bt 12" -ex continue \
               --args "$PY" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -v -k "$ONLY" > "run$i.txt" 2>&1 || true
             if grep -q "received signal SIG\(SEGV\|ABRT\|BUS\)" "run$i.txt"; then
-              echo "== 第 $i 次崩了"; bad=1; grep -n "received signal" -B 25 -A 75 "run$i.txt" | cut -c1-400; echo "---- Python"; grep -A 40 "Fatal Python error" "run$i.txt" | cut -c1-300; grep "::test_" "run$i.txt" | tail -3; break
+              echo "== 第 $i 次崩了"; bad=1; grep "过期包装\|同址包装\|^== test_" "run$i.txt" | cut -c1-500 | tail -60; grep -n "received signal" -B 25 -A 75 "run$i.txt" | cut -c1-400; echo "---- Python"; grep -A 40 "Fatal Python error" "run$i.txt" | cut -c1-300; grep "::test_" "run$i.txt" | tail -3; break
             fi
-            echo "第 $i 次没崩"; grep "passed\|failed" "run$i.txt" | tail -1 || true
+            echo "第 $i 次没崩"; grep "过期包装\|同址包装" "run$i.txt" | cut -c1-400 | head -20 || true; grep "passed\|failed" "run$i.txt" | tail -1 || true
           done
           exit $bad
   test:

@@ -64,6 +64,62 @@ def new():
     return out
 
 
+def twins():
+    """同一个地址登记了两个以上包装的：[(地址, [(类型名, 是不是 Python 建的, 归不归 Python 管, 引用数)…])…]。
+    PySide 6.10 起登记表允许一个地址多个包装，删控件时会注销错；6.8.3 只留最后一个，这里看不到。"""
+    import sys
+
+    from shiboken6 import Shiboken
+
+    at = collections.defaultdict(dict)
+    for w in Shiboken.getAllValidWrappers():
+        at[Shiboken.getCppPointer(w)[0]][id(w)] = w
+    return [(p, [(type(w).__name__, Shiboken.createdByPython(w), Shiboken.ownedByPython(w), sys.getrefcount(w)) for w in d.values()],
+             list(d.values())) for p, d in at.items() if p and len(d) > 1]
+
+
+def _who(w):
+    """这个包装指的控件是谁：类名、对象名、上级。"""
+    out = []
+    try:
+        while w is not None and len(out) < 4:
+            out.append("{}:{}".format(w.metaObject().className(), w.objectName()))
+            w = w.parent()
+    except Exception as e:
+        out.append(type(e).__name__)
+    return " < ".join(out)
+
+
+_TIMER = []
+
+
+def watch(ms=200):
+    """捉崩溃用（WQ_WRAPWATCH=1）：一直查，一出现就写到 2 号描述符，崩了日志里也有。"""
+    import os
+
+    from PySide import QtCore
+
+    seen = set()
+
+    def look():
+        lines = []
+        for n, p in new():
+            lines.append("过期包装 {} {}".format(n, hex(p)))
+        for p, kinds, ws in twins():
+            k = (p, tuple(t[0] for t in kinds))
+            if k not in seen:
+                seen.add(k)
+                lines.append("同址包装 {} {} | {}".format(hex(p), kinds, " || ".join(_who(w) for w in ws if hasattr(w, "metaObject"))))
+        for x in lines:
+            os.write(2, (x + "\n").encode("utf-8", "replace"))
+
+    if not _TIMER:
+        t = QtCore.QTimer()
+        t.timeout.connect(look)
+        t.start(ms)
+        _TIMER.append(t)
+
+
 def counts():
     """还有效的包装，按类型数。"""
     from shiboken6 import Shiboken

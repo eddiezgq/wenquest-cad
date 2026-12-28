@@ -31,7 +31,12 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture(autouse=True)
 def _wrapwatch(request):
-    """每条界面测试后查一遍过期包装（wrapwatch.py），查到就打出来。只在 Linux 上。"""
+    """每条界面测试后查一遍过期包装（wrapwatch.py），查到就打出来。只在 Linux 上。WQ_WRAPWATCH=1：测试当中也一直查。"""
+    if os.environ.get("WQ_WRAPWATCH") == "1" and "gui" in request.keywords and _gui_up():
+        import wrapwatch
+
+        wrapwatch.watch()
+        os.write(2, "== {}\n".format(request.node.name).encode())
     yield
     if "gui" not in request.keywords or not sys.platform.startswith("linux") or not _gui_up():
         return
