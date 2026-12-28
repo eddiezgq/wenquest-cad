@@ -15,6 +15,9 @@ on:
       tool:
         description: gdb = 反复跑 12 遍，崩了打调用栈；valgrind = 逐条查内存读写，慢几十倍，150 分钟只够跑几条
         default: gdb
+      pyside:
+        description: PySide 版本（JSON 数组，每个版本一台机器；和 hunt 一起用）。安装包用 6.8.3（FreeCAD 1.1.4 的 pixi.lock）
+        default: '["6.8.3"]'
 jobs:
   hunt:
     if: ${{ inputs.hunt }}
@@ -25,13 +28,15 @@ jobs:
       matrix:
         n: ${{ fromJSON(inputs.only && '[1]' || '[1, 2, 3, 4]') }}
         only: ${{ fromJSON(inputs.only || '[""]') }}
+        pyside: ${{ fromJSON(inputs.pyside || '["6.8.3"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: mamba-org/setup-micromamba@v2
         with:
           environment-name: fc
-          create-args: freecad=1.1 python=3.11 pytest
+          create-args: freecad=1.1 python=3.11 pytest pyside6=${{ matrix.pyside }}
           cache-environment: true
+          cache-environment-key: fc-pyside-${{ matrix.pyside }}
       - name: 反复跑，崩了打调用栈
         shell: bash -el {0}
         env:
