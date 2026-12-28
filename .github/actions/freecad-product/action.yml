@@ -1,0 +1,29 @@
+# 测试用的 FreeCAD：官方 1.1.4 的 Linux 包（AppImage），和安装包（FreeCAD 1.1.4 的 pixi.lock）同一套依赖，PySide 6.8.3。
+# 原来用 conda 装 freecad=1.1，没锁版本，悄悄升到了 PySide 6.12：测的不是用户用的那套，还会偶发崩溃
+# （6.10、6.12 上旧控件释放时 Shiboken 写坏内存，细则-对标SW-33 末节）。升 FreeCAD 时这里和安装包一起改。
+name: FreeCAD（和安装包同一套依赖）
+description: 装 FreeCAD 1.1.4 官方 Linux 包；python 指到包里的，FC_LIB 是模块目录
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/fc114
+        key: freecad-1.1.4-appimage-f6dc6ba6
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/fc114 && cd ~/fc114
+        curl -fsSL --retry 5 -o fc.AppImage https://github.com/FreeCAD/FreeCAD/releases/download/1.1.4/FreeCAD_1.1.4-Linux-x86_64-py311.AppImage
+        echo "f6dc6ba676e5ac96a565ebc8d657232f94c6158e85b4352141bd1a46f6b43434  fc.AppImage" | sha256sum -c -
+        chmod +x fc.AppImage && ./fc.AppImage --appimage-extract > /dev/null && rm fc.AppImage
+        squashfs-root/usr/bin/python -m pip install -q pytest
+    - shell: bash
+      run: |
+        R="$HOME/fc114/squashfs-root/usr"
+        mkdir -p "$RUNNER_TEMP/fcbin" && ln -sf "$R/bin/python" "$RUNNER_TEMP/fcbin/python"
+        echo "$RUNNER_TEMP/fcbin" >> "$GITHUB_PATH"
+        echo "FC_LIB=$R/lib" >> "$GITHUB_ENV"
+        v=$("$R/bin/python" -c "import PySide6; print(PySide6.__version__)")
+        echo "PySide $v"; [ "$v" = "6.8.3" ]

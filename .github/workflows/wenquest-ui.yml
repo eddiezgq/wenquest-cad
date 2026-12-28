@@ -1,4 +1,4 @@
-# 问渠界面统一层（mod/WenQuest，对标 SolidWorks 第一轮）的测试：Linux + conda 的 FreeCAD 1.1 + xvfb。
+# 问渠界面统一层（mod/WenQuest，对标 SolidWorks 第一轮）的测试：Linux + FreeCAD 1.1.4 官方 Linux 包（和安装包同一套依赖） + xvfb。
 # 只在 mod/WenQuest 改动时跑；不打安装包（安装包里的实测见 bench-sw.yml）。
 name: WenQuest UI tests
 on:
@@ -16,8 +16,8 @@ on:
         description: gdb = 反复跑 12 遍，崩了打调用栈；valgrind = 逐条查内存读写，慢几十倍，150 分钟只够跑几条
         default: gdb
       pyside:
-        description: PySide 版本（JSON 数组，每个版本一台机器；和 hunt 一起用）。安装包用 6.8.3（FreeCAD 1.1.4 的 pixi.lock）
-        default: '["6.8.3"]'
+        description: 和 hunt 一起用：JSON 数组，每项一台机器。product = 和安装包同一套依赖（PySide 6.8.3）；写版本号（如 6.12.0）= conda 里的 FreeCAD 配那个版本
+        default: '["product"]'
 jobs:
   hunt:
     if: ${{ inputs.hunt }}
@@ -28,10 +28,13 @@ jobs:
       matrix:
         n: ${{ fromJSON(inputs.only && '[1]' || '[1, 2, 3, 4]') }}
         only: ${{ fromJSON(inputs.only || '[""]') }}
-        pyside: ${{ fromJSON(inputs.pyside || '["6.8.3"]') }}
+        pyside: ${{ fromJSON(inputs.pyside || '["product"]') }}
     steps:
       - uses: actions/checkout@v4
-      - uses: mamba-org/setup-micromamba@v2
+      - if: matrix.pyside == 'product'
+        uses: ./.github/actions/freecad-product
+      - if: matrix.pyside != 'product'
+        uses: mamba-org/setup-micromamba@v2
         with:
           environment-name: fc
           create-args: freecad=1.1 python=3.11 pytest pyside6=${{ matrix.pyside }}
@@ -47,11 +50,12 @@ jobs:
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb gdb > /dev/null
           python -m pip install -q fonttools
           export WQ_FONT_DIR="$RUNNER_TEMP/fonts"; PYTHONPATH=mod/WenQuest python -c "from wenquest import fonts; print(fonts.fetch('$WQ_FONT_DIR'))"
-          export LIBC_FATAL_STDERR_=1 WQ_LANG=English PYTHONPATH="$CONDA_PREFIX/lib"
+          FC_LIB="${FC_LIB:-$CONDA_PREFIX/lib}"; PY="$(which python)"; python -m pip install -q pytest
+          export LIBC_FATAL_STDERR_=1 WQ_LANG=English PYTHONPATH="$FC_LIB"
           if [ "$TOOL" = valgrind ]; then
             sudo apt-get install -y -qq valgrind > /dev/null
             QT_XCB_NO_XI2=1 PYTHONMALLOC=malloc QT_ENABLE_REGEXP_JIT=0 QV4_FORCE_INTERPRETER=1 xvfb-run -a -s "-screen 0 1024x728x24" valgrind --undef-value-errors=no --num-callers=40 --error-limit=no \
-              "$CONDA_PREFIX/bin/python" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -q -s -k "$ONLY" > vg.txt 2>&1 || true
+              "$PY" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -q -s -k "$ONLY" > vg.txt 2>&1 || true
             grep -n "Invalid \(read\|write\|free\)\|Mismatched\|ERROR SUMMARY\|passed\|FAILED" vg.txt | sort -k2 | uniq -c -f1 | head -40
             grep -n "Invalid write" -A 95 vg.txt | cut -c1-260 | head -400
             echo "---- Invalid read"; grep "Invalid read" -A 60 vg.txt | cut -c1-260 | head -400
@@ -60,7 +64,7 @@ jobs:
           bad=0
           for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
             xvfb-run -a -s "-screen 0 1024x728x24" gdb -q -batch -ex "handle SIGPIPE SIG33 nostop noprint" -ex run -ex "bt 60" -ex "thread apply all bt 12" -ex continue \
-              --args "$CONDA_PREFIX/bin/python" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -v -k "$ONLY" > "run$i.txt" 2>&1 || true
+              --args "$PY" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -v -k "$ONLY" > "run$i.txt" 2>&1 || true
             if grep -q "received signal SIG\(SEGV\|ABRT\|BUS\)" "run$i.txt"; then
               echo "== 第 $i 次崩了"; bad=1; grep -n "received signal" -B 25 -A 75 "run$i.txt" | cut -c1-400; echo "---- Python"; grep -A 40 "Fatal Python error" "run$i.txt" | cut -c1-300; grep "::test_" "run$i.txt" | tail -3; break
             fi
@@ -77,25 +81,21 @@ jobs:
         cfg: ["Chinese (Simplified)|1600x1000", "English|1600x1000", "English|1024x728"]
     steps:
       - uses: actions/checkout@v4
-      - uses: mamba-org/setup-micromamba@v2
-        with:
-          environment-name: fc
-          create-args: freecad=1.1 python=3.11 pytest
-          cache-environment: true
+      - uses: ./.github/actions/freecad-product
       - name: 纯 Python 测试
-        shell: bash -el {0}
+        shell: bash
         run: python -m pytest -q mod/WenQuest/tests
       - name: 图纸用的仿宋字体（测试机没有中文字体；和打包时同一个取法）
-        shell: bash -el {0}
+        shell: bash
         run: |
           python -c "import fontTools" 2>/dev/null || pip install -q fonttools
           PYTHONPATH=mod/WenQuest python -c "from wenquest import fonts; print(fonts.fetch('$RUNNER_TEMP/fonts'))"
           echo "WQ_FONT_DIR=$RUNNER_TEMP/fonts" >> "$GITHUB_ENV"
       - name: 界面测试（中文、英文各一遍；英文另在 1024×728 小屏上跑一遍）
-        shell: bash -el {0}
+        shell: bash
         run: |
           sudo apt-get install -y -qq xvfb poppler-utils > /dev/null
           cfg="${{ matrix.cfg }}"
           L="${cfg%|*}"; SCR="${cfg#*|}"
           echo "== $L $SCR"
-          WQ_LANG="$L" PYTHONPATH="$CONDA_PREFIX/lib" xvfb-run -a -s "-screen 0 ${SCR}x24" python mod/WenQuest/tests/run_gui.py --each
+          WQ_LANG="$L" PYTHONPATH="$FC_LIB" xvfb-run -a -s "-screen 0 ${SCR}x24" python mod/WenQuest/tests/run_gui.py --each
