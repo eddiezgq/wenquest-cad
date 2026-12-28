@@ -407,7 +407,7 @@ def test_hole_table_revision_table_and_cut_list(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- 6.12
 def test_auto_drawing_views_dimensions_callout_title():
-    """100 × 60 × 20 板 + 两个 Φ10 通孔：自动出图 → 4 个视图（前、俯、左、轴测），尺寸 100、60、20，孔标注 2× ⌀10 THRU，
+    """100 × 60 × 20 板 + 两个 Φ10 通孔：自动出图 → 4 个视图（前、俯、左、轴测），尺寸 100、60、20，孔的位置 25、30、50，孔标注 2× ⌀10 THRU，
     标题栏名称来自自定义属性。"""
     import FreeCAD
     import FreeCADGui as Gui
@@ -442,7 +442,7 @@ def test_auto_drawing_views_dimensions_callout_title():
         assert 0 < x < W and 0 < y < H, (v.Name, x, y)
     dims = [d for d in doc.Objects if d.TypeId == "TechDraw::DrawViewDimension"]
     vals = sorted(round(float(d.getRawValue()), 6) for d in dims if d.Type in ("DistanceX", "DistanceY"))
-    assert vals == [20, 60, 100], vals
+    assert vals == [20, 25, 30, 50, 60, 100], vals           # 第 34 轮起带孔的位置：从侧面 25、30，孔距 50
     hc = [d for d in dims if d.Type == "Diameter"]
     assert len(hc) == 1 and hc[0].FormatSpec.startswith("2× ⌀") and hc[0].FormatSpec.endswith(" THRU")
     assert abs(hc[0].getRawValue() - 10) < 1e-9

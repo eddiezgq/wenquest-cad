@@ -326,6 +326,7 @@ class _Sheet:
         vx, vy = gdt._view_xy(view)
         self.area = (27.0 - vx, 12.0 - vy, float(page.PageWidth) - 12.0 - vx, float(page.PageHeight) - 12.0 - vy)
         self.far = [_shift(b, -vx, -vy) for b in others]
+        self.radii, self.cone = None, False
         self.cols = {}                            # 轮廓：每 1 mm 一列，记上下沿
         self.lines = []
         i = 0
@@ -367,11 +368,33 @@ class _Sheet:
         lo, hi = sorted((s[0][1], s[1][1]))
         return c is not None and min(c[1], hi) - max(c[0], lo) > 2.0
 
+    def _round(self, ps):
+        """这条边上下翻过去还是不是同一个面。竖的端面是；横的、斜的只有绕横轴的圆柱、圆锥才是——板的上面和下面不是同一个面
+        （2026-12-28 查到：板底面的粗糙度、平面度被排到了顶面上）。"""
+        (x0, y0), (x1, y1) = ps[0], ps[-1]
+        if abs(x0 - x1) < 2e-3:
+            return True
+        if self.radii is None:
+            from . import drawviews
+
+            u = drawviews.view_axes(self.view)[0]
+            self.radii, self.cone = set(), False
+            for f in drawviews._source_shape(self.view.Source).Faces:
+                s = f.Surface
+                if s.TypeId in ("Part::GeomCylinder", "Part::GeomCone") and abs(abs(V(s.Axis).dot(u)) - 1) < 1e-6:
+                    if s.TypeId == "Part::GeomCone":
+                        self.cone = True
+                    else:
+                        self.radii.add(round(s.Radius * self.k, 2))
+        if abs(y0 - y1) > 2e-3:
+            return self.cone
+        return any(abs(abs(y0) - r) < 0.02 for r in self.radii)
+
     def mirror(self, sub):
         """回转体：同一个面在轴线另一侧的那条边（没有返回 None）。"""
         i = int(sub[4:])
         e0, p0 = next((e, ps) for j, e, ps in self.lines if j == i)
-        if e0.Curve.TypeId != "Part::GeomLine":
+        if e0.Curve.TypeId != "Part::GeomLine" or not self._round(p0):
             return None
         want = sorted((round(x, 3), round(-y, 3)) for x, y in p0)
         for j, e, ps in self.lines:
@@ -406,7 +429,7 @@ class _Sheet:
                 if kind == "lead" and _through(s, (o[0] - 0.8, o[1] - 0.4, o[2] + 0.8, o[3] + 0.4)):
                     cost += 60.0                    # 指引线贴着别的框边走
             for o in self.far:
-                cost += 60.0 if _through(s, o) else 0
+                cost += (300.0 if kind == "dim" else 60.0) if _through(s, o) else 0       # 尺寸线穿过别的视图的字：和穿过自己的字一样不行
             if cost >= limit:
                 return cost
             for kind2, t in self.segs:
@@ -838,7 +861,9 @@ def arrange_view(page, view, others):
         if a.TypeId == "TechDraw::DrawViewAnnotation" and getattr(a, "Owner", None) == view:
             still.append((a, _shift(_note_box(a), float(a.X), float(a.Y))))
     cut = view.isDerivedFrom("TechDraw::DrawViewSection") or any(getattr(o, "WQType", "") == "WQAlignedCut" for o in view.Source)
-    flat = cut and _thin(sh)
+    flat = _thin(sh)
+    if not cut and not any(_is_dia(d) and d.Type == ("DistanceY" if flat == "x" else "DistanceX") for d in dims):
+        flat = ""                                     # 没剖开的视图：薄的那个方向上标着直径，才是侧着看的盘
     disc = [d for d in dims if flat and _is_dia(d) and d.Type == ("DistanceY" if flat == "x" else "DistanceX")]   # 盘类：直径像长度一样一层层排在两侧
     dia = [d for d in dims if _is_dia(d) and d not in disc]
     rnd = [d for d in dims if d.Type in ("Diameter", "Radius")]
@@ -1064,8 +1089,8 @@ def _spread(page, views, lines):
     return grew
 
 
-def _once(page, views, loose, settled=False):
-    """每个视图排一遍。loose：同一投影组里别的视图先不管（随后把视图间距拉开）。settled：已经排过一遍，后面视图的字也要让。返回 (没空位的, {视图: 尺寸线占的细框})。"""
+def _once(page, views, loose, settled=False, keep=False):
+    """每个视图排一遍。loose：同一投影组里别的视图先不管（随后把视图间距拉开）。settled：已经排过一遍，后面视图的字也要让。keep：技术要求不挪，尺寸让它。返回 (没空位的, {视图: 尺寸线占的细框})。"""
     from . import cosmetic, techreq
 
     note = techreq.find(page)
@@ -1078,13 +1103,13 @@ def _once(page, views, loose, settled=False):
                  for x in g.Views]
         for o, b in text_boxes(page):
             own = _owner_view(o)
-            if o == note:
+            if o == note and not keep:
                 continue                              # 技术要求可以挪：尺寸先排，排完它再让
             if own == v or own in mates or (_removed(own) and not sect):
                 continue                              # 断面后面会自己让开，主视图不迁就它
             if own in views and own.Name not in lines and own != v and not settled:
                 continue                              # 还没排到的视图：它的字等会儿才动
-            fixed.append(b)
+            fixed.append(b if o != note else (b[0] - 4.0, b[1] - 1.0, b[2] + 4.0, b[3] + 1.0))      # 汉字宽度是估的，两边多留一点
         fixed += [_view_box(o) for o in views if o != v and o not in mates and (sect or not _removed(o))]
         fixed += [b for o in views if o != v and o not in mates and o.Name in lines for b in lines[o.Name]]    # 排好的视图的尺寸线：字也不压
         b_, seg = arrange_view(page, v, [b for b in fixed if b])
@@ -1112,14 +1137,19 @@ def arrange(page):
             break
     doc.recompute()
     ours = {v.Name for v in views}
-    if any(all(getattr(_owner_view(page.Document.getObject(n)), "Name", "") in ours for n in q) for q in overlaps(page)):
+    if any(all(getattr(_owner_view(page.Document.getObject(n)), "Name", "") in ours for n in q) for q in overlaps(page) + struck(page)):
         bad, lines = _once(page, views, False, settled=True)      # 先排的视图没料到后排的视图要占哪里：再排一遍
         doc.recompute()
     from . import techreq
 
     note = techreq.find(page)
     if note is not None:
+        home = float(note.X), float(note.Y)
         techreq.clear_of(page, note, [b for q in lines.values() for b in q])
+        if any(note.Name in q for q in overlaps(page)):          # 图挤，技术要求没地方让：放回原处，反过来尺寸让它（12-28 减速箱箱体）
+            note.X, note.Y = home
+            bad, lines = _once(page, views, False, settled=True, keep=True)
+            doc.recompute()
     modelitems._nudge([o for o in page.Views if o.TypeId == "TechDraw::DrawViewDimension"])
     return bad
 

@@ -891,9 +891,9 @@ def _type_lines(d, text):
 
 
 def ui_seat_drawing(doc):
-    """安装座零件图：圆视图 + A—A 全剖 → 模型项目 → 轴线、螺纹线 → 孔标注 → 基准、位置度、粗糙度、技术要求 → 自动排尺寸。"""
+    """安装座零件图：圆视图 + A—A 全剖 → 模型项目 → 轴线、螺纹线 → 孔标注 → 自动标公差 → 技术要求 → 自动排尺寸。"""
     from test_walk_ls_gui import _edge_where
-    from test_walk_ui_gui import _dlg, _props, _sheet
+    from test_walk_ui_gui import _props, _sheet
 
     U.LOG.part("7 出图：安装座")
     U.front(doc)
@@ -925,29 +925,12 @@ def ui_seat_drawing(doc):
     for g in (q["a"], q["b"]):
         U.pick(v, ring(*g))
         U.button("annotate", "WQ_HoleCallout")
-    size = lambda val: next(d for d in _dims(page) if abs(float(d.getRawValue()) - val) < 1e-6)
-    for val, tol in ((q["d"], "h8"), (q["collar_d"], "h11"), (q["collar_bore"], "H11"), (q["bore"], "H11"),
-                     (q["t"], "±0.1"), (q["collar_h"], "±0.1"), (q["b"][2], "H13")):     # 让位的孔、凸圈 11 级；通孔 H13（GB/T 5277 中等装配）
-        U.pick(size(val))
-        _dlg("WQ_FitTolerance", tol)
-    back, seat = _vertical(sec, 9.0, 62.0), _vertical(sec, -1.0, 52.5)          # 贴大臂的端面；贴减速器的端面
-    rim = _edge_where(sec, lambda e: e.Curve.TypeId == "Part::GeomLine" and all(abs(p.Point.y - q["d"] / 2) < 0.01 for p in e.Vertexes))
-    for sub, c in ((back, "A"), (rim, "B")):
-        U.pick(sec, sub)
-        _dlg("WQ_Datum", c)
-    U.pick(sec, back)
-    _dlg("WQ_GeomTolerance", "^平面度|^Flatness", "0.03")
-    U.pick(sec, seat)
-    _dlg("WQ_GeomTolerance", "^平行度|^Parallelism", "0.04", None, None, "A")
-    for g, tol in ((q["a"], "0.25"), (q["b"], "0.3")):    # 螺钉 M5 配减速器 Ø5.5 孔、M6 配 Ø6.6 孔：间隙一半给本件（GB/T 13319 固定紧固件）
-        U.pick(v, _edge_where(v, lambda e: e.Closed and abs(getattr(e.Curve, "Radius", 0) - g[2] / 2) < 1e-4                # 左边的一个孔
-                              and abs(math.hypot(e.Curve.Center.x, e.Curve.Center.y) - g[1] / 2) < 1e-3 and e.Curve.Center.x < -0.4 * g[1]))
-        _dlg("WQ_GeomTolerance", "^位置度|^Position", tol, True, None, "A", "B")
-    for sub in (back, seat):
-        U.pick(sec, sub)
-        _dlg("WQ_Roughness", "3.2")
     U.none()
-    _dlg("WQ_Roughness", "6.3")
+    U.button("annotate", "WQ_AutoTolerance")            # 第 34 轮：公差、基准、几何公差、粗糙度一次标完（原来这里点 75 次）
+    d = U.dialog("WQ_AutoToleranceDialog")
+    U.shot("w34_autotol")
+    U.ok(d)
+    pump(1.0)
     U.button("annotate", "WQ_TechReq")
     d = U.dialog("WQ_TechReqDialog")
     boxes, texts = d.findChildren(U.W().QCheckBox), d.findChildren(U.W().QLineEdit)
@@ -984,6 +967,14 @@ def test_step7_seat_drawing(enterprise, monkeypatch):
     want = {156: (0, -0.063), 122: (0, -0.25), 108: (0.22, 0), 84: (0.22, 0), 10: (0.1, -0.1), 8: (0.1, -0.1)}   # GB/T 1800.1-2020 表 1
     assert all(lim[k] == pytest.approx(v, abs=1e-6) for k, v in want.items()), lim
     assert all(d.TheoreticalExact for d in _dims(page, v) if round(float(d.getRawValue())) in (96, 140))        # 有位置度的分布圆：理论正确尺寸
+    # 第 34 轮：和第 33 轮手工点 75 次标的逐项一样，一项不少、数值相同；整张图从 109 次降到 40 次以内
+    from test_round34_gui import _look
+
+    _d, geo, let, ra = _look(page)
+    assert [g[:2] + (g[4],) for g in geo] == [("flatness", "0.03", "[]"), ("parallelism", "0.04", "['A']"), ("position", "0.25", "['A', 'B']"),
+                                              ("position", "0.3", "['A', 'B']")] and let == ["A", "B"] and ra == ["3.2", "3.2", "6.3"], (geo, let, ra)
+    r = U.LOG.rows["7 出图：安装座"]
+    assert sum(r[k] for k in ("按钮", "鼠标", "填数", "选择", "确定")) <= 40 and not r["绕路"], r
     from wenquest import drawcheck
 
     assert drawcheck.check(page) == [], drawcheck.check(page)

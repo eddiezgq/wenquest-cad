@@ -207,7 +207,7 @@ def _edges(view):
 
 
 def _extreme_dim(page, view, typ):
-    from . import modelitems
+    from . import autotol, modelitems
 
     pts = _vertices(view)
     if len(pts) < 2:
@@ -217,6 +217,9 @@ def _extreme_dim(page, view, typ):
     i2 = max(range(len(pts)), key=lambda i: key(pts[i]))
     if abs(key(pts[i1]) - key(pts[i2])) < 1e-9:
         return None
+    reach = [key(p) for e in _edges(view) for p in autotol._points(e, 17)]
+    if reach and max(reach) - min(reach) > key(pts[i2]) - key(pts[i1]) + 1e-3:
+        return None                                     # 圆的最外边没有顶点：量到的是里面的点，不是总尺寸（Ø156 的盘标成过 140）
     return modelitems._dimension(page.Document, page, view, typ,
                                  [(view, "Vertex{}".format(i1)), (view, "Vertex{}".format(i2))])
 
@@ -287,24 +290,29 @@ def auto_drawing(obj):
         d = _extreme_dim(page, top, "DistanceY")
         if d:
             dims.append(d)
+    from . import autotol, autotolcmd, holepos
+
+    part = autotol.read(obj.Shape)
+    dims = holepos.round_part(dims, part)
+    facing = [views[k] for k in ("Top", "Front", "Left") if views.get(k) is not None]      # 孔朝哪边，就在正对着的视图里标
+    for v in facing:
         done = set()
-        for i, e in enumerate(_edges(top)):
+        for i, e in enumerate(_edges(v)):
             c = e.Curve
-            if not (hasattr(c, "Radius") and e.Closed):
-                continue
-            r = round(c.Radius, 6)
-            if r in done:
+            if not (hasattr(c, "Radius") and e.Closed) or round(c.Radius, 6) in done:
                 continue
             try:
-                dims.append(drawviews.hole_callout(top, "Edge{}".format(i)))
-                done.add(r)
+                dims.append(drawviews.hole_callout(v, "Edge{}".format(i)))
+                done.add(round(c.Radius, 6))
             except Exception:
                 pass
+    dims += holepos.add(page, facing, obj, autotolcmd.threads_of(obj), autotolcmd._screw)
     doc.recompute()
     from . import modelitems
 
     modelitems._nudge(dims)  # 新建的尺寸让图纸窗口按属性位置画（同模型项目）
-    _center_lines(top)
+    for v in facing:
+        _center_lines(v)
     drawing.autofill_title_block(page)
     doc.recompute()
     arrange.arrange(page)   # 尺寸新建出来都在视图中心，不排开就全叠在一起（每晚“真用一遍”12-26 抓到）
@@ -356,10 +364,17 @@ class AutoDrawingCommand:
         return self._obj() is not None
 
     def Activated(self):
-        from . import drawcheck
+        from . import autotolcmd, drawcheck
 
         out = auto_drawing(self._obj())
-        found = drawcheck.check(out[0])
-        if found:                                       # 自动出的图只有形状尺寸：缺的材料、公差当场列出来
-            drawcheck.show(out[0], found)
+
+        def check():
+            found = drawcheck.check(out[0])
+            if found:                                   # 还缺的（材料、未注公差）当场列出来
+                drawcheck.show(out[0], found)
+
+        if autotolcmd.part_of(out[0]) is None:
+            check()
+        else:                                           # 接着把公差一次标完（第 34 轮）；取消就只列缺什么
+            autotolcmd.ask(out[0], check)
         return out

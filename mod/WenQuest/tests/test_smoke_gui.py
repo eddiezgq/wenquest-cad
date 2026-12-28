@@ -79,7 +79,11 @@ def test_open_change_a_size_and_make_the_drawing(tmp_path):
             raise AssertionError("%s；选中 %s；报告窗口：%s" % (ex, [(o.Name, len(o.Shape.Solids)) for o in Gui.Selection.getSelection()], _report()[seen:][-2500:])) from ex
         page = _by(doc, "TechDraw::DrawPage")[0]
         assert "Traceback" not in _report()[seen:], _report()[seen:][-1500:]
+        pump(1.0)
+        U.shot("smoke_3_tolerances")
+        U.ok(U.dialog("WQ_AutoToleranceDialog"))                    # 出完图接着弹公差表：点“全部标上”
         pump(2.0)
+        assert any("WQGeomTol" in o.PropertiesList for o in page.Views), "公差没标上"
         U.shot("smoke_3_drawing")
         pdf = str(tmp_path / "plate.pdf")
         TechDrawGui.exportPageAsPdf(page, pdf)

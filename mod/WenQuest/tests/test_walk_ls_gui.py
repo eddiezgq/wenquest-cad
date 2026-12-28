@@ -1432,6 +1432,49 @@ def _shaft_fea(kind, n_modes=4, size=2.0, by_hand=False):
     return doc, res, info
 
 
+@pytest.mark.parametrize("name, kind", [("F-01_bearing_seat", "block"), ("crank_disc", "disc")])
+def test_s4_auto_drawing_and_tolerances(name, kind):
+    """第 34 轮验收 4：平缝机里一个板类（前轴承座）、一个盘类（曲柄盘），自动出图 → 自动标公差。
+    认得出 M5 沉孔和螺钉孔；轴承孔 Ø32（6201）、过轴孔、曲柄轴孔这些没有依据的都问人，不给数。"""
+    import FreeCAD as App
+    import TechDrawGui
+    import walkui as U
+    from test_round34_gui import _look
+    from wenquest import arrange, autotolcmd, drawcheck, drawtables
+
+    f = os.path.join(OUT, name + ".FCStd")
+    if not os.path.exists(f):
+        pytest.skip("先做第 1 步")
+    doc = App.openDocument(f)
+    pump(0.5)
+    b = next(o for o in doc.Objects if o.TypeId == "PartDesign::Body")
+    page, _v, _d = drawtables.auto_drawing(b)
+    pump(0.5)
+    U.LOG.part("4 " + name)
+    dlg = autotolcmd.ask(page)
+    assert dlg.part["kind"] == kind
+    asked = [r["what"] for r in dlg.shown if r["ask"]]
+    if os.environ.get("WQ_UI_SHOTS"):
+        dlg.dlg.grab().save(os.path.join(os.environ["WQ_UI_SHOTS"], "w34_table_{}.png".format(name)))
+    U.ok(dlg.dlg)
+    pump(1.0)
+    dims, geo, let, ra = _look(page)
+    said = {k: v[0][0] for k, v in dims.items()}
+    if os.environ.get("WQ_UI_SHOTS"):
+        TechDrawGui.exportPageAsPdf(page, os.path.join(os.environ["WQ_UI_SHOTS"], "w34_{}.pdf".format(name)))
+    if kind == "block":
+        assert len(asked) == 2 and "32" in "".join(asked) and "20" in "".join(asked), asked
+        assert said[5.5] == "4× ⌀%.4wH13 THRU" and said[10.0] == "4× ⌀%.4wH13 ↧5.7" and said[32.0] == "⌀%.4w ↧10" and said[2.5] == "3× M3-6H ↧6 (⌀%.4w)", said
+        assert [g[:2] for g in geo] == [("flatness", "0.03"), ("parallelism", "0.04"), ("position", "0.2"), ("position", "0.25")] and let == ["A", "B", "C"], (geo, let)
+        assert all(q[3] for v in (7.0, 56.0, 36.0, 38.0, 35.0, 25.0) for q in dims[v]), dims              # 孔的定位尺寸、分布圆都加方框
+    else:
+        assert any("10" in x for x in asked) and said[10.0] == "⌀%.4w THRU", (asked, said)
+        assert [g[:2] for g in geo] == [("flatness", "0.03"), ("parallelism", "0.04")] and let == ["A"], (geo, let)          # 没有孔组要用 B：不标
+    assert ra == ["3.2", "3.2", "6.3"]
+    assert arrange.overlaps(page) == [] and arrange.struck(page) == [], (arrange.overlaps(page), arrange.struck(page))
+    assert {k for k, _s in drawcheck.check(page)} <= {"material", "general"}
+
+
 def test_s5_beam_model_matches_book():
     """对照用的梁模型和书里 33.11 同一种算法：E 206 GPa、ρ 7.85 光轴一阶 627.55 Hz（ex33_11：nc0 37653 r/min）。"""
     f = beam_freqs(SEGS, X_BRG_MID, 206000.0, 7.85e-9)

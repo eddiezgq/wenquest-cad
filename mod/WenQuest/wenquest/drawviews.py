@@ -675,6 +675,10 @@ def hole_info(view, edge_name):
             continue
         if abs(abs(V(s.Axis).dot(dn)) - 1) > 1e-9:
             continue
+        a0, a1, b0, b1 = f.ParameterRange
+        q = f.valueAt((a0 + a1) / 2, (b0 + b1) / 2) - V(s.Center)
+        if (q - dn * q.dot(dn)).dot(f.normalAt((a0 + a1) / 2, (b0 + b1) / 2)) > 0:
+            continue                                    # 凸台、外圆：不是孔，不写 THRU
         lo, hi = _extent(f, dn)
         if deepest is None or (hi - lo) > deepest[1] - deepest[0]:
             deepest = (lo, hi, V(s.Center))
@@ -682,7 +686,9 @@ def hole_info(view, edge_name):
         raise ValueError(tr("零件里没找到这个孔", "no matching hole in the part"))
     c = V(deepest[2])
     c = c - dn * c.dot(dn)
-    through = _open(shape, c + dn * deepest[1], dn, nmax) and _open(shape, c + dn * deepest[0], dn * -1, -nmin)
+    # 孔心和靠近孔壁的四点都通才算穿透：沉孔底下接着小孔，孔心是空的，可它自己有深度（2026-12-28 平缝机轴承座标成了“4× Ø10 THRU”）
+    pts = [c] + [c + q * (0.97 * r) for q in (u, u * -1, vv, vv * -1)]
+    through = all(_open(shape, p + dn * deepest[1], dn, nmax) and _open(shape, p + dn * deepest[0], dn * -1, -nmin) for p in pts)
     return 2 * r, n, None if through else deepest[1] - deepest[0]
 
 

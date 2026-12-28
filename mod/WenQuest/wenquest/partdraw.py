@@ -83,6 +83,53 @@ def aligned_section(page, obj, upper, lower, x, y, scale, xdir=V(0, 0, 1)):
     return view, cut
 
 
+def cut_marks(view, section, upper, lower, radius, letter="A"):
+    """旋转剖的剖切符号（GB/T 4458.6）：圆视图上，两条剖切线的外端各一段粗短线、一个投射方向的箭头、一个字母，圆心转折处两小段粗短线；
+    剖视图上方写“A—A”。upper、lower 同 aligned_section，radius 是零件外圆半径。返回新加的对象。"""
+    from . import gdt
+
+    doc, page = view.Document, view.findParentPage()
+    k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
+    u, v, _n = drawviews.view_axes(view)
+    R, out, bend = radius * k, [], []
+
+    def symbol(body, pts):
+        """每一处单独一个符号，框只占自己那一小块：别的字好让开它"""
+        x0, x1 = min(p[0] for p in pts) - 0.6, max(p[0] for p in pts) + 0.6
+        y0, y1 = min(p[1] for p in pts) - 0.6, max(p[1] for p in pts) + 0.6
+        sym = doc.addObject("TechDraw::DrawViewSymbol", "SectionMark")
+        sym.Label = tr("剖切符号", "Cutting Plane Mark")
+        page.addView(sym)
+        sym.Symbol = ('<svg xmlns="http://www.w3.org/2000/svg" width="{0:.3f}mm" height="{1:.3f}mm" viewBox="{2:.3f} {3:.3f} {0:.3f} {1:.3f}">{4}</svg>'
+                      .format(x1 - x0, y1 - y0, x0, -y1, body))
+        sym.Owner = view
+        sym.X, sym.Y = (x0 + x1) / 2, (y0 + y1) / 2
+        out.append(sym)
+
+    line = lambda a, b, w: '<path d="M {:.3f},{:.3f} L {:.3f},{:.3f}" fill="none" stroke="#000" stroke-width="{}"/>'.format(a[0], -a[1], b[0], -b[1], w)
+    for deg, look in ((upper, 1.0), (lower, -1.0)):
+        a = math.radians(deg)
+        ray3, side3 = V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0) * look
+        d, s = (ray3.dot(u), ray3.dot(v)), (side3.dot(u), side3.dot(v))
+        at = lambda r, q=0.0, d=d, s=s: (d[0] * r + s[0] * q, d[1] * r + s[1] * q)
+        bend.append(at(3.0))
+        e = R + 9.0                                        # 粗短线外端：箭头从这里往投射方向指
+        tip, l_, r_, c = at(e, 8.0), at(e - 0.8, 4.5), at(e + 0.8, 4.5), at(e + 5.0, 4.0)
+        symbol(line(at(e - 5.0), at(e), 0.7) + line(at(e), at(e, 7.0), 0.25)
+               + '<path d="M {:.3f},{:.3f} L {:.3f},{:.3f} L {:.3f},{:.3f} Z" fill="#000"/>'.format(tip[0], -tip[1], l_[0], -l_[1], r_[0], -r_[1])
+               + '<text x="{:.3f}" y="{:.3f}" font-size="5" text-anchor="middle" font-family="{}">{}</text>'.format(c[0], -c[1] + 1.8, gdt.FONT, letter),
+               [at(e - 5.0), at(e), tip, l_, r_, (c[0] - 2.0, c[1] - 2.5), (c[0] + 2.0, c[1] + 2.5)])
+    symbol(line((0.0, 0.0), bend[0], 0.7) + line((0.0, 0.0), bend[1], 0.7), [(0.0, 0.0)] + bend)
+    cap = doc.addObject("TechDraw::DrawViewAnnotation", "SectionCaption")
+    cap.Label = tr("剖视图名称", "Section Name")
+    page.addView(cap)
+    cap.TextSize, cap.Text = 5.0, ["{0}—{0}".format(letter)]
+    cap.Owner = section
+    cap.X, cap.Y = 0.0, R + 8.0
+    doc.recompute()
+    return out + [cap]
+
+
 def pitch_circle(view, diameter, z=0.0, centers=()):
     """在沿轴线看的视图上画分布圆（细点画线），再给每个孔心画一根过轴线的短中心线。返回分布圆的装饰边标记。"""
     if PCD_TAGS not in view.PropertiesList:

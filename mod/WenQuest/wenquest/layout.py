@@ -275,6 +275,7 @@ DRAWING_ANNOTATE = [
     ("下拉", "倒角尺寸", "Chamfer Dimension", "TechDraw_ExtensionCreateHorizChamferDimension",
      ["TechDraw_ExtensionCreateHorizChamferDimension", "TechDraw_ExtensionCreateVertChamferDimension"]),
     "WQ_HoleCallout",
+    "WQ_AutoTolerance",
     "WQ_FitTolerance",
     "TechDraw_HoleShaftFit",
     "WQ_GeomTolerance",

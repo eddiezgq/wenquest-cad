@@ -125,7 +125,7 @@ ICON_FROM = {"FAP_CamNewTurnJob": "WQ_CamTurnJob", "FAP_CamNewMillJob": "WQ_CamM
              "WQ_PadToVertex": "PartDesign_Pad", "WQ_ThinPad": "PartDesign_Pad", "WQ_MultiShell": "PartDesign_Thickness",
              "WQ_CheckSketch": "Sketcher_ValidateSketch", "WQ_RepairSketch": "Sketcher_ValidateSketch",
              "WQ_Standard3View": "TechDraw_ProjectionGroup", "WQ_ModelItems": "TechDraw_LengthDimension",
-             "WQ_FitTolerance": "TechDraw_HoleShaftFit", "WQ_AxisLines": "TechDraw_2LineCenterLine",
+             "WQ_FitTolerance": "TechDraw_HoleShaftFit", "WQ_AutoTolerance": "TechDraw_HoleShaftFit", "WQ_AxisLines": "TechDraw_2LineCenterLine",
              "WQ_RemovedSection": "TechDraw_SectionView", "WQ_AsmSection": "TechDraw_SectionView", "WQ_TechReq": "TechDraw_Annotation",
              "WQ_Roughness": "TechDraw_SurfaceFinishSymbols", "WQ_ArrangeDims": "TechDraw_ExtensionPosVertChainDimension", "WQ_DrawCheck": "Part_CheckGeometry",
              "WQ_ExportDXF": "TechDraw_ExportPageDXF",

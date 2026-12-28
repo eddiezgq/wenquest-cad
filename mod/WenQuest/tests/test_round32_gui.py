@@ -246,6 +246,18 @@ def test_bracket_follows_its_size_table(fap, bracket, doc, tmp_path, prop):
         App.closeDocument(d2.Name)
 
 
+def _complete(placed):
+    """第 34 轮验收 6：“图纸检查”不缺项；通孔 H13、螺纹 6H 都写上了；依据写进“图上公差的依据”"""
+    from wenquest import drawcheck
+
+    page = placed["page"]
+    assert drawcheck.check(page) == [], drawcheck.check(page)
+    said = [d.FormatSpec for d in page.Views if d.TypeId == "TechDraw::DrawViewDimension" and d.Type == "Diameter"]
+    assert all("H13" in x or "⌴" in x for x in said if "THRU" in x and "M" not in x), said
+    assert all("-6H" in x for x in said if " M" in x), said
+    assert any("0.03" in x for x in placed["marks"]), placed["marks"]
+
+
 @pytest.mark.parametrize("prop", [RIBBED, PLAIN], ids=["ribs", "plain"])
 def test_bracket_drawing_reads_back(fap, bracket, doc, tmp_path, prop, request):
     from wenquest import arrange
@@ -264,6 +276,8 @@ def test_bracket_drawing_reads_back(fap, bracket, doc, tmp_path, prop, request):
     assert placed["todo"] and placed["marks"]
     bad = arrange.overlaps(placed["page"])
     assert not bad, bad
+    _complete(placed)
+    assert any("垂直度" in x or "Perpendicularity" in x for x in placed["todo"]), placed["todo"]        # 立板多正没有依据：问人
     from wenquest import drawviews
 
     faces = drawviews.cut_faces(doc.getObject("FullSection"))      # L 形侧面的形心在面外，原来会被当成剖面打上剖面线
@@ -354,7 +368,8 @@ def test_housing_drawing_reads_back(fap, housing, doc, tmp_path, prop, request):
     assert len(got) == (15 if prop["rib_thickness_mm"] else 13), got
     assert placed["todo"] and placed["marks"]
     kinds = [json.loads(o.WQGeomTol)["data"][0] for o in placed["page"].Views if "WQGeomTol" in o.PropertiesList]
-    assert sorted(kinds) == ["circular_runout", "cylindricity", "datum", "datum", "position"], kinds
+    assert sorted(kinds) == ["circular_runout", "cylindricity", "datum", "datum", "flatness", "position"], kinds      # 第 34 轮：底面平面度
+    _complete(placed)
     bad = arrange.overlaps(placed["page"])
     assert not bad, bad
 
@@ -451,6 +466,8 @@ def test_gearbox_drawings_read_back(fap, gearbox, doc, tmp_path):
     assert placed["todo"] and placed["marks"] and len(placed["pages"]) == 2
     bad = [arrange.overlaps(p) for p in placed["pages"]]
     assert not any(bad), bad
+    for p in placed["pages"]:
+        _complete(dict(placed, page=p))
 
 
 @pytest.mark.skipif(not os.path.isfile(os.path.join(FAP, "tests", "recordings", "gearbox_design", "fea.json")), reason="没有箱体的录制")
