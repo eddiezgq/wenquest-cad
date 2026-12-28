@@ -137,14 +137,14 @@ def clear_of(page, obj, lines=(), still=False):
         return mine, [b for b in taken() if b and arrange._hit(mine, b)] if mine is not None else []
 
     mine, hit = look()
-    if mine is None or not hit:
+    if mine is None or not (hit or still):
         return
     home = float(obj.X), float(obj.Y)
     g = gbsheets.geometry_of(page)
     x0, y0, x1, y1 = (g["frame"][0], g["height"] - g["frame"][1] - g["frame"][3], g["frame"][0] + g["frame"][2], g["height"] - g["frame"][1]) if g \
         else (10.0, 10.0, float(page.PageWidth) - 10.0, float(page.PageHeight) - 10.0)
-    up = max(b[3] for b in hit) + GAP - mine[1]
-    for dx, dy in ((x0 + GAP - mine[0], y1 - GAP - mine[3]), (x1 - GAP - mine[2], y1 - GAP - mine[3]), (0.0, up)):
+    up = max((b[3] for b in hit), default=0.0) + GAP - mine[1]
+    for dx, dy in () if still else ((x0 + GAP - mine[0], y1 - GAP - mine[3]), (x1 - GAP - mine[2], y1 - GAP - mine[3]), (0.0, up)):
         obj.X, obj.Y = home[0] + dx, home[1] + dy
         doc.recompute()
         now, bad = look()
@@ -159,7 +159,11 @@ def clear_of(page, obj, lines=(), still=False):
     spots = [(x0 + GAP + 10 * i, y0 + GAP + 10 * j) for i in range(int((x1 - x0 - 2 * GAP - w) // 10) + 1) for j in range(int((y1 - y0 - 2 * GAP - h) // 10) + 1)]
     free = [(x, y) for x, y in spots if not any(arrange._hit((x - 2, y - 2, x + w + 2, y + h + 2), b) for b in others)]
     if free:
-        x, y = min(free, key=lambda q: (q[0] - mine[0]) ** 2 + (q[1] - mine[1]) ** 2)
+        room = lambda q: min((max(b[0] - q[0] - w, q[0] - b[2], b[1] - q[1] - h, q[1] - b[3]) for b in others), default=0.0)
+        if still:                                          # 离视图越远越好：空出来的地方留给尺寸
+            x, y = max(free, key=lambda q: (round(min(room(q), 40.0)), q[0]))
+        else:
+            x, y = min(free, key=lambda q: (q[0] - mine[0]) ** 2 + (q[1] - mine[1]) ** 2)
         obj.X, obj.Y = home[0] + x - mine[0], home[1] + y - mine[1]
         doc.recompute()
 
