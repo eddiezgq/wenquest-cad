@@ -25,5 +25,6 @@ runs:
         mkdir -p "$RUNNER_TEMP/fcbin" && ln -sf "$R/bin/python" "$RUNNER_TEMP/fcbin/python"
         echo "$RUNNER_TEMP/fcbin" >> "$GITHUB_PATH"
         echo "FC_LIB=$R/lib" >> "$GITHUB_ENV"
+        echo "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt" >> "$GITHUB_ENV"      # 包里的 Python 找不到系统证书
         v=$("$R/bin/python" -c "import PySide6; print(PySide6.__version__)")
         echo "PySide $v"; [ "$v" = "6.8.3" ]
