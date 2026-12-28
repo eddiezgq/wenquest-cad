@@ -202,3 +202,25 @@ def test_long_title_stays_in_its_cell(tmp_path):
     doc.recompute()
     drawing.autofill_title_block(page)
     assert page.Template.EditableTexts["title"] == "板" and size(page) >= 4
+
+
+def test_background_work_is_finished_before_the_next_recompute():
+    """自动出图连跑几次崩一次：FreeCAD 在后台找面时又重算同一个视图。settle 以后：消隐线到位、后台空闲，不用等事件循环"""
+    from PySide6 import QtCore
+    from wenquest import drawviews, newdoc, partdraw
+
+    doc = new_doc("Settle")
+    o = _add(doc, _plate(), "Plate")
+    _d, page = newdoc.new_drawing(doc=doc)
+    v = partdraw.plain_view(page, o, _v(0, 0, 1), _v(1, 0, 0), 200, 150, 1.0)
+    pool = QtCore.QThreadPool.globalInstance()
+    doc.recompute()
+    drawviews.settle()
+    assert len(v.getVisibleEdges()) > 8 and pool.activeThreadCount() == 0
+    drawviews.watch()                                      # 挂上以后，重算、关文件前自己会等
+    for i in range(5):
+        v.Scale = 1.0 + 0.1 * i
+        v.makeCosmeticVertex3d(_v(5 * i, 5, 0))
+        doc.recompute()
+    drawviews.settle()
+    assert pool.activeThreadCount() == 0

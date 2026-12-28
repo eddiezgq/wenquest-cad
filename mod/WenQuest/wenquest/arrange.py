@@ -1595,6 +1595,9 @@ def arrange(page):
         return _arrange(page)
     finally:
         _memo.clear()
+        from . import drawviews
+
+        drawviews.settle()                          # 交还界面前后台的活先干完
 
 
 def _arrange(page):

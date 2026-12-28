@@ -437,9 +437,12 @@ def _wait(sec):
         app = QtCore.QCoreApplication.instance()
     except Exception:
         app = None
+    from . import drawviews
+
     end = time.monotonic() + sec
     while time.monotonic() < end:
         if app is not None:
+            drawviews.settle()                      # 工程图的后台线程先收尾，再处理别的事件：两样撞上会崩（细则-对标SW-35）
             app.processEvents()
         time.sleep(0.01)
 
@@ -722,6 +725,8 @@ def _place_rev(doc, page, v, m, it, seen, stack):
 def _nudge(dims):
     """FreeCAD 1.1 新建的尺寸，图纸窗口按缺省位置画（压在轮廓线上），属性里的位置是对的；
     位置改一下再改回来，窗口就按属性画（同 drawing._refresh_page 的毛病）。"""
+    from . import drawviews
+
     if not dims:
         return
     doc = dims[0].Document
@@ -737,6 +742,7 @@ def _nudge(dims):
                 if d is not None:
                     d.X, d.Y = float(d.X) - 0.001, float(d.Y) - 0.001
             doc.recompute()
+            drawviews.settle()
         except Exception:  # 文档已经关了
             pass
 

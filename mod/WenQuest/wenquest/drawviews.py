@@ -531,8 +531,8 @@ def settle():
     except ImportError:
         from PySide2 import QtCore
     # 线程算完，还有一条“算完了”的通知排着队：消隐线的通知一到，才开始找面。只送这一种通知，不处理别的事件（免得界面定时器插进来）
-    pool, kind = QtCore.QThreadPool.globalInstance(), QtCore.QEvent.Type(183)         # QEvent::FutureCallOut
-    for _ in range(4):
+    pool, kind = QtCore.QThreadPool.globalInstance(), QtCore.QEvent.Type.FutureCallOut
+    for _ in range(12):                                 # 剖视图要走三段：剖切、消隐、找面
         pool.waitForDone(10000)
         QtCore.QCoreApplication.sendPostedEvents(None, kind)
         if pool.activeThreadCount() == 0:
