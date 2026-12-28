@@ -47,6 +47,8 @@ def each(argv):
         name = os.path.relpath(f, os.path.dirname(MOD))
         tag = "通过" if ok else ("崩溃（进程中止，返回码 {}）".format(rc) if crashed else "失败（返回码 {}）".format(rc))
         print("== {}  {}  {:.0f} 秒".format(name, tag, time.time() - t0), flush=True)
+        for line in [x for x in out.splitlines() if "过期包装" in x][:5]:  # 通过的文件也要看得到（wrapwatch.py）
+            print("   " + line, flush=True)
         if not ok:
             k = out.find("Fatal Python error")
             if k > 0:                                          # 崩溃前几行：glibc 报的内存错误、正在跑哪条测试
