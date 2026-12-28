@@ -10,8 +10,11 @@ on:
         description: 捉偶发崩溃：这个测试文件反复跑，崩了用 gdb 打出调用栈（空 = 平常的界面测试）
         default: ""
       only:
-        description: 和 hunt 一起用：只跑这几条测试（pytest -k），用 valgrind 逐条查内存读写，慢几十倍（空 = 用 gdb 反复跑）
+        description: 和 hunt 一起用：JSON 数组，每项一个 pytest -k 表达式、各占一台机器（逐条剔除找元凶）；空 = 整份文件跑 4 台
         default: ""
+      tool:
+        description: gdb = 反复跑 12 遍，崩了打调用栈；valgrind = 逐条查内存读写，慢几十倍，150 分钟只够跑几条
+        default: gdb
 jobs:
   hunt:
     if: ${{ inputs.hunt }}
@@ -21,6 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         n: ${{ fromJSON(inputs.only && '[1]' || '[1, 2, 3, 4]') }}
+        only: ${{ fromJSON(inputs.only || '[""]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: mamba-org/setup-micromamba@v2
@@ -32,13 +36,14 @@ jobs:
         shell: bash -el {0}
         env:
           FILE: ${{ inputs.hunt }}
-          ONLY: ${{ inputs.only }}
+          ONLY: ${{ matrix.only }}
+          TOOL: ${{ inputs.tool }}
         run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb gdb > /dev/null
           python -m pip install -q fonttools
           export WQ_FONT_DIR="$RUNNER_TEMP/fonts"; PYTHONPATH=mod/WenQuest python -c "from wenquest import fonts; print(fonts.fetch('$WQ_FONT_DIR'))"
           export LIBC_FATAL_STDERR_=1 WQ_LANG=English PYTHONPATH="$CONDA_PREFIX/lib"
-          if [ -n "$ONLY" ]; then
+          if [ "$TOOL" = valgrind ]; then
             sudo apt-get install -y -qq valgrind > /dev/null
             QT_XCB_NO_XI2=1 PYTHONMALLOC=malloc QT_ENABLE_REGEXP_JIT=0 QV4_FORCE_INTERPRETER=1 xvfb-run -a -s "-screen 0 1024x728x24" valgrind --undef-value-errors=no --num-callers=40 --error-limit=no \
               "$CONDA_PREFIX/bin/python" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -q -s -k "$ONLY" > vg.txt 2>&1 || true
@@ -48,9 +53,9 @@ jobs:
             tail -30 vg.txt; exit 0
           fi
           bad=0
-          for i in 1 2 3 4 5 6 7 8; do
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
             xvfb-run -a -s "-screen 0 1024x728x24" gdb -q -batch -ex "handle SIGPIPE SIG33 nostop noprint" -ex run -ex "bt 60" -ex "thread apply all bt 12" -ex continue \
-              --args "$CONDA_PREFIX/bin/python" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -v > "run$i.txt" 2>&1 || true
+              --args "$CONDA_PREFIX/bin/python" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -v -k "$ONLY" > "run$i.txt" 2>&1 || true
             if grep -q "received signal SIG\(SEGV\|ABRT\|BUS\)" "run$i.txt"; then
               echo "== 第 $i 次崩了"; bad=1; grep -n "received signal" -B 25 -A 75 "run$i.txt" | cut -c1-400; echo "---- Python"; grep -A 40 "Fatal Python error" "run$i.txt" | cut -c1-300; grep "::test_" "run$i.txt" | tail -3; break
             fi
