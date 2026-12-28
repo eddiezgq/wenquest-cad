@@ -204,7 +204,7 @@ def command_action(cmd, parent):
 
         src.changed.connect(sync)
 
-        def unhook(*_a, src=src, sync=sync):
+        def unhook():  # 不收参数：收了 PySide 会给正在删的按钮再造一个包装
             # 这一页被删掉（命令区重建）时把挂在 FreeCAD 命令上的同步断开：不然每重建一次就在原命令上多挂一个
             # 指向已删按钮的回调，越积越多，原命令每变一次都要去碰已经删掉的对象
             try:
@@ -434,9 +434,10 @@ class Ribbon(QtWidgets.QWidget):
         for key, zh, en, items in layout.PAGES[kind]:
             if key in ("sheetmetal", "machining") and not any(available(c) for c in layout.commands(items)):
                 continue  # 没带钣金插件、AI 工作台：不显示这一页（先查再建页：建了不放进去的页会被回收，连累别的界面）
-            page = Page(key, items)
-            if key == "ai" and not page.commands():
+            if key == "ai" and not any(available(c) for c in layout.commands(items)):
                 page = self._ai_placeholder()
+            else:
+                page = Page(key, items)
             self.pages[key] = page
             self.stack.addWidget(page)
             i = self.tabs.addTab(tr(zh, en))

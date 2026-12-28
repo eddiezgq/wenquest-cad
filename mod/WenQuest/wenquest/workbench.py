@@ -127,6 +127,12 @@ def setup():
     FreeCADGui.addWorkbench(WenQuestWorkbench())
     assert WORKBENCH == WenQuestWorkbench.__name__
     try:
+        from . import uiguard
+
+        uiguard.install()  # 面板关掉后注销它的 Python 包装：不注销会偶发崩溃（细则-对标SW-33 末节）
+    except Exception as e:
+        FreeCAD.Console.PrintWarning("WenQuest: panel guard not installed: {}\n".format(e))
+    try:
         from . import newdoc
 
         newdoc.set_default_template()  # “新建图纸”缺省用问渠的 A3：中文国标、英文 ISO（每次启动都对一下路径）

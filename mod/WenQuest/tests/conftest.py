@@ -29,6 +29,18 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
+@pytest.fixture(autouse=True)
+def _wrapwatch(request):
+    """每条界面测试后查一遍过期包装（wrapwatch.py），查到就打出来。只在 Linux 上。"""
+    yield
+    if "gui" not in request.keywords or not sys.platform.startswith("linux") or not _gui_up():
+        return
+    import wrapwatch
+
+    for n, p in wrapwatch.new():
+        os.write(2, "过期包装 {} {} {}\n".format(n, hex(p), request.node.nodeid).encode("utf-8", "replace"))
+
+
 def pytest_runtest_logreport(report):
     """界面里跑时 FreeCAD 把 sys.stdout 接到了报告视图，CI 日志里看不到失败原因：失败的直接写到进程的 stderr（2 号描述符）。"""
     if report.failed and _gui_up():

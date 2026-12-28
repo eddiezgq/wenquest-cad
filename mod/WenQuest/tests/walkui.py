@@ -135,7 +135,8 @@ def visible(cls, name=None, root=None):
     import FreeCADGui as Gui
 
     root = root or Gui.getMainWindow()
-    return [w for w in root.findChildren(cls) if w.isVisible() and (name is None or w.objectName() == name)]
+    # 有名字就让 Qt 按名字找：不给主窗口里每个控件都造一个 Python 包装（taskpanel.controls 的说明）
+    return [w for w in (root.findChildren(cls, name) if name else root.findChildren(cls)) if w.isVisible()]
 
 
 def fill(name, value, root=None, nth=0):
@@ -248,8 +249,9 @@ class Sketch:
         button("sketch", "PartDesign_NewSketch")
         if face is None:
             lw = visible(W().QListWidget, "listWidget")[0]
-            it = lw.item(self.PLANES[plane])
-            QT().mouseClick(lw.viewport(), core().Qt.LeftButton, core().Qt.NoModifier, lw.visualItemRect(it).center())
+            # 按行号取位置，不用 lw.item()：那个包装挂在列表的包装下，面板关掉后还登记着（wrapwatch.py）
+            row = lw.visualRect(lw.model().index(self.PLANES[plane], 0))
+            QT().mouseClick(lw.viewport(), core().Qt.LeftButton, core().Qt.NoModifier, row.center())
             LOG.add("选择")
             pump(0.4)
             ok()

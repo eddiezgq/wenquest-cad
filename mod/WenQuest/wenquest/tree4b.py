@@ -188,15 +188,22 @@ def _qt():
 
 def _items(tree):
     """树里所有条目（深度优先）。"""
-    # 用 QTreeWidgetItemIterator 逐个取：child() 取到的包装挂在父条目的包装下，父包装一释放，子包装就作废
-    # （"already deleted"）；原来的递归闭包自己成环，把整批包装拖到垃圾回收时才放，Windows 上回收时
-    # 条目可能早被树删掉，回收器碰到就访问违例（2026-12-09 服务器实测崩溃）。迭代器取的包装各自独立。
+    # 用 QTreeWidgetItemIterator 逐个取：child()、itemFromIndex() 取到的包装挂在父条目、树的包装下——父包装一释放子包装就作废
+    # （"already deleted"），条目被树删掉后子包装又还登记着；原来的递归闭包自己成环，拖到垃圾回收时才放，Windows 上回收器碰到
+    # 就访问违例（2026-12-09 服务器实测崩溃）。迭代器取的包装各自独立。
+    # “itr += 1”每次多留一个引用，迭代器自己不会释放，要当场删：不删，回退棒每 0.4 秒留一个，设计树每删一行都要把它们
+    # 挨个碰一遍（12-27 实测 15 条测试留下 1451 个）。
+    from shiboken6 import Shiboken
+
     _QtCore, _QtGui, QtWidgets = _qt()
     out = []
     itr = QtWidgets.QTreeWidgetItemIterator(tree)
-    while itr.value() is not None:
-        out.append(itr.value())
-        itr += 1
+    try:
+        while itr.value() is not None:
+            out.append(itr.value())
+            itr += 1
+    finally:
+        Shiboken.delete(itr)
     return out
 
 
