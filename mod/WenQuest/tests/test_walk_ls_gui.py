@@ -2210,6 +2210,7 @@ def _upper_drawing(b, tag, page="features"):
 @pytest.mark.parametrize("assembled", [True, False])
 def test_s4_shaft_auto_drawing(assembled):
     """第 36 轮验收 1、3、4、6：上轴一次出图、标公差。打开装配时两个 6201 自动认成轴承位；没打开时列成“请您定”，不给数。"""
+    import walkui as U
     from test_round34_gui import _look
     from wenquest import arrange, custprops, drawcheck
 
@@ -2222,6 +2223,9 @@ def test_s4_shaft_auto_drawing(assembled):
     custprops.set_text(b, Description="上轴", PartNumber="LS-101")
     # 装配开着：在装配里点上轴，用“装配体”页的按钮（这里原来没有“自动出图”）
     page, rows = _upper_drawing(links["Shaft"], "assembly", "assembly") if assembled else _upper_drawing(b, "alone")
+    clicks = sum(v for v in U.LOG.now.values() if isinstance(v, int))
+    print("CLICKS", assembled, clicks, flush=True)
+    assert clicks <= 12, clicks                                                 # 第 36 轮验收 3：从选零件到图画完
     dims, geo, let, ra = _look(page)
     got = sorted(round(abs(float(d.getRawValue())), 3) for d in page.Views if d.TypeId == "TechDraw::DrawViewDimension")
     assert got == UPPER, (got, UPPER)

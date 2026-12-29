@@ -74,7 +74,7 @@ def main_views(page, src, part, sh):
 # ---------------------------------------------------------------- 主视图上的尺寸
 def _marked(page, view, src, pts):
     """这些三维点在视图里都要有顶点可标：没有的补装饰点。返回对准了的映射。"""
-    from . import cosmetic, modelitems
+    from . import cosmetic
 
     vm = autoviews._map(page, view, src)
     miss = [p for p in pts if vm.vertex(p)[0] is None]
