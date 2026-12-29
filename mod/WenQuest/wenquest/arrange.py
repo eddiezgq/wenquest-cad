@@ -361,6 +361,9 @@ def lines_of(page):
                 if v.Name not in cols:
                     cols[v.Name] = _Sheet(page, v, [])
                 sh = cols[v.Name]
+                if all(q.startswith("Edge") for q in _subs(o)):       # 选两条边标的：尺寸线落在边的中间没有界线，落在外面从近的那头引
+                    es = [sorted(ps[j:j + 2], key=lambda q: q[1 - i]) for j in range(0, len(ps) - 1, 2)]
+                    ps = [min(e, key=lambda q: abs(q[1 - i] - c)) for e in es if not e[0][1 - i] - 0.05 <= c <= e[1][1 - i] + 0.05]
                 for p in ps:                              # 界线从零件外沿算起（贴着轮廓线的那一截不算）
                     near = sh.leave(p, i, 1 if c > p[1 - i] else -1)
                     if abs(near - c) > 1.0:
@@ -400,10 +403,23 @@ def lines_of(page):
 
 
 def crossings(page):
-    """线穿过线、斜线叠着斜线的地方：[(名字, 名字)]，一处一条。两条尺寸界线相交不算（GB/T 4458.4 允许）。"""
+    """线穿过线、斜线叠着斜线的地方：[(名字, 名字)]，一处一条。两条尺寸界线相交不算（GB/T 4458.4 允许），共用同一条界线也不算。"""
     ls = lines_of(page)
+    own = {}                                          # 每个尺寸自己的界线
+    for o, k, q in ls:
+        if k == "ext":
+            own.setdefault(o.Name, []).append(q)
+
+    def shared(o, k, ext):
+        """o 的尺寸线碰到别人的界线，可它自己的界线就在同一个位置：几个尺寸从同一个台肩引出，不是交叉"""
+        if k != "dim":
+            return False
+        i = 0 if abs(ext[0][0] - ext[1][0]) < 0.05 else 1
+        return any(abs(q[0][i] - q[1][i]) < 0.05 and abs(q[0][i] - ext[0][i]) < 0.05 for q in own.get(o.Name, []))
+
     return [(a.Name, b.Name) for i, (a, ka, s) in enumerate(ls) for b, kb, t in ls[i + 1:]
-            if a != b and not ka == kb == "ext" and (_cross(s, t) or _overlay(s, t))]
+            if a != b and not ka == kb == "ext" and (_cross(s, t) or _overlay(s, t))
+            and not (kb == "ext" and shared(a, ka, t)) and not (ka == "ext" and shared(b, kb, s))]
 
 
 # ---------------------------------------------------------------- 一个视图里排
@@ -493,6 +509,11 @@ class _Sheet:
                     if (far - at) * way > 0.05:
                         at, moved = far, True
         return at
+
+    def point_at(self, sub):
+        """一条边的中点（图纸 mm，相对视图）；边号不对的返回 None"""
+        ps = next((q for j, _e, q in self.lines if j == int(sub[4:])), None)
+        return None if not ps else ((ps[0][0] + ps[-1][0]) / 2, (ps[0][1] + ps[-1][1]) / 2)
 
     def point(self, sub):
         p = self.view.getVertexByIndex(int(sub[6:])).Point
@@ -1364,6 +1385,12 @@ def arrange_view(page, view, others, wires=(), polish=True):
         for d in short + [d for d in dia if d not in short]:
             s = datum[d.Name]
             ps = _dia_places(sh, d, choice.get(d.Name))
+            if s is not None:                         # 基准贴在哪一边，直径的数字就去另一边：不然尺寸线从字母中间穿过去
+                r = sh.point_at(json.loads(s.WQGeomTol)["edge"])
+                for q in ps:
+                    if q.end and r is not None:
+                        (x, y), (ux, uy) = q.end
+                        q.cost += 60.0 if (r[0] - x) * ux + (r[1] - y) * uy < -1.0 else 0.0
             if s is None and d.Name not in axial:
                 job(lambda d=d, ps=ps: put_dia(d, ps))
                 continue

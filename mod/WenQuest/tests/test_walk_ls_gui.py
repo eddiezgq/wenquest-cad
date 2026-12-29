@@ -2178,3 +2178,64 @@ Load: crank force 424.17 N at TDC, 5000 r/min (33.11) on the crank seat; support
 上轴部件 7 种零件：转动 0–176° 曲柄销始终在 R15.5 圆上；干涉只有已知三处（螺纹名义重叠；虚拟样机针杆与连杆同平面——教材模型问题，已报 WenQuest）。
 Seven part types; crank turns 0–176° with the pin on the R15.5 circle; interferences only at the three known spots.
 """
+
+
+# 上轴自动出图该有的数：11 个手工图上的（两处铣平面一样，断面只剖一处写 2×），加两处平面的长和位置
+UPPER = sorted([297, 22, 10, 10, 40, 10, 12, 16, 12, 10, 9.5] + [18, 2, 20, 7])
+
+
+def _upper_drawing(b, tag, page="features"):
+    """点“自动出图”→ 公差表 → 全部标上。返回 (图纸, 表里的行, 点击数)"""
+    import TechDrawGui
+    import walkui as U
+    from wenquest import drawing
+
+    U.LOG.part("36 " + tag)
+    U.pick(b)
+    U.button(page, "WQ_AutoDrawing")
+    d = U.dialog("WQ_AutoToleranceDialog")
+    page = drawing.active_page()
+    TechDrawGui.exportPageAsPdf(page, os.path.join(OUT, "LS-101_自动出图_{}.pdf".format(tag)))
+    rows = [(d.findChild(U.W().QTableWidget).item(i, 0).text(), d.findChild(U.W().QTableWidget).item(i, 1).text()) for i in range(d.findChild(U.W().QTableWidget).rowCount())]
+    if os.environ.get("WQ_UI_SHOTS"):
+        d.grab().save(os.path.join(os.environ["WQ_UI_SHOTS"], "w36_table_{}.png".format(tag)))
+    U.ok(d)
+    pump(1.0)
+    TechDrawGui.exportPageAsPdf(page, os.path.join(OUT, "LS-101_自动标公差_{}.pdf".format(tag)))
+    if os.environ.get("WQ_UI_SHOTS"):
+        TechDrawGui.exportPageAsPdf(page, os.path.join(os.environ["WQ_UI_SHOTS"], "w36_ls_{}.pdf".format(tag)))
+    return page, rows
+
+
+@pytest.mark.parametrize("assembled", [True, False])
+def test_s4_shaft_auto_drawing(assembled):
+    """第 36 轮验收 1、3、4、6：上轴一次出图、标公差。打开装配时两个 6201 自动认成轴承位；没打开时列成“请您定”，不给数。"""
+    from test_round34_gui import _look
+    from wenquest import arrange, custprops, drawcheck
+
+    doc = new_doc("LS101Auto")
+    if assembled:
+        _asm, links = build_upper_assembly(doc)
+        b = links["Shaft"].LinkedObject
+    else:
+        b = make_upper_shaft(doc)
+    custprops.set_text(b, Description="上轴", PartNumber="LS-101")
+    # 装配开着：在装配里点上轴，用“装配体”页的按钮（这里原来没有“自动出图”）
+    page, rows = _upper_drawing(links["Shaft"], "assembly", "assembly") if assembled else _upper_drawing(b, "alone")
+    dims, geo, let, ra = _look(page)
+    got = sorted(round(abs(float(d.getRawValue())), 3) for d in page.Views if d.TypeId == "TechDraw::DrawViewDimension")
+    assert got == UPPER, (got, UPPER)
+    ask = [w for w, v in rows if not v]
+    seats = sorted(x[1:3] for x in dims[12.0])
+    if assembled:
+        assert seats == [(0.004, -0.004)] * 2 and all("js5" in x[0] for x in dims[12.0]), dims[12.0]
+        assert let == ["A", "B"] and [g[:2] for g in geo] == [("circular_runout", "0.003")] * 2 + [("cylindricity", "0.0025")] * 2, (let, geo)
+        assert ra == ["0.8", "0.8", "6.3"] and all(g[4] == "['A-B']" for g in geo[:2]), (ra, geo)
+        assert {k for k, _t in drawcheck.check(page)} <= {"material", "general", "fit"}, drawcheck.check(page)
+        assert all("10" in w for w in ask) and len(ask) == 6, ask              # 装曲柄盘、装带轮的两段：配合、跳动、粗糙度请人定
+    else:
+        assert seats == [(0.0, 0.0)] * 2 and not let and not geo and ra == ["6.3"], (seats, let, geo, ra)
+        assert sum("12" in w for w in ask) == 2, ask
+    assert arrange.overlaps(page) == [] and arrange.struck(page) == []
+    assert len(arrange.crossings(page)) <= 2, arrange.crossings(page)
+    _save(doc, "LS-101_auto_" + ("assembly" if assembled else "alone"))

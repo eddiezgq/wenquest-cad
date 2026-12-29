@@ -128,7 +128,7 @@ class Sheet:
     def __init__(self, page, src):
         from . import drawviews, modelitems
 
-        self.page, self.src = page, src
+        self.page, self.src, self.shaft = page, src, None       # shaft：shaftread.read() 的结果，轴才有
         views = [v for v in modelitems._views(page) if v.Source and self._same(v)]
         self.views = sorted(views, key=lambda v: not v.isDerivedFrom("TechDraw::DrawViewSection"))      # 剖视图里看得见里面的面：先挑
         self.maps = {v.Name: modelitems.ViewMap(v, src.Shape) for v in self.views}
@@ -255,6 +255,66 @@ class Sheet:
                     out.append((v, "Edge%d" % i, (p - q).Length, (p + q) * 0.5 + a))
         return out
 
+    def edges_of(self, x):
+        """平面、圆柱面、键槽侧壁在图上的边"""
+        return self.plane_edges(x) if "face" in x else self.slot_edges(x["slot"]) if "slot" in x else self.rim_edges(x)
+
+    # ---- 轴：键槽在移出断面里（第 36 轮）
+    def slot_views(self, q):
+        """剖到这条槽的移出断面：[(视图, 断面形状的映射)]；同样的槽只剖了一处的，剖的是另一条也算"""
+        from . import modelitems, shaftread
+
+        t = q["seg"]
+        out = []
+        for v in self.page.Views:
+            s = v.Source[0] if getattr(v, "Source", None) else None
+            if s is None or getattr(s, "WQType", "") != "WQSectionSlice" or self.src not in s.Sources or not self.shaft:
+                continue
+            at = V(s.Point).dot(self.shaft["axis"])
+            hit = [o for o in self.shaft["slots"] if shaftread.same(o, q) and o["t0"] < at < o["t1"] and o["seg"]["d"] == t["d"]]
+            if hit and abs(V(s.Normal).dot(self.shaft["axis"])) > 1 - 1e-6:
+                out.append((v, modelitems.ViewMap(v, s.Shape), hit[0], at))
+        return out
+
+    def slot_edges(self, q):
+        """键槽的一个侧壁（断面里的那条线）"""
+        out = []
+        for v, m, o, at in self.slot_views(q):
+            c = self.shaft["p"] + self.shaft["axis"] * at
+            w = self.shaft["axis"].cross(o["n"]) * (o["w"] / 2)
+            rim = o["n"] * ((o["seg"]["d"] / 2) ** 2 - o["w"] ** 2 / 4) ** 0.5
+            for k in (1, -1):
+                a, b = m.to_view(c + o["n"] * o["h"] + w * k), m.to_view(c + rim + w * k)
+                for i, e in enumerate(m.edges):
+                    p, r = [V(x.Point.x, x.Point.y, 0) for x in (e.Vertexes[0], e.Vertexes[-1])]
+                    if min((p - a).Length + (r - b).Length, (p - b).Length + (r - a).Length) < 2 * NEAR:
+                        out.append((v, "Edge%d" % i, (p - r).Length, (p + r) * 0.5))
+        return out
+
+    def slot_dims(self, size, what, q):
+        """断面上键槽的宽（what = "w"）、槽底到对面（"h"）"""
+        from . import drawviews
+
+        out = []
+        for v, _m, o, _at in self.slot_views(q):
+            u, w, _n = drawviews.view_axes(v)
+            d = self.shaft["axis"].cross(o["n"]) if what == "w" else o["n"]
+            for x in self.dims:
+                if x.References2D[0][0] == v and "⌀" not in x.FormatSpec and abs(abs(float(x.getRawValue())) - size) < NEAR \
+                        and (x.Type == "Distance" or abs((u if x.Type == "DistanceX" else w).dot(d)) > 1 - 1e-6):
+                    out.append(x)
+        return out
+
+    def seg_dims(self, s):
+        """标在这一段轴上的直径（同一个直径的两段，用处可能不一样）"""
+        rim = {(e[0].Name, e[1]) for e in self.rim_edges(s)}
+        out = []
+        for q in self.dia_dims(s["d"]):
+            v, subs = q.References2D[0]
+            if any((v.Name, x) in rim for x in ([subs] if isinstance(subs, str) else subs)):
+                out.append(q)
+        return out
+
     def ring_edges(self, g):
         """孔组在正对着看的视图里的圆：[(视图, 边号, 圆心)]"""
         out = []
@@ -296,6 +356,9 @@ def _upper(edges):
     return max(top, key=lambda e: (round(e[2], 3), e[3].y))
 
 
+SIZES = ("dia", "len", "dseg", "slot")                          # 给尺寸加公差带、偏差的行
+
+
 def target(sheet, row, marks=None):
     """这一行标在图上哪里。返回 (状态, 东西)：
     "todo"（要标，东西是尺寸列表或 [(视图, 边)]）、"done"（已经标了）、"none"（图上没有这个尺寸、看不到这个面）。"""
@@ -303,8 +366,9 @@ def target(sheet, row, marks=None):
 
     do = row["do"]
     marks = sheet.marks() if marks is None else marks
-    if do[0] in ("dia", "len"):
-        dims = sheet.dia_dims(do[1]) if do[0] == "dia" else sheet.len_dims(do[1], do[2])
+    if do[0] in SIZES:
+        dims = sheet.dia_dims(do[1]) if do[0] == "dia" else sheet.len_dims(do[1], do[2]) if do[0] == "len" else \
+            sheet.seg_dims(do[2]) if do[0] == "dseg" else sheet.slot_dims(*do[1:])
         bare = [d for d in dims if not drawcheck.has_tolerance(d)]
         return ("todo", bare) if bare else ("done" if dims else "none", dims)
     if do[0] == "thread":
@@ -316,13 +380,16 @@ def target(sheet, row, marks=None):
         if any(k == "datum:" + do[1] for k, _v, _e in marks):
             return "done", []
         e = _upper(sheet.plane_edges(do[2]) if "face" in do[2] else sheet.rim_edges(do[2]))
+        if sheet.shaft and e is not None:                      # 轴：直径的数字在上面，基准放下面的轮廓线
+            low = [q for q in sheet.rim_edges(do[2]) if q[0] == e[0] and q[3].y < 0]
+            e = max(low, key=lambda q: q[2]) if low else e
         if e is None and "d" in do[2]:                         # 没有剖视、孔的轮廓看不见：贴在正对着看的那个圆上
             e = next(iter(sheet.ring_edges({"axis": do[2]["axis"], "d": do[2]["d"], "holes": [do[2]]})), None)
         return ("todo", [e[:2]]) if e else ("none", [])
     if do[0] in ("geo", "ra"):
         todo, seen = [], False
         for p in ([do[2]] if do[0] == "geo" else do[1]):
-            es = sheet.plane_edges(p)
+            es = sheet.edges_of(p)
             key = "geo:" + do[1] if do[0] == "geo" else "ra"
             seen |= bool(es)
             if es and not any(k == key and (v, s) in {(x[0].Name, x[1]) for x in es} for k, v, s in marks):
@@ -369,10 +436,11 @@ def _states(sheet, rows, strict=False):
 
 
 def _refs(r):
-    return r["do"][3] if r["do"][0] == "geo" else r["do"][2] if r["do"][0] == "pos" else []
+    got = r["do"][3] if r["do"][0] == "geo" else r["do"][2] if r["do"][0] == "pos" else []
+    return [k for q in got for k in q.split("-")]             # 公共基准 A-B
 
 
-def plan(page, a=None, b=None, c=None, values=None, strict=False):
+def plan(page, a=None, b=None, c=None, values=None, strict=False, seats=()):
     """这张图要标的：(行（带 "state" "where"）, 零件, (A, B, C), 图)；不是零件图返回 None。"""
     src = part_of(page)
     if src is None:
@@ -380,7 +448,13 @@ def plan(page, a=None, b=None, c=None, values=None, strict=False):
     part = autotol.read(src.Shape, {**threads_on(page), **threads_of(src)}, _screw)
     sheet = Sheet(page, src)
     if part["kind"] == "shaft":
-        return [], part, (None, None, None), sheet
+        from . import shaftread, shafttol
+
+        sheet.shaft = sh = shaftread.read(part)
+        if strict:                                            # AI 出的阶梯轴图有自己的取值（assist/shaft_tolerance.py），知道载荷
+            return [], part, (None, None, None), sheet
+        rows, part["seats"], part["maybe"] = shafttol.propose(part, sh, src, seats, values)
+        return _states(sheet, rows), part, (None, None, None), sheet
     was = marked(sheet, part)
     base = autotol.choose(part, *[x or y for x, y in zip((a, b, c), was)])
     mates, assembled = mates_of(src)
@@ -409,7 +483,7 @@ def check_value(row, text):
     from . import fitcmd, fits
 
     text = text.strip()
-    if row["do"][0] in ("dia", "len"):
+    if row["do"][0] in SIZES:
         size = abs(float(row["do"][1]))
         if fitcmd.deviations(text) is None and fits.limits(round(size, 6), text) is None:
             return tr("“{}”不是公差带也不是偏差（如 H7、±0.1、+0.02/0）", "\"{}\" is neither a tolerance class nor limits (e.g. H7, ±0.1, +0.02/0)").format(text)
@@ -461,7 +535,7 @@ def put(sheet, rows):
         if not r["on"] or r["state"] != "todo":
             continue
         do, val = r["do"], r["value"].strip()
-        if do[0] in ("dia", "len"):
+        if do[0] in SIZES:
             for d in r["where"]:
                 fitcmd.apply(d, val)
                 n += 1
@@ -540,7 +614,18 @@ class AutoTolDialog:
         lay.addLayout(form)
         self.rows, self.part, self.base, self.sheet = plan(page)
         choices = autotol.datum_choices(self.part) if self.part["kind"] != "shaft" else {"A": [], "B": [], "C": []}
-        self.pick = {}
+        self.pick, self.seats = {}, {}
+        if self.part.get("maybe"):                            # 轴：没打开装配，哪几段是轴承位由人勾
+            from . import shafttol
+
+            box = QtWidgets.QHBoxLayout()
+            for i in self.part["maybe"]:
+                cb = self.seats[i] = QtWidgets.QCheckBox(shafttol._name(self.sheet.shaft, self.sheet.shaft["segs"][i]))
+                cb.setObjectName("seat%d" % i)
+                cb.toggled.connect(self._reseat)
+                box.addWidget(cb)
+            box.addStretch(1)
+            form.addRow(tr("是轴承位的勾上", "Tick the bearing seats"), box)
         for k in "ABC":
             if not choices[k] or (k != "A" and self.base["ABC".index(k)] is None):
                 continue
@@ -585,6 +670,11 @@ class AutoTolDialog:
                 i = next((i for i, q in enumerate(xs) if q.get("face") == x.get("face") and q.get("d") == x.get("d") and q.get("hole") == x.get("hole")), 0)
             cb.setCurrentIndex(i or 0)
 
+    def _reseat(self, *_a):
+        """勾了哪几段是轴承位：重新算一遍"""
+        self.rows, self.part, self.base, self.sheet = plan(self.page, seats=[i for i, cb in self.seats.items() if cb.isChecked()])
+        self._fill()
+
     def _rebase(self, *_a):
         """换基准：重新算一遍；B、C 和新的 A 不垂直的自动换"""
         want = [self.pick[k][1][self.pick[k][0].currentIndex()] if k in self.pick else None for k in "ABC"]
@@ -622,10 +712,7 @@ class AutoTolDialog:
         t.resizeRowsToContents()
         t.blockSignals(False)
         ask = sum(r["ask"] for r in self.shown)
-        if self.part["kind"] == "shaft":
-            self.head.setText(tr("这是轴类零件，这个命令不管：轴承位、键槽、跳动按用途分别定，请用“配合公差”“几何公差”。",
-                                 "This is a shaft; journals, keyways and run-out depend on their use. Please use Fit Tolerance and Geometric Tolerance."))
-        elif not self.shown:
+        if not self.shown:
             self.head.setText(tr("该标的都标过了。", "Everything is already marked."))
         else:
             self.head.setText(tr("共 {} 项。取值可以直接改，不要的去掉勾。", "{} items. Edit any value, untick what you do not want.").format(len(self.shown))
@@ -685,7 +772,7 @@ def company(rows):
 class AutoToleranceCommand:
     def GetResources(self):
         return {"MenuText": tr("自动标公差", "Auto Tolerance"),
-                "ToolTip": tr("按每个尺寸、每个面起什么作用列出公差、基准、几何公差、粗糙度和依据，改完一次标上（盘类、板类零件图）",
+                "ToolTip": tr("按每个尺寸、每个面起什么作用列出公差、基准、几何公差、粗糙度和依据，改完一次标上（盘类、板类、轴类零件图）",
                               "List tolerances, datums, geometric tolerances and roughness with the reason for each; edit, then place them all at once"),
                 "Pixmap": "TechDraw_HoleShaftFit"}
 

@@ -113,7 +113,7 @@ def check(page):
         out.append(("rest", tr("没写其余表面的粗糙度", "Roughness of all other surfaces is not given")))
     said = " ".join(t for o in page.Views if o.TypeId in ("TechDraw::DrawViewAnnotation", "TechDraw::DrawRichAnno", "TechDraw::DrawViewSymbol")
                     for t in (list(getattr(o, "Text", [])) if isinstance(getattr(o, "Text", ""), (list, tuple)) else [str(getattr(o, "AnnoText", ""))]))
-    if not re.search(r"GB/T 1804|ISO 2768|GB/T 1184|ISO 22081|未注", said):
+    if not re.search(r"GB/T 1804|ISO 2768|GB/T 1184|ISO 22081|未注(?!倒角|圆角|铸造)", said):
         out.append(("general", tr("技术要求里没写未注公差按哪个标准", "The general tolerance standard is not stated")))
     return out
 

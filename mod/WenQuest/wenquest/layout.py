@@ -238,6 +238,7 @@ ASSEMBLY = [
     "Assembly_CreateBom",
     "WQ_AssemblyBom",
     "WQ_CustomProperties",
+    "WQ_AutoDrawing",  # 点装配里的一个零件，给它出图（第三十六轮）：轴承位、配合段要看装配才认得出
     "Assembly_CreateSimulation",
 ]
 

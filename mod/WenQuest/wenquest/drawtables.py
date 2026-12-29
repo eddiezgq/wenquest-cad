@@ -281,14 +281,27 @@ def _three_views(page, obj):
 
 
 def auto_drawing(obj):
-    """零件 → 一张 A3 工程图（中文界面国标、英文界面 ISO）。盘、套出剖视加圆视图，带台阶孔的板、块左视图换剖视（autoviews.py）。
+    """零件 → 一张 A3 工程图（中文界面国标、英文界面 ISO）。盘、套出剖视加圆视图，带台阶孔的板、块左视图换剖视（autoviews.py），轴出主视图加移出断面（shaftviews.py）。
     返回 (图纸, {视图类型: 视图}, [尺寸])。"""
-    from . import arrange, autotol, autotolcmd, autoviews, axislines, cosmetic, holepos, modelitems, newdoc
+    from . import arrange, autotol, autotolcmd, autoviews, axislines, cosmetic, holepos, modelitems, newdoc, shaftviews
 
     drawviews.watch()
     doc = obj.Document
     _d, page = newdoc.new_drawing(doc=doc)
     part = autotol.read(obj.Shape, autotolcmd.threads_of(obj), autotolcmd._screw)
+    if part["kind"] == "shaft":                           # 轴：主视图 + 移出断面（第 36 轮）
+        views, dims = shaftviews.draw(page, obj, part)
+        doc.recompute()
+        modelitems._nudge(dims)
+        cosmetic.annotate_page(page)
+        drawing.autofill_title_block(page)
+        doc.recompute()
+        arrange.arrange(page)
+        iso = shaftviews.add_iso(page, obj, part)
+        if iso is not None:
+            views["FrontTopRight"] = iso
+        doc.recompute()
+        return page, views, dims
     disc = part["kind"] == "disc"
     step = autoviews.block_cut(part) if part["kind"] == "block" else None
     views = autoviews.disc_views(page, obj, part) if disc else _three_views(page, obj)
@@ -366,15 +379,24 @@ class RevisionTableCommand:
 class AutoDrawingCommand:
     def GetResources(self):
         return {"MenuText": tr("自动出图", "Auto Drawing"),
-                "ToolTip": tr("选零件：出 A3（中文界面国标、英文界面 ISO）图：盘类剖视加圆视图，别的三视图，带尺寸、孔标注、标题栏",
-                              "Select a part: ISO A3 sheet, section and end view for discs, three views otherwise, with dimensions and hole callouts")}
+                "ToolTip": tr("选零件：出 A3（中文界面国标、英文界面 ISO）图：盘类剖视加圆视图，轴类主视图加断面，别的三视图，带尺寸、孔标注、标题栏",
+                              "Select a part: ISO A3 sheet, section and end view for discs, front view with cross-sections for shafts, three views otherwise, with dimensions and hole callouts")}
 
     def _obj(self):
         import FreeCADGui as Gui
 
-        for o in Gui.Selection.getSelection():
-            if hasattr(o, "Shape") and o.Shape.Solids:
-                return o
+        for s in Gui.Selection.getSelectionEx("", 0):
+            o = s.Object
+            for name in (s.SubElementNames[0] if s.SubElementNames else "").split("."):       # 装配里点中的：顺着路径找到零件
+                q = o.getObject(name) if name and hasattr(o, "getObject") else None
+                if q is None or o.TypeId == "PartDesign::Body":
+                    break
+                o = q
+            t = o.getLinkedObject(True) if hasattr(o, "getLinkedObject") else o                # 装配里的是链接，图要画原来的零件
+            if "Assembly" in t.TypeId or t.TypeId == "App::Part":
+                continue
+            if hasattr(t, "Shape") and t.Shape.Solids:
+                return t
         return None
 
     def IsActive(self):
