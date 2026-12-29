@@ -109,9 +109,10 @@ def view_axes(view):
 
 
 def view_origin(view, center):
-    """视图坐标的 (0, 0) 是三维里哪一点：一般是形体中心 center；26.3 的剖视图是剖切原点 SectionOrigin。"""
+    """视图坐标的 (0, 0) 是三维里哪一点：一般是形体中心 center；26.3 的剖视图是剖切原点 SectionOrigin
+    （26 以前存的旧图除外：46 号补丁让它们照旧以零件中心定位，免得在图上挪位）。"""
     if int(FreeCAD.Version()[0]) >= 26 and view.isDerivedFrom("TechDraw::DrawViewSection") \
-            and getattr(view, "ProjectionStrategy", "Offset") == "Offset":
+            and getattr(view, "ProjectionStrategy", "Offset") == "Offset" and getattr(view, "CenterOnOrigin", True):
         return V(view.SectionOrigin)
     return center
 

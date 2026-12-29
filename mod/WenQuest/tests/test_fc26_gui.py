@@ -167,3 +167,30 @@ def test_symmetric_pad_of_zero_length_is_an_error_not_a_hang():
     pad.Length = 10
     doc.recompute()
     assert "Invalid" not in pad.State and abs(pad.Shape.Volume - 15000) < 1e-6
+
+
+def test_old_section_keeps_its_place_on_the_page():
+    """46 号：1.1.4 存的图纸，剖切原点离零件中心 30 mm。26.3 官方版打开后，剖视图在图上右移 30 mm、下移 6 mm。"""
+    from pathlib import Path
+
+    import FreeCAD as App
+
+    doc = App.openDocument(str(Path(__file__).parent / "data" / "section-off-center-1.1.4.FCStd"))
+    pump(1.5)
+    s = doc.Sec
+
+    def place():
+        ps = [p for e in s.getVisibleEdges() for p in e.Vertexes]
+        return [round(f(getattr(p, k) for p in ps), 3) for k in "XY" for f in (min, max)]
+
+    assert abs(s.SectionOrigin.x - 20) < 1e-9
+    if s.getVisibleEdges():                                                                # 1.1 打开时先不画，重算才有
+        assert place() == [-50, 50, -10, 10]                                               # 零件长 100、高 20，中心在视图位置上
+    s.touch()
+    doc.recompute()
+    pump(1.5)
+    assert place() == [-50, 50, -10, 10]
+    if hasattr(s, "CenterOnOrigin"):
+        assert not s.CenterOnOrigin
+        new = doc.addObject("TechDraw::DrawViewSection", "New")                                # 新建的照 26.3 的规矩
+        assert new.CenterOnOrigin

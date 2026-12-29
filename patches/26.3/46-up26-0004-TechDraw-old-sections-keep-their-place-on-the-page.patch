@@ -1,0 +1,149 @@
+diff --git a/src/Mod/TechDraw/App/DrawViewSection.cpp b/src/Mod/TechDraw/App/DrawViewSection.cpp
+index a7234a3508..73e2199fdf 100644
+--- a/src/Mod/TechDraw/App/DrawViewSection.cpp
++++ b/src/Mod/TechDraw/App/DrawViewSection.cpp
+@@ -71,6 +71,7 @@
+ #include <gp_Dir.hxx>
+ #include <gp_Pln.hxx>
+ #include <gp_Pnt.hxx>
++#include <cstdlib>
+ #include <limits>
+ #include <sstream>
+ 
+@@ -81,6 +82,7 @@
+ #include <Base/Converter.h>
+ #include <Base/FileInfo.h>
+ #include <Base/Parameter.h>
++#include <Base/Reader.h>
+ #include <Base/Tools.h>
+ 
+ #include <Mod/Part/App/PartFeature.h>
+@@ -174,6 +176,13 @@ DrawViewSection::DrawViewSection()
+                       "Section Plane normal direction");// direction of extrusion
+                                                         // of cutting prism
+     ADD_PROPERTY_TYPE(SectionOrigin, (0, 0, 0), sgroup, App::Prop_None, "Section Plane Origin");
++    ADD_PROPERTY_TYPE(CenterOnOrigin,
++                      (true),
++                      sgroup,
++                      App::Prop_None,
++                      "If true, the position of the view is the position of the Section Plane Origin. "
++                      "If false, it is the position of the center of the cut shape, as in drawings "
++                      "made before version 26");
+ 
+     // TODO: SectionDirection is a legacy from when SectionViews were only
+     // available along cardinal directions.  It should be made obsolete and
+@@ -280,7 +289,8 @@ short DrawViewSection::mustExecute() const
+     }
+ 
+     if (Scale.isTouched() || Direction.isTouched() || BaseView.isTouched()
+-        || SectionNormal.isTouched() || SectionOrigin.isTouched() || Rotation.isTouched()) {
++        || SectionNormal.isTouched() || SectionOrigin.isTouched()
++        || CenterOnOrigin.isTouched() || Rotation.isTouched()) {
+         return 1;
+     }
+ 
+@@ -569,7 +579,10 @@ void DrawViewSection::makeSectionCut(const TopoDS_Shape& baseShape)
+ //! the 3D point that ends up at (0, 0) in the view.  Unlike a regular view this is not the centroid.
+ Base::Vector3d DrawViewSection::getCurrentCentroid() const
+ {
+-    return SectionOrigin.getValue();
++    if (CenterOnOrigin.getValue()) {
++        return SectionOrigin.getValue();
++    }
++    return m_cutPieces.IsNull() ? DrawViewPart::getCurrentCentroid() : getCutCentroid();
+ }
+ 
+ //! position, scale and rotate shape for buildGeometryObject
+@@ -587,13 +600,18 @@ TopoDS_Shape DrawViewSection::prepareShape(const TopoDS_Shape& uncenteredCutShap
+         m_cutShapeRaw = uncenteredCutShape;
+         // move the cut shape to the origin.  Note this is slightly different than the move to
+         // origin in regular views. Here we move by the SectionOrigin instead of by the geo center
+-        // (shape centroid).
+-        Base::Vector3d moveToOrigin{SectionOrigin.getValue() * -1};
+-        preparedShape = ShapeUtils::moveShape(uncenteredCutShape, moveToOrigin);
++        // (shape centroid).  Sections from older documents still use the centroid, otherwise they
++        // would jump on the page.
++        Base::Vector3d center = SectionOrigin.getValue();
++        if (!CenterOnOrigin.getValue()) {
++            center = Base::convertTo<Base::Vector3d>(
++                ShapeUtils::findCentroid(uncenteredCutShape, m_projectionCS));
++        }
++        preparedShape = ShapeUtils::moveShape(uncenteredCutShape, center * -1.0);
+         m_cutShape = preparedShape;
+         // cosmetic lines and vertices given in 3D are placed with m_saveCentroid, so it has to be
+         // the point the geometry was moved by, not the centroid.
+-        m_saveCentroid = SectionOrigin.getValue();
++        m_saveCentroid = center;
+ 
+         preparedShape = ShapeUtils::scaleShape(preparedShape, getScale());
+ 
+@@ -812,7 +830,7 @@ TopoDS_Compound DrawViewSection::findSectionPlaneIntersections(const TopoDS_Shap
+ // move section faces to line up with cut shape
+ TopoDS_Compound DrawViewSection::alignSectionFaces(const TopoDS_Shape& faceIntersections)
+ {
+-    TopoDS_Shape scaledSection = scaleAndRotate(ShapeUtils::centerShape(faceIntersections, SectionOrigin.getValue()));
++    TopoDS_Shape scaledSection = scaleAndRotate(ShapeUtils::centerShape(faceIntersections, m_saveCentroid));
+     if (debugSection()) {
+         BRepTools::Write(scaledSection, "DVSScaledSectionFaces.brep");
+     }
+@@ -1261,6 +1279,14 @@ void DrawViewSection::setupObject()
+     DrawViewPart::setupObject();
+ }
+ 
++//! documents saved before version 26 placed sections by the center of the cut shape.  They do not
++//! have CenterOnOrigin, so its value is chosen here and replaced if the document does have it.
++void DrawViewSection::Restore(Base::XMLReader& reader)
++{
++    CenterOnOrigin.setValue(std::atoi(reader.ProgramVersion.c_str()) >= 26);
++    DrawViewPart::Restore(reader);
++}
++
+ void DrawViewSection::handleChangedPropertyType(Base::XMLReader &reader, const char * TypeName, App::Property * prop)
+ {
+     DrawViewPart::handleChangedPropertyType(reader, TypeName, prop);
+diff --git a/src/Mod/TechDraw/App/DrawViewSection.h b/src/Mod/TechDraw/App/DrawViewSection.h
+index 207e7e5f3a..d8a3b1327e 100644
+--- a/src/Mod/TechDraw/App/DrawViewSection.h
++++ b/src/Mod/TechDraw/App/DrawViewSection.h
+@@ -90,6 +90,7 @@ public:
+     App::PropertyLink BaseView;
+     App::PropertyVector SectionNormal;
+     App::PropertyVector SectionOrigin;
++    App::PropertyBool CenterOnOrigin;
+     App::PropertyString SectionSymbol;
+ 
+ 
+@@ -121,6 +122,7 @@ public:
+         return "TechDrawGui::ViewProviderViewSection";
+     }
+     void unsetupObject() override;
++    void Restore(Base::XMLReader& reader) override;
+     short mustExecute() const override;
+     void handleChangedPropertyType(
+         Base::XMLReader &reader, const char * TypeName, App::Property * prop) override;
+diff --git a/src/Mod/TechDraw/Gui/QGIView.cpp b/src/Mod/TechDraw/Gui/QGIView.cpp
+index a4d2133e4c..00e8784828 100644
+--- a/src/Mod/TechDraw/Gui/QGIView.cpp
++++ b/src/Mod/TechDraw/Gui/QGIView.cpp
+@@ -44,6 +44,7 @@
+ #include <Gui/Selection/Selection.h>
+ #include <Gui/Tools.h>
+ #include <Gui/ViewProvider.h>
++#include <Mod/TechDraw/App/DrawComplexSection.h>
+ #include <Mod/TechDraw/App/DrawPage.h>
+ #include <Mod/TechDraw/App/DrawProjGroup.h>
+ #include <Mod/TechDraw/App/DrawProjGroupItem.h>
+@@ -424,7 +425,12 @@ void QGIView::snapSectionView(const TechDraw::DrawViewSection* sectionView,
+     auto baseSOScenePos    = baseScenePos + baseSOOffset;
+ 
+     // find the SO offset from origin on the rotated & scaled sectionView
+-    auto sectionCutCenter     = sectionView->projectPoint(sectionView->getCutCentroid(), false);
++    // aligned sections are laid out around the center of the cut shape
++    auto* complexSection      = dynamic_cast<const TechDraw::DrawComplexSection*>(sectionView);
++    bool isAligned            = complexSection && complexSection->ProjectionStrategy.getValue() != 0;
++    auto sectionCenter3d      = isAligned ? sectionView->getCutCentroid()
++                                          : sectionView->getCurrentCentroid();
++    auto sectionCutCenter     = sectionView->projectPoint(sectionCenter3d, false);
+     auto sectionSectionOrg    = sectionView->projectPoint(sectionOrg3d, false);
+     auto sectionSOOffset      = (sectionSectionOrg - sectionCutCenter) * sectionView->getScale();
+     auto sectionRotationDeg = sectionView->Rotation.getValue();
