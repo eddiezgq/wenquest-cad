@@ -2,21 +2,34 @@
 # 原来用 conda 装 freecad=1.1，没锁版本，悄悄升到了 PySide 6.12：测的不是用户用的那套，还会偶发崩溃
 # （6.10、6.12 上旧控件释放时 Shiboken 写坏内存，细则-对标SW-33 末节）。升 FreeCAD 时这里和安装包一起改。
 name: FreeCAD（和安装包同一套依赖）
-description: 装 FreeCAD 1.1.4 官方 Linux 包；python 指到包里的，FC_LIB 是模块目录
+description: 装 FreeCAD 官方 Linux 包；python 指到包里的，FC_LIB 是模块目录
+inputs:
+  version:
+    description: 1.1.4（现在的产品）或 26.3（细则-升级FreeCAD26.3：官方原版，还没带问渠补丁）
+    default: "1.1.4"
 runs:
   using: composite
   steps:
+    - id: v
+      shell: bash
+      run: |
+        case "${{ inputs.version }}" in
+          1.1.4) n=FreeCAD_1.1.4-Linux-x86_64-py311.AppImage; h=f6dc6ba676e5ac96a565ebc8d657232f94c6158e85b4352141bd1a46f6b43434; q=6.8.3 ;;
+          26.3)  n=FreeCAD_26.3-Linux-x86_64.AppImage;        h=e2028091b1e4168ce75f62f49e9a6694932f7865911a712efed1368ee96c39b2; q=6.11.3 ;;
+          *) echo "::error::没登记这个版本：${{ inputs.version }}"; exit 1 ;;
+        esac
+        printf 'file=%s\nsha=%s\nqt=%s\nkey=%s\n' "$n" "$h" "$q" "${h:0:8}" >> "$GITHUB_OUTPUT"
     - id: cache
       uses: actions/cache@v4
       with:
         path: ~/fc114
-        key: freecad-1.1.4-appimage-f6dc6ba6
+        key: freecad-${{ inputs.version }}-appimage-${{ steps.v.outputs.key }}
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         mkdir -p ~/fc114 && cd ~/fc114
-        curl -fsSL --retry 5 -o fc.AppImage https://github.com/FreeCAD/FreeCAD/releases/download/1.1.4/FreeCAD_1.1.4-Linux-x86_64-py311.AppImage
-        echo "f6dc6ba676e5ac96a565ebc8d657232f94c6158e85b4352141bd1a46f6b43434  fc.AppImage" | sha256sum -c -
+        curl -fsSL --retry 5 -o fc.AppImage "https://github.com/FreeCAD/FreeCAD/releases/download/${{ inputs.version }}/${{ steps.v.outputs.file }}"
+        echo "${{ steps.v.outputs.sha }}  fc.AppImage" | sha256sum -c -
         chmod +x fc.AppImage && ./fc.AppImage --appimage-extract > /dev/null && rm fc.AppImage
         squashfs-root/usr/bin/python -m pip install -q pytest
     - shell: bash
@@ -27,4 +40,4 @@ runs:
         echo "FC_LIB=$R/lib" >> "$GITHUB_ENV"
         echo "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt" >> "$GITHUB_ENV"      # 包里的 Python 找不到系统证书
         v=$("$R/bin/python" -c "import PySide6; print(PySide6.__version__)")
-        echo "PySide $v"; [ "$v" = "6.8.3" ]
+        echo "PySide $v"; [ "$v" = "${{ steps.v.outputs.qt }}" ]

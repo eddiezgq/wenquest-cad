@@ -63,6 +63,26 @@ def each(argv):
     os._exit(1 if bad else 0)
 
 
+def add_mod(d):
+    """把一个模块文件夹加进来，等界面初始化时执行它的 InitGui.py"""
+    import collections
+    import copy
+    import pathlib
+
+    import FreeCAD
+
+    FreeCAD.__ModDirs__.append(d)                          # 1.1：showMainWindow 按这张表逐个执行
+    sys.path.append(d)
+    cache = getattr(FreeCAD, "__ModCache__", None)         # 26.3 起改用这张表，__ModDirs__ 只供查询
+    if cache:
+        old = next(m for m in cache if m.kind == "Dir")
+        m = copy.copy(old)                                 # 启动脚本跑完就清掉了自己的全局量，不能再新建，只能照着改
+        m._path = collections.deque([pathlib.Path(d)])
+        m.state = type(old.state).Loaded
+        m.__dict__["metadata"] = None
+        cache.append(m)
+
+
 def main(argv):
     if "--each" in argv:
         return each([a for a in argv if a != "--each"])
@@ -80,9 +100,7 @@ def main(argv):
 
     paths = [HERE]
     if os.environ.get("WQ_INSTALLED") != "1":
-        # 界面初始化（showMainWindow）按 FreeCAD.__ModDirs__ 逐个执行 InitGui.py
-        FreeCAD.__ModDirs__.append(MOD)
-        sys.path.append(MOD)
+        add_mod(MOD)
         # 问渠带的插件（addons.txt，细则-对标SW-5）：WQ_ADDONS 指向放着它们的文件夹；问渠钣金扩展在 mod/ 下
         extra = [os.path.join(os.environ["WQ_ADDONS"], d) for d in sorted(os.listdir(os.environ["WQ_ADDONS"]))] \
             if os.environ.get("WQ_ADDONS") else []
@@ -91,13 +109,20 @@ def main(argv):
             extra.append(sm_ext)
             paths.append(os.path.join(sm_ext, "tests"))  # 钣金扩展自己的测试（GPL 模块）
         for d in extra:
-            FreeCAD.__ModDirs__.append(d)
-            sys.path.append(d)
+            add_mod(d)
     # FreeCAD 1.1 在通知区显示 Qt 警告时会自锁（xvfb 下 raise() 会报警告），测试里关掉通知区
     FreeCAD.ParamGet("User parameter:BaseApp/Preferences/NotificationArea").SetBool("NotificationAreaEnabled", False)
     lang = os.environ.get("WQ_LANG")
     if lang:
         FreeCAD.ParamGet("User parameter:BaseApp/Preferences/General").SetString("Language", lang)
+    try:
+        # 26.3 的有限元模块用“sys.executable -c 脚本”查 vtk 对不对得上：在 FreeCAD 程序里 -c 是命令行模式，
+        # 在这里（python 启动）是“执行这句代码”，必然失败，弹一个模态框把测试卡死。真程序里查过，是对得上的
+        from femguiutils import vtk_module_handling
+
+        vtk_module_handling.vtk_module_compatible = lambda folder: True
+    except ImportError:
+        pass
     import FreeCADGui
 
     FreeCADGui.showMainWindow()

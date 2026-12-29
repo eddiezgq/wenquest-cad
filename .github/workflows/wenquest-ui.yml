@@ -18,6 +18,12 @@ on:
       pyside:
         description: 和 hunt 一起用：JSON 数组，每项一台机器。product = 和安装包同一套依赖（PySide 6.8.3）；写版本号（如 6.12.0）= conda 里的 FreeCAD 配那个版本
         default: '["product"]'
+      freecad:
+        description: 界面测试用哪个 FreeCAD：1.1.4（现在的产品）或 26.3（升级用，官方原版）
+        default: "1.1.4"
+      rounds:
+        description: 每种配置跑几遍，JSON 数组，每遍一台机器（查偶发崩溃：[1,2,3,4,5]）
+        default: "[1]"
 jobs:
   hunt:
     if: ${{ inputs.hunt }}
@@ -74,14 +80,16 @@ jobs:
   test:
     if: ${{ !inputs.hunt }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:                       # 三个配置各跑一台、同时跑：原来排队跑，12-23 加了第 28 轮的测试后超过 60 分钟被掐断
       fail-fast: false              # 一个配置没过，另外两个照样跑完
       matrix:
+        round: ${{ fromJSON(inputs.rounds || '[1]') }}
         cfg: ["Chinese (Simplified)|1600x1000", "English|1600x1000", "English|1024x728"]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/freecad-product
+        with: { version: "${{ inputs.freecad || '1.1.4' }}" }
       - name: 纯 Python 测试
         shell: bash
         run: python -m pytest -q mod/WenQuest/tests
