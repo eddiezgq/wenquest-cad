@@ -88,11 +88,14 @@ def _ribbon_click(page, cmd):
 class Pointer:
     """在 3D 视图上按模型坐标点鼠标（草图在 XY 平面，俯视）。"""
 
-    def __init__(self):
+    def __init__(self, top=True):
         import FreeCADGui as Gui
 
         W = _W()
         self.v = Gui.ActiveDocument.ActiveView
+        if top and Gui.ActiveDocument.getInEdit() is None:           # 26.3 上新文件缺省是斜视
+            self.v.viewTop()
+            pump(0.5)
         vp = [w for w in Gui.getMainWindow().findChildren(W.QWidget)
               if w.metaObject().className() == "Gui::View3DInventorViewer"][-1]
         self.vp = vp.viewport() if hasattr(vp, "viewport") else vp
@@ -405,12 +408,12 @@ def test_sketch_move_rotate_scale_array_by_mouse():
     doc.recompute()
     rot = [g for _i, g in circles() if abs(g.Radius - 4) < 1e-9]
     assert len(rot) == 1 and (rot[0].Center - V(40, 60, 0)).Length < 2 * tol, rot[0].Center
-    # 缩放：圆 (90,10) r = 2，以圆心为基点，参考点离 2、新点离 4 → 2 倍，r = 4
+    # 缩放：圆 (90,10) r = 2，以圆心为基点，参考点离 12、新点离 24 → 2 倍，r = 4（26.3 上两次点击离得太近，不到 10 个像素，不算第二点）
     _select(sk, [at(90, 10)])
     _ribbon_click("sketch", "Sketcher_Scale")
     P.click(90, 10)
-    P.click(92, 10)
-    P.click(94, 10)
+    P.click(102, 10)
+    P.click(114, 10)
     P.end_tool()
     doc.recompute()
     sc = [g for _i, g in circles() if (g.Center - V(90, 10, 0)).Length < tol]

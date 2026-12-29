@@ -69,7 +69,8 @@ def _section(page, base, src, origin, normal, up, scale):
     page.addView(s)
     s.BaseView, s.Source, s.SectionSymbol = base, [src], "A"
     s.SectionNormal, s.Direction, s.XDirection = normal, normal, up.cross(normal)
-    s.SectionOrigin = origin
+    c = src.Shape.BoundBox.Center                         # 剖切面上离零件中心最近的点：26.3 以它为视图中心，投影才和原视图对齐
+    s.SectionOrigin = c - normal * ((c - origin).dot(normal) / normal.dot(normal))
     s.ScaleType, s.Scale = "Custom", scale
     x, y = drawviews._page_xy(base)                       # 先放在原视图正中，place_sections 按投影法挪到旁边并写上 A—A
     s.X, s.Y = x, y

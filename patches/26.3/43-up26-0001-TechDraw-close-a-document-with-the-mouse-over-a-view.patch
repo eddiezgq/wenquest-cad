@@ -1,0 +1,15 @@
+diff --git a/src/Mod/TechDraw/Gui/QGIView.cpp b/src/Mod/TechDraw/Gui/QGIView.cpp
+index afea6e8470..a4d2133e4c 100644
+--- a/src/Mod/TechDraw/Gui/QGIView.cpp
++++ b/src/Mod/TechDraw/Gui/QGIView.cpp
+@@ -1009,7 +1009,9 @@ Gui::ViewProvider* QGIView::getViewProvider(App::DocumentObject* obj)
+ {
+     if (obj) {
+         Gui::Document* guiDoc = Gui::Application::Instance->getDocument(obj->getDocument());
+-        return guiDoc->getViewProvider(obj);
++        // While a document is being closed it is already gone from the application's list, but
++        // hiding the page window still sends hover-leave events to the views under the mouse.
++        return guiDoc ? guiDoc->getViewProvider(obj) : nullptr;
+     }
+     return nullptr;
+ }

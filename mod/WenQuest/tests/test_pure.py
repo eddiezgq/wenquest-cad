@@ -31,6 +31,9 @@ class FakeGroup(dict):
     def SetUnsigned(self, k, v):
         self[k] = v
 
+    def GetBools(self):
+        return [k for k, v in self.items() if isinstance(v, bool)]
+
 
 class FakeParams(dict):
     def __call__(self, path):
@@ -60,6 +63,20 @@ def test_second_start_leaves_user_settings_alone():
     # “恢复 SolidWorks 风格缺省”才改回来
     defaults.apply(p, None, force=True)
     assert p(defaults.VIEW)["NavigationStyle"] == "Gui::SolidWorksNavigationStyle"
+
+
+def test_defaults_for_freecad_26():
+    """26.3：新文件斜视、后台重算关、求解器按钮建老求解器；1.1.4 一项都不写；用户自己设过的不动。"""
+    p = FakeParams()
+    assert defaults.for_26(p, 1) == [] and not p.get(defaults.DOCUMENT)
+    assert len(defaults.for_26(p, 26)) == 3
+    assert p(defaults.FEM_CCX)["ResultAsPipeline"] is False
+    assert p(defaults.VIEW)["NewDocumentCameraOrientation"] == "Trimetric"
+    assert p(defaults.DOCUMENT)["EnableAsyncRecompute"] is False
+    p(defaults.VIEW)["NewDocumentCameraOrientation"] = "Front"
+    p(defaults.DOCUMENT)["EnableAsyncRecompute"] = True
+    assert defaults.for_26(p, 26) == []
+    assert p(defaults.VIEW)["NewDocumentCameraOrientation"] == "Front" and p(defaults.DOCUMENT)["EnableAsyncRecompute"] is True
 
 
 def test_background_autoload_is_merged_not_overwritten():

@@ -247,7 +247,10 @@ class Sketch:
         if face is not None:
             pick(*face)
         button("sketch", "PartDesign_NewSketch")
-        if face is None:
+        if face is None and visible(W().QListWidget, "listOfModes"):      # 26.3：没有列表，三维里显示基准面，点一个
+            self._pick_plane(plane)
+            ok()
+        elif face is None:
             lw = visible(W().QListWidget, "listWidget")[0]
             # 按行号取位置，不用 lw.item()：那个包装挂在列表的包装下，面板关掉后还登记着（wrapwatch.py）
             row = lw.visualRect(lw.model().index(self.PLANES[plane], 0))
@@ -262,6 +265,25 @@ class Sketch:
         from test_round15_gui import Pointer
 
         self.p = Pointer()
+
+    def _pick_plane(self, plane):
+        """三维里点 plane 基准面：挑没被别的基准面挡住的位置，鼠标移过去亮的是它才点。"""
+        import FreeCAD
+        import FreeCADGui as Gui
+        from test_round15_gui import Pointer
+
+        p = Pointer(top=False)
+        for s in (18, 14, 10, 7, 5, 30, 50):
+            for a, b in ((.9, .5), (.5, .9), (.7, .7), (.9, .2), (.2, .9)):
+                at = {"XY": (a * s, b * s, 0), "XZ": (a * s, 0, b * s), "YZ": (0, a * s, b * s)}[plane]
+                p.move(*at)
+                on = Gui.Selection.getPreselection()
+                if (plane + "_Plane") in "{} {}".format(getattr(on.Object, "Name", ""), " ".join(on.SubElementNames)):
+                    p.click(at[0], at[1], z=at[2])
+                    LOG.add("选择")
+                    pump(0.4)
+                    return
+        raise AssertionError("三维里点不到 {} 基准面".format(plane))
 
     def view(self, cx, cy, height):
         """缩放、平移到要画的地方（滚轮，不计步）。"""

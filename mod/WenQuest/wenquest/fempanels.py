@@ -51,7 +51,7 @@ def _mesh_panel():
         if not self._wq_close and self.obj.FemMesh.NodeCount == 0 and not self._thread.isRunning() \
                 and self.tool.process.state() == QtCore.QProcess.ProcessState.NotRunning:
             self._wq_close = True                     # 划完由 process_finished 来关
-            self.run_process()
+            self.apply()                              # 和点“划网格”同一条路；26.3 的 run_process 只写文件、不划
             return None
         return accept(self)
 

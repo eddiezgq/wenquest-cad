@@ -67,11 +67,11 @@ def test_title_block_keeps_what_the_user_typed():
     et = dict(page.Template.EditableTexts)
     et["title"] = "传动轴"
     page.Template.EditableTexts = et
-    body.ShapeMaterial = _material("MildSteel")  # 材料库里这个材料没写密度
+    body.ShapeMaterial = _material("general_steel")  # 材料库里这个材料没写密度（1.1.4、26.3 都有）
     doc.recompute()
     drawing.autofill_title_block(page)
     assert page.Template.EditableTexts["title"] == "传动轴"  # 手填的不动
-    assert page.Template.EditableTexts["material"] == "MildSteel"
+    assert page.Template.EditableTexts["material"] == "general_steel"
     assert not page.Template.EditableTexts["weight"].strip()  # 没密度：不填重量、不估
 
 

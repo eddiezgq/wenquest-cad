@@ -1,0 +1,82 @@
+diff --git a/src/Mod/TechDraw/App/DrawComplexSection.cpp b/src/Mod/TechDraw/App/DrawComplexSection.cpp
+index befe57efc4..4c279326e1 100644
+--- a/src/Mod/TechDraw/App/DrawComplexSection.cpp
++++ b/src/Mod/TechDraw/App/DrawComplexSection.cpp
+@@ -231,6 +231,15 @@ TopoDS_Shape DrawComplexSection::getShapeToPrepare() const
+     return m_saveShape;//the original input shape
+ }
+ 
++//! aligned sections are laid out around their own centre, only the others are moved by SectionOrigin
++Base::Vector3d DrawComplexSection::getCurrentCentroid() const
++{
++    if (ProjectionStrategy.getValue() == 0) {
++        return DrawViewSection::getCurrentCentroid();
++    }
++    return DrawViewPart::getCurrentCentroid();
++}
++
+ //get the shape ready for projection and cut surface finding
+ TopoDS_Shape DrawComplexSection::prepareShape(const TopoDS_Shape& cutShape, double shapeSize)
+ {
+diff --git a/src/Mod/TechDraw/App/DrawComplexSection.h b/src/Mod/TechDraw/App/DrawComplexSection.h
+index 195bf18b21..d113f3b756 100644
+--- a/src/Mod/TechDraw/App/DrawComplexSection.h
++++ b/src/Mod/TechDraw/App/DrawComplexSection.h
+@@ -95,6 +95,7 @@ public:
+     TopoDS_Compound alignedToolIntersections(const TopoDS_Shape& cutShape);
+ 
+     TopoDS_Shape prepareShape(const TopoDS_Shape& cutShape, double shapeSize) override;
++    Base::Vector3d getCurrentCentroid() const override;
+     TopoDS_Shape getShapeToPrepare() const override;
+ 
+     gp_Pln getSectionPlane() const override;
+diff --git a/src/Mod/TechDraw/App/DrawViewSection.cpp b/src/Mod/TechDraw/App/DrawViewSection.cpp
+index ca04475a77..a7234a3508 100644
+--- a/src/Mod/TechDraw/App/DrawViewSection.cpp
++++ b/src/Mod/TechDraw/App/DrawViewSection.cpp
+@@ -566,6 +566,12 @@ void DrawViewSection::makeSectionCut(const TopoDS_Shape& baseShape)
+     waitingForCut(false);
+ }
+ 
++//! the 3D point that ends up at (0, 0) in the view.  Unlike a regular view this is not the centroid.
++Base::Vector3d DrawViewSection::getCurrentCentroid() const
++{
++    return SectionOrigin.getValue();
++}
++
+ //! position, scale and rotate shape for buildGeometryObject
+ //! save the cut shape for further processing
+ TopoDS_Shape DrawViewSection::prepareShape(const TopoDS_Shape& uncenteredCutShape, double shapeSize)
+@@ -577,9 +583,6 @@ TopoDS_Shape DrawViewSection::prepareShape(const TopoDS_Shape& uncenteredCutShap
+     try {
+         Base::Vector3d origin(0.0, 0.0, 0.0);
+         m_projectionCS = getProjectionCS(origin);
+-        gp_Pnt inputCenter;
+-        inputCenter = ShapeUtils::findCentroid(uncenteredCutShape, m_projectionCS);
+-        Base::Vector3d centroid(inputCenter.X(), inputCenter.Y(), inputCenter.Z());
+ 
+         m_cutShapeRaw = uncenteredCutShape;
+         // move the cut shape to the origin.  Note this is slightly different than the move to
+@@ -588,7 +591,9 @@ TopoDS_Shape DrawViewSection::prepareShape(const TopoDS_Shape& uncenteredCutShap
+         Base::Vector3d moveToOrigin{SectionOrigin.getValue() * -1};
+         preparedShape = ShapeUtils::moveShape(uncenteredCutShape, moveToOrigin);
+         m_cutShape = preparedShape;
+-        m_saveCentroid = centroid;
++        // cosmetic lines and vertices given in 3D are placed with m_saveCentroid, so it has to be
++        // the point the geometry was moved by, not the centroid.
++        m_saveCentroid = SectionOrigin.getValue();
+ 
+         preparedShape = ShapeUtils::scaleShape(preparedShape, getScale());
+ 
+diff --git a/src/Mod/TechDraw/App/DrawViewSection.h b/src/Mod/TechDraw/App/DrawViewSection.h
+index 4bc131c68c..207e7e5f3a 100644
+--- a/src/Mod/TechDraw/App/DrawViewSection.h
++++ b/src/Mod/TechDraw/App/DrawViewSection.h
+@@ -178,6 +178,7 @@ public:
+     TopoDS_Shape makeFaceFromWires(std::vector<TopoDS_Wire> &inWires);
+ 
+     Base::Vector3d getCutCentroid() const;
++    Base::Vector3d getCurrentCentroid() const override;
+     bool checkSectionCS() const;
+ 
+ public Q_SLOTS:

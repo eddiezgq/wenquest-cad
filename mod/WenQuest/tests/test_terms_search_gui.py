@@ -53,7 +53,7 @@ def test_search_finds_old_and_new_solidworks_names():
     from wenquest import search
 
     assert search.find("等距实体")[0] == "Sketcher_Offset"
-    assert search.find("圆周阵列")[0] == "PartDesign_PolarPattern"
+    assert search.find("圆周阵列")[0] in ("PartDesign_PolarPattern", "PartDesign_CircularPattern")      # 26.3 改名，旧命令也还在
     assert "workbench:BIMWorkbench" in search.find("BIM")
 
 

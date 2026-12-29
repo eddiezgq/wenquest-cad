@@ -399,7 +399,7 @@ def test_floating_bearing_lets_the_shaft_grow(second):
                     "ThermalExpansionCoefficient": "12 um/m/K", "ThermalConductivity": "50 W/m/K", "SpecificHeat": "460 J/kg/K"}
     an.addObject(mat)
     t0 = ObjectsFem.makeConstraintInitialTemperature(doc, "T0")
-    t0.initialTemperature = 293.15
+    setattr(t0, "InitialTemperature" if hasattr(t0, "InitialTemperature") else "initialTemperature", 293.15)      # 26.3 改名
     an.addObject(t0)
     t1 = ObjectsFem.makeConstraintTemperature(doc, "T1")
     t1.References = [(copy, tuple("Face%d" % (i + 1) for i in range(len(copy.Shape.Faces))))]

@@ -108,6 +108,14 @@ def view_axes(view):
     return (u * math.cos(a) - v * math.sin(a), u * math.sin(a) + v * math.cos(a), n) if a else (u, v, n)
 
 
+def view_origin(view, center):
+    """视图坐标的 (0, 0) 是三维里哪一点：一般是形体中心 center；26.3 的剖视图是剖切原点 SectionOrigin。"""
+    if int(FreeCAD.Version()[0]) >= 26 and view.isDerivedFrom("TechDraw::DrawViewSection") \
+            and getattr(view, "ProjectionStrategy", "Offset") == "Offset":
+        return V(view.SectionOrigin)
+    return center
+
+
 def _source_shape(srcs):
     import Part
 

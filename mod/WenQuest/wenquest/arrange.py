@@ -1482,7 +1482,7 @@ def _cut_marks(sh, sec):
 
 
 def _view_box(view):
-    from . import autotol, removedsection
+    from . import autotol, drawviews, removedsection
 
     size = _memo.get(("size", view.Name))
     if size is None:
@@ -1496,6 +1496,11 @@ def _view_box(view):
             ps = [p - c for e in shape.Edges for p in autotol._points(e, 9)]
             xs, ys = [p.dot(u) for p in ps], [p.dot(v) for p in ps]
             size = min(xs), min(ys), max(xs), max(ys)
+        c = shape.BoundBox.Center
+        off = c - drawviews.view_origin(view, c)                                 # 26.3 的剖视图不以零件中心为中心
+        if off.Length > 1e-9:
+            du, dv = off.dot(u), off.dot(v)
+            size = size[0] + du, size[1] + dv, size[2] + du, size[3] + dv
         if _memo:
             _memo[("size", view.Name)] = size
     k, (x, y) = _k(view), gdt._view_xy(view)

@@ -176,7 +176,7 @@ def beam(kind, tmp, load=100.0):
             tc.Temperature = t
             parts.append(tc)
         it = ObjectsFem.makeConstraintInitialTemperature(doc, "Init")
-        it.initialTemperature = 300
+        setattr(it, "InitialTemperature" if hasattr(it, "InitialTemperature") else "initialTemperature", 300)      # 26.3 改名
         parts.append(it)
     mesh = ObjectsFem.makeMeshGmsh(doc, "Mesh")
     mesh.Shape = box

@@ -111,6 +111,32 @@ def sketch_colours(param):
     return done
 
 
+FEM_CCX = "User parameter:BaseApp/Preferences/Mod/Fem/Ccx"
+DOCUMENT = "User parameter:BaseApp/Preferences/Document"
+
+
+def for_26(param, major):
+    """FreeCAD 26.3 起才有意义的缺省：没写过才写，用户设过的不动。每次启动看一眼（从 1.1.4 升上来的用户也补得到）。
+
+    - 新文件用斜视图：26.3 新建草图是在三维里点基准面，俯视时前视面、右视面侧着对人，点不到；
+    - “求解器 CalculiX”按钮建原来那种求解器：26.3 改成只出云图管线、没有数值结果对象的新求解器，
+      结果面板、载荷核对、模态换算都读不到；
+    - 后台重算关掉：重算在另一个线程跑，还没算完命令就往下走，取到的是旧形状（细则-升级FreeCAD26.3）。"""
+    if major < 26:
+        return []
+    done = []
+    g = param(VIEW)
+    if not g.GetString("NewDocumentCameraOrientation", ""):
+        g.SetString("NewDocumentCameraOrientation", "Trimetric")
+        done.append("NewDocumentCameraOrientation")
+    for path, name in ((DOCUMENT, "EnableAsyncRecompute"), (FEM_CCX, "ResultAsPipeline")):
+        g = param(path)
+        if name not in (g.GetBools() or []):
+            g.SetBool(name, False)
+            done.append(name)
+    return done
+
+
 def _items(since):
     """since 版以后新加的项（since=0 = 全部）。"""
     if since <= 0:

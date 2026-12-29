@@ -460,6 +460,7 @@ def first_run():
     p = FreeCAD.ParamGet(PARAM_PATH)
     old = p.GetInt("DefaultsVersion", 0)
     defaults.sketch_colours(FreeCAD.ParamGet)
+    defaults.for_26(FreeCAD.ParamGet, int(FreeCAD.Version()[0]))
     try:  # 首次启动 FreeCAD 稍后才套主题（会把草图颜色盖回去）：过几秒再看一次
         from PySide import QtCore
 

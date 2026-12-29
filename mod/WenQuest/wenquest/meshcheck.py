@@ -104,6 +104,27 @@ def straighten(fm):
     return {int(ids[k]): tuple(xyz[k].tolist()) for k in moved.tolist()}, float(gone.max())
 
 
+def rewrite(path, moved):
+    """改网格文件里这几个节点的坐标，返回改了几个。1.1.4 的中转文件是 .unv，26.3 是 .vtk。"""
+    return (rewrite_vtk if path.lower().endswith(".vtk") else rewrite_unv)(path, moved)
+
+
+def rewrite_vtk(path, moved):
+    """文字格式的 .vtk：POINTS 后面第 k 行就是第 k 号节点（26.3 实测逐点吻合）。"""
+    with open(path, encoding="latin-1") as f:
+        lines = f.read().split("\n")
+    i = next(k for k, x in enumerate(lines) if x.startswith("POINTS "))
+    count = int(lines[i].split()[1])
+    n = 0
+    for no, p in moved.items():
+        if 1 <= no <= count and len(lines[i + no].split()) == 3:
+            lines[i + no] = " ".join("%.16g" % v for v in p)
+            n += 1
+    with open(path, "w", encoding="latin-1", newline="\n") as f:
+        f.write("\n".join(lines))
+    return n
+
+
 def rewrite_unv(path, moved):
     """改 .unv 网格文件里这几个节点的坐标（2411 段：一行节点号，一行坐标）。返回改了几个。"""
     with open(path, encoding="latin-1") as f:
@@ -170,11 +191,14 @@ def mark(obj, bad):
     return o
 
 
+def _mesh_of(tool):
+    """划网格工具手里的网格对象：1.1.4 叫 mesh_obj，26.3 叫 obj。"""
+    return tool.mesh_obj if hasattr(tool, "mesh_obj") else tool.obj
+
+
 def after_mesh(tool):
     """划完一次后：查，坏单元拉直，标记，写一行话。"""
-    import Fem
-
-    obj = tool.mesh_obj
+    obj = _mesh_of(tool)
     key = (obj.Document.Name, obj.Name)
     _last.pop(key, None)                              # 刚划的一定重查
     if not obj.FemMesh.VolumeCount:
@@ -183,9 +207,8 @@ def after_mesh(tool):
     bad = check(obj)
     if bad:
         moved, far = straighten(obj.FemMesh)
-        if moved and rewrite_unv(tool.temp_file_mesh, moved) == len(moved):
-            obj.FemMesh = Fem.read(tool.temp_file_mesh)
-            tool.rename_groups()
+        if moved and rewrite(tool.temp_file_mesh, moved) == len(moved):
+            type(tool)._wq_read_back(tool)            # FreeCAD 自己的读回（连网格组一起），两版做法不同
             _last.pop(key, None)
             left = check(obj)
             FreeCAD.Console.PrintMessage(tr("网格里有 {} 个坏单元：{} 个中间节点拉回直边（最多移动 {:.3g} mm），还剩 {} 个\n",
@@ -225,17 +248,18 @@ def install():
         except Exception as e:                        # 检查出错不许挡住划网格
             FreeCAD.Console.PrintWarning("WenQuest mesh check: {}\n".format(e))
 
+    gmshtools.GmshTools._wq_read_back = read
     gmshtools.GmshTools.update_properties = update_properties
     end = gmshtools.GmshTools._process_finished
 
     def _process_finished(self, code, status):
         """gmsh 因为“优化没达标”报错退出时，网格已经写好：照样读进来，由上面的检查修。"""
         self._wq_read = False
-        f, g = self.temp_file_mesh, self.temp_file_geo
+        f, g = self.temp_file_mesh, getattr(self, "temp_file_geo", None) or self.model_file      # 26.3 改名 model_file
         if code != 0 and status == type(status).NormalExit and self.order == "2" and os.path.isfile(f) and os.path.getmtime(f) >= os.path.getmtime(g):
             try:
                 self.update_properties()
-                self._wq_read = self.mesh_obj.FemMesh.VolumeCount > 0
+                self._wq_read = _mesh_of(self).FemMesh.VolumeCount > 0
                 return
             except Exception as e:
                 FreeCAD.Console.PrintWarning("WenQuest mesh check: {}\n".format(e))

@@ -571,6 +571,7 @@ def test_dimension_lands_where_you_click():
         assert d.Type == "Angle" and abs(d.X.Value - x - ox) < 1 and abs(d.Y.Value - y - oy) < 1, (x, y, d.X, d.Y, ox, oy)
     d = place((bottom,), (0, 30), (70, 5))
     assert d.Type.startswith("Distance") and abs(d.getRawValue() - 60) < 1e-6, (d.Type, d.getRawValue())
+    U.sheet_click(5, 5)                                                # 鼠标离开视图再关：停在上面关的那种另有一条测试（test_fc26_gui.py）
     App.closeDocument(doc.Name)
 
 

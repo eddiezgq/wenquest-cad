@@ -575,7 +575,7 @@ def _fem(kind):
             tc.Temperature = t
             an.addObject(tc)
         it = ObjectsFem.makeConstraintInitialTemperature(doc, "Init")
-        it.initialTemperature = 300
+        setattr(it, "InitialTemperature" if hasattr(it, "InitialTemperature") else "initialTemperature", 300)      # 26.3 改名
         an.addObject(it)
     mesh = ObjectsFem.makeMeshGmsh(doc, "Mesh")
     mesh.Shape = box

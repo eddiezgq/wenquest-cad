@@ -276,7 +276,9 @@ class ViewMap:
         except Exception:
             bb = shape.BoundBox
         self.turn = math.radians(float(getattr(view, "Rotation", 0.0)))
-        c = self._proj(bb.Center)
+        from . import drawviews
+
+        c = self._proj(drawviews.view_origin(view, bb.Center))
         self.s = 1.0
         self.k = float(view.getScale()) if hasattr(view, "getScale") else float(view.Scale)
         self.cx, self.cy = -c.x, -c.y

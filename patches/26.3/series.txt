@@ -40,3 +40,6 @@
 40-cam14-0002-CAM-Surface-tapered-ball-nose-keeps-its-taper.patch	CAM book ch14/0002: CAM-Surface-tapered-ball-nose-keeps-its-taper
 41-cam14-0003-CAM-Waterline-and-Surface-say-what-their-sampling-does.patch	CAM book ch14/0003: CAM-Waterline-and-Surface-say-what-their-sampling-does
 42-wq24-0001-PartDesign-Hole-first-thread-size-updates-ThreadDiameter.patch	细则-对标SW-24: 孔特征每种螺纹的第一个规格（M1、G 1/16 …）不更新 ThreadDiameter，建模螺纹用错直径
+43-up26-0001-TechDraw-close-a-document-with-the-mouse-over-a-view.patch	细则-升级FreeCAD26.3 第 2 步: 鼠标停在图纸视图上时关文件必崩（26.3 新出的）
+44-up26-0002-Sketcher-origin-can-be-picked-on-a-line.patch	细则-升级FreeCAD26.3 第 2 步: 有线穿过原点时点不中原点，尺寸不声不响标到线上（26.3 新出的）
+45-up26-0003-TechDraw-section-cosmetics-follow-the-section-origin.patch	细则-升级FreeCAD26.3 第 2 步: 剖切原点不在零件中心时，剖视图的螺纹线、中心线和三维引用错位（26.3 新出的）

@@ -264,13 +264,30 @@ def show_gap(doc, p1, p2):
 
 
 # ---------------------------------------------------------------- 每个实例自己的透明度
+def _own_material(vo):
+    """App::Link 自己的材质：1.1.4 是 ShapeMaterial（一个材质），26.3 是 ShapeAppearance（材质表，第一个管整体）。没有返回 None。"""
+    if hasattr(vo, "ShapeMaterial"):
+        return vo.ShapeMaterial
+    look = getattr(vo, "ShapeAppearance", None)
+    return look[0] if look else None
+
+
+def _set_own_material(vo, m):
+    if hasattr(vo, "ShapeMaterial"):
+        vo.ShapeMaterial = m
+    else:
+        vo.ShapeAppearance = (m,) + tuple(vo.ShapeAppearance[1:])
+
+
 def get_transparency(obj):
     """零件实例的透明度（0–100）。App::Link 打开了“覆盖材质”时读自己的材质。"""
     vo = getattr(obj, "ViewObject", None)
     if vo is None:
         return None
-    if getattr(vo, "OverrideMaterial", False) and hasattr(vo, "ShapeMaterial"):
-        return int(round(vo.ShapeMaterial.Transparency * 100))
+    if getattr(vo, "OverrideMaterial", False):
+        m = _own_material(vo)
+        if m is not None:
+            return int(round(m.Transparency * 100))
     return getattr(vo, "Transparency", None)
 
 
@@ -282,7 +299,8 @@ def save_look(obj):
     look = {"t": getattr(vo, "Transparency", None)}
     if hasattr(vo, "OverrideMaterial"):
         look["override"] = vo.OverrideMaterial
-        look["mat_t"] = vo.ShapeMaterial.Transparency if hasattr(vo, "ShapeMaterial") else None
+        m = _own_material(vo)
+        look["mat_t"] = m.Transparency if m is not None else None
     return look
 
 
@@ -291,12 +309,12 @@ def set_transparency(obj, t):
     vo = getattr(obj, "ViewObject", None)
     if vo is None:
         return
-    if hasattr(vo, "OverrideMaterial") and hasattr(vo, "ShapeMaterial"):
+    if hasattr(vo, "OverrideMaterial") and _own_material(vo) is not None:
         if not vo.OverrideMaterial:
             vo.OverrideMaterial = True
-        m = vo.ShapeMaterial
+        m = _own_material(vo)
         m.Transparency = t / 100.0
-        vo.ShapeMaterial = m
+        _set_own_material(vo, m)
     elif hasattr(vo, "Transparency"):
         vo.Transparency = t
 
@@ -307,9 +325,9 @@ def restore_look(obj, look):
         return
     if "override" in look:
         if look.get("mat_t") is not None:
-            m = vo.ShapeMaterial
+            m = _own_material(vo)
             m.Transparency = look["mat_t"]
-            vo.ShapeMaterial = m
+            _set_own_material(vo, m)
         vo.OverrideMaterial = look["override"]
     elif look.get("t") is not None:
         vo.Transparency = look["t"]
