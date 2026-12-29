@@ -54,6 +54,9 @@ jobs:
         run: |
           python -m freecad_addon.bundle "$env:RUNNER_TEMP\ailib"
           if ($LASTEXITCODE -ne 0) { throw "bundle" }
+          # 装好的包里还没有的第三方包（安装包隔一周以上才出一次）：四边形网格（细则-F22，拓扑优化结果变成光滑曲面）。装进同一个目录，随工作台一起盖过去
+          python -m pip install --no-deps --disable-pip-version-check --target "$env:RUNNER_TEMP\ailib" "pynanoinstantmeshes>=0.0.3,<0.1"
+          if ($LASTEXITCODE -ne 0) { throw "pynanoinstantmeshes" }
       - uses: msys2/setup-msys2@v2
         if: inputs.ccx_from == 'msys2'
         with:
