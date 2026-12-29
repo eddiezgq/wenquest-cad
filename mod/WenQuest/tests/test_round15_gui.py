@@ -93,7 +93,8 @@ class Pointer:
 
         W = _W()
         self.v = Gui.ActiveDocument.ActiveView
-        if top and Gui.ActiveDocument.getInEdit() is None:           # 26.3 上新文件缺省是斜视
+        d = self.v.getViewDirection()
+        if top and max(abs(d.x), abs(d.y), abs(d.z)) < 0.999:        # 26.3 上新文件缺省是斜视；测试自己摆正了的不动
             self.v.viewTop()
             pump(0.5)
         vp = [w for w in Gui.getMainWindow().findChildren(W.QWidget)
@@ -295,7 +296,7 @@ def _select(sk, ids):
 def test_sketch_tools_trim_extend_by_mouse():
     """2.4：剪裁（点掉交点右边那段）、延伸（延伸到另一条线）。"""
     doc = new_doc("Trim")
-    sk, ids = _sketch_with(doc, segs=[((0, 0), (40, 0)), ((20, -10), (20, 10)), ((0, 20), (10, 20)), ((30, 10), (30, 30))])
+    sk, ids = _sketch_with(doc, segs=[((0, 0), (40, 0)), ((20, -10), (20, 10)), ((-10, 20), (10, 20)), ((30, 10), (30, 30))])
     P = Pointer()
     tol = 1.5 * P.mm_per_px()
     _ribbon_click("sketch", "Sketcher_Trimming")
@@ -305,18 +306,18 @@ def test_sketch_tools_trim_extend_by_mouse():
     l1 = [g for g in sk.Geometry if g.TypeId == "Part::GeomLineSegment" and abs(g.StartPoint.y) < 1e-9 and abs(g.EndPoint.y) < 1e-9]
     assert len(l1) == 1 and abs(l1[0].length() - 20) < 1e-6, [(g.StartPoint, g.EndPoint) for g in l1]
     _ribbon_click("sketch", "Sketcher_Extend")
-    # 点线上离右端 3 的地方（离端点太近会先预选到端点，延伸只认线；Windows 服务器上拾取半径大，12-09 点 9 没点中线）
-    P.move(7, 20)
+    # 点线上离右端 7 的地方（离端点太近会先预选到端点，延伸只认线；Windows 服务器上拾取半径大，26.3 又放大了，小窗口上离 3 点不中线）
+    P.move(3, 20)
     pump(0.5)
     import FreeCADGui as Gui
 
     print("PRESEL", Gui.Selection.getPreselection().SubElementNames, flush=True)
-    P.click(7, 20)
+    P.click(3, 20)
     P.click(30, 25)
     P.end_tool()
     doc.recompute()
     l3 = [g for g in sk.Geometry if g.TypeId == "Part::GeomLineSegment" and abs(g.StartPoint.y - 20) < 1e-9 and abs(g.EndPoint.y - 20) < 1e-9]
-    assert len(l3) == 1 and abs(l3[0].length() - 30) < 1e-6 and abs(max(l3[0].StartPoint.x, l3[0].EndPoint.x) - 30) < 1e-6
+    assert len(l3) == 1 and abs(l3[0].length() - 40) < 1e-6 and abs(max(l3[0].StartPoint.x, l3[0].EndPoint.x) - 30) < 1e-6
     _ = tol
 
 
