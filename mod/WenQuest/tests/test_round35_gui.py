@@ -224,3 +224,17 @@ def test_background_work_is_finished_before_the_next_recompute():
         doc.recompute()
     drawviews.settle()
     assert pool.activeThreadCount() == 0
+
+
+def test_overall_size_ignores_arc_centres():
+    """Ø42 × 60 的轴铣一条键槽：主视图里键槽两头是圆弧，圆心在零件外面，总高不能量到圆心（标成过 63.08）"""
+    import Part
+    from wenquest import drawtables
+
+    s = Part.makeCylinder(21, 60, _v(0, 0, 0), _v(1, 0, 0))
+    key = Part.makeBox(38, 12, 10, _v(11, -6, 16))
+    for x in (11, 49):
+        key = key.fuse(_cyl(6, 10, x, 0, 16))
+    doc = new_doc("Key")
+    page, _views, _d = drawtables.auto_drawing(_add(doc, s.cut(key), "Shaft"))
+    assert max(_vals(page)) == 60 and 42 in _vals(page) and not [x for x in _vals(page) if 42 < x < 60], _vals(page)

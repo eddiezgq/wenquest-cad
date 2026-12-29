@@ -210,11 +210,14 @@ def _extreme_dim(page, view, typ):
     from . import autotol, modelitems
 
     pts = _vertices(view)
-    if len(pts) < 2:
-        return None
     key = (lambda p: p.x) if typ == "DistanceX" else (lambda p: p.y)
-    i1 = min(range(len(pts)), key=lambda i: key(pts[i]))
-    i2 = max(range(len(pts)), key=lambda i: key(pts[i]))
+    # 图上的“顶点”里还混着圆弧的圆心，常在零件外面：只用线的端点（Ø42 的轴铣了键槽，总高标成过 63.08）
+    ends = {(round(q.Point.x, 3), round(q.Point.y, 3)) for e in _edges(view) for q in e.Vertexes}
+    real = [i for i, p in enumerate(pts) if (round(p.x, 3), round(p.y, 3)) in ends]
+    if len(real) < 2:
+        return None
+    i1 = min(real, key=lambda i: key(pts[i]))
+    i2 = max(real, key=lambda i: key(pts[i]))
     if abs(key(pts[i1]) - key(pts[i2])) < 1e-9:
         return None
     reach = [key(p) for e in _edges(view) for p in autotol._points(e, 17)]
