@@ -2214,6 +2214,8 @@ def test_s4_shaft_auto_drawing(assembled):
     from test_round34_gui import _look
     from wenquest import arrange, custprops, drawcheck
 
+    if assembled:
+        pytest.importorskip("FastenersCmd")            # 上轴部件里有国标螺钉；推送检查的机器没装插件，服务器实测有
     doc = new_doc("LS101Auto")
     if assembled:
         _asm, links = build_upper_assembly(doc)
