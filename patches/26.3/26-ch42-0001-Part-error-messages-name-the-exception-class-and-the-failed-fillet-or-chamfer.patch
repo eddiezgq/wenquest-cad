@@ -1,5 +1,5 @@
 diff --git a/src/Mod/Part/App/OCCError.h b/src/Mod/Part/App/OCCError.h
-index 0584ba645d..1e3b132042 100644
+index 0584ba645d..e30a4874de 100644
 --- a/src/Mod/Part/App/OCCError.h
 +++ b/src/Mod/Part/App/OCCError.h
 @@ -48,7 +48,7 @@ PartExport extern PyObject* PartExceptionOCCDimensionError;
@@ -7,7 +7,7 @@ index 0584ba645d..1e3b132042 100644
          std::string str; \
          Standard_CString msg = e.GetMessageString(); \
 -        str += typeid(e).name(); \
-+        str += e.DynamicType()->Name(); /* typeid().name() is mangled on GCC/Clang */ \
++        str += e.ExceptionType(); /* typeid().name() is mangled on GCC/Clang */ \
          str += " "; \
          if (msg) { \
              str += msg; \

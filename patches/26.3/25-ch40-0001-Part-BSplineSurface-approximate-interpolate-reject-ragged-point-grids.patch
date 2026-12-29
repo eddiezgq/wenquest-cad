@@ -1,5 +1,5 @@
 diff --git a/src/Mod/Part/App/BSplineSurfacePyImp.cpp b/src/Mod/Part/App/BSplineSurfacePyImp.cpp
-index e192eb7a76..686108318e 100644
+index e192eb7a76..4647f6b40c 100644
 --- a/src/Mod/Part/App/BSplineSurfacePyImp.cpp
 +++ b/src/Mod/Part/App/BSplineSurfacePyImp.cpp
 @@ -1294,6 +1294,10 @@ PyObject* BSplineSurfacePy::approximate(PyObject* args, PyObject* kwds)
@@ -8,7 +8,7 @@ index e192eb7a76..686108318e 100644
              Py::Sequence row(*it1);
 +            if (row.size() != lv) {
 +                // a shorter row would leave points unset, a longer one write past the array
-+                Standard_Failure::Raise("all rows of the point grid must have the same length");
++                throw Standard_Failure("all rows of the point grid must have the same length");
 +            }
              for (Py::Sequence::iterator it2 = row.begin(); it2 != row.end(); ++it2) {
                  index2++;
@@ -19,7 +19,7 @@ index e192eb7a76..686108318e 100644
              Py::Sequence row(*it1);
 +            if (row.size() != lv) {
 +                // a shorter row would leave points unset, a longer one write past the array
-+                Standard_Failure::Raise("all rows of the point grid must have the same length");
++                throw Standard_Failure("all rows of the point grid must have the same length");
 +            }
              for (Py::Sequence::iterator it2 = row.begin(); it2 != row.end(); ++it2) {
                  index2++;
@@ -30,7 +30,7 @@ index e192eb7a76..686108318e 100644
              Py::Sequence row(*it1);
 +            if (row.size() != lv) {
 +                // a shorter row would leave points unset, a longer one write past the array
-+                Standard_Failure::Raise("all rows of the point grid must have the same length");
++                throw Standard_Failure("all rows of the point grid must have the same length");
 +            }
              for (Py::Sequence::iterator it2 = row.begin(); it2 != row.end(); ++it2) {
                  index2++;
@@ -40,7 +40,7 @@ index e192eb7a76..686108318e 100644
                  index2 = 0;
                  Py::Sequence row(*it1);
 +                if (row.size() != lwv) {
-+                    Standard_Failure::Raise("all rows of the weights must have the same length");
++                    throw Standard_Failure("all rows of the weights must have the same length");
 +                }
                  for (Py::Sequence::iterator it2 = row.begin(); it2 != row.end(); ++it2) {
                      index2++;
