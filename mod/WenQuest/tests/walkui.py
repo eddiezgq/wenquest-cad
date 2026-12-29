@@ -278,7 +278,11 @@ class Sketch:
                 at = {"XY": (a * s, b * s, 0), "XZ": (a * s, 0, b * s), "YZ": (0, a * s, b * s)}[plane]
                 p.move(*at)
                 on = Gui.Selection.getPreselection()
-                if (plane + "_Plane") in "{} {}".format(getattr(on.Object, "Name", ""), " ".join(on.SubElementNames)):
+                try:
+                    name = getattr(on.Object, "Name", "")
+                except RuntimeError:                      # 26.3：上一个文件里亮过的东西已经删了
+                    name = ""
+                if (plane + "_Plane") in "{} {}".format(name, " ".join(on.SubElementNames)):
                     p.click(at[0], at[1], z=at[2])
                     LOG.add("选择")
                     pump(0.4)
@@ -374,10 +378,13 @@ class Sketch:
 
     def relate(self, cmd, *subs):
         """几何关系：选中，再点关系按钮。"""
-        n0 = len(self.sk.Constraints)
+        def now():
+            return [(c.Type, c.First, c.FirstPos, c.Second, c.SecondPos) for c in self.sk.Constraints]
+
+        was = now()
         pick(self.sk, *[self.vtx(*q[1:]) if q[0] == "v" else "Edge%d" % (q[1] + 1) if q[0] == "e" else q for q in subs])
         button("sketch", cmd)
-        assert len(self.sk.Constraints) > n0, (cmd, subs, "没加上")
+        assert now() != was, (cmd, subs, "没加上")          # 26.3 会顺手去掉被它代替的旧关系，总数可能不变
 
     def done(self):
         """退出前看草图是不是完全定义（面板上写着）。"""

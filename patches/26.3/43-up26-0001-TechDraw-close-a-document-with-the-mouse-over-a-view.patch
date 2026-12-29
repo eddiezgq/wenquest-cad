@@ -13,3 +13,18 @@ index afea6e8470..a4d2133e4c 100644
      }
      return nullptr;
  }
+diff --git a/src/Mod/TechDraw/Gui/ViewProviderPage.cpp b/src/Mod/TechDraw/Gui/ViewProviderPage.cpp
+index 54e6c208e8..6d753bbc2b 100644
+--- a/src/Mod/TechDraw/Gui/ViewProviderPage.cpp
++++ b/src/Mod/TechDraw/Gui/ViewProviderPage.cpp
+@@ -113,6 +113,10 @@ ViewProviderPage::ViewProviderPage()
+ ViewProviderPage::~ViewProviderPage()
+ {
+     removeMDIView();//if the MDIViewPage is still in MainWindow, remove it.
++    // The scene is destroyed later, from the event loop, when the views' document objects may
++    // already be gone. Removing a selected item then would emit selectionChanged() and make the
++    // remaining views look up their deleted objects.
++    m_graphicsScene->blockSignals(true);
+     m_graphicsScene->deleteLater();
+ }
+ 

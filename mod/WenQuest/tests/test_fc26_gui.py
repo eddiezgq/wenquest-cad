@@ -41,15 +41,18 @@ def test_close_a_drawing_with_the_mouse_on_a_view():
     import FreeCAD as App
     import Part
     import walkui as U
+    from PySide import QtCore
 
     U.LOG.part("关文件")
-    doc = new_doc("Hover")
-    _box_page(doc, Part.makeBox(100, 60, 10))
-    U.sheet_click(140, 110)
-    name = doc.Name
-    App.closeDocument(name)
-    pump(0.5)
-    assert name not in App.listDocuments()
+    for i in range(3):                       # 图纸页是过一会儿才真正删掉的；那时选中的东西消失也会崩（官方版和我们第一版补丁都崩）
+        doc = new_doc("Hover%d" % i)
+        _box_page(doc, Part.makeBox(100, 60, 10))
+        U.sheet_click(140, 110)
+        name = doc.Name
+        App.closeDocument(name)
+        pump(0.5)
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)      # 平时要等下一次弹窗、动画才轮到
+        assert name not in App.listDocuments()
 
 
 def test_the_origin_can_be_picked_on_a_line():
@@ -75,9 +78,46 @@ def test_the_origin_can_be_picked_on_a_line():
     assert any("RootPoint" in n for n in subs) and not any("Edge" in n for n in subs), subs
 
 
+def test_dimension_from_the_origin_with_a_model_edge_on_it():
+    """44 号：零件的棱线正好穿过原点（轴的端面），用智能尺寸点原点，标的是到原点的尺寸；
+    官方 26.3 抓的是零件棱线，多出一条外部参考线，尺寸标到那条线上。"""
+    import FreeCAD as App
+    import FreeCADGui as Gui
+    import Part
+    import walkui as U
+    from test_round15_gui import Pointer
+
+    doc = new_doc("Edge")
+    box = doc.addObject("Part::Feature", "Box")
+    box.Shape = Part.makeBox(40, 10, 10, App.Vector(0, -5, -5))
+    sk = doc.addObject("Sketcher::SketchObject", "Sketch")
+    sk.Placement = App.Placement(App.Vector(0, 0, 0), App.Rotation(App.Vector(1, 0, 0), 90))       # XZ 面
+    sk.addGeometry(Part.Point(App.Vector(20, 15, 0)), False)
+    doc.recompute()
+    Gui.ActiveDocument.setEdit(sk.Name)
+    pump(0.8)
+    p = Pointer(top=False)
+    p.v.fitAll()
+    pump(0.5)
+    pl = sk.getGlobalPlacement()
+    U.button("sketch", "Sketcher_Dimension")
+    p.click(0, 0, local=pl)
+    p.click(20, 15, local=pl)
+    b = U.soon(U.ok, 500)
+    p.click(8, 20, local=pl)
+    pump(1.0)
+    p.end_tool()
+    got = [(c.Type, sorted([(c.First, c.FirstPos), (c.Second, c.SecondPos)])) for c in sk.Constraints]
+    ext = len(sk.ExternalGeometry)
+    U.button("sketch", "Sketcher_LeaveSketch")
+    pump(0.5)
+    assert b["done"] and ext == 0 and len(got) == 1 and got[0][1] == [(-1, 1), (0, 1)], (got, ext, b["err"])
+
+
 def test_3d_lines_on_a_section_follow_its_geometry():
     """45 号：剖切原点不在零件中心，用三维坐标画的线（中心线、螺纹线）仍压在零件的边上。100×60×20 的板，
     在 (40, 30, 16) 剖，把顶边 y 0→60、z = 20 画成一条线：图上要和剖视图的上边重合。"""
+    import FreeCAD as App
     import Part
     from FreeCAD import Vector as V
 
@@ -90,11 +130,13 @@ def test_3d_lines_on_a_section_follow_its_geometry():
     s.SectionOrigin = V(40, 30, 16)
     doc.recompute()
     pump(2.0)
-    top = max(p.Y for e in s.getVisibleEdges() for p in e.Vertexes)
+    v26 = int(App.Version()[0]) >= 26
+    ys = [p.Y for e in s.getVisibleEdges() for p in e.Vertexes]        # 26.3 起默认按屏幕方向给（向下为正），附加线也是；1.1 只有附加线是反的
+    top = min(ys) if v26 else max(ys)
     n = len(s.getVisibleEdges())
     s.makeCosmeticLine3D(V(40, 0, 20), V(40, 60, 20))
     doc.recompute()
     pump(1.0)
     new = s.getVisibleEdges()[n:]
-    ys = [-p.Y for e in new for p in e.Vertexes]                       # 附加线读出来的纵坐标是反的（TechDraw 的老习惯）
+    ys = [p.Y if v26 else -p.Y for e in new for p in e.Vertexes]
     assert ys and max(abs(y - top) for y in ys) < 1e-3, (ys, top)

@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 MOD = os.path.dirname(HERE)
 ROOT = os.path.dirname(os.path.dirname(MOD))
-PATCHED = os.name == "nt"                       # 服务器上是问渠 CAD（带补丁）；本机是原版 FreeCAD，内核那几题本来就不过
+PATCHED = os.name == "nt" or os.environ.get("WQ_PATCHED") == "1"                       # 服务器上是问渠 CAD（带补丁）；本机是原版 FreeCAD，内核那几题本来就不过
 
 
 def _run(seconds=600, **kw):

@@ -53,6 +53,8 @@ def each(argv):
             k = out.find("Fatal Python error")
             if k > 0:                                          # 崩溃前几行：glibc 报的内存错误、正在跑哪条测试
                 print("-- 崩溃前：\n" + out[max(0, k - 1500):k], flush=True)
+            for line in [x for x in out.splitlines() if x.startswith(("FAILED ", "E  "))][:40]:   # 求解器日志很长时，结尾几千字里看不到是哪条没过
+                print("   " + line[:400], flush=True)
             print(out[-6000:], flush=True)
         results.append((name, ok, tag))
     bad = [(n, t) for n, ok, t in results if not ok]
