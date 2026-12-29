@@ -87,6 +87,13 @@ def _marked(page, view, src, pts):
     return vm
 
 
+def _square_to(view, ax):
+    """视图平面里和轴线垂直的方向"""
+    d = drawviews.view_axes(view)[2].cross(ax)
+    d.normalize()
+    return d
+
+
 def main_dims(page, view, sh, src):
     """各段直径、长度链（最长的一段空着，总长在外）、键槽的长和位置、横孔的位置、退刀槽。"""
     from . import modelitems
@@ -119,8 +126,25 @@ def main_dims(page, view, sh, src):
             return got
         return None
 
+    def end_dia(t, d):
+        """锥面一头的直径：量那一头轮廓上的两个角"""
+        w = _square_to(view, ax) * (d / 2)
+        i, j = vm.vertex(at(t, w))[0], vm.vertex(at(t, w * -1))[0]
+        if None in (i, j):
+            return
+        horiz = vm._axis_frame(autoviews._rev("rlen", m, 0, 1, 1))[2]
+        q = modelitems._dimension(doc, page, view, "DistanceY" if horiz else "DistanceX", [(view, "Vertex%d" % i), (view, "Vertex%d" % j)])
+        q.FormatSpec = "⌀" + q.FormatSpec
+        p = vm.to_view(at(t)) * vm.k
+        q.X, q.Y = p.x + 12.0, p.y
+        out.append(q)
+
     for s in sh["segs"]:
         put(autoviews._rev("rdia", s, s["t0"], s["t1"], s["d"], s["d"] / 2))
+    for s in (s for s in sh["zones"] if s.get("kind") == "cone"):      # 锥面：大小头里没有圆柱段接着的那头，标直径
+        for t, d, q in ((s["a"], s["d0"], -1), (s["b"], s["d1"], 1)):
+            if d > TOL and not any(abs(o["d"] - d) < TOL and abs(o["b" if q < 0 else "a"] - t) < TOL for o in sh["segs"]):
+                end_dia(t, d)
     said = set()
     for c in sh["bores"] if view.isDerivedFrom("TechDraw::DrawViewSection") else []:
         if c["d"] not in said:
@@ -129,7 +153,7 @@ def main_dims(page, view, sh, src):
     if said:                                              # 内孔的台阶：短的那几段标深度
         for c in sorted(sh["bores"], key=lambda c: c["t1"] - c["t0"])[:-1]:
             put(autoviews._rev("rlen", m, c["t0"], c["t1"], c["t1"] - c["t0"]))
-    chain = [(s["a"], s["b"]) for s in sh["segs"]]
+    chain = [(s["a"], s["b"]) for s in sh["zones"]]
     if len(chain) > 1:
         chain.remove(max(chain, key=lambda q: q[1] - q[0]))
         chain.append((sh["t0"], sh["t1"]))
@@ -141,6 +165,8 @@ def main_dims(page, view, sh, src):
         subs = [vm.vertex(p)[0] if p is not None else vm.rev_vertex(autoviews._rev("rlen", m, a, b, b - a), t) for t, p in ((a, pa), (b, pb))]
         fr = vm._axis_frame(autoviews._rev("rlen", m, a, b, b - a))
         key = (round(a, 3), round(b, 3))
+        if key in {(round(x, 3), round(y, 3)) for x, y in chain}:
+            continue                                      # 整段都是平面（六角头）：长度已经标在分段里了
         if None in subs or fr is None or key in seen:
             continue
         seen.add(key)
@@ -151,7 +177,7 @@ def main_dims(page, view, sh, src):
     for g in sh["grooves"]:                               # 退刀槽：宽 × 直径
         d = put(autoviews._rev("rlen", m, g["a"], g["b"], g["b"] - g["a"]))
         if d is not None:
-            d.FormatSpec = "%.4w×⌀{:g}".format(g["d"])
+            d.FormatSpec = "%.2w×⌀{:g}".format(g["d"])
     return out
 
 
@@ -219,12 +245,13 @@ def section_dims(page, cut, sh, g):
     s = shaftread.seg_at(sh, g["t"])
     R, c = s["d"] / 2, sh["p"] + ax * g["t"]
     head = "{}× ".format(g["n"]) if g["n"] > 1 else ""
-    out, done = [], []
+    out, done, lost = [], [], []
 
     def put(a, b, d, spec):
         """沿 d 方向标 a、b 两点的距离"""
         i, j = vm.vertex(a)[0], vm.vertex(b)[0]
         if None in (i, j):
+            lost.append(cut.Label)
             return
         typ = "DistanceX" if abs(d.dot(u)) > 1 - 1e-6 else "DistanceY" if abs(d.dot(v)) > 1 - 1e-6 else "Distance"
         q = modelitems._dimension(doc, page, cut, typ, [(cut, "Vertex%d" % i), (cut, "Vertex%d" % j)])
@@ -233,28 +260,34 @@ def section_dims(page, cut, sh, g):
         q.X, q.Y = (qa.x + qb.x) / 2, (qa.y + qb.y) / 2 - R * vm.k - 8.0
         out.append(q)
 
-    for q in g["slots"]:
+    flats = [q for q in g["slots"] if q["kind"] == "flat"]
+    if len(flats) > 4 and all(abs(q["h"] - flats[0]["h"]) < TOL for q in flats):       # 六角、八角：对边只标一个，挑横平竖直的
+        q = next((q for q in flats if max(abs(q["n"].dot(u)), abs(q["n"].dot(v))) > 1 - 1e-6), flats[0])
+        flats = [o for o in flats if abs(o["n"].dot(q["n"])) > 1 - 1e-6]
+    for q in [q for q in g["slots"] if q["kind"] == "key"] + flats:
         n, w = q["n"], ax.cross(q["n"])
-        rim = (R * R - q["w"] ** 2 / 4) ** 0.5
+        rim = lambda x: (max(R * R - x * x, 0.0)) ** 0.5
         if q["kind"] == "key":
-            put(c + n * rim + w * (q["w"] / 2), c + n * rim - w * (q["w"] / 2), w, head + "%.4w")
+            put(c + n * rim(q["hi"]) + w * q["hi"], c + n * rim(q["lo"]) + w * q["lo"], w, head + "%.2w")
         if any(n.dot(o["n"]) < -1 + 1e-6 for o in done):
             continue                                      # 对边已经标了
         done.append(q)
         o = next((o for o in g["slots"] if o["n"].dot(n) < -1 + 1e-6), None)
-        a = c + n * q["h"] + w * (q["w"] / 2)
-        put(a, c - n * R if o is None else c - n * o["h"] + w * (o["w"] / 2), n, head + "%.4w")
+        a = c + n * q["h"] + w * q["hi"]
+        put(a, c - n * R if o is None else c - n * o["h"] + w * (o["w"] / 2), n, head + "%.2w")
     for q in g["cross"]:
         n = q["n"]
         w, r = ax.cross(n), q["d"] / 2
         rim = (R * R - r * r) ** 0.5
         lo, hi = q["c"]["t0"] - c.dot(n), q["c"]["t1"] - c.dot(n)
         far = n if hi > 0 else n * -1                     # 从开口的那一头标
-        put(c + far * rim + w * r, c + far * rim - w * r, w, head + "⌀%.4w")
+        put(c + far * rim + w * r, c + far * rim - w * r, w, head + "⌀%.2w")
         if lo > -rim + 0.2 and hi > rim - 0.2:            # 不通的：孔底到对面
-            put(c + n * lo + w * r, c - n * R, n, head + "%.4w")
+            put(c + n * lo + w * r, c - n * R, n, head + "%.2w")
         elif hi < rim - 0.2 and lo < -rim + 0.2:
-            put(c + n * hi + w * r, c + n * R, n, head + "%.4w")
+            put(c + n * hi + w * r, c + n * R, n, head + "%.2w")
+    if lost:                                              # 标不上的要说，不能悄悄漏
+        FreeCAD.Console.PrintWarning(tr("自动出图：{} 上有 {} 个尺寸没标上，请手工补\n", "Auto Drawing: {} is missing {} dimensions, please add them by hand\n").format(lost[0], len(lost)))
     return out
 
 

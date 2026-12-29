@@ -1,4 +1,5 @@
 """第 36 轮（细则-对标SW-36）：轴类零件一次出图、标公差。"""
+import math
 import os
 
 import pytest
@@ -85,7 +86,7 @@ def test_end_holes_cross_hole_groove_and_two_flats():
     page, views, _d = _draw(s, "Mixed")
     _pdf(page, "w36_mixed")
     text = {round(abs(float(d.getRawValue())), 3): d.FormatSpec for d in page.Views if d.TypeId == "TechDraw::DrawViewDimension"}
-    assert text[5] == "⌀%.4w ↧14" and text[3] == "%.4w×⌀18" and text[6] == "⌀%.4w" and 16 in text and 12 in text, text
+    assert text[5] == "⌀%.4w ↧14" and text[3] == "%.2w×⌀18" and text[6] == "⌀%.2w" and 16 in text and 12 in text, text
     assert _vals(page) == sorted([20, 30, 20, 33, 27, 110, 3, 5, 6, 23, 12, 16]), _vals(page)      # 33 段（含退刀槽）、27 段；横孔离近的台肩 23
     first = drawviews.first_angle(page)
     assert (float(views["End-1"].X) > float(views["Main"].X)) == first                     # 从左边看的图：第一角放右边
@@ -134,7 +135,7 @@ def _rows(page, **kw):
 def test_keyed_shaft_tolerances_without_an_assembly():
     """没打开装配：Ø30、两段 Ø35 列成“像轴承位”，不给数；勾上以后按正常载荷取。键槽 N9、0/−0.2。标上以后再点一次没有剩的"""
     import walkui as U
-    from wenquest import arrange, autotolcmd, drawcheck
+    from wenquest import autotolcmd, drawcheck
 
     U.LOG.part("36 六段轴")
     page, _views, _d = _draw(_six(), "Six")
@@ -178,3 +179,37 @@ def test_shared_witness_line_is_not_a_crossing():
     dia = [d.Name for d in page.Views if d.TypeId == "TechDraw::DrawViewDimension" and "⌀" in d.FormatSpec]
     assert len(dia) == 6 and sum("ext" in ext[n] for n in dia) <= 1, {n: ext[n] for n in dia}
     assert arrange.crossings(page) == [], arrange.crossings(page)
+
+
+def _odd(name):
+    """容易标漏、标重的几种轴"""
+    import Part
+
+    two = _turned(((30, 60), (40, 50)))
+    if name == "pin":                                     # 光轴：顶点全在接缝一侧，视图对偏过一个直径，直径标不上
+        return _turned(((12, 60),))
+    if name == "split_floor":                             # 键槽底没合并，是三块：当成过三条槽
+        return _keyway(_turned(((40, 100), (50, 600), (40, 120))), 10, 80, 12, 15)
+    if name == "taper":
+        return two.fuse(Part.makeCone(20, 10, 60, _v(110, 0, 0), _v(1, 0, 0))).removeSplitter()
+    if name == "open_key":                                # 键槽开到轴端：没有“离台肩多远”
+        return two.cut(Part.makeBox(30, 8, 20, _v(-5, -4, 11)))
+    if name == "two_ways":                                # 两条键槽差 90°
+        return _keyway(two, 10, 50, 8, 11).cut(Part.makeBox(30, 20, 10, _v(65, 15, -5)))
+    if name == "square":
+        return _turned(((20, 30), (30, 60), (20, 30))).common(Part.makeBox(300, 300, 300, _v(20, -150, -150)).fuse(Part.makeBox(40, 16, 16, _v(-20, -8, -8))))
+    r = 7 / math.cos(math.pi / 6)                         # 六角头，对边 14
+    hexa = Part.Face(Part.makePolygon([_v(-5, r * math.cos(a * math.pi / 3), r * math.sin(a * math.pi / 3)) for a in range(7)])).extrude(_v(17, 0, 0))
+    return _turned(((20, 30), (30, 60))).common(Part.makeBox(300, 300, 300, _v(12, -150, -150)).fuse(hexa))
+
+
+@pytest.mark.parametrize("name, want", [
+    ("pin", [12, 60]), ("split_floor", [10, 12, 35, 40, 40, 50, 70, 100, 120, 820]), ("taper", [20, 30, 40, 50, 60, 170]),
+    ("open_key", [8, 25, 26, 30, 40, 50, 110]), ("two_ways", [5, 8, 10, 10, 26, 30, 30, 35, 40, 40, 50, 110]),
+    ("square", [16, 16, 20, 20, 20, 30, 30, 30, 120]), ("hex", [12, 14, 18, 20, 30, 90])])
+def test_odd_shafts(name, want):
+    """该标的一个不少，也不重复"""
+    page, _views, _d = _draw(_odd(name), name)
+    _pdf(page, "w36_" + name)
+    assert _vals(page) == want, _vals(page)
+    _clean(page, 2)

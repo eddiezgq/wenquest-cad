@@ -281,10 +281,9 @@ class Sheet:
         out = []
         for v, m, o, at in self.slot_views(q):
             c = self.shaft["p"] + self.shaft["axis"] * at
-            w = self.shaft["axis"].cross(o["n"]) * (o["w"] / 2)
-            rim = o["n"] * ((o["seg"]["d"] / 2) ** 2 - o["w"] ** 2 / 4) ** 0.5
-            for k in (1, -1):
-                a, b = m.to_view(c + o["n"] * o["h"] + w * k), m.to_view(c + rim + w * k)
+            w = self.shaft["axis"].cross(o["n"])
+            for x in (o["hi"], o["lo"]):
+                a, b = m.to_view(c + o["n"] * o["h"] + w * x), m.to_view(c + o["n"] * max((o["seg"]["d"] / 2) ** 2 - x * x, 0.0) ** 0.5 + w * x)
                 for i, e in enumerate(m.edges):
                     p, r = [V(x.Point.x, x.Point.y, 0) for x in (e.Vertexes[0], e.Vertexes[-1])]
                     if min((p - a).Length + (r - b).Length, (p - b).Length + (r - a).Length) < 2 * NEAR:

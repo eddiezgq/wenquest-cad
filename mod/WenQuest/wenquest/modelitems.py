@@ -321,8 +321,9 @@ class ViewMap:
                 x, y = q.x + tx, q.y + ty
                 if any(abs(p.x - x) < tol and abs(p.y - y) < tol for p in self.vx):
                     n += 1
-            if n > best_n:
-                best, best_n = (tx, ty), n
+            off = abs(tx - self.cx) + abs(ty - self.cy)
+            if n > best_n or (n == best_n and best is not None and off < abs(best[0] - self.cx) + abs(best[1] - self.cy) - 1e-6):
+                best, best_n = (tx, ty), n              # 一样多的取离包围盒近的：光轴的顶点全在接缝那一侧，偏一个直径也对得上
         if best is not None and best_n >= max(2, len(proj) // 2):
             self.cx, self.cy = best
         elif section:
