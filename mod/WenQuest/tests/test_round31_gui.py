@@ -82,7 +82,7 @@ def test_self_check_from_the_ribbon():
     print("SELFCHECK", [(i, r.get("got"), r.get("expected"), r.get("error_pct"), r["status"], r.get("note")) for i, r in rows.items()], flush=True)
     # 测试机（conda 的 FreeCAD）没装求解器和 AI 工作台：这几题报“没做”并写明原因，不算坏
     absent = [i for i, r in rows.items() if r["status"] == "skip" and r.get("note") in ("CalculiX not found", "AI Workbench library not installed")]
-    if PATCHED:
+    if PATCHED and os.name == "nt":                     # Linux 上的补丁版只换了几何和约束求解，CalculiX 还是原版、没带 AI 工作台
         assert not bad and not skip and len(ok) == len(S.ITEMS), (bad, skip)
     else:                                               # 原版 FreeCAD 带的 CalculiX 接触本来就算错（已知），自检要报得出来
         assert set(bad) <= {"contact.balance"} and set(skip) == set(absent), (bad, skip)

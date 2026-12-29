@@ -87,11 +87,14 @@ def test_dimension_from_the_origin_with_a_model_edge_on_it():
     import walkui as U
     from test_round15_gui import Pointer
 
+    U.LOG.part("标尺寸")
     doc = new_doc("Edge")
     box = doc.addObject("Part::Feature", "Box")
     box.Shape = Part.makeBox(40, 10, 10, App.Vector(0, -5, -5))
     sk = doc.addObject("Sketcher::SketchObject", "Sketch")
     sk.Placement = App.Placement(App.Vector(0, 0, 0), App.Rotation(App.Vector(1, 0, 0), 90))       # XZ 面
+    box2 = doc.addObject("Part::Feature", "Box2")
+    box2.Shape = Part.makeBox(5, 10, 10, App.Vector(20, -5, 5))                                     # 第二点也压着零件的棱线
     sk.addGeometry(Part.Point(App.Vector(20, 15, 0)), False)
     doc.recompute()
     Gui.ActiveDocument.setEdit(sk.Name)
@@ -140,3 +143,27 @@ def test_3d_lines_on_a_section_follow_its_geometry():
     new = s.getVisibleEdges()[n:]
     ys = [p.Y if v26 else -p.Y for e in new for p in e.Vertexes]
     assert ys and max(abs(y - top) for y in ys) < 1e-3, (ys, top)
+
+
+def test_symmetric_pad_of_zero_length_is_an_error_not_a_hang():
+    """自己编的 OCCT 要打开错误检查（BUILD_RELEASE_DISABLE_EXCEPTIONS=OFF，和官方一致）：
+    缺省关着，零向量算出非数，两侧对称、长度为 0 的拉伸重算时死循环，整个软件卡死。"""
+    import FreeCAD as App
+    import Part
+    from FreeCAD import Vector as V
+
+    doc = new_doc("Zero")
+    body = doc.addObject("PartDesign::Body", "Body")
+    sk = body.newObject("Sketcher::SketchObject", "Sketch")
+    P = [V(0, 0), V(50, 0), V(50, 30), V(0, 30)]
+    sk.addGeometry([Part.LineSegment(P[i], P[(i + 1) % 4]) for i in range(4)], False)
+    pad = body.newObject("PartDesign::Pad", "Pad")
+    pad.Profile, pad.Length, pad.Midplane = sk, 10, True
+    doc.recompute()
+    assert abs(pad.Shape.Volume - 15000) < 1e-6
+    pad.Length = 0
+    doc.recompute()
+    assert "Invalid" in pad.State
+    pad.Length = 10
+    doc.recompute()
+    assert "Invalid" not in pad.State and abs(pad.Shape.Volume - 15000) < 1e-6

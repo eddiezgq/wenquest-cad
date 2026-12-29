@@ -1,20 +1,42 @@
 diff --git a/src/Mod/Sketcher/Gui/CommandConstraints.cpp b/src/Mod/Sketcher/Gui/CommandConstraints.cpp
-index 8be6150def..1b71a20986 100644
+index 8be6150def..73fe8ef82c 100644
 --- a/src/Mod/Sketcher/Gui/CommandConstraints.cpp
 +++ b/src/Mod/Sketcher/Gui/CommandConstraints.cpp
-@@ -1475,6 +1475,11 @@ public:
+@@ -1475,6 +1475,12 @@ public:
              return false;
          }
  
 +        if (isSketchElementUnderCursor(lastOnSketchPos, isEdge)) {
 +            Gui::Selection().rmvSelection(msg.pDocName, msg.pObjectName, msg.pSubName);
++            sketchElementFirst = true;
 +            return true;// releaseButton() selects the sketch element
 +        }
 +
          App::DocumentObject* source =
              sketchgui->getSketchObject()->getDocument()->getObject(msg.pObjectName);
          if (!source) {
-@@ -2037,6 +2042,16 @@ protected:
+@@ -1517,6 +1523,12 @@ public:
+             return true;
+         }
+ 
++        if (sketchElementFirst) {
++            // Deselecting the model element has cleared the preselected sketch point
++            sketchElementFirst = false;
++            preselectAtPoint(lastOnSketchPos);
++        }
++
+         SelIdPair selIdPair;
+         selIdPair.GeoId = GeoEnum::GeoUndef;
+         selIdPair.PosId = Sketcher::PointPos::none;
+@@ -1972,6 +1984,7 @@ protected:
+     unsigned int allowedSelTypes = 0;
+     Base::Vector2d lastOnSketchPos;
+     bool skipReleaseAfterExternalSelection = false;
++    bool sketchElementFirst = false;
+ 
+     /// indices of currently ongoing sequences in cmd->allowedSequences
+     std::set<int> ongoingSequences, _tempOnSequences;
+@@ -2037,6 +2050,16 @@ protected:
          return true;
      }
  
@@ -31,7 +53,7 @@ index 8be6150def..1b71a20986 100644
      int materializeExternalReference(App::DocumentObject* source, const std::string& subName)
      {
          const int existingGeoId =
-@@ -2417,7 +2432,7 @@ public:
+@@ -2417,7 +2440,7 @@ public:
  
      bool pressButton(Base::Vector2d onSketchPos) override
      {
@@ -40,19 +62,33 @@ index 8be6150def..1b71a20986 100644
          return true;
      }
  
-@@ -2435,6 +2450,11 @@ public:
+@@ -2435,6 +2458,12 @@ public:
              return false;
          }
  
 +        if (isSketchElementUnderCursor(pressedOnSketchPos, isEdge)) {
 +            Gui::Selection().rmvSelection(msg.pDocName, msg.pObjectName, msg.pSubName);
++            sketchElementFirst = true;
 +            return true;// releaseButton() selects the sketch element
 +        }
 +
          App::DocumentObject* source = Obj->getDocument()->getObject(msg.pObjectName);
          if (!source) {
              return false;
-@@ -2608,6 +2628,7 @@ protected:
+@@ -2474,6 +2503,12 @@ public:
+             return true;
+         }
+ 
++        if (sketchElementFirst) {
++            // Deselecting the model element has cleared the preselected sketch point
++            sketchElementFirst = false;
++            preselectAtPoint(pressedOnSketchPos);
++        }
++
+         availableConstraint = AvailableConstraint::FIRST;
+         SelIdPair selIdPair;
+         selIdPair.GeoId = GeoEnum::GeoUndef;
+@@ -2608,6 +2643,7 @@ protected:
      AvailableConstraint availableConstraint;
  
      Base::Vector2d previousOnSketchPos;
@@ -60,7 +96,15 @@ index 8be6150def..1b71a20986 100644
  
      std::vector<SelIdPair> selPoints;
      std::vector<SelIdPair> selLine;
-@@ -3975,6 +3996,16 @@ protected:
+@@ -2621,6 +2657,7 @@ protected:
+     std::vector<int> cstrIndexes;
+     bool singleCircleReverseOrder;
+     bool skipReleaseAfterExternalSelection = false;
++    bool sketchElementFirst = false;
+ 
+     Sketcher::SketchObject* Obj;
+ 
+@@ -3975,6 +4012,16 @@ protected:
          return false;
      }
  

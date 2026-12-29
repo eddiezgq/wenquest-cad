@@ -56,7 +56,8 @@ jobs:
         run: |
           cd "$ROOT/FreeCAD"; E="$PWD/.pixi/envs/default"
           export CCACHE_DIR=/home/runner/ccache CCACHE_MAXSIZE=6G CMAKE_BUILD_PARALLEL_LEVEL=4
-          pixi run cmake -G Ninja -S "$ROOT/occt" -B "$ROOT/occt-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+          # DISABLE_EXCEPTIONS=OFF：和官方打包一致。缺省会关掉“零向量、除零”这类检查，算出非数后死循环（长度为 0 的对称拉伸卡死）
+          pixi run cmake -G Ninja -S "$ROOT/occt" -B "$ROOT/occt-build" -DCMAKE_BUILD_TYPE=Release -DBUILD_RELEASE_DISABLE_EXCEPTIONS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DBUILD_MODULE_FoundationClasses=ON -DBUILD_MODULE_ModelingData=ON -DBUILD_MODULE_ModelingAlgorithms=ON \
             -DBUILD_MODULE_Visualization=OFF -DBUILD_MODULE_ApplicationFramework=OFF -DBUILD_MODULE_DataExchange=OFF \
