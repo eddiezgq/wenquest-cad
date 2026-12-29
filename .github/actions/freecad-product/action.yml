@@ -54,6 +54,11 @@ runs:
       run: |
         R="$HOME/fc114/squashfs-root/usr"
         mkdir -p "$RUNNER_TEMP/fcbin" && ln -sf "$R/bin/python" "$RUNNER_TEMP/fcbin/python"
+        if [ -n "${{ inputs.build_run }}" ]; then      # 我们自己编的包：Python 直接启动时找不到 lib 里的库；只给这个 Python 加路径，不影响系统工具
+          rm "$RUNNER_TEMP/fcbin/python"
+          printf '#!/bin/bash\nexport LD_LIBRARY_PATH="%s"\nexec "%s" "$@"\n' "$R/lib" "$R/bin/python" > "$RUNNER_TEMP/fcbin/python"
+          chmod +x "$RUNNER_TEMP/fcbin/python"
+        fi
         echo "$RUNNER_TEMP/fcbin" >> "$GITHUB_PATH"
         echo "FC_LIB=$R/lib" >> "$GITHUB_ENV"
         echo "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt" >> "$GITHUB_ENV"      # 包里的 Python 找不到系统证书
