@@ -236,5 +236,14 @@ def test_overall_size_ignores_arc_centres():
     for x in (11, 49):
         key = key.fuse(_cyl(6, 10, x, 0, 16))
     doc = new_doc("Key")
-    page, _views, _d = drawtables.auto_drawing(_add(doc, s.cut(key), "Shaft"))
-    assert max(_vals(page)) == 60 and 42 in _vals(page) and not [x for x in _vals(page) if 42 < x < 60], _vals(page)
+    from wenquest import cosmetic, newdoc
+
+    # 第 36 轮起轴走主视图加断面，不再用这个函数：板、块还用，所以直接在三视图上量
+    page = newdoc.new_drawing(doc=doc)[1]
+    views = drawtables._three_views(page, _add(doc, s.cut(key), "Shaft"))
+    for v in ("Front", "Top"):
+        cosmetic._geometry_ready(views[v], 10)
+        for typ in ("DistanceX", "DistanceY"):
+            drawtables._extreme_dim(page, views[v], typ)
+    doc.recompute()
+    assert _vals(page) == [42, 42, 60, 60], _vals(page)
