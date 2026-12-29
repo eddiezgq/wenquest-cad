@@ -21,9 +21,13 @@ on:
       freecad:
         description: 界面测试用哪个 FreeCAD：1.1.4（现在的产品）或 26.3（升级用，官方原版）
         default: "1.1.4"
+      build_run:
+        description: 26.3 用我们自己编的（linux-26.yml 的运行编号，带补丁）；空 = 官方原版
+        default: ""
       rounds:
         description: 每种配置跑几遍，JSON 数组，每遍一台机器（查偶发崩溃：[1,2,3,4,5]）
         default: "[1]"
+permissions: { contents: read, actions: read }
 jobs:
   hunt:
     if: ${{ inputs.hunt }}
@@ -89,7 +93,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/freecad-product
-        with: { version: "${{ inputs.freecad || '1.1.4' }}" }
+        with: { version: "${{ inputs.freecad || '1.1.4' }}", build_run: "${{ inputs.build_run }}" }
       - name: 纯 Python 测试
         shell: bash
         run: python -m pytest -q mod/WenQuest/tests
