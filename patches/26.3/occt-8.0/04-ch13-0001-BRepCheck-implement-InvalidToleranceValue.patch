@@ -1,0 +1,50 @@
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.cxx
+index c9e31157..0a90e8fc 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.cxx
+@@ -15,6 +15,11 @@
+ // commercial license or contractual agreement.
+ 
+ #include <BRepCheck_Analyzer.hxx>
++#include <BRep_Tool.hxx>
++#include <BRepLib.hxx>
++#include <TopExp.hxx>
++#include <TopoDS_Edge.hxx>
++#include <TopoDS_Vertex.hxx>
+ 
+ #include <BRepCheck_Edge.hxx>
+ #include <BRepCheck_Face.hxx>
+@@ -168,6 +173,33 @@ public:
+               {
+                 aFaceEdgeRes->InContext(aShape);
+ 
++                // Tolerance value control (was NYI): the tolerance rules
++                // Tol(Face) <= Tol(Edge) <= Tol(Vertex), and the edge must not be
++                // swallowed by the tolerance spheres of its own vertices.
++                if (!isInvalidTolerance
++                    && occ::down_cast<BRepCheck_Face>(aResult)->GeometricControls())
++                {
++                  const TopoDS_Edge& anE   = TopoDS::Edge(exp.Current());
++                  const double       aTolE = BRep_Tool::Tolerance(anE);
++                  if (aTolE < BRep_Tool::Tolerance(TopoDS::Face(aShape)))
++                  {
++                    isInvalidTolerance = true;
++                  }
++                  TopoDS_Vertex aV1, aV2;
++                  TopExp::Vertices(anE, aV1, aV2);
++                  if ((!aV1.IsNull() && BRep_Tool::Tolerance(aV1) < aTolE)
++                      || (!aV2.IsNull() && BRep_Tool::Tolerance(aV2) < aTolE))
++                  {
++                    isInvalidTolerance = true;
++                  }
++                  double aF, aL;
++                  if (!BRep_Tool::Degenerated(anE) && !aV1.IsNull() && !aV2.IsNull()
++                      && !BRepLib::FindValidRange(anE, aF, aL))
++                  {
++                    isInvalidTolerance = true;
++                  }
++                }
++
+                 if (performwire)
+                 {
+                   std::unique_lock<std::mutex> aLock(aFaceEdgeRes->myMutex, std::defer_lock);

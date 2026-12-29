@@ -1,0 +1,18 @@
+diff --git a/src/Mod/Part/App/TopoShapeExpansion.cpp b/src/Mod/Part/App/TopoShapeExpansion.cpp
+index 41ceb1f01c..bb854a31d1 100644
+--- a/src/Mod/Part/App/TopoShapeExpansion.cpp
++++ b/src/Mod/Part/App/TopoShapeExpansion.cpp
+@@ -4288,6 +4288,13 @@ TopoShape& TopoShape::makeElementDefeaturing(
+     if (mkDefeaturing.Shape().IsNull()) {
+         FC_THROWM(NullShapeException, "Null shape");
+     }
++    if (mkDefeaturing.HasWarnings()) {
++        // A feature that cannot be removed is left in place and only reported as a warning;
++        // returning the shape as if it had been removed would hide that from the user.
++        Standard_SStream ss;
++        mkDefeaturing.DumpWarnings(ss);
++        FC_THROWM(Base::RuntimeError, "Defeaturing could not remove all requested faces: " << ss.str());
++    }
+ 
+     return makeElementShape(mkDefeaturing, shape, op, elementMapPolicy);
+ }

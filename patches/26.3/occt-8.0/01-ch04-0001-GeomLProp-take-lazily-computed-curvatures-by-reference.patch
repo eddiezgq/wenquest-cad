@@ -1,0 +1,27 @@
+diff --git a/src/ModelingData/TKGeomBase/GeomLProp/GeomLProp_SurfaceUtils.hxx b/src/ModelingData/TKGeomBase/GeomLProp/GeomLProp_SurfaceUtils.hxx
+index a7a1bc0a..a3d0c45a 100644
+--- a/src/ModelingData/TKGeomBase/GeomLProp/GeomLProp_SurfaceUtils.hxx
++++ b/src/ModelingData/TKGeomBase/GeomLProp/GeomLProp_SurfaceUtils.hxx
+@@ -697,8 +697,12 @@ bool IsCurvatureDefined(Props&        theProps,
+ }
+ 
+ //! Require curvature to be defined, throw if not. Returns the given value.
++//! theValue must be taken by reference: IsCurvatureDefined() computes the curvatures lazily
++//! and writes them into the very members passed here. Taken by value, the argument is copied
++//! before that computation, so the first query after construction or SetParameters() returned
++//! the initial value 0 or the value of the previous point.
+ template <typename Props>
+-double RequireCurvature(Props& theProps, double theValue)
++double RequireCurvature(Props& theProps, const double& theValue)
+ {
+   if (!theProps.IsCurvatureDefined())
+     throw LProp_NotDefined();
+@@ -707,7 +711,7 @@ double RequireCurvature(Props& theProps, double theValue)
+ 
+ //! IsUmbilic: checks curvature, then compares min/max.
+ template <typename Props>
+-bool IsUmbilic(Props& theProps, double theMaxCurv, double theMinCurv)
++bool IsUmbilic(Props& theProps, const double& theMaxCurv, const double& theMinCurv)
+ {
+   if (!theProps.IsCurvatureDefined())
+     throw LProp_NotDefined();

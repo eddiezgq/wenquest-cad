@@ -1,0 +1,229 @@
+diff --git a/src/Mod/CAM/App/Path.cpp b/src/Mod/CAM/App/Path.cpp
+index 6ec7ec58da..b1a4f011d8 100644
+--- a/src/Mod/CAM/App/Path.cpp
++++ b/src/Mod/CAM/App/Path.cpp
+@@ -22,6 +22,8 @@
+  ***************************************************************************/
+ 
+ 
++#include <algorithm>
++#include <cmath>
+ #include <App/Application.h>
+ #include <Base/Console.h>
+ #include <Base/Reader.h>
+@@ -64,6 +66,8 @@ Vector3d getNextPosition(const Path::Command& command, const Vector3d& last, boo
+     return last + command.getPlacement().getPosition();
+ }
+ 
++// Arc length: the sweep follows G2 / G3, the same start and end point is a full circle, and a
++// helix adds its Z travel ("CAM: principles, verification and AI", chapter 13)
+ double getArcLength(
+     const Path::Command& command,
+     const Vector3d& last,
+@@ -71,32 +75,67 @@ double getArcLength(
+     bool absoluteCenter
+ )
+ {
++    constexpr double eps = 1e-6;
+     Vector3d center = absoluteCenter ? command.getCenter() : last + command.getCenter();
+-    Vector3d next0(next);
+-    next0.z = 0.0;
+-    Vector3d last0(last);
+-    last0.z = 0.0;
+-    Vector3d center0(center);
+-    center0.z = 0.0;
+-
+-    double radius = (last0 - center0).Length();
+-    double angle = (next0 - center0).GetAngle(last0 - center0);
+-    Vector3d normal = (last0 - center0) % (next0 - center0);
+-    if (normal.z < 0.0) {
+-        if (command.Name == "G3" || command.Name == "G03") {
+-            angle = std::numbers::pi * 2 - angle;
++    double start = std::atan2(last.y - center.y, last.x - center.x);
++    double end = std::atan2(next.y - center.y, next.x - center.x);
++    bool clockwise = command.Name == "G2" || command.Name == "G02";
++    double sweep = clockwise ? start - end : end - start;
++    while (sweep <= eps) {
++        sweep += std::numbers::pi * 2;
++    }
++    double radius = std::hypot(last.x - center.x, last.y - center.y);
++    return std::hypot(radius * sweep, next.z - last.z);
++}
++
++// Moves of a canned drilling cycle ("CAM: principles, verification and AI", chapter 13): rapid to
++// X Y, rapid down to R, feed to Z (pecking adds its retracts), back to R (G99) or on to the start
++// height (G98)
++bool isDrillCycle(const std::string& name)
++{
++    return name == "G73" || name == "G81" || name == "G82" || name == "G83" || name == "G84"
++        || name == "G85" || name == "G86" || name == "G89";
++}
++
++struct DrillMotion
++{
++    double rapid = 0;
++    double feed = 0;
++    Vector3d end;
++};
++
++DrillMotion getDrillMotion(
++    const Path::Command& command,
++    const Vector3d& last,
++    const Vector3d& next,
++    bool retractToR
++)
++{
++    constexpr double eps = 1e-6;
++    const std::string& name = command.Name;
++    double retract = command.has("R") ? command.getParam("R") : last.z;
++    double depth = std::max(0.0, retract - next.z);
++
++    DrillMotion m;
++    m.rapid = std::hypot(next.x - last.x, next.y - last.y) + std::fabs(last.z - retract);
++    m.feed = depth;
++    double peck = command.has("Q") ? std::fabs(command.getParam("Q")) : 0;
++    if (name == "G83" && peck > eps) {
++        for (double d = peck; d < depth - eps; d += peck) {
++            m.rapid += 2 * d;  // full retract to R after each peck
+         }
+     }
+-    else if (normal.z > 0.0) {
+-        if (command.Name == "G2" || command.Name == "G02") {
+-            angle = std::numbers::pi * 2 - angle;
+-        }
++    if (name == "G84" || name == "G85" || name == "G89") {
++        m.feed += depth;  // tapping and boring feed back out
++    }
++    else {
++        m.rapid += depth;
+     }
+-    else if (angle == 0.0) {
+-        angle = std::numbers::pi * 2;
++    if (!retractToR) {
++        m.rapid += std::fabs(last.z - retract);
+     }
+-
+-    return angle * radius;
++    m.end = Vector3d(next.x, next.y, retractToR ? retract : last.z);
++    return m;
+ }
+ }  // namespace
+ 
+@@ -173,6 +212,7 @@ double Toolpath::getLength()
+     Vector3d last(0, 0, 0);
+     bool absolute = true;
+     bool absoluteCenter = false;
++    bool retractToR = false;
+     for (const auto& command : vpcCommands) {
+         const std::string& name = command.Name;
+         Vector3d next = getNextPosition(command, last, absolute);
+@@ -186,6 +226,17 @@ double Toolpath::getLength()
+             l += getArcLength(command, last, next, absoluteCenter);
+             last = next;
+         }
++        else if (isDrillCycle(name)) {
++            DrillMotion m = getDrillMotion(command, last, next, retractToR);
++            l += m.rapid + m.feed;
++            last = m.end;
++        }
++        else if (name == "G98") {
++            retractToR = false;
++        }
++        else if (name == "G99") {
++            retractToR = true;
++        }
+         else if (name == "G90") {
+             absolute = true;
+         }
+@@ -229,6 +280,7 @@ double Toolpath::getCycleTime(double hFeed, double vFeed, double rapid)
+     Vector3d last(0, 0, 0);
+     bool absolute = true;
+     bool absoluteCenter = false;
++    bool retractToR = false;
+     for (const auto& command : vpcCommands) {
+         const std::string& name = command.Name;
+         double fCommand = command.getParam("F");
+@@ -261,6 +313,17 @@ double Toolpath::getCycleTime(double hFeed, double vFeed, double rapid)
+             }
+             feedrate = fG1;
+         }
++        else if (isDrillCycle(name)) {
++            DrillMotion m = getDrillMotion(command, last, next, retractToR);
++            time += m.rapid / fG0 + m.feed / (fCommand ? fCommand : vFeed);
++            next = m.end;
++        }
++        else if (name == "G98") {
++            retractToR = false;
++        }
++        else if (name == "G99") {
++            retractToR = true;
++        }
+         else if (name == "G90") {
+             absolute = true;
+         }
+diff --git a/src/Mod/CAM/CAMTests/TestPathLength.py b/src/Mod/CAM/CAMTests/TestPathLength.py
+new file mode 100644
+index 0000000000..2ab350bd5e
+--- /dev/null
++++ b/src/Mod/CAM/CAMTests/TestPathLength.py
+@@ -0,0 +1,48 @@
++# SPDX-License-Identifier: LGPL-2.1-or-later
++"""Path.Length / getCycleTime: arcs, canned drilling cycles and Z noise
++("CAM: principles, verification and AI", chapter 13)."""
++import math
++import unittest
++
++import Path
++
++
++def _path(*cmds):
++    return Path.Path([Path.Command(c) for c in cmds])
++
++
++class TestPathLength(unittest.TestCase):
++    def test_arc_centre_is_relative(self):
++        """Full circle of radius 5 starting at (10, 0): centre (15, 0) = start + (I, J); length 2*pi*5."""
++        p = _path("G0 X10 Y0 Z0", "G2 X10 Y0 I5 J0")
++        self.assertAlmostEqual(p.Length, 10 + 2 * math.pi * 5, places=6)
++
++    def test_arc_sweep_follows_g2_g3(self):
++        """From (5, 0) around (0, 0) to (0, -5): G3 sweeps 270 degrees, G2 sweeps 90 degrees."""
++        g3 = _path("G0 X5 Y0 Z0", "G3 X0 Y-5 I-5 J0")
++        g2 = _path("G0 X5 Y0 Z0", "G2 X0 Y-5 I-5 J0")
++        self.assertAlmostEqual(g3.Length - 5, 1.5 * math.pi * 5, places=6)
++        self.assertAlmostEqual(g2.Length - 5, 0.5 * math.pi * 5, places=6)
++
++    def test_helix_adds_z(self):
++        """A full helical turn of radius 5 dropping 2 mm: sqrt((2*pi*5)^2 + 2^2)."""
++        p = _path("G0 X10 Y0 Z0", "G2 X10 Y0 Z-2 I5 J0")
++        self.assertAlmostEqual(p.Length - 10, math.hypot(2 * math.pi * 5, 2), places=6)
++
++    def test_drilling_cycle_moves(self):
++        """G98 G81 at (0, 0) from Z5, R2, to Z-10: rapid 3 down, feed 12, rapid 12 up to R and 3 on to
++        the start height; at 1 mm/s vertical feed and 10 mm/s rapid: 12 s + 18 / 10 s."""
++        p = _path("G0 X0 Y0 Z5", "G98", "G81 X0 Y0 Z-10 R2 F1")
++        self.assertAlmostEqual(p.Length - 5, 3 + 12 + 12 + 3, places=6)
++        self.assertAlmostEqual(p.getCycleTime(1, 1, 10) - 0.5, 12 + 18 / 10, places=6)
++
++    def test_z_noise_is_not_a_vertical_move(self):
++        """A 100 mm horizontal cut with 1e-9 of Z noise at 10 mm/s horizontal, 1 mm/s vertical: 10 s, not 100 s."""
++        p = _path("G1 X0 Y0 Z0", "G1 X100 Y0 Z0.000000001")
++        self.assertAlmostEqual(p.getCycleTime(10, 1, 10), 10, places=3)
++
++    def test_nearly_closed_arc_is_a_full_circle(self):
++        """Rounding noise in the end point must not turn a full circle into nothing."""
++        for y in (1e-9, -1e-9):
++            p = _path("G0 X10 Y0 Z0", f"G3 X10 Y{y:.12f} I-5 J0")
++            self.assertAlmostEqual(p.Length - 10, 2 * math.pi * 5, places=5)
+diff --git a/src/Mod/CAM/CMakeLists.txt b/src/Mod/CAM/CMakeLists.txt
+index 312fe8f78c..15c06c2656 100644
+--- a/src/Mod/CAM/CMakeLists.txt
++++ b/src/Mod/CAM/CMakeLists.txt
+@@ -680,6 +680,7 @@ SET(Tests_SRCS
+     CAMTests/TestPathToolLibrary.py
+     CAMTests/TestPathToolLibrarySerializer.py
+     CAMTests/TestPathToolController.py
++    CAMTests/TestPathLength.py
+     CAMTests/TestPathJobCycleTime.py
+     CAMTests/TestFanucPostArcs.py
+     CAMTests/TestPathAreaOffset.py

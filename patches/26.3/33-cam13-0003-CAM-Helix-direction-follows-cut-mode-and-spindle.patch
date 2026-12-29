@@ -1,0 +1,116 @@
+diff --git a/src/Mod/CAM/CAMTests/TestPathHelix.py b/src/Mod/CAM/CAMTests/TestPathHelix.py
+index 18e2ef58ce..7dd2b457ee 100644
+--- a/src/Mod/CAM/CAMTests/TestPathHelix.py
++++ b/src/Mod/CAM/CAMTests/TestPathHelix.py
+@@ -163,10 +163,35 @@ class TestPathHelix(PathTestUtils.PathTestBase):
+                     msg="Path with wrong direction generated",
+                 )
+ 
++        # the hole wall is outside the tool's circle: with M3 climb is G3 (CCW) whatever the start
++        # side ("CAM: principles, verification and AI", chapter 13)
+         check("Inside", "Conventional", "CW")
+-        check("Outside", "Climb", "CW")
++        check("Outside", "Climb", "CCW")
+         check("Inside", "Climb", "CCW")
+-        check("Outside", "Conventional", "CCW")
++        check("Outside", "Conventional", "CW")
++        # a reverse spindle (M4) swaps them
++        helix.ToolController.SpindleDir = "Reverse"
++        check("Outside", "Climb", "CW")
++        check("Inside", "Conventional", "CCW")
++        helix.ToolController.SpindleDir = "Forward"
++
++    def testDefaultCutModeNamesTheHoleWall(self):
++        """A new helix is conventional since FreeCAD 26.3: on the hole wall that is G2 with M3."""
++        helix = PathHelix.Create("Helix")
++        helix.Proxy.findAllHoles(helix)
++        self.assertSuccessfulRecompute(self.doc, helix)
++        self.assertEqual(helix.CutMode, "Conventional")
++        self.assertPathDirection(helix.Path, "CW", msg="default helix is not conventional milling")
++
++    def testBossWall(self):
++        """Outside a boss the wall is inside the tool's circle: with M3 climb is G2 (CW)."""
++        helix = PathHelix.Create("Helix")
++        helix.Side = "Outside"
++        for start in ("Inside", "Outside"):
++            for mode, direction in (("Climb", "CW"), ("Conventional", "CCW")):
++                with self.subTest(f"{start}, {mode}"):
++                    helix.StartAt, helix.CutMode = start, mode
++                    self.assertEqual(PathHelix._caclulatePathDirection(helix), direction)
+ 
+     def testRecomputeHelixFromV021(self):
+         """Verify that we can still open and recompute a Helix created with older FreeCAD"""
+@@ -220,10 +245,12 @@ class TestPathHelix(PathTestUtils.PathTestBase):
+                 )
+ 
+         # object names and expected values defined in the fixture
++        # old documents keep their path; the cut mode is now named after what happens on the
++        # hole wall (CW with M3 is conventional, CCW is climb), independent of the start side
+         check(self.doc.Helix, "CW", "Inside", "Conventional")
+-        check(self.doc.Helix001, "CW", "Outside", "Climb")
++        check(self.doc.Helix001, "CW", "Outside", "Conventional")
+         check(self.doc.Helix002, "CCW", "Inside", "Climb")
+-        check(self.doc.Helix003, "CCW", "Outside", "Conventional")
++        check(self.doc.Helix003, "CCW", "Outside", "Climb")
+ 
+     def assertPathDirection(self, path, expected_direction, msg=None):
+         """Asserts that the given path goes into the expected direction.
+diff --git a/src/Mod/CAM/Path/Op/Helix.py b/src/Mod/CAM/Path/Op/Helix.py
+index 5e41ebb4fc..b132d25d64 100644
+--- a/src/Mod/CAM/Path/Op/Helix.py
++++ b/src/Mod/CAM/Path/Op/Helix.py
+@@ -46,27 +46,30 @@ translate = FreeCAD.Qt.translate
+ 
+ 
+ def _caclulatePathDirection(obj):
+-    """Calculates the path direction"""
++    """Calculates the path direction from the cut mode, the spindle direction and the wall.
++
++    The finished wall decides, not the start side: a hole wall lies outside the tool's circle, a boss
++    wall inside it. StartAt only says which radius is cut first
++    ("CAM: principles, verification and AI", chapter 13)."""
+     compass = PathOp.Compass(obj.ToolController.SpindleDir)
+     compass.cut_mode = obj.CutMode
+-
+-    sides = ("Inside", "Outside")
+-    sideIndex = sides.index(obj.StartAt)
+-    if obj.Side == "Outside":
+-        sideIndex = not sideIndex
+-    compass.cut_side = sides[sideIndex]
++    compass.cut_side = obj.Side
+ 
+     return compass.path_dir
+ 
+ 
+-def _caclulateCutMode(direction, side):
+-    """Calculates the cut mode from path direction and cut side"""
+-    if (direction == "CW" and side == "Inside") or (direction == "CCW" and side == "Outside"):
+-        return "Conventional"
+-    elif (direction == "CW" and side == "Outside") or (direction == "CCW" and side == "Inside"):
+-        return "Climb"
+-    else:
+-        raise ValueError(f"No mapping for '{direction}'/'{side}'")
++def _caclulateCutMode(obj):
++    """Calculates the cut mode from the path direction (inverse of the above, for old documents)"""
++    if obj.Direction not in ("CW", "CCW"):
++        raise ValueError(f"No mapping for '{obj.Direction}'")
++    tc = getattr(obj, "ToolController", None)
++    compass = PathOp.Compass(getattr(tc, "SpindleDir", PathOp.Compass.FORWARD))
++    if compass.spindle_dir == PathOp.Compass.NONE:
++        compass.spindle_dir = PathOp.Compass.FORWARD
++    compass.cut_side = obj.Side
++    compass.cut_mode = PathOp.Compass.CLIMB
++    climb = compass.path_dir == obj.Direction
++    return PathOp.Compass.CLIMB if climb else PathOp.Compass.CONVENTIONAL
+ 
+ 
+ class ObjectHelix(PathCircularHoleBase.ObjectOp):
+@@ -579,7 +582,7 @@ class ObjectHelix(PathCircularHoleBase.ObjectOp):
+                 new_dir = "CW" if obj.Direction == "Climb" else "CCW"
+                 obj.Direction = ("CW", "CCW")
+                 obj.Direction = new_dir
+-            obj.CutMode = _caclulateCutMode(obj.Direction, obj.StartAt)
++            obj.CutMode = _caclulateCutMode(obj)
+         if not hasattr(obj, "StartConeFromBottom"):
+             obj.addProperty(
+                 "App::PropertyBool",

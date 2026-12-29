@@ -1,0 +1,75 @@
+diff --git a/src/Mod/CAM/CAMTests/TestPathJobCycleTime.py b/src/Mod/CAM/CAMTests/TestPathJobCycleTime.py
+new file mode 100644
+index 0000000000..3c402eaa65
+--- /dev/null
++++ b/src/Mod/CAM/CAMTests/TestPathJobCycleTime.py
+@@ -0,0 +1,57 @@
++# SPDX-License-Identifier: LGPL-2.1-or-later
++"""Job cycle time counts each dressup's own path and adds unrounded seconds
++("CAM: principles, verification and AI", chapter 13)."""
++import time
++import types
++import unittest
++
++import Path
++import Path.Main.Job as PathJob
++
++
++def _q(v):
++    return types.SimpleNamespace(Value=v)
++
++
++TC = types.SimpleNamespace(
++    ToolNumber=1, HorizFeed=_q(10.0), VertFeed=_q(10.0), HorizRapid=_q(0.0), VertRapid=_q(0.0)
++)
++
++
++class _DressupProxy:
++    """FreeCAD finds a dressup's tool controller through its base when the proxy is a dressup"""
++
++
++_DressupProxy.__module__ = "Path.Dressup.Test"
++
++
++def _op(cmds, base=None):
++    o = types.SimpleNamespace(Path=Path.Path([Path.Command(c) for c in cmds]), Active=True)
++    if base is None:
++        o.ToolController = TC
++        # what the operation itself shows (Op/Base.py getCycleTimeEstimate: whole seconds)
++        o.CycleTime = time.strftime("%H:%M:%S", time.gmtime(o.Path.getCycleTime(10.0, 10.0, 0.0)))
++    else:
++        o.Base = base
++        o.Proxy = _DressupProxy()
++    return o
++
++
++def _job_seconds(ops):
++    job = types.SimpleNamespace(obj=types.SimpleNamespace(Operations=types.SimpleNamespace(Group=ops), CycleTime=""))
++    PathJob.ObjectJob.getCycleTime(job)
++    h, m, s = (int(x) for x in job.obj.CycleTime.split(":"))
++    return 3600 * h + 60 * m + s
++
++
++class TestPathJobCycleTime(unittest.TestCase):
++    def test_dressup_counts_its_own_path(self):
++        """Base: 50 mm at 10 mm/s = 5 s; the dressup adds a 50 mm detour: 10 s, not the base's 5 s."""
++        base = _op(["G0 X0 Y0 Z0", "G1 X50 F10"])
++        dressup = _op(["G0 X0 Y0 Z0", "G1 X50 F10", "G1 X50 Y25", "G1 X50 Y0"], base=base)
++        self.assertEqual(_job_seconds([dressup]), 10)
++
++    def test_seconds_added_before_rounding(self):
++        """Four operations of 6 mm at 10 mm/s (0.6 s each) take 2.4 s, shown as 2 s, not 4 x 0 s."""
++        ops = [_op(["G0 X0 Y0 Z0", "G1 X6 F10"]) for _ in range(4)]
++        self.assertEqual(_job_seconds(ops), 2)
+diff --git a/src/Mod/CAM/CMakeLists.txt b/src/Mod/CAM/CMakeLists.txt
+index 73de246586..312fe8f78c 100644
+--- a/src/Mod/CAM/CMakeLists.txt
++++ b/src/Mod/CAM/CMakeLists.txt
+@@ -680,6 +680,7 @@ SET(Tests_SRCS
+     CAMTests/TestPathToolLibrary.py
+     CAMTests/TestPathToolLibrarySerializer.py
+     CAMTests/TestPathToolController.py
++    CAMTests/TestPathJobCycleTime.py
+     CAMTests/TestFanucPostArcs.py
+     CAMTests/TestPathAreaOffset.py
+     CAMTests/TestPathUtil.py

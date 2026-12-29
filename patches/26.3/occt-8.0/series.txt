@@ -1,0 +1,6 @@
+01-ch04-0001-GeomLProp-take-lazily-computed-curvatures-by-reference.patch	book ch04/0001: GeomLProp-take-lazily-computed-curvatures-by-reference
+02-ch06-0001-IntCurveSurface-intersect-a-line-with-a-quadric-in-a-local-frame.patch	book ch06/0001: IntCurveSurface-intersect-a-line-with-a-quadric-in-a-local-frame
+03-ch10-0001-CSLib-Normal-relative-null-derivative.patch	book ch10/0001: CSLib-Normal-relative-null-derivative
+04-ch13-0001-BRepCheck-implement-InvalidToleranceValue.patch	book ch13/0001: BRepCheck-implement-InvalidToleranceValue
+05-ch13-0002-BRepLib-FindValidRange-return-outside-point.patch	book ch13/0002: BRepLib-FindValidRange-return-outside-point
+06-ch16-0001-IntCurve-circle-circle-crossing-is-a-point.patch	book ch16/0001: IntCurve-circle-circle-crossing-is-a-point

@@ -1,0 +1,16 @@
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib_1.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib_1.cxx
+index 05cc3357..488598b8 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib_1.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib_1.cxx
+@@ -164,7 +164,10 @@ static bool findNearestValidPoint(const Adaptor3d_Curve& theCurve,
+     }
+     aDelta = std::abs(anUOut - anUIn);
+   }
+-  thePar = (anUIn + anUOut) * 0.5;
++  // Return the end of the bracket that is known to lie outside the sphere,
++  // so that the found range is really not covered by the vertex tolerance
++  // (the midpoint may lie inside the sphere by up to theEps / 2).
++  thePar = anUOut;
+   return true;
+ }
+ 

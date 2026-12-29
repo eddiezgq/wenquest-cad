@@ -1,0 +1,14 @@
+diff --git a/src/Mod/PartDesign/App/FeatureHelix.cpp b/src/Mod/PartDesign/App/FeatureHelix.cpp
+index 15305fad43..da2052f4dc 100644
+--- a/src/Mod/PartDesign/App/FeatureHelix.cpp
++++ b/src/Mod/PartDesign/App/FeatureHelix.cpp
+@@ -308,6 +308,9 @@ App::DocumentObjectExecReturn* Helix::execute()
+     if (mode != HelixMode::height_turns_growth && Turns.getValue() >= 1.0) {
+         double minPitch = 0.0;
+         try {
++            // safePitch() reads Axis, which is only refreshed from ReferenceAxis further down:
++            // on a new or edited feature it still held the default and the check never fired
++            updateAxis();
+             minPitch = safePitch();
+         }
+         catch (const Base::Exception&) {

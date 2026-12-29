@@ -1,0 +1,16 @@
+diff --git a/src/Mod/Part/App/TopoShape.cpp b/src/Mod/Part/App/TopoShape.cpp
+index 6e3be3707e..530fb583bd 100644
+--- a/src/Mod/Part/App/TopoShape.cpp
++++ b/src/Mod/Part/App/TopoShape.cpp
+@@ -1228,7 +1228,10 @@ void TopoShape::volumeProperties(const TopoDS_Shape& shape, GProp_GProps& props,
+                 elementary = false;
+         }
+     }
+-    if (elementary) {
++    // An invalid solid (e.g. a fillet the kernel "succeeded" with, volume of the wrong sign or
++    // orders of magnitude off) has no meaningful volume, and the adaptive rules below can refine
++    // forever on it: the GUI hung on such a shape. Keep the fixed rule there (bounded time).
++    if (elementary || !BRepCheck_Analyzer(shape).IsValid()) {
+         BRepGProp::VolumeProperties(shape, props);
+         return;
+     }

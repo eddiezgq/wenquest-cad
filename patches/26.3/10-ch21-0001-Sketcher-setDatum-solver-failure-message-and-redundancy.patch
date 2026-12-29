@@ -1,0 +1,47 @@
+diff --git a/src/Mod/Sketcher/App/SketchObjectConstraints.cpp b/src/Mod/Sketcher/App/SketchObjectConstraints.cpp
+index bde1f17ff1..4c1e0fb6b8 100644
+--- a/src/Mod/Sketcher/App/SketchObjectConstraints.cpp
++++ b/src/Mod/Sketcher/App/SketchObjectConstraints.cpp
+@@ -212,7 +212,12 @@ SketchSolveStatus SketchObject::setDatum(int ConstrId, double Datum)
+ 
+     this->Constraints.setValues(std::move(newVals));
+ 
+-    const auto status = solve();
++    auto status = solve();
++
++    // A redundant (but consistent) constraint elsewhere in the sketch does not make the new value
++    // wrong: keep the value. Redundancy is still reported through RedundantConstraints.
++    if (status == SketchSolveStatus::RedundantConstraints)
++        status = SketchSolveStatus::Success;
+ 
+     if (status != SketchSolveStatus::Success)
+         this->Constraints.getValues()[ConstrId]->setValue(oldDatum);// newVals is a shell now
+diff --git a/src/Mod/Sketcher/App/SketchObjectPyImp.cpp b/src/Mod/Sketcher/App/SketchObjectPyImp.cpp
+index cb355e04c0..f61004885e 100644
+--- a/src/Mod/Sketcher/App/SketchObjectPyImp.cpp
++++ b/src/Mod/Sketcher/App/SketchObjectPyImp.cpp
+@@ -917,9 +917,22 @@ PyObject* SketchObjectPy::setDatum(PyObject* args)
+     if (status != SketchSolveStatus::Success) {
+         std::stringstream str;
+         switch (status) {
+-            case SketchSolveStatus::SolverError:
+-                str << "Invalid constraint index: " << Index;
++            case SketchSolveStatus::SolverError: {
++                // setDatum() returns SolverError both for an index it rejects and for a solver
++                // that found no solution; tell the two apart for the message.
++                const auto& vals = this->getSketchObjectPtr()->Constraints.getValues();
++                const bool validIndex = Index >= 0 && Index < static_cast<int>(vals.size())
++                    && (vals[Index]->isDimensional() || vals[Index]->Type == Tangent
++                        || vals[Index]->Type == Perpendicular);
++                if (validIndex) {
++                    str << "No solution was found with datum " << Quantity.getUserString()
++                        << " for the constraint with index " << Index;
++                }
++                else {
++                    str << "Invalid constraint index: " << Index;
++                }
+                 break;
++            }
+             case SketchSolveStatus::ConflictingConstraints:
+                 str << "Cannot set the datum because the sketch contains conflicting constraints";
+                 break;

@@ -1,0 +1,128 @@
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_Inter.pxx b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_Inter.pxx
+index 1591225f..cb0b5aa7 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_Inter.pxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_Inter.pxx
+@@ -31,12 +31,14 @@
+ #include <gp_Lin.hxx>
+ #include <gp_Parab.hxx>
+ #include <IntAna_IntConicQuad.hxx>
++#include <IntAna_Quadric.hxx>
+ #include <IntCurveSurface_IntersectionPoint.hxx>
+ #include <Intf_Tool.hxx>
+ #include <math_FunctionSetRoot.hxx>
+ #include <NCollection_DynamicArray.hxx>
+ #include <Precision.hxx>
+ #include <gp_Pnt.hxx>
++#include <gp_Vec.hxx>
+ #include <NCollection_Array2.hxx>
+ #include <NCollection_Array1.hxx>
+ #include <NCollection_HArray1.hxx>
+@@ -519,6 +521,56 @@ void InternalPerformPolygonBounds(const CurveType&        theCurve,
+   }
+ }
+ 
++//! Line - elementary quadric (cylinder, sphere, cone) intersection solved in a frame
++//! translated to the quadric's location. IntAna_Quadric holds the implicit equation in
++//! global coordinates, whose constant term carries |location|^2: far from the origin it
++//! swamps the radius (relative error ~ eps * |location|^2 / radius^2) and the roots are
++//! lost. The parameter on the line does not change under the translation; the points
++//! are moved back before the surface parameters are computed.
++template <typename CurveType,
++          typename CurveTool,
++          typename SurfaceType,
++          typename SurfaceTool,
++          typename AppendIntAnaFunc,
++          typename AppendFunc>
++void PerformLinQuadricLocal(const gp_Lin&          theLine,
++                            const IntAna_Quadric&  theLocalQuadric,
++                            const gp_Vec&          theShift,
++                            const CurveType&       theCurve,
++                            const SurfaceType&     theSurface,
++                            AppendIntAnaFunc       theAppendIntAna,
++                            AppendFunc             theAppend)
++{
++  IntAna_IntConicQuad anInter(theLine.Translated(-theShift), theLocalQuadric);
++  if (!anInter.IsDone() || anInter.IsInQuadric() || anInter.IsParallel())
++  {
++    // no points to move: keep the flags handling of the caller
++    theAppendIntAna(theCurve, theSurface, anInter);
++    return;
++  }
++  for (int i = 1; i <= anInter.NbPoints(); i++)
++  {
++    const gp_Pnt aP = anInter.Point(i).Translated(theShift);
++    const double aW = anInter.ParamOnConic(i);
++    double       aU = 0.0, aV = 0.0;
++    IntCurveSurface_InterUtils::ComputeParamsOnQuadric<SurfaceType, SurfaceTool>(theSurface,
++                                                                                aP,
++                                                                                aU,
++                                                                                aV);
++    IntCurveSurface_IntersectionPoint aPoint;
++    if (IntCurveSurface_InterUtils::
++          ComputeAppendPoint<CurveType, CurveTool, SurfaceType, SurfaceTool>(theCurve,
++                                                                             aW,
++                                                                             theSurface,
++                                                                             aU,
++                                                                             aV,
++                                                                             aPoint))
++    {
++      theAppend(aPoint);
++    }
++  }
++}
++
+ //! Perform conic (line) surface intersection.
+ template <typename CurveType,
+           typename CurveTool,
+@@ -553,13 +605,29 @@ void PerformConicSurfLine(const gp_Lin&           theLine,
+       break;
+     }
+     case GeomAbs_Cylinder: {
+-      IntAna_IntConicQuad LinCylinder(theLine, SurfaceTool::Cylinder(theSurface));
+-      theAppendIntAna(theCurve, theSurface, LinCylinder);
++      const gp_Cylinder aCyl = SurfaceTool::Cylinder(theSurface);
++      const gp_Vec      aShift(aCyl.Location().XYZ());
++      PerformLinQuadricLocal<CurveType, CurveTool, SurfaceType, SurfaceTool>(
++        theLine,
++        IntAna_Quadric(aCyl.Translated(-aShift)),
++        aShift,
++        theCurve,
++        theSurface,
++        theAppendIntAna,
++        theAppend);
+       break;
+     }
+     case GeomAbs_Sphere: {
+-      IntAna_IntConicQuad LinSphere(theLine, SurfaceTool::Sphere(theSurface));
+-      theAppendIntAna(theCurve, theSurface, LinSphere);
++      const gp_Sphere aSph = SurfaceTool::Sphere(theSurface);
++      const gp_Vec    aShift(aSph.Location().XYZ());
++      PerformLinQuadricLocal<CurveType, CurveTool, SurfaceType, SurfaceTool>(
++        theLine,
++        IntAna_Quadric(aSph.Translated(-aShift)),
++        aShift,
++        theCurve,
++        theSurface,
++        theAppendIntAna,
++        theAppend);
+       break;
+     }
+     case GeomAbs_Torus: {
+@@ -586,8 +654,15 @@ void PerformConicSurfLine(const gp_Lin&           theLine,
+       gp_Cone          cn         = SurfaceTool::Cone(theSurface);
+       if (std::abs(cn.SemiAngle()) < M_PI / 2.0 - correction)
+       {
+-        IntAna_IntConicQuad LinCone(theLine, cn);
+-        theAppendIntAna(theCurve, theSurface, LinCone);
++        const gp_Vec aShift(cn.Location().XYZ());
++        PerformLinQuadricLocal<CurveType, CurveTool, SurfaceType, SurfaceTool>(
++          theLine,
++          IntAna_Quadric(cn.Translated(-aShift)),
++          aShift,
++          theCurve,
++          theSurface,
++          theAppendIntAna,
++          theAppend);
+       }
+       else
+       {

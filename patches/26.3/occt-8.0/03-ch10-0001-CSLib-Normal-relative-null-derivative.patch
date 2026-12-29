@@ -1,0 +1,32 @@
+diff --git a/src/FoundationClasses/TKMath/CSLib/CSLib.cxx b/src/FoundationClasses/TKMath/CSLib/CSLib.cxx
+index 95b4d22e..3581c163 100644
+--- a/src/FoundationClasses/TKMath/CSLib/CSLib.cxx
++++ b/src/FoundationClasses/TKMath/CSLib/CSLib.cxx
+@@ -52,15 +52,24 @@ void CSLib::Normal(const gp_Vec&           theD1U,
+   const double aD1VMag  = theD1V.SquareMagnitude();
+   const gp_Vec aD1UxD1V = theD1U.Crossed(theD1V);
+ 
+-  if (aD1UMag <= gp::Resolution() && aD1VMag <= gp::Resolution())
++  // A first derivative that is negligible relative to the other one carries no
++  // direction: at a degenerated point (e.g. the pole of a sphere converted to a
++  // B-spline) it is pure rounding noise, and its cross product with the other
++  // derivative points anywhere.  Treat it as null so that the caller falls back
++  // to higher derivatives instead of returning a wrong normal.
++  constexpr double THE_REL_NULL2 = 1.0e-20; // (1e-10)^2
++  const bool       isUNull = aD1UMag <= gp::Resolution() || aD1UMag <= THE_REL_NULL2 * aD1VMag;
++  const bool       isVNull = aD1VMag <= gp::Resolution() || aD1VMag <= THE_REL_NULL2 * aD1UMag;
++
++  if (isUNull && isVNull)
+   {
+     theStatus = CSLib_D1IsNull;
+   }
+-  else if (aD1UMag <= gp::Resolution())
++  else if (isUNull)
+   {
+     theStatus = CSLib_D1uIsNull;
+   }
+-  else if (aD1VMag <= gp::Resolution())
++  else if (isVNull)
+   {
+     theStatus = CSLib_D1vIsNull;
+   }
