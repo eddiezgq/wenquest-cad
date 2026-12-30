@@ -30,8 +30,7 @@ def _drop_view_boxes(QtWidgets):
     except ImportError:
         return
     for w in mw.findChildren(QtWidgets.QAbstractSpinBox):
-        par = w.parentWidget()
-        if par is not None and par.metaObject().className().startswith("Gui::View3DInventor"):
+        if w.findChild(QtWidgets.QLabel, "onViewParameterLockIcon") is not None:           # EditableDatumLabel 建的框
             QtCore.QCoreApplication.sendPostedEvents(w, QtCore.QEvent.DeferredDelete)      # 没标要删的不受影响
             if not sb.isValid(w):
                 sb.invalidate(w)
