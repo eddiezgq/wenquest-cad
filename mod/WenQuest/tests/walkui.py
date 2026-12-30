@@ -340,6 +340,17 @@ class Sketch:
             return p.x, p.y
         return what
 
+    def _seen(self, q):
+        """点完以后软件认为鼠标下、选中的是什么；真鼠标在视图的哪里（Windows 会自己发真鼠标的移动消息）。"""
+        import FreeCADGui as Gui
+        from PySide import QtGui
+
+        c = self.p.vp.mapFromGlobal(QtGui.QCursor.pos())
+        t = self.p.scr(*self.at(q), 0.0, self.pl)
+        return (q, "鼠标下", list(getattr(Gui.Selection.getPreselection(), "SubElementNames", [])),
+                "选中", [list(x.SubElementNames) for x in Gui.Selection.getSelectionEx("", 0)], "点在", (t.x(), t.y()), "真鼠标", (c.x(), c.y()),
+                "约束", len(self.sk.Constraints))
+
     def dim(self, value, *what, put):
         """智能尺寸：点要标的线 / 点，再点放尺寸的地方，填数。put 是草图坐标。"""
         n0 = len(self.sk.Constraints)
@@ -354,14 +365,17 @@ class Sketch:
             ok(w)
 
         button("sketch", "Sketcher_Dimension")
+        seen = []
         for q in what:
             self.tap(*self.at(q))
+            seen.append(self._seen(q))
         b = soon(go, 500)
         self.tap(*put)
         pump(1.0)
         new = self.sk.Constraints[n0:]
         if b["err"] is not None or not b["done"] or len(new) != 1:         # 没标上：留一张图、把屏幕上的对话框记下来（服务器上才看得出原因）
             shot("dim_failed_%s" % str(value).replace(".", "_"))
+            print("DIM SEEN", seen, self._seen(put))
             print("DIM FAILED", value, what, put, b, [(w.objectName(), w.windowTitle(), [e.text() for e in w.findChildren(W().QLineEdit)],
                                                        [(x.text(), x.isEnabled(), x.isVisible()) for x in w.findChildren(W().QPushButton)])
                                                       for w in W().QApplication.topLevelWidgets() if w.isVisible() and isinstance(w, W().QDialog)],
