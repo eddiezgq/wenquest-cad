@@ -155,7 +155,7 @@ def ui_shaft(doc):
         s.dim("2", ("e", n + 1, 0.5), put=(x1 + 6, 6))           # 点中点：小屏上这条边只有 29 像素，偏一点就点到端点
         if x0 > 10:
             s.view(140, 0, 190)
-        s.dim(5 - FLAT, "O", ("v", n, 1), put=(-8 if x0 > 10 else x0 - 6, 2))
+        s.dim(5 - FLAT, "O", ("v", n, 1), put=(-8 if x0 > 10 else x0 - 6, 3.2 if x0 > 10 else 2))      # 离水平轴太近会点到轴（26.3 的点选范围大一点）
         s.dim(x0, "O", ("v", n, 1), put=(x0 / 2 + 0.3, -12))
     U.shot("flat_sketch")
     s.done()
