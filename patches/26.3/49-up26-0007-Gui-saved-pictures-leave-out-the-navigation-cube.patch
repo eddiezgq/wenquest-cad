@@ -1,0 +1,16 @@
+diff --git a/src/Gui/View3DPy.cpp b/src/Gui/View3DPy.cpp
+index 16b5b75550..c32a727824 100644
+--- a/src/Gui/View3DPy.cpp
++++ b/src/Gui/View3DPy.cpp
+@@ -1033,7 +1033,10 @@ Py::Object View3DInventorPy::saveImage(const Py::Tuple& args)
+     }
+ 
+     QImage img;
+-    getView3DInventorPtr()->getViewer()->savePicture(w, h, s, bg, img);
++    // a saved picture shows the model only, not the navigation cube
++    getView3DInventorPtr()
++        ->getViewer()
++        ->savePicture(w, h, s, bg, img, View3DInventorViewer::RenderIntent::RasterCapture);
+ 
+     SoFCOffscreenRenderer& renderer = SoFCOffscreenRenderer::instance();
+     SoCamera* cam = getView3DInventorPtr()->getViewer()->getSoRenderManager()->getCamera();

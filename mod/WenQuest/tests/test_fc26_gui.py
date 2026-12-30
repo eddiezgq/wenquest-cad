@@ -234,3 +234,22 @@ def test_mate_direction_is_not_decided_by_rounding():
            for e in (-1e-12, -1e-15, 0.0, 1e-15, 1e-12)}
     assert got == {False}, got
     assert UA.arePlacementSameDir(x, x)
+
+
+def test_saved_picture_has_no_navigation_cube(tmp_path):
+    """49 号：存图片时导航方块也画进去、盖在模型上（官方 26.3）。空文档存一张白底图，应该全白。"""
+    import FreeCADGui as Gui
+    from PySide import QtGui
+
+    new_doc("Blank")
+    v = Gui.ActiveDocument.ActiveView
+    axes = v.hasAxisCross()
+    v.setAxisCross(False)
+    pump(0.3)
+    p = str(tmp_path / "blank.png")
+    v.saveImage(p, 200, 150, "White")
+    v.setAxisCross(axes)
+    im = QtGui.QImage(p)
+    assert im.width() == 200
+    dark = sum(1 for x in range(200) for y in range(150) if im.pixelColor(x, y).lightness() < 250)
+    assert dark == 0, dark

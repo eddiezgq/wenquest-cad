@@ -1759,9 +1759,11 @@ def test_s6_housing_milling():
     sim = p["sim"]
     print("CAM mill sim", sim, [(c["level"], c["text"][:120]) for c in p["checks"] if c["level"] in ("error", "warn")])
     assert sim["over_cells"] == 0                            # 没有过切
-    # 残留最多 0.751 mm：三个 M3 盲孔底。钻头钻出 118° 锥底，模型孔底是平的——Ø2.5 的钻尖高 1.25 / tan59° = 0.751，正好对上；
-    # 不是少铣（254 格 × 0.204² ≈ 10.6 mm²，三个 Ø2.5 孔底共 14.7 mm²，格子落在孔边上的不算）
-    assert abs(sim["dev_max_mm"] - 1.25 / math.tan(math.radians(59))) < 0.01 and sim["under_cells"] < 360, sim
+    # 三个 M3 盲孔底：FreeCAD 1.1 起孔特征缺省带 118° 钻尖锥底，和钻头钻出来的一样，没有残留（原来 1.0 的模型是平底，
+    # 那时残留是 Ø2.5 钻尖的高 1.25 / tan59° = 0.751 mm）。先核对模型真有这三个锥底，再要求残留为 0
+    tips = [f for f in shape.Faces if f.Surface.TypeId == "Part::GeomCone" and abs(abs(math.degrees(f.Surface.SemiAngle)) - 59) < 1e-6]
+    assert len(tips) == 3 and all(abs(f.BoundBox.ZLength - 1.25 / math.tan(math.radians(59))) < 1e-3 for f in tips)
+    assert abs(sim["dev_max_mm"]) < 0.01 and abs(sim["dev_min_mm"]) < 0.01 and sim["under_cells"] == 0, sim
     rel = p["release"]
     assert rel and rel.get("text") and not p.get("not_for_machine")
     fn = os.path.join(OUT, "F-01_O%04d_mill.nc" % p["number"])
@@ -2172,7 +2174,7 @@ Load: crank force 424.17 N at TDC, 5000 r/min (33.11) on the crank seat; support
 | 程序 Program | 机床 Machine | 时间 Time | 结果 Result |
 | --- | --- | --- | --- |
 | O1001 / O1002 上轴车削 | 示例数控车床（虚构），一夹一顶 | 90 s | 无过切，车出形状对模型 ≤ 0.0011 mm（含圆角、倒角；两处铣平面没加工） |
-| O6001 轴承座铣削 | 示例立式加工中心（虚构），平口钳 | 260 s | 无过切；残留只在 M3 盲孔钻尖锥底 0.751 mm（= 1.25 / tan59°） |
+| O6001 轴承座铣削 | 示例立式加工中心（虚构），平口钳 | 260 s | 无过切、无残留（和模型最大差 0.0004 mm） |
 
 ## 3 装配 / Assembly
 上轴部件 7 种零件：转动 0–176° 曲柄销始终在 R15.5 圆上；干涉只有已知三处（螺纹名义重叠；虚拟样机针杆与连杆同平面——教材模型问题，已报 WenQuest）。
