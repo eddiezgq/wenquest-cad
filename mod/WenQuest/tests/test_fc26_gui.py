@@ -298,3 +298,40 @@ def test_constraint_icon_does_not_block_a_line_while_a_tool_is_active():
         Gui.runCommand("Sketcher_StopOperation")           # 工具开着就退出草图，1.1.4 会崩
         pump(0.3)
         Gui.ActiveDocument.resetEdit()
+
+
+def test_change_workbench_after_an_assembly_was_edited_twice_and_closed():
+    """51 号：双击装配体进去编辑、退出、再进去，关掉文件，然后切换工作台。官方 26.3 每进一次就多接一条“工作台切换”的信号，
+    退出时不断开，文件关了以后还去找已经删掉的装配体：Windows 上报 Access violation（服务器实测 2.9、30 轮就是它），
+    Linux 上碰运气。这里数信号的接收者：进出、关掉以后要和原来一样多。"""
+    import FreeCAD as App
+    import FreeCADGui as Gui
+    from PySide import QtCore
+
+    if int(App.Version()[0]) < 26:
+        pytest.skip("1.1.4 没有这条信号连接")
+    mw = Gui.getMainWindow()
+
+    def n():
+        return mw.receivers(QtCore.SIGNAL("workbenchActivated(QString)"))
+
+    Gui.activateWorkbench("AssemblyWorkbench")
+    pump(0.3)
+    n0 = n()
+    doc = new_doc("Twice")
+    a = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    doc.recompute()
+    for _ in range(2):
+        Gui.ActiveDocument.setEdit(a.Name)
+        pump(0.3)
+        assert n() == n0 + 1, (n0, n())
+        Gui.ActiveDocument.resetEdit()
+        pump(0.3)
+        assert n() == n0, (n0, n())
+    Gui.ActiveDocument.setEdit(a.Name)                       # 编辑着就关文件
+    pump(0.3)
+    App.closeDocument(doc.Name)
+    pump(0.3)
+    assert n() == n0, (n0, n())
+    Gui.activateWorkbench("PartDesignWorkbench")
+    pump(0.3)

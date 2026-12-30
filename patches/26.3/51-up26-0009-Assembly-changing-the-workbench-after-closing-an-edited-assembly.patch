@@ -1,0 +1,28 @@
+diff --git a/src/Mod/Assembly/Gui/ViewProviderAssembly.cpp b/src/Mod/Assembly/Gui/ViewProviderAssembly.cpp
+index 1250aa7ae9..879565c58c 100644
+--- a/src/Mod/Assembly/Gui/ViewProviderAssembly.cpp
++++ b/src/Mod/Assembly/Gui/ViewProviderAssembly.cpp
+@@ -326,6 +326,7 @@ bool ViewProviderAssembly::setEdit(int mode)
+             )
+         );
+ 
++        QObject::disconnect(workbenchConnection);
+         workbenchConnection = QObject::connect(
+             Gui::getMainWindow(),
+             &Gui::MainWindow::workbenchActivated,
+@@ -349,9 +350,15 @@ void ViewProviderAssembly::unsetEdit(int mode)
+         unsetDragger();
+         detachSelection();
+ 
++        // The main window outlives this object: a connection left behind is called with a dangling
++        // pointer at the next workbench change.
++        QObject::disconnect(workbenchConnection);
++
+         // Check if the view is still active before trying to deactivate the assembly.
+         auto activeView = getDocument()->getActiveView();
+         if (!activeView) {
++            connectSolverUpdate.disconnect();
++            connectActivatedVP.disconnect();
+             return;
+         }
+ 
