@@ -47,3 +47,4 @@
 47-up26-0005-TechDraw-export-a-page-whose-template-is-not-drawn-yet.patch	细则-升级FreeCAD26.3 第 5 步: 脚本建的图纸没打开过就导出 PDF 会崩（Windows 上被接成报错，之后随机出错；26.3 新出的）；导出的 PDF 带上图框
 48-up26-0006-Assembly-mate-direction-does-not-depend-on-rounding.patch	细则-升级FreeCAD26.3 第 5 步: 两个零件的轴互相垂直时加配合，朝哪一边由 1e-16 的舍入误差定，同样的操作这次朝左下次朝右；改成固定朝一边
 49-up26-0007-Gui-saved-pictures-leave-out-the-navigation-cube.patch	细则-升级FreeCAD26.3 第 5 步: “保存图片”（saveImage）出的图右上角带着导航方块，盖住模型（26.3 新出的）；动画、报告、给 AI 看的截图都用它
+50-up26-0008-Sketcher-constraint-icons-do-not-block-lines-while-a-tool-is-active.patch	细则-升级FreeCAD26.3 第 5 步: 标尺寸、画线时约束图标本来点不到，26.3 按位置找图标时没管这个开关，图标旁边的短线就点不中了（26.3 新出的）

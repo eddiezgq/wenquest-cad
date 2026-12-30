@@ -1,0 +1,17 @@
+diff --git a/src/Mod/Sketcher/Gui/EditModeConstraintCoinManager.cpp b/src/Mod/Sketcher/Gui/EditModeConstraintCoinManager.cpp
+index 827246c0c9..af544fe229 100644
+--- a/src/Mod/Sketcher/Gui/EditModeConstraintCoinManager.cpp
++++ b/src/Mod/Sketcher/Gui/EditModeConstraintCoinManager.cpp
+@@ -2272,6 +2272,12 @@ EditModeConstraintCoinManager::ConstraintPreselectionResult EditModeConstraintCo
+ {
+     ConstraintPreselectionResult result;
+ 
++    // While a tool is active the constraints cannot be picked (setConstraintSelectability); the icons
++    // are found by position here, so honour it, or an icon next to a line keeps the line from being picked.
++    if (editModeScenegraphNodes.constrGrpSelect->style.getValue() == SoPickStyle::UNPICKABLE) {
++        return result;
++    }
++
+     for (int i = 0; i < editModeScenegraphNodes.constrGroup->getNumChildren(); ++i) {
+         auto* sep = dynamic_cast<SoSeparator*>(editModeScenegraphNodes.constrGroup->getChild(i));
+         if (!sep) {

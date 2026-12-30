@@ -254,3 +254,47 @@ def test_saved_picture_has_no_navigation_cube(tmp_path):
     assert im.width() == 200
     dark = sum(1 for x in range(200) for y in range(150) if im.pixelColor(x, y).lightness() < 250)
     assert dark == 0, dark
+
+
+def test_constraint_icon_does_not_block_a_line_while_a_tool_is_active():
+    """50 号：标尺寸时约束图标点不了，也不该挡住旁边的线。官方 26.3 按位置找图标、不管这个开关：图标旁边的短线点不中
+    （Windows 上连杆底边 8 mm，服务器走查标不上尺寸）。把图标的范围调大一点，让图标一定压着线。"""
+    import FreeCAD as App
+    import FreeCADGui as Gui
+    import Part
+    import Sketcher
+    import walkui as U
+    from test_round15_gui import Pointer
+
+    U.LOG.part("标尺寸")
+    par = App.ParamGet("User parameter:BaseApp/Preferences/View")
+    old = par.GetInt("ConstraintIconHitPadding", 3)
+    par.SetInt("ConstraintIconHitPadding", 14)
+    doc = new_doc("Icon")
+    try:
+        sk = doc.addObject("Sketcher::SketchObject", "Sketch")
+        sk.addGeometry(Part.LineSegment(App.Vector(-4, 5, 0), App.Vector(4, 5, 0)), False)
+        sk.addConstraint(Sketcher.Constraint("Horizontal", 0))
+        doc.recompute()
+        Gui.ActiveDocument.setEdit(sk.Name)
+        pump(0.8)
+        p = Pointer()
+        p.v.fitAll()
+        p.v.getCameraNode().height = 150                   # 8 mm 的线在屏幕上只有几十个像素
+        pump(0.5)
+
+        def under(x):
+            p.move(x, 5)
+            return [n for n in getattr(Gui.Selection.getPreselection(), "SubElementNames", []) if n]
+
+        idle = under(0.0)                                  # 没有工具时，图标照旧能点
+        U.button("sketch", "Sketcher_Dimension")
+        got = [under(x) for x in (-1.0, 0.0, 1.0)]
+        if int(App.Version()[0]) >= 26:
+            assert any("Constraint" in n for n in idle), idle
+        assert all(any("Edge1" in n for n in g) for g in got), got
+    finally:
+        par.SetInt("ConstraintIconHitPadding", old)
+        Gui.runCommand("Sketcher_StopOperation")           # 工具开着就退出草图，1.1.4 会崩
+        pump(0.3)
+        Gui.ActiveDocument.resetEdit()
