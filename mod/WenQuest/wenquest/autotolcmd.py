@@ -324,8 +324,8 @@ class Sheet:
             cs = [m.to_view(h["p"]) for h in g["holes"]]
             for i, e in enumerate(m.edges):
                 if e.Closed and abs(getattr(e.Curve, "Radius", 0) - g["d"] / 2) < NEAR and any(
-                        abs(e.Curve.Center.x - c.x) < NEAR and abs(e.Curve.Center.y - c.y) < NEAR for c in cs):
-                    out.append((v, "Edge%d" % i, V(e.Curve.Center.x, e.Curve.Center.y, 0)))
+                        abs(e.Curve.Location.x - c.x) < NEAR and abs(e.Curve.Location.y - c.y) < NEAR for c in cs):
+                    out.append((v, "Edge%d" % i, V(e.Curve.Location.x, e.Curve.Location.y, 0)))
         return out
 
     # ---- 已经标了的

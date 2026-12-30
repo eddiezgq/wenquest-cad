@@ -10,6 +10,7 @@ from fcutil import close_all, new_doc, pump
 
 from test_round15b_gui import _click
 from test_round20_gui import _body, _edit, _leave, _sketch
+from wenquest.fcapi import global_placement
 
 pytestmark = pytest.mark.gui
 
@@ -69,7 +70,7 @@ def test_sketch_picture_on_plane_scaled_by_line_and_follows_sketch(tmp_path):
         assert len(imgs) == 1
         img = imgs[0]
         assert abs(img.XSize.Value - 100) < 1e-9 and abs(img.YSize.Value - 50) < 1e-9
-        gp = sk.getGlobalPlacement()
+        gp = global_placement(sk)
         n, o = gp.Rotation.multVec(V(0, 0, 1)), gp.Base
         for p in (V(0, 0, 0), V(50, 25, 0), V(-50, -25, 0)):
             assert abs((img.Placement.multVec(p) - o).dot(n)) < 1e-6     # 在草图平面上
@@ -88,7 +89,7 @@ def test_sketch_picture_on_plane_scaled_by_line_and_follows_sketch(tmp_path):
     _leave()
     body.Placement = FreeCAD.Placement(V(30, -10, 5), FreeCAD.Rotation(V(0, 0, 1), 30))
     doc.recompute()
-    gp = sk.getGlobalPlacement()
+    gp = global_placement(sk)
     assert (img.Placement.Base - gp.multVec(img.WQ_Local.Base)).Length < 1e-6
     assert os.path.exists(img.ImageFile)
 

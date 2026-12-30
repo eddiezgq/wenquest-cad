@@ -58,7 +58,7 @@ def test_connection_point_face_and_circular_edge(tmp_path):
     cyl.Shape = Part.makeCylinder(3, 12, FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(1, 0, 0))
     doc.recompute()
     rim = [f"Edge{i + 1}" for i, e in enumerate(cyl.Shape.Edges)
-           if hasattr(e.Curve, "Center") and close(e.Curve.Center.x, 12)][0]
+           if hasattr(e.Curve, "Radius") and close(e.Curve.Location.x, 12)][0]
     electrical.add_connection_point(cyl, rim, "1", "J2")
     pts = electrical.all_points(doc)
     (p, d) = pts[("J1", "1")]

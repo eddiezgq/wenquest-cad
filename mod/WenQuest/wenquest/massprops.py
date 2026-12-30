@@ -13,6 +13,7 @@ import math
 import FreeCAD
 
 from .i18n import tr
+from .fcapi import global_placement
 
 _LAST_DIALOG = None  # 测试用
 
@@ -176,7 +177,7 @@ def bodies_of_document(doc, selection=None):
         mat, rho = _rho_g_per_mm3(o)
         shape = o.Shape.copy()
         try:
-            shape.Placement = o.getGlobalPlacement()
+            shape.Placement = global_placement(o)
         except Exception:
             pass
         out.append(Body(o.Label, shape, rho, mat))

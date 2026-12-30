@@ -214,7 +214,7 @@ def sketch_points(sk):
         if n == "Point":
             p = FreeCAD.Vector(g.X, g.Y, g.Z)
         elif n in ("Circle", "ArcOfCircle", "Ellipse", "ArcOfEllipse"):
-            p = FreeCAD.Vector(g.Center)
+            p = FreeCAD.Vector(g.Location)
         else:
             continue
         p = sk.Placement.multVec(p)

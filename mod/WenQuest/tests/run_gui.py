@@ -85,6 +85,25 @@ def add_mod(d):
         cache.append(m)
 
 
+class OldApi:
+    """我们自己的代码用了 FreeCAD 标明“以后要取消”的旧接口，就算没过（细则-升级FreeCAD26.3，切主线第 5 条）。
+    升级时新版一打开就会坏在这些地方，提前一版改掉。只看 mod/ 下的文件，FreeCAD 和插件自己的不管。"""
+
+    def __init__(self):
+        self.found = {}
+
+    def pytest_warning_recorded(self, warning_message, when, nodeid, location):
+        f = os.path.abspath(str(warning_message.filename))
+        if "will be removed in FreeCAD" in str(warning_message.message) and f.startswith(os.path.dirname(MOD) + os.sep):
+            self.found["{}:{}".format(os.path.relpath(f, os.path.dirname(MOD)), warning_message.lineno)] = str(warning_message.message)
+
+    def pytest_sessionfinish(self, session, exitstatus):
+        for k in sorted(self.found):
+            print("\nFAILED 旧接口 {}  {}".format(k, self.found[k]), flush=True)
+        if self.found and exitstatus in (0, 5):
+            session.exitstatus = 1
+
+
 def main(argv):
     if "--each" in argv:
         return each([a for a in argv if a != "--each"])
@@ -139,7 +158,7 @@ def main(argv):
         paths = [only]
         sys.path.insert(0, HERE)  # fcutil、conftest 在本目录
     def go():
-        rc = pytest.main(["-p", "no:cacheprovider", "-q", "-m", "gui"] + paths + argv)
+        rc = pytest.main(["-p", "no:cacheprovider", "-q", "-m", "gui"] + paths + argv, plugins=[OldApi()])
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(int(rc))

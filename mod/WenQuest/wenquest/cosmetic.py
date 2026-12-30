@@ -18,6 +18,7 @@ import FreeCAD
 
 from . import thread as _thread
 from .i18n import tr
+from .fcapi import global_placement, is_geo
 
 THIN, THICK = 0.25, 0.5
 TAGS = "WQCosmeticThreadTags"
@@ -28,14 +29,14 @@ def _frame(obj):
     src, subs = obj.Support
     shape = src.Shape
     c, ax, r, internal = _thread.edge_frame(shape, subs[0])
-    pl = src.getGlobalPlacement() if hasattr(src, "getGlobalPlacement") else FreeCAD.Placement()
+    pl = global_placement(src) if is_geo(src) else FreeCAD.Placement()
     # 零件设计特征的形体在实体局部坐标里（不含实体的位置）
     body = None
     for o in src.InList:
         if o.TypeId == "PartDesign::Body":
             body = o
     if body is not None:
-        pl = body.getGlobalPlacement()
+        pl = global_placement(body)
     d, P = _thread.parse(obj.Size)
     b = _thread.basic(d, P)
     return pl.multVec(c), pl.Rotation.multVec(ax), internal, d, b["d1"]
@@ -142,8 +143,8 @@ def hole_threads(view):
             if any(abs(float(g.Diameter) - float(f.Diameter)) < 1e-6 for g in holes[:holes.index(f)]):
                 continue                                # 前面那个同规格的孔已经把它们都算进去了
             d = float(size[1:].split("-")[0].split("x")[0])
-            n = f.Profile[0].getGlobalPlacement().Rotation.multVec(V(0, 0, 1))
-            plane = f.Profile[0].getGlobalPlacement().Base.dot(n)
+            n = global_placement(f.Profile[0]).Rotation.multVec(V(0, 0, 1))
+            plane = global_placement(f.Profile[0]).Base.dot(n)
             shape = drawviews._source_shape([s])
             whole = str(getattr(f, "ThreadDepthType", "Hole Depth")) == "Hole Depth"
             for g in shape.Faces:

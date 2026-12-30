@@ -1,9 +1,11 @@
-# 问渠界面统一层（mod/WenQuest，对标 SolidWorks 第一轮）的测试：Linux + FreeCAD 1.1.4 官方 Linux 包（和安装包同一套依赖） + xvfb。
+# 问渠界面统一层（mod/WenQuest，对标 SolidWorks 第一轮）的测试：Linux + 带补丁的 FreeCAD 26.3（linux-26.yml 编的） + xvfb；1.1.4 每周一跑一遍（主线 12-30 切到 26.3）。
 # 只在 mod/WenQuest 改动时跑；不打安装包（安装包里的实测见 bench-sw.yml）。
 name: WenQuest UI tests
 on:
   push:
     paths: ["mod/WenQuest/**", ".github/workflows/wenquest-ui.yml", ".github/actions/freecad-product/**"]
+  schedule:
+    - cron: "41 6 * * 1"        # 1.1.4：用户手上现在的版本，只修错
   workflow_dispatch:
     inputs:
       hunt:
@@ -16,14 +18,14 @@ on:
         description: gdb = 反复跑 12 遍，崩了打调用栈；valgrind = 逐条查内存读写，慢几十倍，150 分钟只够跑几条
         default: gdb
       pyside:
-        description: 和 hunt 一起用：JSON 数组，每项一台机器。product = 和安装包同一套依赖（PySide 6.8.3）；写版本号（如 6.12.0）= conda 里的 FreeCAD 配那个版本
+        description: 和 hunt 一起用：JSON 数组，每项一台机器。product = 主线 26.3 带补丁的包（PySide 6.11.3）；写版本号（如 6.12.0）= conda 里的 FreeCAD 配那个版本
         default: '["product"]'
       freecad:
-        description: 界面测试用哪个 FreeCAD：1.1.4（现在的产品）或 26.3（升级用，官方原版）
-        default: "1.1.4"
+        description: 界面测试用哪个 FreeCAD：26.3（主线）或 1.1.4
+        default: "26.3"
       build_run:
-        description: 26.3 用我们自己编的（linux-26.yml 的运行编号，带补丁）；空 = 官方原版
-        default: ""
+        description: 26.3 用 linux-26.yml 哪一次运行编的（带补丁）；auto = 最近一次全过的
+        default: auto
       rounds:
         description: 每种配置跑几遍，JSON 数组，每遍一台机器（查偶发崩溃：[1,2,3,4,5]）
         default: "[1]"
@@ -93,7 +95,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/freecad-product
-        with: { version: "${{ inputs.freecad || '1.1.4' }}", build_run: "${{ inputs.build_run }}" }
+        with: { version: "${{ inputs.freecad || (github.event_name == 'schedule' && '1.1.4' || '26.3') }}", build_run: "${{ inputs.build_run || 'auto' }}" }
       - name: 纯 Python 测试
         shell: bash
         run: python -m pytest -q mod/WenQuest/tests

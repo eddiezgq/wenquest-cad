@@ -12,6 +12,7 @@ import FreeCAD
 
 from . import mates
 from .i18n import tr
+from .fcapi import global_placement, is_geo
 
 V = FreeCAD.Vector
 
@@ -49,22 +50,22 @@ def slot(asm, pin_ref, end1_ref, end2_ref):
     """pin_ref：销的圆边；end1_ref、end2_ref：槽两头的圆弧边。返回滑动副。"""
     pin_e = _edge_world(asm, pin_ref)
     e1, e2 = _edge_world(asm, end1_ref), _edge_world(asm, end2_ref)
-    c1, c2 = V(e1.Curve.Center), V(e2.Curve.Center)
+    c1, c2 = V(e1.Curve.Location), V(e2.Curve.Location)
     axis = c2 - c1
     L = axis.Length
     if L < 1e-9:
         raise ValueError(tr("槽两头的圆弧圆心重合", "slot end arcs share a centre"))
     axis.normalize()
     n = V(e1.Curve.Axis)
-    pc = V(pin_e.Curve.Center)
+    pc = V(pin_e.Curve.Location)
     # 销心投到槽所在的平面上（销的那条圆边可能在别的高度）
     plane_off = (pc - c1).dot(n)
     rot = FreeCAD.Rotation(axis.cross(n), n, axis, "ZXY")    # z 沿槽方向、y 沿槽平面法向
     mid = (c1 + c2) * 0.5
     slot_part = _part_of(asm, end1_ref)
     pin_part = _part_of(asm, pin_ref)
-    g1 = slot_part.getGlobalPlacement() if hasattr(slot_part, "getGlobalPlacement") else slot_part.Placement
-    g2 = pin_part.getGlobalPlacement() if hasattr(pin_part, "getGlobalPlacement") else pin_part.Placement
+    g1 = global_placement(slot_part) if is_geo(slot_part) else slot_part.Placement
+    g2 = global_placement(pin_part) if is_geo(pin_part) else pin_part.Placement
     j = mates.new_joint(asm, "Slider", end1_ref, pin_ref, tr("槽口", "Slot"))
     j.Detach1 = True
     j.Detach2 = True

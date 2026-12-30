@@ -331,9 +331,9 @@ def test_gear_sprocket_shaft_dimensions():
     assert abs(p - 12.7) < 1e-9
     want = p / math.sin(math.pi / 20)
     assert abs(want - 81.184) < 1e-3
-    seats = [e for e in s.Shape.Edges if hasattr(e.Curve, "Radius") and hasattr(e.Curve, "Center")
-             and abs(2 * FreeCAD.Vector(e.Curve.Center).Length - want) < 1e-6]
-    centres = {(round(e.Curve.Center.x, 6), round(e.Curve.Center.y, 6)) for e in seats}
+    seats = [e for e in s.Shape.Edges if hasattr(e.Curve, "Radius")
+             and abs(2 * FreeCAD.Vector(e.Curve.Location).Length - want) < 1e-6]
+    centres = {(round(e.Curve.Location.x, 6), round(e.Curve.Location.y, 6)) for e in seats}
     assert len(centres) == 20, len(centres)          # 每个齿槽的滚子座圆心都在节圆上（座圆弧一齿两段）
     doc2 = new_doc("Shaft")
     sf = ShaftFeature.ShaftFeature(doc2)
@@ -484,7 +484,7 @@ def test_slot_mate_in_a_real_drag():
     JointObject.GroundedJoint(g3, pl)
     arcs = ["Edge%d" % (i + 1) for i, e in enumerate(plate.Shape.Edges) if hasattr(e.Curve, "Radius")
             and abs(e.Curve.Radius - 3) < 1e-9 and abs(e.BoundBox.ZMin - 5) < 1e-9]
-    ends = sorted(arcs, key=lambda n: plate.Shape.getElement(n).Curve.Center.x)
+    ends = sorted(arcs, key=lambda n: plate.Shape.getElement(n).Curve.Location.x)
     pe = ["Edge%d" % (i + 1) for i, e in enumerate(pin.Shape.Edges) if hasattr(e.Curve, "Radius")
           and abs(e.BoundBox.ZMin - 10) < 1e-9][0]
     Gui.Selection.clearSelection()

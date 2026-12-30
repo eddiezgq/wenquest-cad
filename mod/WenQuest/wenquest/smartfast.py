@@ -222,7 +222,7 @@ def _circle_edge(shape, center, axis, r=None):
         c = e.Curve
         if c.__class__.__name__ != "Circle" or not e.isClosed():
             continue
-        if (c.Center - center).Length > 1e-5 or abs(abs(V(c.Axis).normalize().dot(axis)) - 1) > 1e-9:
+        if (c.Location - center).Length > 1e-5 or abs(abs(V(c.Axis).normalize().dot(axis)) - 1) > 1e-9:
             continue
         if r is not None and abs(c.Radius - r) > 1e-5:
             continue

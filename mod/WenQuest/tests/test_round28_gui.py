@@ -647,7 +647,7 @@ def test_axis_tolerance_lines_up_with_the_diameter():
     k = arrange._k(top)
     c = top.getEdgeByIndex(int(hole.References2D[0][1][0][4:])).Curve
     vx, vy = gdt._view_xy(top)
-    (kx, ky), (tx, ty) = [(q[0] - vx - c.Center.x * k, q[1] - vy - c.Center.y * k) for q in lead]
+    (kx, ky), (tx, ty) = [(q[0] - vx - c.Location.x * k, q[1] - vy - c.Location.y * k) for q in lead]
     assert abs(math.hypot(tx, ty) - c.Radius * k) < 1e-6 and abs(kx * ty - ky * tx) < 1e-6
     pump(0.5)
     _pdf(page, "-axis-plate")

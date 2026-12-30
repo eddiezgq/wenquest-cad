@@ -12,6 +12,7 @@ import FreeCAD
 
 from . import pdfeature
 from .i18n import tr
+from .fcapi import global_placement
 
 V = FreeCAD.Vector
 AXES = {"X": V(1, 0, 0), "Y": V(0, 1, 0), "Z": V(0, 0, 1)}
@@ -26,7 +27,7 @@ def global_shape(asm, link):
     import Part
 
     s = Part.getShape(asm, link.Name + ".", needSubElement=False, transform=True).copy()
-    s.transformShape(asm.getGlobalPlacement().toMatrix())
+    s.transformShape(global_placement(asm).toMatrix())
     return s
 
 
@@ -303,7 +304,7 @@ class PartCutFromAssembly(pdfeature.Feature):
 
 def _tool_in_body(feat, comp, body):
     # 装配体坐标 → 零件实体坐标：去掉装配体、链接、实体自己的位置
-    pl = feat.Assembly.getGlobalPlacement().multiply(comp.Placement).multiply(body.Placement)
+    pl = global_placement(feat.Assembly).multiply(comp.Placement).multiply(body.Placement)
     tool = feat.ToolShape.copy()
     tool.transformShape(pl.inverse().toMatrix())
     return tool
@@ -444,7 +445,7 @@ class MirrorComponentCommand:
     def _plane(self, comps, others):
         for o, sub, _pt in others:
             if o.TypeId == "App::Plane":
-                pl = o.getGlobalPlacement()
+                pl = global_placement(o)
                 return V(pl.Base), pl.Rotation.multVec(V(0, 0, 1))
         import Part
 

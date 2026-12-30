@@ -17,6 +17,7 @@ import FreeCAD
 
 from . import pdfeature
 from .i18n import tr
+from .fcapi import global_placement
 
 V = FreeCAD.Vector
 
@@ -206,9 +207,9 @@ def dome_solid(face, h):
     g = face.Edges[0].Curve
     n = face.normalAt(*face.Surface.parameter(face.CenterOfMass)) if hasattr(face.Surface, "parameter") else face.normalAt(0, 0)
     if isinstance(g, Part.Circle):
-        a, b, ctr, xax = g.Radius, g.Radius, g.Center, None
+        a, b, ctr, xax = g.Radius, g.Radius, g.Location, None
     elif isinstance(g, Part.Ellipse):
-        a, b, ctr, xax = g.MajorRadius, g.MinorRadius, g.Center, V(g.XAxis)
+        a, b, ctr, xax = g.MajorRadius, g.MinorRadius, g.Location, V(g.XAxis)
     else:
         raise ValueError(tr("圆顶只做圆形或椭圆平面", "dome needs a circular or elliptical planar face"))
     h = float(h)
@@ -497,7 +498,7 @@ class DeformCommand:
         o, _leaf, face, pt = _sel_face()
         body = pdfeature.body_of(o)
         p = V(pt) if pt is not None else face.CenterOfMass
-        inv = body.getGlobalPlacement().inverse()
+        inv = global_placement(body).inverse()
         p = inv.multVec(p)
         uvp = face.Surface.parameter(p)
         n = face.normalAt(*uvp)

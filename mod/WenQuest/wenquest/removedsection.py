@@ -299,7 +299,7 @@ def _quadrants(view):
     tags, done = [], []
     for e in _circles(view.Source[0].Shape):
         for d in (u, u * -1, v, v * -1):
-            p = e.Curve.Center + d * e.Curve.Radius
+            p = e.Curve.Location + d * e.Curve.Radius
             if e.distToShape(Part.Vertex(p))[0] < 1e-6 and vmap.vertex(p)[0] is None \
                     and all((p - q).Length > 1e-6 for q in done):
                 done.append(p)                       # makeCosmeticVertex3d 的 y 是反的（FreeCAD 1.1.4），用平面坐标
@@ -317,7 +317,7 @@ def _centre_cross(view):
         return 0
     e = max(cs, key=lambda x: x.Curve.Radius)
     whole = sum(x.LastParameter - x.FirstParameter for x in cs             # 同一个圆常被接缝分成几段
-                if abs(x.Curve.Radius - e.Curve.Radius) < 1e-6 and (x.Curve.Center - e.Curve.Center).Length < 1e-6)
+                if abs(x.Curve.Radius - e.Curve.Radius) < 1e-6 and (x.Curve.Location - e.Curve.Location).Length < 1e-6)
     if whole < axislines.MIN_ANGLE:
         return 0
     if axislines.TAGS not in view.PropertiesList:
@@ -328,7 +328,7 @@ def _centre_cross(view):
     r = e.Curve.Radius + CENTER_OVER / k
     tags = []
     for d in (u, v):
-        tags += axislines._draw(view, e.Curve.Center - d * r, e.Curve.Center + d * r, k)
+        tags += axislines._draw(view, e.Curve.Location - d * r, e.Curve.Location + d * r, k)
     setattr(view, axislines.TAGS, [t for t in tags if t])
     return len(tags)
 

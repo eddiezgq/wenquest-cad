@@ -13,6 +13,7 @@ import pytest
 
 import walkui as U
 from fcutil import close_all, pump
+from wenquest.fcapi import view_message
 
 FAP = os.environ.get("WQ_FAP_DIR") or ""
 pytestmark = [pytest.mark.gui, pytest.mark.skipif(not FAP or not os.path.isdir(os.path.join(FAP, "freecad_addon")), reason="没有 AI 工作台（WQ_FAP_DIR）")]
@@ -437,7 +438,7 @@ def test_step4_mounting_seat():
     doc = new_doc("J3Seat")
     b = ui_seat(doc)
     Gui.activeView().viewIsometric()
-    Gui.SendMsgToActiveView("ViewFit")
+    view_message("ViewFit")
     pump(0.5)
     U.shot("w33_4_seat")
     assert b.Shape.isValid() and len(b.Shape.Solids) == 1

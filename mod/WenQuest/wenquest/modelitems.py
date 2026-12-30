@@ -20,6 +20,7 @@
 import math
 
 import FreeCAD
+from .fcapi import global_placement, is_geo
 
 V = FreeCAD.Vector
 TOL = 1e-4  # 视图坐标里认作同一点的距离（mm，已乘比例前后都够小）
@@ -44,7 +45,7 @@ class Item:
 
 
 def _sketch_point(sk, geo, pos):
-    return sk.getGlobalPlacement().multVec(sk.getPoint(geo, pos))
+    return global_placement(sk).multVec(sk.getPoint(geo, pos))
 
 
 def _geo_ends(sk, geo):
@@ -63,7 +64,7 @@ def _line(sk, pl, geo):
 
 def sketch_items(sk):
     out = []
-    pl = sk.getGlobalPlacement()
+    pl = global_placement(sk)
     normal = pl.Rotation.multVec(V(0, 0, 1))
     xdir = pl.Rotation.multVec(V(1, 0, 0))
     ydir = pl.Rotation.multVec(V(0, 1, 0))
@@ -74,7 +75,7 @@ def sketch_items(sk):
         try:
             if c.Type in ("Radius", "Diameter"):
                 g = sk.Geometry[c.First]
-                center = pl.multVec(g.Center)
+                center = pl.multVec(g.Location)
                 out.append(Item("r" if c.Type == "Radius" else "dia", center, value=c.Value, normal=normal,
                                 source=src, radius=g.Radius))
                 continue
@@ -116,9 +117,9 @@ def feature_items(body):
         if getattr(f, "Type", "Length") not in ("Length", 0) or getattr(f, "Midplane", False):
             continue
         prof = f.Profile[0] if isinstance(f.Profile, tuple) else f.Profile
-        if prof is None or not hasattr(prof, "getGlobalPlacement"):
+        if prof is None or not is_geo(prof):
             continue
-        pl = prof.getGlobalPlacement()
+        pl = global_placement(prof)
         n = pl.Rotation.multVec(V(0, 0, 1))
         if getattr(f, "Reversed", False):
             n = -n
@@ -151,13 +152,13 @@ def circle_patterns(body):
             d = None
         else:
             continue
-        pl = ref.getGlobalPlacement()
+        pl = global_placement(ref)
         base = pl.multVec(V())
         axis = pl.Rotation.multVec(d) if d else V(*[1.0 if q in ref.Name[:2] else 0.0 for q in "XYZ"])
         if axis.Length < 0.5:
             continue
-        spl = sk.getGlobalPlacement()
-        pts = [spl.multVec(V(g.X, g.Y, 0)) if g.TypeId == "Part::GeomPoint" else spl.multVec(g.Center)
+        spl = global_placement(sk)
+        pts = [spl.multVec(V(g.X, g.Y, 0)) if g.TypeId == "Part::GeomPoint" else spl.multVec(g.Location)
                for i, g in enumerate(sk.Geometry) if g.TypeId in ("Part::GeomPoint", "Part::GeomCircle") and not sk.getConstruction(i)]
         if len(pts) != 1:
             continue
@@ -176,7 +177,7 @@ def circle_patterns(body):
 
 def _profile(f):
     prof = f.Profile[0] if isinstance(f.Profile, tuple) else f.Profile
-    return prof if prof is not None and hasattr(prof, "getGlobalPlacement") else None
+    return prof if prof is not None and is_geo(prof) else None
 
 
 class RevItem:
@@ -202,7 +203,7 @@ CONE_MIN = 3.0  # 锥面轴向长过这个数才在两头分段（短的当倒�
 def revolve_items(body):
     """旋转特征：每段圆柱的直径、台肩之间的长度链、总长。"""
     out = []
-    bpl = body.getGlobalPlacement()
+    bpl = global_placement(body)
     for f in body.Group:
         if f.TypeId not in REV_TYPES or _profile(f) is None:
             continue
@@ -211,7 +212,7 @@ def revolve_items(body):
             continue
         axis.normalize()
         prof = _profile(f)
-        pl = prof.getGlobalPlacement().multiply(prof.Placement.inverse())  # 草图形体已含自己的位置
+        pl = global_placement(prof).multiply(prof.Placement.inverse())  # 草图形体已含自己的位置
         cyl, cuts, ts = [], set(), []
 
         def tr_(p):
@@ -426,7 +427,7 @@ class ViewMap:
         for i, e in enumerate(self.edges):
             c = e.Curve
             if c.__class__.__name__ in ("Circle", "ArcOfCircle") and abs(c.Radius - radius * self.s) < tol \
-                    and (V(c.Center.x, c.Center.y, 0) - q).Length < tol:
+                    and (V(c.Location.x, c.Location.y, 0) - q).Length < tol:
                 return i
         return None
 

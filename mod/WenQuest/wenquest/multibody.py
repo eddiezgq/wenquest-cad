@@ -9,6 +9,7 @@
 import FreeCAD
 
 from .i18n import tr
+from .fcapi import global_placement
 
 V = FreeCAD.Vector
 
@@ -17,7 +18,7 @@ def _plane(obj, sub=None):
     from . import directedit
 
     if obj.TypeId == "App::Plane":                   # 原点里的 XY / XZ / YZ 平面
-        pl = obj.getGlobalPlacement()
+        pl = global_placement(obj)
         return V(pl.Base), pl.Rotation.multVec(V(0, 0, 1))
     return directedit.plane_of(obj, sub)
 

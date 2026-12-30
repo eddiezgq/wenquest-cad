@@ -1,4 +1,4 @@
-# 问渠 CAD 安装包（第 175 轮，测试版）：在 GitHub 的 Windows 机器上编 FreeCAD 1.1.4 + 29 个补丁 + AI 工作台，打成带安装向导的 Setup.exe。
+# 问渠 CAD 安装包（第 175 轮，测试版）：在 GitHub 的 Windows 机器上编 FreeCAD + patches/ 里的补丁 + AI 工作台，打成带安装向导的 Setup.exe。
 # 一次编译超过单个任务 6 小时的上限，所以分几段接力：每段最多编 5 小时，没编完就把 build/release 存进缓存，下一段接着编（Ninja 增量）。
 # 源码每段重新取，文件时间统一改成 2020-01-01（比缓存里的目标文件旧），Ninja 才不会把所有东西当成“改过了”重编。
 name: WenQuest CAD installer
@@ -15,10 +15,14 @@ on:
         description: "测试版版本号"
         default: "0.3.8-beta"
       fc:
-        description: "FreeCAD 版本。26.3 = 内部测试包（细则-升级FreeCAD26.3 第 5 步）：只留附件，不发布，各实测流水线用 setup_run 取"
+        description: "FreeCAD 版本。26.3 = 主线（12-30 起），补丁在 patches/26.3；1.1.4 只修错"
         type: choice
-        options: ["1.1.4", "26.3"]
-        default: "1.1.4"
+        options: ["26.3", "1.1.4"]
+        default: "26.3"
+      publish:
+        description: "发到 GitHub 测试版。只有 Eddie 说出包时才勾；不勾 = 内部包，只留附件，实测流水线用 setup_run 取"
+        type: boolean
+        default: false
 permissions:
   contents: write
   actions: read
@@ -543,7 +547,7 @@ jobs:
           retention-days: 30
           compression-level: 0
       - name: 发到 GitHub 发布版（测试版）
-        if: steps.build.outputs.finished == 'true' && inputs.fc == '1.1.4'      # 26.3 只供内部测试，不发布
+        if: steps.build.outputs.finished == 'true' && inputs.publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -560,6 +564,8 @@ jobs:
           $tag = "v${{ inputs.version }}"
           # 12-01：说明放在 .github/release-notes.md 用 --notes-file 传——写在命令行里时，弯引号会被 PowerShell 当成字符串的引号，把说明截断（0.7.0-beta 第二次出包就因此没发出去）
           (Get-Content -Raw -Encoding utf8 "$env:GITHUB_WORKSPACE\kit\.github\release-notes.md").Replace("{ai_commit}", "${{ inputs.ai_commit }}") | Set-Content -Encoding utf8 out\notes.md
+          # 26.3：旧设置、旧文件怎么办，每一版都写在说明里
+          if ($env:FC -eq "26.3") { Add-Content -Encoding utf8 out\notes.md ("`n" + (Get-Content -Raw -Encoding utf8 "$env:GITHUB_WORKSPACE\kit\.github\release-notes-26.3.md")) }
           $files = Get-ChildItem out\*.exe, out\*.sha256, out\book-regress.json -ErrorAction SilentlyContinue | ForEach-Object FullName
           # 打包那几个小时里主线的流水线文件改过，令牌就不能在旧提交上打标签（403，0.22.0）：说明里写上打包用的提交，标签打在主线最新提交上
           git -C kit fetch --quiet --depth 1 origin main

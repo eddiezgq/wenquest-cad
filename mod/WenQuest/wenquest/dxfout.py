@@ -104,7 +104,7 @@ def rounds(page):
         v = arrange._dim_view(o)
         c, (vx, vy) = v.getEdgeByIndex(int(arrange._subs(o)[0][4:])).Curve, arrange.gdt._view_xy(v)
         k = arrange._k(v)
-        x, y, far = c.Center.x * k + vx, c.Center.y * k + vy, []
+        x, y, far = c.Location.x * k + vx, c.Location.y * k + vy, []
         for q in segs[0]:
             d = math.hypot(q[0] - x, q[1] - y)
             far.append(((x + (q[0] - x) * c.Radius * k / d, y + (q[1] - y) * c.Radius * k / d), q))

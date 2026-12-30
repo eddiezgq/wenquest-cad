@@ -115,7 +115,7 @@ def _slant_boxes(dim, x, y, center=None):
     if center is None:
         e = _dim_view(dim).getEdgeByIndex(int(_subs(dim)[0][4:]))
         k = _k(_dim_view(dim))
-        center = e.Curve.Center.x * k, e.Curve.Center.y * k
+        center = e.Curve.Location.x * k, e.Curve.Location.y * k
     dx, dy = x - center[0], y - center[1]
     L = math.hypot(dx, dy)
     t = math.atan2(dy, dx)                          # 字中心离尺寸线 off：线的方向要扣掉这个角
@@ -372,7 +372,7 @@ def lines_of(page):
             elif o.Type in ("Diameter", "Radius"):
                 e = v.getEdgeByIndex(int(_subs(o)[0][4:]))
                 k = _k(v)
-                cx, cy, r = e.Curve.Center.x * k, e.Curve.Center.y * k, e.Curve.Radius * k
+                cx, cy, r = e.Curve.Location.x * k, e.Curve.Location.y * k, e.Curve.Radius * k
                 L = math.hypot(x - cx, y - cy)
                 if _shelf(o):
                     segs = [("dim", s) for s in _shelf_segs(x, y, half, _font(o), cx, cy, r)]
@@ -843,7 +843,7 @@ def _targets(sh, sub):
         if _straight(e) or abs(d.x) >= abs(d.y):
             out.append((1.0 * n, t, p, up, [0.0]))
         else:
-            f = 1 if p[0] > e.Curve.Center.x * sh.k else -1
+            f = 1 if p[0] > e.Curve.Location.x * sh.k else -1
             out += [(1.0 * n, t, p, u, [4.0 * f, 8.0 * f, 14.0 * f, 20.0 * f]) for u in (1, -1)]
     return out
 
@@ -978,7 +978,7 @@ def _axis_places(sh, call, end):
         e = sh.view.getEdgeByIndex(int(s[4:]))
         a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
         if (b - a).Length < 1e-9:                    # 整圆
-            c = e.Curve.Center
+            c = e.Curve.Location
             t = math.degrees(math.atan2(py - c.y * sh.k, px - c.x * sh.k))
             sub, at = s, 0.5 + math.remainder(t - 90.0, 360.0) / 360.0
             break
@@ -1133,15 +1133,15 @@ def _twins(sh, dim, tied):
     if "×" not in dim.FormatSpec or not e.Closed:
         return out
     mid = (sh.box[0] + sh.box[2]) / 2 / sh.k, (sh.box[1] + sh.box[3]) / 2 / sh.k
-    far = lambda q: math.hypot(q.Curve.Center.x - mid[0], q.Curve.Center.y - mid[1])
+    far = lambda q: math.hypot(q.Curve.Location.x - mid[0], q.Curve.Location.y - mid[1])
     whole = max(sh.box[2] - sh.box[0], sh.box[3] - sh.box[1]) / 2 / sh.k
     tied = tied and any(q.Curve.TypeId == "Part::GeomCircle" and q.Curve.Radius > 0.98 * whole for _i, q, _ps in sh.lines)      # 盘类才看分布圆
-    seen = [e.Curve.Center]
+    seen = [e.Curve.Location]
     for i, q, _ps in sh.lines:
         if not (q.Closed and q.Curve.TypeId == "Part::GeomCircle" and abs(q.Curve.Radius - e.Curve.Radius) < 1e-6) \
-                or any((q.Curve.Center - c).Length < 1e-6 for c in seen) or (tied and abs(far(q) - far(e)) > 0.05):
+                or any((q.Curve.Location - c).Length < 1e-6 for c in seen) or (tied and abs(far(q) - far(e)) > 0.05):
             continue
-        seen.append(q.Curve.Center)
+        seen.append(q.Curve.Location)
         out.append(("Edge{}".format(i), q))
     return out
 
@@ -1154,7 +1154,7 @@ def _circle_places(sh, dim, hang=()):
     note = _hole_note(dim)
     frames = [(c[3], c[4], c[7]) for c in hang]     # 位置度框挂在横线下面，左端对齐，共用一根引线
     for sub, e in _twins(sh, dim, bool(hang)):
-        c, r = e.Curve.Center, e.Curve.Radius * sh.k
+        c, r = e.Curve.Location, e.Curve.Radius * sh.k
         cx, cy = c.x * sh.k, c.y * sh.k
         full = e.LastParameter - e.FirstParameter > 2 * math.pi - 1e-3
         mid = e.valueAt((e.FirstParameter + e.LastParameter) / 2)

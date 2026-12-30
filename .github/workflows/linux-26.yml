@@ -1,9 +1,11 @@
 # 问渠 CAD 26.3 的 Linux 版（细则-升级FreeCAD26.3 第 4 步）：FreeCAD 26.3 + patches/26.3 全部补丁 + 打过补丁的 OCCT 8.0.2，
 # 编好就跑书里的回归测试和我们改过的加工测试，打成附件，界面测试（wenquest-ui.yml 的 build_run）拿它来跑。
-# 只手动运行；不发给用户。编译结果用 ccache 留着，改几个文件重编只要十几分钟。
+# 手动运行，另外每两个月自动重编一次（附件最多留 90 天，界面测试离不开它）；不发给用户。编译结果用 ccache 留着，改几个文件重编只要十几分钟。
 name: WenQuest CAD 26.3 Linux
 # 自动跟版（upstream-watch.yml）也调它编新版：tag = 新版标签，skip = 打不上、跳过的补丁。
 on:
+  schedule:
+    - cron: "17 5 3 */2 *"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -116,7 +118,7 @@ jobs:
         with:
           name: wqcad-linux-26${{ inputs.tag && inputs.tag != '26.3' && format('-{0}', inputs.tag) || '' }}
           path: wqcad-linux-26.tar.zst
-          retention-days: 30
+          retention-days: 90        # 界面测试（wenquest-ui.yml）天天用它；补丁没变也每两个月重编一次
           compression-level: 0
       - name: 书里的回归测试 + 我们改过的加工测试
         run: |

@@ -231,7 +231,7 @@ def _edge_point(view, sub, at=0.5):
     if (b - a).Length < 1e-9:  # 整圆：缺省取圆心正上方那一点
         c = e.Curve
         t = 2 * math.pi * (at - 0.5)
-        return V(c.Center.x - c.Radius * math.sin(t), c.Center.y + c.Radius * math.cos(t), 0), V(math.cos(t), math.sin(t), 0)
+        return V(c.Location.x - c.Radius * math.sin(t), c.Location.y + c.Radius * math.cos(t), 0), V(math.cos(t), math.sin(t), 0)
     if e.Curve.TypeId != "Part::GeomLine":        # 圆弧：取弧上的点，不取弦的中点
         t = e.FirstParameter + (e.LastParameter - e.FirstParameter) * at
         p, d = e.valueAt(t), e.tangentAt(t)
@@ -278,7 +278,7 @@ def _exact(page, view, sub):
             continue
         s = d.References2D[0][1]
         q = view.getEdgeByIndex(int((s if isinstance(s, str) else s[0])[4:])).Curve
-        if hasattr(q, "Radius") and abs((q.Center - c.Center).Length - q.Radius) < 1e-3 and "TheoreticalExact" in d.PropertiesList:
+        if hasattr(q, "Radius") and abs((q.Location - c.Location).Length - q.Radius) < 1e-3 and "TheoreticalExact" in d.PropertiesList:
             d.TheoreticalExact = True
 
 

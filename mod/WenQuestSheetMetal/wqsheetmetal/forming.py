@@ -152,7 +152,7 @@ class Forming:
             sk = obj.Points.Shape
             for e in sk.Edges:
                 if e.Curve.__class__.__name__ == "Circle":
-                    pts.append(e.Curve.Center - c)
+                    pts.append(e.Curve.Location - c)
             for v in sk.Vertexes:
                 if not sk.ancestorsOfType(v, __import__("Part").Edge):
                     pts.append(v.Point - c)

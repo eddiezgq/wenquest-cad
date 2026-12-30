@@ -348,7 +348,7 @@ def test_sketch_tools_offset_mirror_move_rotate_scale_by_mouse():
     P.end_tool()
     doc.recompute()
     new = [g for g in sk.Geometry[n0:] if g.TypeId == "Part::GeomCircle"]
-    assert new and abs(new[0].Radius - 12) < tol and (new[0].Center - FreeCAD.Vector(60, 0, 0)).Length < 1e-6
+    assert new and abs(new[0].Radius - 12) < tol and (new[0].Location - FreeCAD.Vector(60, 0, 0)).Length < 1e-6
     # 20 × 10 矩形往外等距 d（圆角）：周长 = 60 + 2πd
     import Part
 
@@ -388,7 +388,7 @@ def test_sketch_move_rotate_scale_array_by_mouse():
         return [(i, g) for i, g in enumerate(sk.Geometry) if g.TypeId == "Part::GeomCircle"]
 
     def at(x, y):
-        return [i for i, g in circles() if (g.Center - V(x, y, 0)).Length < 1e-6][0]
+        return [i for i, g in circles() if (g.Location - V(x, y, 0)).Length < 1e-6][0]
 
     # 移动：圆心 (10,10) 拖到 (30,20)
     _select(sk, [at(10, 10)])
@@ -398,7 +398,7 @@ def test_sketch_move_rotate_scale_array_by_mouse():
     P.end_tool()
     doc.recompute()
     moved = [g for _i, g in circles() if abs(g.Radius - 3) < 1e-9]
-    assert len(moved) == 1 and (moved[0].Center - V(30, 20, 0)).Length < tol * 1.5
+    assert len(moved) == 1 and (moved[0].Location - V(30, 20, 0)).Length < tol * 1.5
     # 旋转：圆心 (50,50) 绕 (40,50) 转 90°（点中心、起始方向、终止方向）
     _select(sk, [at(50, 50)])
     _ribbon_click("sketch", "Sketcher_Rotate")
@@ -408,7 +408,7 @@ def test_sketch_move_rotate_scale_array_by_mouse():
     P.end_tool()
     doc.recompute()
     rot = [g for _i, g in circles() if abs(g.Radius - 4) < 1e-9]
-    assert len(rot) == 1 and (rot[0].Center - V(40, 60, 0)).Length < 2 * tol, rot[0].Center
+    assert len(rot) == 1 and (rot[0].Location - V(40, 60, 0)).Length < 2 * tol, rot[0].Location
     # 缩放：圆 (90,10) r = 2，以圆心为基点，参考点离 12、新点离 24 → 2 倍，r = 4（26.3 上两次点击离得太近，不到 10 个像素，不算第二点）
     _select(sk, [at(90, 10)])
     _ribbon_click("sketch", "Sketcher_Scale")
@@ -417,8 +417,8 @@ def test_sketch_move_rotate_scale_array_by_mouse():
     P.click(114, 10)
     P.end_tool()
     doc.recompute()
-    sc = [g for _i, g in circles() if (g.Center - V(90, 10, 0)).Length < tol]
-    print("SC", [(g.Center, g.Radius) for _i, g in circles()], flush=True)
+    sc = [g for _i, g in circles() if (g.Location - V(90, 10, 0)).Length < tol]
+    print("SC", [(g.Location, g.Radius) for _i, g in circles()], flush=True)
     assert len(sc) == 1 and abs(sc[0].Radius - 4) < 4 * tol, sc
     # 阵列：圆 (10,90) 一行 5 个，间距点到 12
     SPIN["int"] = 5
@@ -427,7 +427,7 @@ def test_sketch_move_rotate_scale_array_by_mouse():
     P.click(22, 90)
     P.end_tool()
     doc.recompute()
-    arr = sorted((g.Center for _i, g in circles() if abs(g.Center.y - 90) < 3 and abs(g.Radius - 2) < 1e-9), key=lambda c: c.x)
+    arr = sorted((g.Location for _i, g in circles() if abs(g.Location.y - 90) < 3 and abs(g.Radius - 2) < 1e-9), key=lambda c: c.x)
     steps = [b - a for a, b in zip(arr, arr[1:])]
     assert len(arr) == 5 and all((d - steps[0]).Length < 1e-5 for d in steps)  # 等距（一模一样的间距）
     assert abs(steps[0].Length - 12) < 2 * tol and abs(steps[0].y) < 2 * tol  # 点到的间距 12（像素精度）
@@ -475,5 +475,5 @@ def test_convert_entities_and_intersection_curve_by_mouse():
     print("EXT", [g.TypeId for g in new], flush=True)
     circ = [g for g in new if g.TypeId == "Part::GeomCircle"]
     assert len(circ) == 1 and abs(circ[0].Radius - 10) < 1e-6 and abs(circ[0].length() - 20 * math.pi) < 1e-6
-    assert (circ[0].Center - FreeCAD.Vector(60, 30, 0)).Length < 1e-6
+    assert (circ[0].Location - FreeCAD.Vector(60, 30, 0)).Length < 1e-6
     _ = (Gui, Part, n0)

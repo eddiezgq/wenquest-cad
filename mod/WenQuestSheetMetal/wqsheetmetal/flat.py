@@ -324,10 +324,10 @@ def _dxf_edge(e, layer):
         p, q = e.Vertexes[0].Point, e.Vertexes[-1].Point
         out.append(("LINE", layer, [(10, p.x), (20, p.y), (30, 0.0), (11, q.x), (21, q.y), (31, 0.0)]))
     elif c == "Circle" and e.isClosed():
-        cc = e.Curve.Center
+        cc = e.Curve.Location
         out.append(("CIRCLE", layer, [(10, cc.x), (20, cc.y), (30, 0.0), (40, e.Curve.Radius)]))
     elif c == "Circle":
-        cc = e.Curve.Center
+        cc = e.Curve.Location
         a0 = math.degrees(math.atan2(e.Vertexes[0].Point.y - cc.y, e.Vertexes[0].Point.x - cc.x))
         a1 = math.degrees(math.atan2(e.Vertexes[-1].Point.y - cc.y, e.Vertexes[-1].Point.x - cc.x))
         if e.Curve.Axis.z < 0:  # DXF 圆弧逆时针

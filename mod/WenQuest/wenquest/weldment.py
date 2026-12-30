@@ -16,6 +16,7 @@ import FreeCAD
 
 from . import profiles
 from .i18n import tr
+from .fcapi import global_placement, is_geo
 
 V = FreeCAD.Vector
 TOL = 1e-6
@@ -59,7 +60,7 @@ def extent(face, point, w):
         if c.__class__.__name__ == "Circle":
             a = _unit(c.Axis)
             k = math.sqrt(max(0.0, 1 - a.dot(w) ** 2))
-            best = max(best, (c.Center - point).dot(w) + c.Radius * k)
+            best = max(best, (c.Location - point).dot(w) + c.Radius * k)
         else:
             for vx in e.Vertexes:
                 best = max(best, (vx.Point - point).dot(w))
@@ -111,7 +112,7 @@ def member_lines(links):
     out = []
     for obj, subs in links:
         sh = obj.Shape
-        n = obj.getGlobalPlacement().Rotation.multVec(V(0, 0, 1)) if hasattr(obj, "getGlobalPlacement") else V(0, 0, 1)
+        n = global_placement(obj).Rotation.multVec(V(0, 0, 1)) if is_geo(obj) else V(0, 0, 1)
         subs = [s for s in (subs or []) if s]
         edges = [sh.getElement(s) for s in subs if s.startswith("Edge")] if subs else list(sh.Edges)
         for e in edges:

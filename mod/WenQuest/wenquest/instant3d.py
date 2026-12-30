@@ -11,6 +11,7 @@
 import FreeCAD
 
 from .i18n import tr
+from .fcapi import global_placement, is_geo
 
 V = FreeCAD.Vector
 SNAP = 0.5
@@ -28,7 +29,7 @@ def handle_for(obj):
     t = obj.TypeId
     if t in ("PartDesign::Pad", "PartDesign::Pocket"):
         prof = obj.Profile[0] if isinstance(obj.Profile, tuple) else obj.Profile
-        pl = prof.getGlobalPlacement() if hasattr(prof, "getGlobalPlacement") else prof.Placement
+        pl = global_placement(prof) if is_geo(prof) else prof.Placement
         n = pl.Rotation.multVec(V(0, 0, 1))
         if getattr(obj, "Reversed", False):
             n = -n

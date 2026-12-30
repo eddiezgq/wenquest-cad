@@ -17,6 +17,7 @@ import os
 import FreeCAD
 
 from .i18n import tr
+from .fcapi import global_placement, is_geo
 
 V = FreeCAD.Vector
 TAG = "WQDecal"
@@ -47,9 +48,9 @@ def _support_frame(obj):
     if src.TypeId == "PartDesign::Body":
         body = src
     if body is not None:
-        pl = body.getGlobalPlacement()
-    elif hasattr(src, "getGlobalPlacement"):
-        pl = src.getGlobalPlacement().multiply(src.Placement.inverse())
+        pl = global_placement(body)
+    elif is_geo(src):
+        pl = global_placement(src).multiply(src.Placement.inverse())
     face.transformShape(pl.toMatrix())
     return face
 

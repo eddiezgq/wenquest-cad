@@ -143,7 +143,7 @@ def _mouths(shape, plane, grp):
         for e in w.Edges:
             c = e.Curve
             if c.TypeId == "Part::GeomCircle" and e.Closed and any(
-                    (c.Center - h["p"] - h["axis"] * c.Center.dot(h["axis"])).Length < TOL and c.Radius < h["d"] for h in grp["holes"]):
+                    (c.Location - h["p"] - h["axis"] * c.Location.dot(h["axis"])).Length < TOL and c.Radius < h["d"] for h in grp["holes"]):
                 n += 1
     return n
 

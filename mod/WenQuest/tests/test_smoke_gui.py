@@ -12,6 +12,7 @@ import pytest
 
 import walkui as U
 from fcutil import close_all, pump
+from wenquest.fcapi import view_message
 
 pytestmark = pytest.mark.gui
 CJK = re.compile("[\u4e00-\u9fff]")
@@ -59,7 +60,7 @@ def test_open_change_a_size_and_make_the_drawing(tmp_path):
         doc = FreeCAD.openDocument(f)
         pump(1.5)
         body = _volume(doc, 12)
-        Gui.SendMsgToActiveView("ViewFit")
+        view_message("ViewFit")
         U.shot("smoke_1_open")
 
         U.dbl(_by(doc, "PartDesign::Pad")[0])                       # 双击拉伸，板厚 12 → 18

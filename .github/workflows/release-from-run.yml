@@ -14,6 +14,11 @@ on:
       version:
         description: "测试版版本号"
         required: true
+      fc:
+        description: "那次任务的 FreeCAD 版本（26.3 的说明里要加旧设置、旧文件怎么办）"
+        type: choice
+        options: ["26.3", "1.1.4"]
+        default: "26.3"
 permissions:
   contents: write
   actions: read
@@ -43,4 +48,5 @@ jobs:
       - name: 发测试版
         run: |
           sed "s/{ai_commit}/${{ inputs.ai_commit }}/" .github/release-notes.md > out/notes.md
+          if [ "${{ inputs.fc }}" = 26.3 ]; then { echo; cat .github/release-notes-26.3.md; } >> out/notes.md; fi
           gh release create "v${{ inputs.version }}" --prerelease --title "问渠 CAD ${{ inputs.version }}（测试版）" --notes-file out/notes.md out/*Setup.exe out/*.sha256 out/book-regress.json

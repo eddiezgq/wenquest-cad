@@ -16,6 +16,7 @@ import time
 import FreeCAD
 
 from .i18n import tr
+from .fcapi import global_placement
 
 V = FreeCAD.Vector
 S = 0.001  # mm → m
@@ -199,7 +200,7 @@ def scene_items(doc):
             continue  # 用 Body 的形体（只算一次）
         shape = o.Shape.copy()
         try:
-            gp = o.getGlobalPlacement()
+            gp = global_placement(o)
             shape.Placement = gp
         except Exception:
             pass

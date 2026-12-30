@@ -160,7 +160,7 @@ def test_sketch_block_moves_as_one_and_updates_everywhere():
         out = []
         for g in rec["geos"]:
             geo = sk.Geometry[g]
-            out += [geo.Center] if isinstance(geo, Part.Circle) else [geo.StartPoint, geo.EndPoint]
+            out += [geo.Location] if isinstance(geo, Part.Circle) else [geo.StartPoint, geo.EndPoint]
         return out
 
     before = pts(r2)

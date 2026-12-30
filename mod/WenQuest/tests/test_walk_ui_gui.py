@@ -533,7 +533,7 @@ def _ring(o, axis, at, r=None, off=(0, 0)):
     for i, e in enumerate(_local(o).Edges, 1):
         if not _is_circle(e):
             continue
-        c = e.Curve.Center
+        c = e.Curve.Location
         rest = [c[k] for k in range(3) if k != axis]
         if abs(abs(e.Curve.Axis[axis]) - 1) < 1e-6 and abs(c[axis] - at) < 1e-4 and math.hypot(rest[0] - off[0], rest[1] - off[1]) < 1e-4:
             es.append((e.Curve.Radius, "Edge%d" % i))

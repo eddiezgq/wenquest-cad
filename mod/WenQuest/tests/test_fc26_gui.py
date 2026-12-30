@@ -7,6 +7,7 @@ import os
 
 import pytest
 from fcutil import new_doc, pump
+from wenquest.fcapi import global_placement
 
 pytestmark = pytest.mark.gui
 
@@ -103,7 +104,7 @@ def test_dimension_from_the_origin_with_a_model_edge_on_it():
     p = Pointer(top=False)
     p.v.fitAll()
     pump(0.5)
-    pl = sk.getGlobalPlacement()
+    pl = global_placement(sk)
     U.button("sketch", "Sketcher_Dimension")
     p.click(0, 0, local=pl)
     p.click(20, 15, local=pl)
@@ -335,3 +336,36 @@ def test_change_workbench_after_an_assembly_was_edited_twice_and_closed():
     assert n() == n0, (n0, n())
     Gui.activateWorkbench("PartDesignWorkbench")
     pump(0.3)
+
+
+def test_global_placement_matches_freecad():
+    """fcapi.global_placement 和 FreeCAD 原来的 getGlobalPlacement 一样：草图在体里、体在零件里、零件在装配里，每层都转过、挪过。"""
+    import warnings
+
+    import FreeCAD
+    from fcutil import new_doc
+
+    from wenquest.fcapi import global_placement, is_geo
+
+    doc = new_doc("GlobalPl")
+    R, V = FreeCAD.Rotation, FreeCAD.Vector
+    asm = doc.addObject("Assembly::AssemblyObject", "Asm")
+    part, body = doc.addObject("App::Part", "Part"), doc.addObject("PartDesign::Body", "Body")
+    sk = body.newObject("Sketcher::SketchObject", "Sk")
+    part.addObject(body)
+    asm.addObject(part)
+    for o, pl in ((asm, FreeCAD.Placement(V(1, 2, 3), R(V(0, 0, 1), 30))), (part, FreeCAD.Placement(V(10, 0, 5), R(V(1, 0, 0), 40))),
+                  (body, FreeCAD.Placement(V(0, 7, 0), R(V(0, 1, 0), 50))), (sk, FreeCAD.Placement(V(2, 2, 2), R(V(1, 1, 0), 20)))):
+        o.Placement = pl
+    doc.recompute()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for o in (asm, part, body, sk):
+            assert is_geo(o)
+            if hasattr(o, "getGlobalPlacement"):            # 27.2 取消以后只验下面的手算
+                assert global_placement(o).isSame(o.getGlobalPlacement(), 1e-9), o.Name
+    want = asm.Placement.multVec(part.Placement.multVec(body.Placement.multVec(sk.Placement.multVec(V(1, 2, 3)))))
+    assert (global_placement(sk).multVec(V(1, 2, 3)) - want).Length < 1e-9
+    link = doc.addObject("App::Link", "Ln")
+    assert not is_geo(link) and not is_geo(None)
+    FreeCAD.closeDocument(doc.Name)

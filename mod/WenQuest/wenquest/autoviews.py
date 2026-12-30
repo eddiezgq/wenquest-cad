@@ -206,7 +206,7 @@ def levels(part):
         f = part["shape"].Faces[p["face"] - 1]
         c = f.OuterWire.Edges[0].Curve if len(f.OuterWire.Edges) == 1 else None
         if c is not None and c.TypeId == "Part::GeomCircle" and any(
-                abs(c.Radius - h["d"] / 2) < TOL and (c.Center - h["p"] - h["axis"] * c.Center.dot(h["axis"])).Length < TOL for h in holes):
+                abs(c.Radius - h["d"] / 2) < TOL and (c.Location - h["p"] - h["axis"] * c.Location.dot(h["axis"])).Length < TOL for h in holes):
             continue
         out.append(p["h"] * p["n"].dot(m["axis"]))
     from . import holepos
@@ -284,7 +284,7 @@ def round_dims(page, view, part, src):
     mid, seen = vm.to_view(zero), set()
     for i, e in enumerate(vm.edges):
         c = e.Curve
-        if c.TypeId != "Part::GeomCircle" or e.Closed or (V(c.Center.x, c.Center.y, 0) - mid).Length > 0.01 or round(c.Radius, 3) in seen:
+        if c.TypeId != "Part::GeomCircle" or e.Closed or (V(c.Location.x, c.Location.y, 0) - mid).Length > 0.01 or round(c.Radius, 3) in seen:
             continue
         sweep = e.LastParameter - e.FirstParameter
         if sweep < math.pi / 3 or any(abs(2 * c.Radius - q["d"]) < TOL and q["p"].isEqual(zero, TOL) for q in part["cyls"]):

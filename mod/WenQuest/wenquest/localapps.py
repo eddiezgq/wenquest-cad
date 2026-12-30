@@ -22,6 +22,7 @@ import time
 import FreeCAD
 
 from .i18n import tr
+from .fcapi import view_message
 
 PROCS = {}  # kind → (Popen, port)
 TOKEN = []
@@ -354,7 +355,7 @@ class CamModelCommand:
             try:
                 import FreeCADGui as Gui
 
-                Gui.SendMsgToActiveView("ViewFit")
+                view_message("ViewFit")
             except Exception:
                 pass
             return out

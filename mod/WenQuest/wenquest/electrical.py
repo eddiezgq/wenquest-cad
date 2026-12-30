@@ -14,6 +14,7 @@ import FreeCAD
 
 from . import harness as H
 from .i18n import tr
+from .fcapi import global_placement, is_geo
 
 CP_PROP = "WQConnPoints"  # 零件上：连接点（JSON 一行一个：pin、pos、dir，零件自身坐标）
 CN_PROP = "WQConnectorName"
@@ -80,8 +81,8 @@ def point_from_sub(obj, sub):
         u, v = shp.Surface.parameter(c)
         n = shp.normalAt(u, v)
         return c, n
-    if sub.startswith("Edge") and hasattr(shp.Curve, "Center"):
-        c = shp.Curve.Center
+    if sub.startswith("Edge") and hasattr(shp.Curve, "Axis"):
+        c = shp.Curve.Location
         n = FreeCAD.Vector(shp.Curve.Axis)
         # 朝外：看连着这条边的面，形心在哪一侧
         faces = obj.Shape.ancestorsOfType(shp, __import__("Part").Face)
@@ -134,7 +135,7 @@ def all_points(doc):
     out = {}
     asm = interference.assembly_of(doc)
     if asm is not None:
-        g = asm.getGlobalPlacement().toMatrix()
+        g = global_placement(asm).toMatrix()
         for it in interference.items_of(asm):
             target = it.obj.getLinkedObject(True) if hasattr(it.obj, "getLinkedObject") else it.obj
             pts = local_points(target)
@@ -155,7 +156,7 @@ def all_points(doc):
         pts = local_points(o)
         if not pts:
             continue
-        pl = o.getGlobalPlacement() if hasattr(o, "getGlobalPlacement") else o.Placement
+        pl = global_placement(o) if is_geo(o) else o.Placement
         for p in pts:
             out[(connector_name(o), p["pin"])] = (tuple(pl.multVec(_vec(p["pos"]))),
                                                   tuple(pl.Rotation.multVec(_vec(p["dir"]))))

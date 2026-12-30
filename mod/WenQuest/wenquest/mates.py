@@ -18,6 +18,7 @@ import json
 import FreeCAD
 
 from .i18n import tr
+from .fcapi import global_placement
 
 V = FreeCAD.Vector
 TAG = "WQMate"
@@ -70,7 +71,7 @@ def face_world(asm, path):
 
     f = Part.getShape(asm, path, needSubElement=True, transform=True)
     f = f.copy()
-    f.transformShape(asm.getGlobalPlacement().toMatrix())
+    f.transformShape(global_placement(asm).toMatrix())
     return f
 
 

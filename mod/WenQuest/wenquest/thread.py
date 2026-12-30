@@ -114,7 +114,7 @@ def edge_frame(shape, edge_name):
     e = shape.getElement(edge_name)
     if e.Curve.__class__.__name__ != "Circle":
         raise ValueError(tr("要选圆柱或孔的圆边", "select a circular edge"))
-    c = FreeCAD.Vector(e.Curve.Center)
+    c = FreeCAD.Vector(e.Curve.Location)
     ax = FreeCAD.Vector(e.Curve.Axis).normalize()
     r = e.Curve.Radius
     cyl = None

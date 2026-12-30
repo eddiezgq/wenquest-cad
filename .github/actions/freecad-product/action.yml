@@ -1,20 +1,24 @@
-# 测试用的 FreeCAD：官方 1.1.4 的 Linux 包（AppImage），和安装包（FreeCAD 1.1.4 的 pixi.lock）同一套依赖，PySide 6.8.3。
+# 测试用的 FreeCAD。12-30 起主线是 26.3（Eddie：“切”）：缺省用 linux-26.yml 编好的、带我们补丁的那个包，PySide 6.11.3；
+# 1.1.4 用官方 Linux 包（AppImage），和 1.1.4 安装包同一套依赖，PySide 6.8.3，每周跑一次。
 # 原来用 conda 装 freecad=1.1，没锁版本，悄悄升到了 PySide 6.12：测的不是用户用的那套，还会偶发崩溃
 # （6.10、6.12 上旧控件释放时 Shiboken 写坏内存，细则-对标SW-33 末节）。升 FreeCAD 时这里和安装包一起改。
 name: FreeCAD（和安装包同一套依赖）
 description: 装 FreeCAD 官方 Linux 包；python 指到包里的，FC_LIB 是模块目录
 inputs:
   version:
-    description: 1.1.4（现在的产品）或 26.3（细则-升级FreeCAD26.3：官方原版，还没带问渠补丁）
-    default: "1.1.4"
+    description: 26.3（主线）或 1.1.4（只修错，每周跑一次）
+    default: "26.3"
   build_run:
-    description: 用 linux-26.yml 哪一次运行编出来的（带我们的补丁）；给了就不下官方包
-    default: ""
+    description: >-
+      26.3 用 linux-26.yml 哪一次运行编的（带我们的补丁）。auto = 最近一次全过的；空 = 官方原版。1.1.4 不看这一项。
+      给了编号或 auto 时，调用的任务要有 actions: read 权限
+    default: auto
 runs:
   using: composite
   steps:
     - id: v
       shell: bash
+      env: { GH_TOKEN: "${{ github.token }}" }
       run: |
         case "${{ inputs.version }}" in
           1.1.4) n=FreeCAD_1.1.4-Linux-x86_64-py311.AppImage; h=f6dc6ba676e5ac96a565ebc8d657232f94c6158e85b4352141bd1a46f6b43434; q=6.8.3 ;;
@@ -22,14 +26,28 @@ runs:
           *) echo "::error::没登记这个版本：${{ inputs.version }}"; exit 1 ;;
         esac
         printf 'file=%s\nsha=%s\nqt=%s\nkey=%s\n' "$n" "$h" "$q" "${h:0:8}" >> "$GITHUB_OUTPUT"
-    - if: inputs.build_run != ''
+        run=""
+        if [ "${{ inputs.version }}" = 26.3 ]; then
+          run="${{ inputs.build_run }}"
+          if [ "$run" = auto ]; then       # 附件还在、整次运行（含书里的测试）全过的最近一次
+            run=""
+            for r in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=wqcad-linux-26&per_page=20" --jq '.artifacts[]|select(.expired|not)|.workflow_run.id'); do
+              [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r" --jq .conclusion)" = success ] && { run=$r; break; }
+            done
+            # 不悄悄换成官方原版：没有补丁的话，只在带补丁的版本上跑的那些测试会全跳过，看着是绿的
+            [ -n "$run" ] || { echo "::error::没有可用的 26.3 Linux 包（附件过期了？）：先手动跑一次 linux-26.yml"; exit 1; }
+            echo "用 linux-26.yml 的运行 $run"
+          fi
+        fi
+        echo "run=$run" >> "$GITHUB_OUTPUT"
+    - if: steps.v.outputs.run != ''
       uses: actions/download-artifact@v4
       with:
         name: wqcad-linux-26
-        run-id: ${{ inputs.build_run }}
+        run-id: ${{ steps.v.outputs.run }}
         github-token: ${{ github.token }}
         path: ${{ runner.temp }}/wq26
-    - if: inputs.build_run != ''
+    - if: steps.v.outputs.run != ''
       shell: bash
       run: |                      # 摆成和官方包一样的位置，后面的步骤不用分两种
         mkdir -p ~/fc114/squashfs-root/usr
@@ -37,12 +55,12 @@ runs:
         ~/fc114/squashfs-root/usr/bin/python -m pip install -q pytest
         echo "WQ_PATCHED=1" >> "$GITHUB_ENV"
     - id: cache
-      if: inputs.build_run == ''
+      if: steps.v.outputs.run == ''
       uses: actions/cache@v4
       with:
         path: ~/fc114
         key: freecad-${{ inputs.version }}-appimage-${{ steps.v.outputs.key }}
-    - if: inputs.build_run == '' && steps.cache.outputs.cache-hit != 'true'
+    - if: steps.v.outputs.run == '' && steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         mkdir -p ~/fc114 && cd ~/fc114
@@ -54,7 +72,7 @@ runs:
       run: |
         R="$HOME/fc114/squashfs-root/usr"
         mkdir -p "$RUNNER_TEMP/fcbin" && ln -sf "$R/bin/python" "$RUNNER_TEMP/fcbin/python"
-        if [ -n "${{ inputs.build_run }}" ]; then      # 我们自己编的包：Python 直接启动时找不到 lib 里的库；只给这个 Python 加路径，不影响系统工具
+        if [ -n "${{ steps.v.outputs.run }}" ]; then      # 我们自己编的包：Python 直接启动时找不到 lib 里的库；只给这个 Python 加路径，不影响系统工具
           rm "$RUNNER_TEMP/fcbin/python"
           printf '#!/bin/bash\nexport LD_LIBRARY_PATH="%s"\nexec "%s" "$@"\n' "$R/lib" "$R/bin/python" > "$RUNNER_TEMP/fcbin/python"
           chmod +x "$RUNNER_TEMP/fcbin/python"

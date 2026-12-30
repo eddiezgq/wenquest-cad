@@ -16,6 +16,7 @@ import re
 import FreeCAD
 
 from .i18n import tr
+from .fcapi import global_placement, is_geo
 
 V = FreeCAD.Vector
 HATCH_MM = 3.0          # 剖面线在图纸上的间距
@@ -124,8 +125,8 @@ def _source_shape(srcs):
     for s in srcs:
         t = s.getLinkedObject(True) if hasattr(s, "getLinkedObject") else s
         sh = t.Shape.copy()
-        if hasattr(s, "getGlobalPlacement") and t is s:
-            sh.Placement = s.getGlobalPlacement()
+        if is_geo(s) and t is s:
+            sh.Placement = global_placement(s)
         shapes.append(sh)
     return shapes[0] if len(shapes) == 1 else Part.makeCompound(shapes)
 
@@ -698,8 +699,8 @@ def hole_info(view, edge_name):
             break
         i += 1
         if hasattr(x.Curve, "Radius") and x.Closed:
-            c0 = x.Curve.Center
-            if not any(abs(q.Curve.Radius - x.Curve.Radius) < 1e-6 and (q.Curve.Center - c0).Length < 1e-6 for q in circles):
+            c0 = x.Curve.Location
+            if not any(abs(q.Curve.Radius - x.Curve.Radius) < 1e-6 and (q.Curve.Location - c0).Length < 1e-6 for q in circles):
                 circles.append(x)
     n = sum(1 for x in circles if abs(x.Curve.Radius - r_page) < 1e-6)
     shape = _source_solid(view)

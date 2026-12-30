@@ -10,8 +10,8 @@ on:
         description: 1.1.4 或 26.3
         default: "26.3"
       build_run:
-        description: 26.3 用我们自己编的（linux-26.yml 的运行编号，带补丁）；空 = 官方原版
-        default: ""
+        description: 26.3 用 linux-26.yml 哪一次运行编的（带补丁）；auto = 最近一次全过的
+        default: auto
 permissions:
   contents: read
   actions: read
@@ -35,8 +35,8 @@ jobs:
         env: { FAP_REQUIRE_FREECAD: "1" }
         run: |
           cd ai; export PYTHONPATH="$FC_LIB" PATH="$(dirname "$FC_LIB")/bin:$PATH"
-          [ -z "${{ inputs.build_run }}" ] || export LD_LIBRARY_PATH="$FC_LIB"      # 我们自己编的包：Python 直接启动时找不到 lib 里的库
-          SKIP=""; [ -z "${{ inputs.build_run }}" ] || SKIP="--deselect tests/test_standalone_bundle.py::test_freecad_gui_loads_standalone_workbench"      # 我们的版本用户目录叫 WenQuest CAD，不是 FreeCAD
+          [ -z "${{ inputs.build_run }}" ] || [ "${{ inputs.freecad }}" != 26.3 ] || export LD_LIBRARY_PATH="$FC_LIB"      # 我们自己编的包：Python 直接启动时找不到 lib 里的库
+          SKIP=""; [ -z "${{ inputs.build_run }}" ] || [ "${{ inputs.freecad }}" != 26.3 ] || SKIP="--deselect tests/test_standalone_bundle.py::test_freecad_gui_loads_standalone_workbench"      # 我们的版本用户目录叫 WenQuest CAD，不是 FreeCAD
           # 26.3 的有限元模块用“本程序 -c 脚本”去核对 VTK；测试是用 Python 直接启动的，核对必然失败，弹出窗口等人点，测试就卡到超时。真程序里没有这个问题
           f=$(find "$(dirname "$FC_LIB")" -name vtk_module_handling.py | head -1); [ -z "$f" ] || sed -i 's/^def vtk_module_compatible(.*$/&\n    return True/' "$f"
           export FAP_FREECAD_LIB="$FC_LIB" FAP_FREECAD_PYTHON="$(dirname "$FC_LIB")/bin/python"; bad=0; i=0

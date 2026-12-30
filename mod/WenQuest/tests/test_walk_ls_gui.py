@@ -584,7 +584,7 @@ def _sub(o, pred, kind="Edge"):
 def _circle(x, r=None):
     from FreeCAD import Vector
 
-    return lambda e: (e.Curve.TypeId == "Part::GeomCircle" and (e.Curve.Center - Vector(x, 0, 0)).Length < 1e-5
+    return lambda e: (e.Curve.TypeId == "Part::GeomCircle" and (e.Curve.Location - Vector(x, 0, 0)).Length < 1e-5
                       and (r is None or abs(e.Curve.Radius - r) < 1e-3))
 
 
@@ -712,6 +712,11 @@ def _material(name):
         if m.Name == name:
             return mm.getMaterial(uuid)
     raise LookupError(name)
+
+
+def _fem_card(m):
+    """有限元材料对象要的那张表：名字 → 带单位的文字。m.Properties 在 27.2 取消，从 PropertyObjects 取。"""
+    return {"Name": m.Name, "CardName": m.Name, **{k: str(p.Value) for k, p in m.PropertyObjects.items() if not p.Empty}}
 
 
 def _vertex_low(view, x, tol=1e-3):
@@ -1368,7 +1373,7 @@ def _shaft_fea(kind, n_modes=4, size=2.0, by_hand=False):
         sol.EigenmodesCount = n_modes
     an.addObject(sol)
     mat = ObjectsFem.makeMaterialSolid(doc, "Steel45")
-    mat.Material = dict(_material("Steel-1C45").Properties)
+    mat.Material = _fem_card(_material("Steel-1C45"))
     an.addObject(mat)
     if by_hand:
         for i, refs in enumerate(bands):
@@ -1547,7 +1552,7 @@ def test_s5_upper_shaft_static_and_modal():
     # ---- 模态
     doc, res, info = _shaft_fea("modal")
     fs = sorted(o.EigenmodeFrequency for o in res)
-    m = _material("Steel-1C45").Properties
+    m = _fem_card(_material("Steel-1C45"))
     import FreeCAD
 
     E = FreeCAD.Units.Quantity(m["YoungsModulus"]).getValueAs("MPa").Value

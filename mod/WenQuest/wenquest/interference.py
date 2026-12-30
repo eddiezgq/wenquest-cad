@@ -9,6 +9,7 @@
 import FreeCAD
 
 from .i18n import tr
+from .fcapi import global_placement
 
 TEMP_GROUP = "WQ_CheckResults"  # 临时结果放在这个组里，关面板时整组删掉
 TOUCH_TOL = 1e-6  # 最近距离小于它算“接触”
@@ -68,7 +69,7 @@ def items_of(asm):
             if shape.isNull():
                 continue
             shape = shape.copy()
-            shape.transformShape(asm.getGlobalPlacement().toMatrix())
+            shape.transformShape(global_placement(asm).toMatrix())
             label = o.Label if o.Label != target.Label else target.Label
             out.append(Item(o, label, shape, asm, sub))
 
@@ -151,7 +152,7 @@ def _threaded(item):
     if cyl:                                           # 轴线取最大的那个螺杆（螺母的螺孔）圆柱面
         f = max(cyl, key=lambda q: (round(q.Surface.Radius, 3), q.Area))
         return d, P, f.Surface.Center, f.Surface.Axis
-    pl = item.obj.getGlobalPlacement()
+    pl = global_placement(item.obj)
     return d, P, pl.Base, pl.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
 
 

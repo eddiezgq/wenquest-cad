@@ -3,6 +3,7 @@
 import os
 
 import pytest
+from wenquest.fcapi import view_message
 
 
 pytestmark = pytest.mark.gui
@@ -537,7 +538,7 @@ def test_dimension_lands_where_you_click():
     doc.recompute()
     page.ViewObject.show()
     pump(1.5)
-    Gui.SendMsgToActiveView("ViewFit")
+    view_message("ViewFit")
     pump(0.5)
     mids = {}
     for i in range(4):

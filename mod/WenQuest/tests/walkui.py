@@ -7,6 +7,7 @@ import os
 import re
 
 from fcutil import pump
+from wenquest.fcapi import global_placement
 
 
 def W():
@@ -261,7 +262,7 @@ class Sketch:
         pump(0.8)
         self.sk = [o for o in doc.Objects if o.Name not in had and o.TypeId == "Sketcher::SketchObject"][-1]
         assert Gui.ActiveDocument.getInEdit() is not None, "没进草图"
-        self.pl = self.sk.getGlobalPlacement()
+        self.pl = global_placement(self.sk)
         from test_round15_gui import Pointer
 
         self.p = Pointer()
@@ -332,7 +333,7 @@ class Sketch:
                 f = what[2]
             if g.TypeId == "Part::GeomCircle":
                 a = 2 * math.pi * f
-                return g.Center.x + g.Radius * math.cos(a), g.Center.y + g.Radius * math.sin(a)
+                return g.Location.x + g.Radius * math.cos(a), g.Location.y + g.Radius * math.sin(a)
             if g.TypeId == "Part::GeomArcOfCircle":
                 p = g.value(g.FirstParameter + (g.LastParameter - g.FirstParameter) * f)
             else:

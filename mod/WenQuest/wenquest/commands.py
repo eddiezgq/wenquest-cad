@@ -7,6 +7,7 @@ import FreeCADGui as Gui
 
 from . import PARAM_PATH, defaults
 from .i18n import tr
+from .fcapi import view_message
 
 ICONS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Resources", "icons")
 
@@ -177,7 +178,7 @@ class OpenPart:
             gd.createView("Gui::View3DInventor")
         Gui.Selection.clearSelection()
         Gui.Selection.addSelection(o)
-        Gui.SendMsgToActiveView("ViewSelection")
+        view_message("ViewSelection")
 
 
 def register():

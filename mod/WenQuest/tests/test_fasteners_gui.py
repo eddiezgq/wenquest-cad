@@ -27,8 +27,8 @@ def _asm(doc):
 
 def _circle_radii(shape, z, axis_xy=(0.0, 0.0)):
     return sorted({round(e.Curve.Radius, 6) for e in shape.Edges if e.Curve.__class__.__name__ == "Circle"
-                   and abs(e.Curve.Center.z - z) < 1e-6 and abs(e.Curve.Center.x - axis_xy[0]) < 1e-6
-                   and abs(e.Curve.Center.y - axis_xy[1]) < 1e-6})
+                   and abs(e.Curve.Location.z - z) < 1e-6 and abs(e.Curve.Location.x - axis_xy[0]) < 1e-6
+                   and abs(e.Curve.Location.y - axis_xy[1]) < 1e-6})
 
 
 def test_library_not_empty_when_group_names_are_translated(monkeypatch):

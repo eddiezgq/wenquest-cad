@@ -177,8 +177,8 @@ def material_of(obj):
     if m is None or not m.Name or m.Name == "Default":
         return None, None
     try:
-        d = m.PhysicalProperties.get("Density")
-        rho = FreeCAD.Units.Quantity(d).getValueAs("kg/mm^3").Value if d else None  # 材料里没写密度：不算重量
+        d = m.getPhysicalValue("Density")
+        rho = d.getValueAs("kg/mm^3").Value if d is not None else None  # 材料里没写密度：不算重量
     except Exception:
         rho = None
     return m.Name, rho

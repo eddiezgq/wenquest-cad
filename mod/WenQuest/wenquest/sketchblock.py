@@ -38,10 +38,10 @@ def items_from_geometry(geos, base):
             a, b = g.StartPoint, g.EndPoint
             out.append({"t": "line", "p": [a.x - bx, a.y - by, b.x - bx, b.y - by], "c": constr})
         elif isinstance(g, Part.ArcOfCircle):
-            c = g.Center
+            c = g.Location
             out.append({"t": "arc", "p": [c.x - bx, c.y - by, g.Radius, g.FirstParameter, g.LastParameter], "c": constr})
         elif isinstance(g, Part.Circle):
-            c = g.Center
+            c = g.Location
             out.append({"t": "circle", "p": [c.x - bx, c.y - by, g.Radius], "c": constr})
         elif isinstance(g, Part.Point):
             out.append({"t": "point", "p": [g.X - bx, g.Y - by], "c": constr})

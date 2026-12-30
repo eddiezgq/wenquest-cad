@@ -93,7 +93,7 @@ class FemCopy:
 def ring_edges(shape, c, a, r):
     """切面上半径 r 的那一圈棱边号。"""
     return [i + 1 for i, e in enumerate(shape.Edges)
-            if e.Curve.TypeId == "Part::GeomCircle" and abs(e.Curve.Radius - r) < 1e-6 and (e.Curve.Center - c).Length < 1e-6
+            if e.Curve.TypeId == "Part::GeomCircle" and abs(e.Curve.Radius - r) < 1e-6 and (e.Curve.Location - c).Length < 1e-6
             and abs(abs(e.Curve.Axis.dot(a)) - 1) < 1e-9]
 
 

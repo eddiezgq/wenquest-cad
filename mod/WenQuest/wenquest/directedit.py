@@ -10,6 +10,7 @@ import FreeCAD
 
 from . import pdfeature
 from .i18n import tr
+from .fcapi import global_placement, is_geo
 
 V = FreeCAD.Vector
 
@@ -40,7 +41,7 @@ def plane_of(shape_or_obj, sub=None):
         f = o.Shape.getElement(sub)
         return V(f.CenterOfMass), _normal(f)
     if o.TypeId in ("PartDesign::Plane", "App::Plane"):
-        pl = o.getGlobalPlacement() if hasattr(o, "getGlobalPlacement") else o.Placement
+        pl = global_placement(o) if is_geo(o) else o.Placement
         return V(pl.Base), pl.Rotation.multVec(V(0, 0, 1))
     f = o.Shape.Faces[0]
     return V(f.CenterOfMass), _normal(f)

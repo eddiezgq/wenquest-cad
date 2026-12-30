@@ -778,7 +778,7 @@ def _peg_and_plate(doc):
 
 def _edge_circle_at(shape, z):
     for i, e in enumerate(shape.Edges):
-        if "Circle" in e.Curve.TypeId and abs(e.Curve.Center.z - z) < 1e-6:
+        if "Circle" in e.Curve.TypeId and abs(e.Curve.Location.z - z) < 1e-6:
             return "Edge{}".format(i + 1)
     raise LookupError(z)
 
