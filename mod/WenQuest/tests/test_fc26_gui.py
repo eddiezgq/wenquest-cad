@@ -2,6 +2,7 @@
 
 1.1.4 没有这些毛病，也要过；26.3 官方原版必然不过（第一条会让程序崩溃），所以跳过，只在带补丁的 26.3 上跑（WQ_PATCHED=1）。"""
 
+import glob
 import os
 
 import pytest
@@ -207,7 +208,7 @@ def test_export_a_page_that_was_never_opened(tmp_path):
     o = doc.addObject("Part::Feature", "Box")
     o.Shape = Part.makeBox(100, 60, 10)
     t = doc.addObject("TechDraw::DrawSVGTemplate", "T")
-    t.Template = App.getResourceDir() + "Mod/TechDraw/Templates/Default_Template_A4_Landscape.svg"
+    t.Template = sorted(glob.glob(os.path.join(App.getResourceDir(), "Mod/TechDraw/Templates/**/A3_Landscape*.svg"), recursive=True))[0]
     page = doc.addObject("TechDraw::DrawPage", "Page")
     page.Template = t
     v = doc.addObject("TechDraw::DrawViewPart", "View")
