@@ -27,7 +27,10 @@ on:
         description: WenQuest 仓库的提交（完整 40 位；同 installer.yml 的 apps_commit）
         default: "3b0fec72d5b644a80182318f614362679af1ea3e"
       parts:
-        description: 只跑其中几段（查问题用，如 wq7_all；逗号隔开，空 = 全跑）；同时记下非法内存访问的本机栈
+        description: 只跑其中几段（查问题用，如 wq7_all；逗号隔开，空 = 全跑）
+        default: ""
+      native:
+        description: 1 = 非法内存访问时记本机栈（模块 + 偏移）。它在每次 C++ 异常时都要进 Python，会拖慢、可能自己惹出崩溃，只在已经知道哪里崩时开
         default: ""
 permissions:
   contents: read
@@ -99,7 +102,7 @@ jobs:
           WQ_BENCH_OUT: ${{ runner.temp }}\bench
           WQ_DELAY_MS: "15000"
           WQ_PARTS: ${{ inputs.parts }}
-          WQ_TRACE_NATIVE: "1"
+          WQ_TRACE_NATIVE: ${{ inputs.native }}
           WQ_PDM_SHARE: \\localhost\wqpdm
           WQ_PYTEST_PATH: C:\wqpy
           WQ_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuest\tests
