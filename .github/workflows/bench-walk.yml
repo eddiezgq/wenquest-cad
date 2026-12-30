@@ -4,6 +4,9 @@ name: Bench lockstitch walk-through
 on:
   workflow_dispatch:
     inputs:
+      setup_run:
+        description: 改用这次 installer.yml 运行的附件（运行编号；26.3 内部测试包没有发布版）
+        default: ""
       tag:
         description: 发布版标签
         default: v0.20.0-beta
@@ -25,6 +28,7 @@ on:
         default: ""
 permissions:
   contents: read
+  actions: read
 jobs:
   bench:
     runs-on: windows-2022
@@ -35,7 +39,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "*.exe" --dir pkg && ls -l pkg
+        run: |
+          if [ -n "${{ inputs.setup_run }}" ]; then gh run download "${{ inputs.setup_run }}" --repo "$GITHUB_REPOSITORY" -n wqcad-setup -D pkg && ls -l pkg; exit; fi
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "*.exe" --dir pkg && ls -l pkg
       - uses: actions/checkout@v4
         with:
           path: kit

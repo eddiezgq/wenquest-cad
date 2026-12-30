@@ -14,6 +14,11 @@ on:
       version:
         description: "测试版版本号"
         default: "0.3.8-beta"
+      fc:
+        description: "FreeCAD 版本。26.3 = 内部测试包（细则-升级FreeCAD26.3 第 5 步）：只留附件，不发布，各实测流水线用 setup_run 取"
+        type: choice
+        options: ["1.1.4", "26.3"]
+        default: "1.1.4"
 permissions:
   contents: write
   actions: read
@@ -23,13 +28,16 @@ concurrency:
 env:
   ROOT: D:\wqcad
   BUDGET_MIN: "290"
+  FC: ${{ inputs.fc }}
+  PDIR: ${{ inputs.fc == '26.3' && 'patches\26.3' || 'patches' }}
+  OCCT: ${{ inputs.fc == '26.3' && '8.0.2' || '7.8.1' }}
 jobs:
   # 0.3.7（细则-0.3.7.md）：5 个 OCCT 补丁编进安装包。只编 TKMath、TKGeomAlgo、TKTopAlgo，按补丁内容存缓存，补丁不变以后直接取；
   # 和 FreeCAD 编译同时跑，编好放进本次运行的附件 occt-dlls，build 那段装好环境后取来换上。
   occt:
     name: occt
     runs-on: windows-2022
-    timeout-minutes: 180
+    timeout-minutes: 350     # 26.3 要编 10 个库
     steps:
       - uses: actions/checkout@v4
         with: { path: kit }
@@ -38,24 +46,24 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: D:\occt-out
-          key: wqcad-occt-781-fc114-${{ hashFiles('kit/patches/occt-7.8.1/*.patch', 'kit/build-occt.ps1') }}
+          key: wqcad-occt-fc${{ inputs.fc }}-${{ hashFiles(inputs.fc == '26.3' && 'kit/patches/26.3/occt-8.0/*.patch' || 'kit/patches/occt-7.8.1/*.patch', 'kit/build-occt.ps1') }}
       - name: pixi
         if: steps.cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           iwr -useb https://pixi.sh/install.ps1 | iex
           "$env:USERPROFILE\.pixi\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-      - name: 编 OCCT 7.8.1 + 5 个补丁（build-occt.ps1 -OutDir）
+      - name: 编打过补丁的 OCCT（build-occt.ps1 -OutDir）
         if: steps.cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $Src = "$env:ROOT\FreeCAD"
-          git -c core.autocrlf=false clone --quiet --branch 1.1.4 --depth 1 https://github.com/FreeCAD/FreeCAD.git $Src
+          git -c core.autocrlf=false clone --quiet --branch $env:FC --depth 1 https://github.com/FreeCAD/FreeCAD.git $Src
           Set-Location $Src
           pixi config set --local run-post-link-scripts insecure
           pixi install
           if ($LASTEXITCODE -ne 0) { throw "pixi install" }
-          & pwsh -NoProfile -File "$env:GITHUB_WORKSPACE\kit\build-occt.ps1" -Root $env:ROOT -OutDir D:\occt-out
+          & pwsh -NoProfile -File "$env:GITHUB_WORKSPACE\kit\build-occt.ps1" -Root $env:ROOT -OutDir D:\occt-out -Version $env:OCCT
           $rc = $LASTEXITCODE
           Get-ChildItem "$env:GITHUB_WORKSPACE\kit\logs" -File -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 20 }
           if ($rc -ne 0) { throw "OCCT 编译失败" }
@@ -65,11 +73,14 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: D:\occt-out
-          key: wqcad-occt-781-fc114-${{ hashFiles('kit/patches/occt-7.8.1/*.patch', 'kit/build-occt.ps1') }}
+          key: wqcad-occt-fc${{ inputs.fc }}-${{ hashFiles(inputs.fc == '26.3' && 'kit/patches/26.3/occt-8.0/*.patch' || 'kit/patches/occt-7.8.1/*.patch', 'kit/build-occt.ps1') }}
       - uses: actions/upload-artifact@v4
         with:
           name: occt-dlls
-          path: D:\occt-out\*.dll
+          path: |
+            D:\occt-out\*.dll
+            D:\occt-out\*.lib
+            D:\occt-out\*.?xx
           retention-days: 7
   # 0.7（细则-0.7.md 第 4 项，《多体动力学》书线索第 89 条）：书题关口——AI 工作台里所有按书的线索写的回归测试，在 Linux 上跑一遍；
   # 有失败、出错或少跑就不出包。结果 book-regress.json 随测试版发布，并与上一个测试版的逐项比较（变了的要对上修改）。
@@ -162,27 +173,27 @@ jobs:
         run: |
           iwr -useb https://pixi.sh/install.ps1 | iex
           "$env:USERPROFILE\.pixi\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-      - name: 取 FreeCAD 1.1.4、打补丁、源码时间统一
+      - name: 取 FreeCAD、打补丁、源码时间统一
         if: steps.done.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $Src = "$env:ROOT\FreeCAD"
-          git -c core.autocrlf=false clone --quiet --branch 1.1.4 --depth 1 --recurse-submodules --shallow-submodules https://github.com/FreeCAD/FreeCAD.git $Src
+          git -c core.autocrlf=false clone --quiet --branch $env:FC --depth 1 --recurse-submodules --shallow-submodules https://github.com/FreeCAD/FreeCAD.git $Src
           Set-Location $Src
           git config core.autocrlf false
           $n = 0
-          foreach ($line in Get-Content "$env:GITHUB_WORKSPACE\kit\patches\series.txt" -Encoding UTF8) {
+          foreach ($line in Get-Content "$env:GITHUB_WORKSPACE\kit\$env:PDIR\series.txt" -Encoding UTF8) {
             $file = $line.Split("`t")[0]; if (-not $file) { continue }
-            git apply --index --whitespace=nowarn "$env:GITHUB_WORKSPACE\kit\patches\$file"
+            git apply --index --whitespace=nowarn "$env:GITHUB_WORKSPACE\kit\$env:PDIR\$file"
             if ($LASTEXITCODE -ne 0) { throw "补丁打不上：$file" }
             $n++
           }
           "打上 $n 个补丁"
           # 求解器（OndselSolver）是子模块，在子模块里另按 patches/ondsel/series.txt 打（细则-对标SW-3b）
           $m = 0
-          foreach ($line in Get-Content "$env:GITHUB_WORKSPACE\kit\patches\ondsel\series.txt" -Encoding UTF8) {
+          foreach ($line in Get-Content "$env:GITHUB_WORKSPACE\kit\$env:PDIR\ondsel\series.txt" -Encoding UTF8) {
             $file = $line.Split("`t")[0]; if (-not $file) { continue }
-            git -C src/3rdParty/OndselSolver apply --whitespace=nowarn "$env:GITHUB_WORKSPACE\kit\patches\ondsel\$file"
+            git -C src/3rdParty/OndselSolver apply --whitespace=nowarn "$env:GITHUB_WORKSPACE\kit\$env:PDIR\ondsel\$file"
             if ($LASTEXITCODE -ne 0) { throw "求解器补丁打不上：$file" }
             $m++
           }
@@ -199,15 +210,39 @@ jobs:
           # 本次运行的上一段；没有就用同一套补丁以前编完的结果（12-22）
           restore-keys: |
             wqcad-build-${{ github.run_id }}-
-            wqcad-full-fc114-${{ hashFiles('kit/patches/*.patch', 'kit/patches/series.txt', 'kit/patches/ondsel/**') }}
+            wqcad-full-fc${{ inputs.fc == '26.3' && '263' || '114' }}-${{ inputs.fc == '26.3' && hashFiles('kit/patches/26.3/**') || hashFiles('kit/patches/*.patch', 'kit/patches/series.txt', 'kit/patches/ondsel/**') }}
       - name: 依赖（pixi 环境）与配置
         if: steps.done.outputs.cache-hit != 'true'
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           Set-Location "$env:ROOT\FreeCAD"
           pixi config set --local run-post-link-scripts insecure
           pixi install
           if ($LASTEXITCODE -ne 0) { throw "pixi install" }
+          if ($env:FC -eq "26.3") {
+            # 26.3 的 OCCT 补丁改了共用头文件，要先换库、换头文件再编 FreeCAD。换上的文件时间也统一，接力的下一段才不会全部重编
+            $Env = "$env:ROOT\FreeCAD\.pixi\envs\default"
+            if (-not (Get-ChildItem "$Env\conda-meta" -Filter "occt-$($env:OCCT)-*.json")) { throw "环境里的 OCCT 不是 $($env:OCCT)" }
+            for ($i = 0; $i -lt 340; $i++) {
+              $st = gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=50" --jq '.jobs[] | select(.name == "occt") | .status + " " + (.conclusion // "")'
+              if ($st -like "completed*") { break }
+              Start-Sleep 60
+            }
+            if ($st -ne "completed success") { throw "OCCT 任务没成功：$st" }
+            gh run download ${{ github.run_id }} --repo ${{ github.repository }} -n occt-dlls -D D:\occt-in
+            if ($LASTEXITCODE -ne 0) { throw "取不到 OCCT 程序库" }
+            $n = 0
+            foreach ($f in Get-ChildItem D:\occt-in -File) {
+              $sub = switch ($f.Extension) { ".dll" { "bin" } ".lib" { "lib" } default { "include\opencascade" } }
+              $dst = "$Env\Library\$sub\$($f.Name)"
+              if (-not (Test-Path $dst)) { if ($f.Extension -like ".?xx") { "环境里没有头文件 $($f.Name)，不用换"; $n++; continue }; throw "环境里没有 $sub\$($f.Name)，不该换" }
+              Copy-Item $f.FullName $dst -Force; (Get-Item $dst).LastWriteTime = [datetime]'2020-01-01'; $n++
+            }
+            "换上 OCCT 的 $n 个文件"
+            if ($n -lt 21) { throw "OCCT 的文件不全" }
+          }
           if (-not (Test-Path build\release\CMakeCache.txt)) {
             pixi run cmake --preset conda-windows-release "-DCMAKE_GENERATOR_PLATFORM=" "-DCMAKE_GENERATOR_TOOLSET=" "-DENABLE_DEVELOPER_TESTS=OFF"
             if ($LASTEXITCODE -ne 0) { throw "configure" }
@@ -244,7 +279,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: D:\wqcad\FreeCAD\build\release
-          key: wqcad-full-fc114-${{ hashFiles('kit/patches/*.patch', 'kit/patches/series.txt', 'kit/patches/ondsel/**') }}
+          key: wqcad-full-fc${{ inputs.fc == '26.3' && '263' || '114' }}-${{ inputs.fc == '26.3' && hashFiles('kit/patches/26.3/**') || hashFiles('kit/patches/*.patch', 'kit/patches/series.txt', 'kit/patches/ondsel/**') }}
       - uses: actions/download-artifact@v4
         if: steps.build.outputs.finished == 'true'
         with: { name: help-copy, path: help-copy }
@@ -380,7 +415,7 @@ jobs:
           & "$Env\python.exe" -c "import sys, json; from analysis.fea.ccx_selftest import contact_selftest; r = contact_selftest(sys.argv[1]); print(json.dumps(r, ensure_ascii=False, default=str)); sys.exit(0 if r.get('ok') is True else 1)" $ccx
           if ($LASTEXITCODE -ne 0) { throw "CalculiX 2.23 接触自检没过" }
       - name: 换上打过补丁的 OCCT（0.3.7），换前换后各跑一次 TestPartApp
-        if: steps.build.outputs.finished == 'true'
+        if: steps.build.outputs.finished == 'true' && inputs.fc == '1.1.4'      # 26.3 编之前就换好了
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -489,7 +524,7 @@ jobs:
           retention-days: 30
           compression-level: 0
       - name: 发到 GitHub 发布版（测试版）
-        if: steps.build.outputs.finished == 'true'
+        if: steps.build.outputs.finished == 'true' && inputs.fc == '1.1.4'      # 26.3 只供内部测试，不发布
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

@@ -7,11 +7,15 @@ on:
     - cron: "23 7 * * *"
   workflow_dispatch:
     inputs:
+      setup_run:
+        description: 改用这次 installer.yml 运行的附件（运行编号；26.3 内部测试包没有发布版）
+        default: ""
       files:
         description: 改跑这些测试文件（空格分开；空 = 只跑“真用一遍”）
         default: ""
 permissions:
   contents: read
+  actions: read
 concurrency: { group: smoke, cancel-in-progress: false }
 jobs:
   smoke:
@@ -23,6 +27,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ -n "${{ inputs.setup_run }}" ]; then gh run download "${{ inputs.setup_run }}" --repo "$GITHUB_REPOSITORY" -n wqcad-setup -D pkg && ls -l pkg; exit; fi
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[]|select(.draft|not)|select(any(.assets[]; .name|test("^WenQuestCAD-.*-Setup\\.exe$")))][0].tag_name')
           test -n "$tag" && test "$tag" != null
           echo "安装包：$tag" | tee -a "$GITHUB_STEP_SUMMARY"
