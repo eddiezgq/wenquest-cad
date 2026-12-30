@@ -273,14 +273,14 @@ def test_constraint_icon_does_not_block_a_line_while_a_tool_is_active():
     doc = new_doc("Icon")
     try:
         sk = doc.addObject("Sketcher::SketchObject", "Sketch")
-        sk.addGeometry(Part.LineSegment(App.Vector(-4, 5, 0), App.Vector(4, 5, 0)), False)
+        sk.addGeometry(Part.LineSegment(App.Vector(-9, 5, 0), App.Vector(9, 5, 0)), False)
         sk.addConstraint(Sketcher.Constraint("Horizontal", 0))
         doc.recompute()
         Gui.ActiveDocument.setEdit(sk.Name)
         pump(0.8)
         p = Pointer()
         p.v.fitAll()
-        p.v.getCameraNode().height = 150                   # 8 mm 的线在屏幕上只有几十个像素
+        p.v.getCameraNode().height = 150                   # 18 mm 的线在屏幕上只有几十个像素
         pump(0.5)
 
         def under(x):
