@@ -12,6 +12,7 @@ param(
   [string]$AddMod = "",
   [string]$PipReq = "",    # 第 187 轮：装好后用装好的 Python 装这个 requirements（问渠电子、问渠轴承要的包）
   [string]$AiLib = "",     # 给了就把这个目录（freecad_addon.bundle 生成的 AI 工作台包）盖到装好的 Mod\FreeCADAIParts\lib 上：测待测提交，不重新打包
+  [string]$Cdb = "",       # 给了文件名就挂上调试器：每次非法内存访问记一份本机栈（模块 + 函数），程序照常往下跑；崩掉时另记 ==FATAL
   [switch]$SoftGL          # GitHub 的 Windows 机器没有显卡驱动（只有 OpenGL 1.1）：检查时临时放 Mesa 软件渲染，查完删掉
 )
 $ErrorActionPreference = "Stop"
@@ -90,6 +91,16 @@ try {
   if ($userMacro) { $macro = (Resolve-Path $userMacro).Path; Write-Host "跑宏：$macro" }
   $fc = Start-Process -FilePath "$bin\FreeCAD.exe" -ArgumentList "`"$macro`"" -WorkingDirectory $bin -PassThru `
         -RedirectStandardOutput "$env:RUNNER_TEMP\fc_out.txt" -RedirectStandardError "$env:RUNNER_TEMP\fc_err.txt"
+  if ($Cdb) {
+    $exe = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+    if (-not (Test-Path $exe)) { throw "这台机器没有 cdb" }
+    New-Item -ItemType Directory -Force (Split-Path $Cdb) | Out-Null
+    Start-Job -ArgumentList $exe, $Cdb, $fc.Id -ScriptBlock {
+      param($exe, $log, $id)
+      while (-not (Get-Process -Id $id).MainWindowTitle) { Start-Sleep 1 }
+      & $exe -p $id -logo $log -c 'sxi eh; sxi ld; sxi ud; sxi *; sxe -c ".echo ==AV; .exr -1; r; kn 60; gn" -c2 ".echo ==FATAL; kn 80; q" av; sxe -c ".echo ==BP; kn 60; gn" bpe; g'
+    } | Out-Null
+  }
   $t = 0
   Add-Type -AssemblyName Microsoft.VisualBasic, System.Windows.Forms
   $lic = $false

@@ -123,16 +123,7 @@ jobs:
             $extra.AddMod = ($extra.AddMod, (Resolve-Path apps\WenQuestApps).Path | Where-Object { $_ }) -join ";"
             $extra.PipReq = (Resolve-Path wqsrc\services\localapps\requirements.txt).Path
           }
-          if ("${{ inputs.cdb }}") {
-            $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
-            if (-not (Test-Path $cdb)) { throw "这台机器没有 cdb" }
-            New-Item -ItemType Directory -Force $env:WQ_BENCH_OUT | Out-Null
-            Start-Job -ArgumentList $cdb, "$env:WQ_BENCH_OUT\cdb.txt" -ScriptBlock {
-              param($cdb, $log)
-              while (-not ($p = Get-Process FreeCAD -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle } | Select-Object -First 1)) { Start-Sleep 1 }
-              & $cdb -p $p.Id -logo $log -c 'sxi eh; sxi ld; sxi ud; sxi *; sxe -c ".echo ==AV; .exr -1; r; kn 60; gn" av; sxe -c ".echo ==BP; kn 60; gn" bpe; g'
-            } | Out-Null
-          }
+          if ("${{ inputs.cdb }}") { $extra.Cdb = "$env:WQ_BENCH_OUT\cdb.txt" }
           & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_sw.py -MaxWait ${{ inputs.moldflow && 9000 || 3000 }} @extra
           Get-Content "$env:WQ_BENCH_OUT\log.txt" -Tail 60 -ErrorAction SilentlyContinue
       - name: 结果与截图

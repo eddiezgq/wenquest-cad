@@ -26,6 +26,9 @@ on:
       files:
         description: 改跑这些测试文件（空格分开；空 = 平缝机两个文件）
         default: ""
+      cdb:
+        description: 1 = 挂上调试器，非法内存访问时记下本机栈（cdb.txt），不影响程序自己
+        default: ""
 permissions:
   contents: read
   actions: read
@@ -94,6 +97,7 @@ jobs:
           New-Item -ItemType Directory -Force $env:WQ_UI_SHOTS | Out-Null
           $extra = @{ AiLib = "$env:RUNNER_TEMP\ailib" }
           if ("${{ inputs.wenquest_mod }}" -eq "true") { $extra.AddMod = (Resolve-Path kit\mod\WenQuest).Path }
+          if ("${{ inputs.cdb }}") { $extra.Cdb = "$env:WQ_BENCH_OUT\cdb.txt" }
           & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_walk.py -MaxWait 11400 @extra
           Get-Content "$env:WQ_BENCH_OUT\log.txt" -ErrorAction SilentlyContinue
           if (-not (Select-String -Path "$env:WQ_BENCH_OUT\log.txt" -Pattern "^ALL PASS" -Quiet)) { throw "有没过的项，见 log.txt" }
