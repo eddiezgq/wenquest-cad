@@ -346,9 +346,9 @@ class Sketch:
 
         if not (isinstance(q, tuple) and q[0] == "e"):
             return q
-        for t in (q, *[("e", q[1], f) for f in (0.2, 0.8, 0.15, 0.85, 0.65)]):
+        for t in (q, *[("e", q[1], f / 100) for k in range(0, 40, 3) for f in (26 + k, 74 - k, 26 - k, 74 + k) if 5 < f < 95]):
             self.p.move(*self.at(t), local=self.pl)
-            if any(getattr(Gui.Selection.getPreselection(), "SubElementNames", [])):
+            if any("Edge" in x for x in getattr(Gui.Selection.getPreselection(), "SubElementNames", [])):      # 亮的是端点也不行
                 return t
         return q
 
