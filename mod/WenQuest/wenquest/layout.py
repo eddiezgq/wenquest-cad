@@ -393,6 +393,7 @@ MACHINING = [
             "FAP_CamAddMill_scallop",
             "FAP_CamAddMill_parallel",
             "FAP_CamAddMill_zlevel",
+            "FAP_CamAddMill_project",
             "FAP_CamAddMill_surface",
             "FAP_CamAddMill_waterline",
             "FAP_CamAddMill_flat",
