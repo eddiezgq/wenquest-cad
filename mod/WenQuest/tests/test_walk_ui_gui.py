@@ -708,8 +708,9 @@ def _sheet():
 def _dlg(cmd, *vals, page="annotate"):
     """点按钮 → 问渠对话框里从上到下填（None 不动）→ 确定。"""
     U.button(page, cmd)
-    d = next(w for w in U.W().QApplication.topLevelWidgets()        # 前面测试留下的提示框（载荷核对）不算
-             if w.isVisible() and isinstance(w, U.W().QDialog) and not isinstance(w, U.W().QMessageBox))
+    d = next(w for w in U.W().QApplication.topLevelWidgets()        # 前面留下的提示框（载荷核对、模型项目弹的“图纸检查”）不算
+             if w.isVisible() and isinstance(w, U.W().QDialog) and not isinstance(w, U.W().QMessageBox)
+             and w.objectName() != "WQ_DrawCheckDialog")
     for w, v in zip(U.form(d), vals):
         if v is not None:
             U.put(w, v)

@@ -1,0 +1,34 @@
+diff --git a/src/Mod/TechDraw/Gui/PagePrinter.cpp b/src/Mod/TechDraw/Gui/PagePrinter.cpp
+index f8d730a5af..3c3a074c5e 100644
+--- a/src/Mod/TechDraw/Gui/PagePrinter.cpp
++++ b/src/Mod/TechDraw/Gui/PagePrinter.cpp
+@@ -443,8 +443,16 @@ void PagePrinter::preRenderSetUp(TechDrawGui::ViewProviderPage* vpp,
+     // setExportingPdf does not hurt anything here and protects against Windows
+     // Pdf writer not asking for file name until after rendering.
+     ourScene->setExportingPdf(true);
+-    ourTemplate = static_cast<QGISVGTemplate*>(vpp->getQTemplate());
+-    ourTemplate->updateView(true);
++    // The template item is missing if the template was given its file before it was assigned to the
++    // page (the usual order in scripts) and the page has not been shown yet.
++    if (!vpp->getQTemplate() && vpp->getTemplate()) {
++        ourScene->attachTemplate(vpp->getTemplate());
++        ourScene->matchSceneRectToTemplate();
++    }
++    ourTemplate = dynamic_cast<QGISVGTemplate*>(vpp->getQTemplate());
++    if (ourTemplate) {
++        ourTemplate->updateView(true);
++    }
+ }
+ 
+ void PagePrinter::postRenderCleanUp(QGSPage* ourScene,
+@@ -456,7 +464,9 @@ void PagePrinter::postRenderCleanUp(QGSPage* ourScene,
+     }
+     ourScene->setExportingPdf(false);
+     dPage->redrawCommand();
+-    ourTemplate->updateView(true);
++    if (ourTemplate) {
++        ourTemplate->updateView(true);
++    }
+ }
+ 
+ 

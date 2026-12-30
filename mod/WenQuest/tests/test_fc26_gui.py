@@ -194,3 +194,28 @@ def test_old_section_keeps_its_place_on_the_page():
         assert not s.CenterOnOrigin
         new = doc.addObject("TechDraw::DrawViewSection", "New")                                # 新建的照 26.3 的规矩
         assert new.CenterOnOrigin
+
+
+def test_export_a_page_that_was_never_opened(tmp_path):
+    """47 号：脚本建图纸（先给图框文件、再挂到图纸上），没打开过就导出 PDF。官方 26.3 用空指针：Linux 直接崩，
+    Windows 上接成“Access violation”，导出的是白纸，后面随机出错。以后由本条和 bench-sw 的 fault.txt 先发现。"""
+    import FreeCAD as App
+    import Part
+    import TechDrawGui
+
+    doc = new_doc("NeverOpened")
+    o = doc.addObject("Part::Feature", "Box")
+    o.Shape = Part.makeBox(100, 60, 10)
+    t = doc.addObject("TechDraw::DrawSVGTemplate", "T")
+    t.Template = App.getResourceDir() + "Mod/TechDraw/Templates/Default_Template_A4_Landscape.svg"
+    page = doc.addObject("TechDraw::DrawPage", "Page")
+    page.Template = t
+    v = doc.addObject("TechDraw::DrawViewPart", "View")
+    page.addView(v)
+    v.Source, v.Direction = [o], (0, 0, 1)
+    doc.recompute()
+    pump(0.5)
+    pdf = str(tmp_path / "never.pdf")
+    TechDrawGui.exportPageAsPdf(page, pdf)
+    # 26.3（补丁 47）有图框和标题栏；1.1.4 这样导出不崩、但没有图框，只有 3 KB
+    assert os.path.getsize(pdf) > (8000 if int(App.Version()[0]) >= 26 else 1000)

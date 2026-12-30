@@ -359,9 +359,15 @@ class Sketch:
         b = soon(go, 500)
         self.tap(*put)
         pump(1.0)
+        new = self.sk.Constraints[n0:]
+        if b["err"] is not None or not b["done"] or len(new) != 1:         # 没标上：留一张图、把屏幕上的对话框记下来（服务器上才看得出原因）
+            shot("dim_failed_%s" % str(value).replace(".", "_"))
+            print("DIM FAILED", value, what, put, b, [(w.objectName(), w.windowTitle(), [e.text() for e in w.findChildren(W().QLineEdit)],
+                                                       [(x.text(), x.isEnabled(), x.isVisible()) for x in w.findChildren(W().QPushButton)])
+                                                      for w in W().QApplication.topLevelWidgets() if w.isVisible() and isinstance(w, W().QDialog)],
+                  [(c.Type, c.First, c.FirstPos, c.Second, c.SecondPos, c.Value) for c in self.sk.Constraints], flush=True)
         self.p.end_tool()
         assert b["err"] is None, b["err"]
-        new = self.sk.Constraints[n0:]
         assert b["done"] and len(new) == 1, ("尺寸没标上", what, value, [(c.Type, c.Value) for c in new])
         return new[0]
 
