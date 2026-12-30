@@ -126,6 +126,8 @@ jobs:
           if ("${{ inputs.cdb }}") { $extra.Cdb = "$env:WQ_BENCH_OUT\cdb.txt" }
           & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_sw.py -MaxWait ${{ inputs.moldflow && 9000 || 3000 }} @extra
           Get-Content "$env:WQ_BENCH_OUT\log.txt" -Tail 60 -ErrorAction SilentlyContinue
+          $bad = Select-String -Path "$env:WQ_BENCH_OUT\log.txt" -Pattern "^ROUND FAILED"
+          if ($bad) { $bad | ForEach-Object { $_.Line }; throw "有界面测试没过，见 log.txt" }
       - name: 结果与截图
         if: always()
         uses: actions/upload-artifact@v4

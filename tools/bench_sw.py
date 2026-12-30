@@ -3270,6 +3270,9 @@ def _round_tests(tag, files, rows_map, title):
     finally:
         _CLOSE_ONLY = None
     log(tag, "pytest", int(rc), buf.getvalue()[-1500:])
+    for t, r in outcome.items():                         # 没对应到表里哪一行的测试也要报出来（12-30：“自检”的单摆红了没人看见）
+        if r not in ("passed", "skipped"):
+            log("ROUND FAILED", tag, t)
     for rid, spec in rows_map.items():
         tests, text = spec[0], spec[1]
         ok_status = spec[2] if len(spec) > 2 else "有"     # 测试全过但这一行还缺东西的，给“半”

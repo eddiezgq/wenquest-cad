@@ -242,6 +242,13 @@ jobs:
             }
             "换上 OCCT 的 $n 个文件"
             if ($n -lt 21) { throw "OCCT 的文件不全" }
+            # 26.3 锁定的 OpenBLAS 0.3.34（conda 的 Windows 版）在带 AVX-512 的 AMD Zen 4/5 上做矩阵乘会写坏栈：偶发崩溃
+            # （OpenMathLib/OpenBLAS#6013）。换成 0.3.33（同一个接口）；1.1.4 用的是 MKL，没有这事
+            python -m pip install -q zstandard
+            python "$env:GITHUB_WORKSPACE\kit\tools\get_openblas.py" "$Env\Library\bin"
+            if ($LASTEXITCODE -ne 0) { throw "取 OpenBLAS" }
+            & "$Env\python.exe" "$env:GITHUB_WORKSPACE\kit\tools\check_blas.py"
+            if ($LASTEXITCODE -ne 0) { throw "OpenBLAS 没换成" }
           }
           if (-not (Test-Path build\release\CMakeCache.txt)) {
             pixi run cmake --preset conda-windows-release "-DCMAKE_GENERATOR_PLATFORM=" "-DCMAKE_GENERATOR_TOOLSET=" "-DENABLE_DEVELOPER_TESTS=OFF"
@@ -351,7 +358,11 @@ jobs:
           if (Test-Path "$M\lib\tests") { Remove-Item -Recurse -Force "$M\lib\tests" }
           & "$Env\python.exe" -m compileall -q -b -j 0 "$M\lib"
           if ($LASTEXITCODE -ne 0) { throw "compileall" }
-          Get-ChildItem -Recurse "$M\lib" -Filter *.py | Remove-Item -Force
+          # 多体的 fast.py 留源码：numba 的编译缓存要认源文件，没有它每次启动第一次算都要重编（12-30）
+          Get-ChildItem -Recurse "$M\lib" -Filter *.py | Where-Object { $_.FullName -notlike "*\analysis\mbd\dae\fast.py" } | Remove-Item -Force
+          Get-ChildItem -Recurse -Directory "$M\lib" -Filter __pycache__ | Remove-Item -Recurse -Force
+          & "$Env\python.exe" -c "import sys; sys.path.insert(0, r'$M\lib'); from analysis.mbd.dae import fast; import numpy as np; o = np.zeros((3, 3)); fast._A(1.0, 0.0, 0.0, 0.0, o); assert np.allclose(o, np.eye(3)); print('MBD-OK', fast.AVAILABLE)"
+          if ($LASTEXITCODE -ne 0) { throw "安装包里的多体求解器不能用" }
           Get-ChildItem -Recurse -Directory "$M\lib" -Filter __pycache__ | Remove-Item -Recurse -Force
           & "$Env\python.exe" -c "import sys; sys.path.insert(0, r'$M\lib'); import wq_license, freecad_addon; print('GATE-OK', bool(wq_license.KEYS['us']), bool(wq_license.KEYS['cn']))"
           if ($LASTEXITCODE -ne 0) { throw "AI 工作台字节码导入失败" }

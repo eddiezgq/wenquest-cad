@@ -1,0 +1,32 @@
+# Windows 上 OpenBLAS 0.3.34 和 0.3.33 的对照（12-30）：同样的 numpy，1000 阶矩阵乘和特征值各跑一遍，打印处理器型号。
+# 26.3 锁定的 0.3.34 在部分 AMD 处理器上会崩（OpenMathLib/OpenBLAS#6013），安装包换成 0.3.33。手动运行；机器型号靠碰，所以每版开几台。
+name: OpenBLAS check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  blas:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: bad
+          create-args: python=3.13 numpy=2.5.3 "libblas=*=*openblas" libopenblas=0.3.34
+      - shell: pwsh
+        run: |
+          (Get-CimInstance Win32_Processor).Name
+          Set-Content t.py "import numpy as np; r = np.random.default_rng(1); a = r.random((1000, 1000)); a @ a; np.linalg.eigvalsh(a + a.T); print('fine')"
+          micromamba run -n bad python t.py; $bad = $LASTEXITCODE
+          python -m pip install -q zstandard
+          python tools/get_openblas.py "$env:MAMBA_ROOT_PREFIX\envs\bad\Library\bin"
+          micromamba run -n bad python t.py; $good = $LASTEXITCODE
+          micromamba run -n bad python tools/check_blas.py; $chk = $LASTEXITCODE
+          "RESULT cpu=$((Get-CimInstance Win32_Processor).Name) 0.3.34=$bad 0.3.33=$good check=$chk"
+          if ($good -ne 0 -or $chk -ne 0) { exit 1 } else { exit 0 }
