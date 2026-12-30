@@ -1,41 +1,34 @@
 diff --git a/src/Mod/Sketcher/Gui/CommandConstraints.cpp b/src/Mod/Sketcher/Gui/CommandConstraints.cpp
-index 8be6150def..73fe8ef82c 100644
+index 8be6150def..8196a8e0c2 100644
 --- a/src/Mod/Sketcher/Gui/CommandConstraints.cpp
 +++ b/src/Mod/Sketcher/Gui/CommandConstraints.cpp
-@@ -1475,6 +1475,12 @@ public:
+@@ -1475,6 +1475,13 @@ public:
              return false;
          }
  
 +        if (isSketchElementUnderCursor(lastOnSketchPos, isEdge)) {
 +            Gui::Selection().rmvSelection(msg.pDocName, msg.pObjectName, msg.pSubName);
-+            sketchElementFirst = true;
-+            return true;// releaseButton() selects the sketch element
++            // The view has used up the release of the mouse button, releaseButton() may not be called
++            skipReleaseAfterExternalSelection = true;
++            return pickSketchElement(lastOnSketchPos);
 +        }
 +
          App::DocumentObject* source =
              sketchgui->getSketchObject()->getDocument()->getObject(msg.pObjectName);
          if (!source) {
-@@ -1517,6 +1523,12 @@ public:
+@@ -1517,6 +1524,12 @@ public:
              return true;
          }
  
-+        if (sketchElementFirst) {
-+            // Deselecting the model element has cleared the preselected sketch point
-+            sketchElementFirst = false;
-+            preselectAtPoint(lastOnSketchPos);
-+        }
++        return pickSketchElement(onSketchPos);
++    }
 +
++    //! select the element of the sketch that is preselected
++    bool pickSketchElement(Base::Vector2d onSketchPos)
++    {
          SelIdPair selIdPair;
          selIdPair.GeoId = GeoEnum::GeoUndef;
          selIdPair.PosId = Sketcher::PointPos::none;
-@@ -1972,6 +1984,7 @@ protected:
-     unsigned int allowedSelTypes = 0;
-     Base::Vector2d lastOnSketchPos;
-     bool skipReleaseAfterExternalSelection = false;
-+    bool sketchElementFirst = false;
- 
-     /// indices of currently ongoing sequences in cmd->allowedSequences
-     std::set<int> ongoingSequences, _tempOnSequences;
 @@ -2037,6 +2050,16 @@ protected:
          return true;
      }
@@ -62,33 +55,34 @@ index 8be6150def..73fe8ef82c 100644
          return true;
      }
  
-@@ -2435,6 +2458,12 @@ public:
+@@ -2435,6 +2458,13 @@ public:
              return false;
          }
  
 +        if (isSketchElementUnderCursor(pressedOnSketchPos, isEdge)) {
 +            Gui::Selection().rmvSelection(msg.pDocName, msg.pObjectName, msg.pSubName);
-+            sketchElementFirst = true;
-+            return true;// releaseButton() selects the sketch element
++            // The view has used up the release of the mouse button, releaseButton() may not be called
++            skipReleaseAfterExternalSelection = true;
++            return pickSketchElement(pressedOnSketchPos);
 +        }
 +
          App::DocumentObject* source = Obj->getDocument()->getObject(msg.pObjectName);
          if (!source) {
              return false;
-@@ -2474,6 +2503,12 @@ public:
+@@ -2474,6 +2504,12 @@ public:
              return true;
          }
  
-+        if (sketchElementFirst) {
-+            // Deselecting the model element has cleared the preselected sketch point
-+            sketchElementFirst = false;
-+            preselectAtPoint(pressedOnSketchPos);
-+        }
++        return pickSketchElement(onSketchPos);
++    }
 +
++    //! select the element of the sketch that is preselected
++    bool pickSketchElement(Base::Vector2d onSketchPos)
++    {
          availableConstraint = AvailableConstraint::FIRST;
          SelIdPair selIdPair;
          selIdPair.GeoId = GeoEnum::GeoUndef;
-@@ -2608,6 +2643,7 @@ protected:
+@@ -2608,6 +2644,7 @@ protected:
      AvailableConstraint availableConstraint;
  
      Base::Vector2d previousOnSketchPos;
@@ -96,14 +90,6 @@ index 8be6150def..73fe8ef82c 100644
  
      std::vector<SelIdPair> selPoints;
      std::vector<SelIdPair> selLine;
-@@ -2621,6 +2657,7 @@ protected:
-     std::vector<int> cstrIndexes;
-     bool singleCircleReverseOrder;
-     bool skipReleaseAfterExternalSelection = false;
-+    bool sketchElementFirst = false;
- 
-     Sketcher::SketchObject* Obj;
- 
 @@ -3975,6 +4012,16 @@ protected:
          return false;
      }
