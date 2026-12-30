@@ -1,0 +1,49 @@
+# 正常退出检查：装好的问渠 CAD 打开、用一圈、关主窗口，退出码要是 0（tools/quit_check.py）。换 FreeCAD 版本、出安装包前跑。
+name: Quit check
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 发布版标签（空 = 用 setup_run）
+        default: ""
+      setup_run:
+        description: installer.yml 的运行号，用它的附件
+        default: ""
+      cdb:
+        description: 1 = 挂调试器记本机栈
+        default: ""
+permissions:
+  contents: read
+  actions: read
+jobs:
+  quit:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: kit }
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" --pattern "WenQuestCAD-*-Setup.exe" --dir pkg
+          else gh run download "${{ inputs.setup_run }}" --repo "$GITHUB_REPOSITORY" -n wqcad-setup -D pkg; fi
+          ls -l pkg
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
+          $extra = @{}
+          if ("${{ inputs.cdb }}") { $extra.Cdb = "$env:RUNNER_TEMP\quit\cdb.txt" }
+          & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\quit_check.py -WaitExit @extra
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quit-${{ matrix.n }}
+          if-no-files-found: ignore
+          path: ${{ runner.temp }}/quit

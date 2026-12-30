@@ -12,6 +12,7 @@ param(
   [string]$AddMod = "",
   [string]$PipReq = "",    # 第 187 轮：装好后用装好的 Python 装这个 requirements（问渠电子、问渠轴承要的包）
   [string]$AiLib = "",     # 给了就把这个目录（freecad_addon.bundle 生成的 AI 工作台包）盖到装好的 Mod\FreeCADAIParts\lib 上：测待测提交，不重新打包
+  [switch]$WaitExit,       # 宏写完标志以后等程序自己退出，退出码不是 0 就算不过（tools/quit_check.py）
   [string]$Cdb = "",       # 给了文件名就挂上调试器：每次非法内存访问记一份本机栈（模块 + 函数），程序照常往下跑；崩掉时另记 ==FATAL
   [switch]$SoftGL          # GitHub 的 Windows 机器没有显卡驱动（只有 OpenGL 1.1）：检查时临时放 Mesa 软件渲染，查完删掉
 )
@@ -91,6 +92,7 @@ try {
   if ($userMacro) { $macro = (Resolve-Path $userMacro).Path; Write-Host "跑宏：$macro" }
   $fc = Start-Process -FilePath "$bin\FreeCAD.exe" -ArgumentList "`"$macro`"" -WorkingDirectory $bin -PassThru `
         -RedirectStandardOutput "$env:RUNNER_TEMP\fc_out.txt" -RedirectStandardError "$env:RUNNER_TEMP\fc_err.txt"
+  $null = $fc.Handle       # 先取一次，进程退出以后才拿得到退出码
   if ($Cdb) {
     $exe = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
     if (-not (Test-Path $exe)) { throw "这台机器没有 cdb" }
@@ -131,6 +133,12 @@ try {
     throw "界面没打开（$t 秒）"
   }
   Write-Host "界面打开了：$(Get-Content $flag)"
+  if ($WaitExit) {
+    if ((Get-Content $flag -Raw) -notlike "ok*") { throw "宏出错" }
+    if (-not $fc.WaitForExit(120000)) { throw "关了主窗口，120 秒还没退出" }
+    Write-Host "RESULT 退出码 $($fc.ExitCode)（0x$('{0:X8}' -f $fc.ExitCode)）"
+    if ($fc.ExitCode -ne 0) { throw "退出时出错" }
+  }
 } finally {
   if ($fc -and -not $fc.HasExited) { Stop-Process -Id $fc.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
   if ($hidden) { Rename-Item $hidden (Split-Path $Hide -Leaf); Write-Host "已放回：$Hide" }
