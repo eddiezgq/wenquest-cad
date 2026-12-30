@@ -1,6 +1,7 @@
 """正常退出检查：开几个工作台、建零件、图纸、装配体、进出草图，关掉文件，再像人一样关主窗口，让程序自己走完退出。
 gui-check.ps1 -WaitExit 看退出码：退出时崩，用户会看到“已停止工作”，而别的实测最后都用 os._exit，看不见（bench-sw 的 fault.txt
 在 26.3 上记到退出时非法访问，12-30）。"""
+import glob
 import os
 import traceback
 
@@ -25,6 +26,9 @@ def go():
         asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
         asm.addObject(box)
         page = doc.addObject("TechDraw::DrawPage", "Page")
+        tpl = doc.addObject("TechDraw::DrawSVGTemplate", "Template")
+        tpl.Template = sorted(glob.glob(os.path.join(App.getResourceDir(), "Mod/TechDraw/Templates/**/A3_Landscape*.svg"), recursive=True))[0]
+        page.Template = tpl
         view = doc.addObject("TechDraw::DrawViewPart", "View")
         page.addView(view)
         view.Source = [box]
