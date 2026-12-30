@@ -29,6 +29,12 @@ on:
       parts:
         description: 只跑其中几段（查问题用，如 wq7_all；逗号隔开，空 = 全跑）
         default: ""
+      tags:
+        description: parts=wq7_all 时只跑其中几轮（查问题用，如 "17 wq,18 wq"）
+        default: ""
+      cdb:
+        description: 1 = 挂上调试器，每次非法内存访问记下本机栈（cdb.txt），不影响程序自己
+        default: ""
       native:
         description: 1 = 非法内存访问时记本机栈（模块 + 偏移）。它在每次 C++ 异常时都要进 Python，会拖慢、可能自己惹出崩溃，只在已经知道哪里崩时开
         default: ""
@@ -103,6 +109,7 @@ jobs:
           WQ_DELAY_MS: "15000"
           WQ_PARTS: ${{ inputs.parts }}
           WQ_TRACE_NATIVE: ${{ inputs.native }}
+          WQ_TAGS: ${{ inputs.tags }}
           WQ_PDM_SHARE: \\localhost\wqpdm
           WQ_PYTEST_PATH: C:\wqpy
           WQ_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuest\tests
@@ -115,6 +122,16 @@ jobs:
           if ("${{ inputs.wenquest_apps }}" -eq "true") {   # 第 187 轮：WenQuestApps 拷进 Library\Mod，Python 包装进装好的环境
             $extra.AddMod = ($extra.AddMod, (Resolve-Path apps\WenQuestApps).Path | Where-Object { $_ }) -join ";"
             $extra.PipReq = (Resolve-Path wqsrc\services\localapps\requirements.txt).Path
+          }
+          if ("${{ inputs.cdb }}") {
+            $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+            if (-not (Test-Path $cdb)) { throw "这台机器没有 cdb" }
+            New-Item -ItemType Directory -Force $env:WQ_BENCH_OUT | Out-Null
+            Start-Job -ArgumentList $cdb, "$env:WQ_BENCH_OUT\cdb.txt" -ScriptBlock {
+              param($cdb, $log)
+              while (-not ($p = Get-Process FreeCAD -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle } | Select-Object -First 1)) { Start-Sleep 1 }
+              & $cdb -p $p.Id -logo $log -c 'sxi eh; sxi ld; sxi ud; sxi *; sxe -c ".echo ==AV; .exr -1; r; kn 60; gn" av; sxe -c ".echo ==BP; kn 60; gn" bpe; g'
+            } | Out-Null
           }
           & kit\installer\gui-check.ps1 -Setup $setup -SoftGL -Macro kit\tools\bench_sw.py -MaxWait ${{ inputs.moldflow && 9000 || 3000 }} @extra
           Get-Content "$env:WQ_BENCH_OUT\log.txt" -Tail 60 -ErrorAction SilentlyContinue

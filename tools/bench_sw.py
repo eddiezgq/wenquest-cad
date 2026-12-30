@@ -3214,6 +3214,8 @@ WQ15_ROWS = {
 def _round_tests(tag, files, rows_map, title):
     """在装好的问渠 CAD 里进程内跑某一轮的界面测试（真鼠标、点命令区按钮，数值和手算对照），
     一个测试一个结果；rows_map = {行号: ([测试名], 说明)}，一行的测试全过才记“有”。"""
+    if os.environ.get("WQ_TAGS") and tag not in os.environ["WQ_TAGS"].split(","):
+        return                                           # 只跑其中几轮（查问题用）
     import contextlib
     import io
     import sys
