@@ -37,6 +37,8 @@ jobs:
           cd ai; export PYTHONPATH="$FC_LIB" PATH="$(dirname "$FC_LIB")/bin:$PATH"
           [ -z "${{ inputs.build_run }}" ] || export LD_LIBRARY_PATH="$FC_LIB"      # 我们自己编的包：Python 直接启动时找不到 lib 里的库
           SKIP=""; [ -z "${{ inputs.build_run }}" ] || SKIP="--deselect tests/test_standalone_bundle.py::test_freecad_gui_loads_standalone_workbench"      # 我们的版本用户目录叫 WenQuest CAD，不是 FreeCAD
+          # 26.3 的有限元模块用“本程序 -c 脚本”去核对 VTK；测试是用 Python 直接启动的，核对必然失败，弹出窗口等人点，测试就卡到超时。真程序里没有这个问题
+          f=$(find "$(dirname "$FC_LIB")" -name vtk_module_handling.py | head -1); [ -z "$f" ] || sed -i 's/^def vtk_module_compatible(.*$/&\n    return True/' "$f"
           export FAP_FREECAD_LIB="$FC_LIB" FAP_FREECAD_PYTHON="$(dirname "$FC_LIB")/bin/python"; bad=0; i=0
           for f in $(grep -ln "mark.freecad" tests/*.py | sort); do
             i=$((i+1)); [ $((i % 8)) = ${{ matrix.n }} ] || continue
