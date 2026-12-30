@@ -254,6 +254,14 @@ jobs:
             pixi run cmake --preset conda-windows-release "-DCMAKE_GENERATOR_PLATFORM=" "-DCMAKE_GENERATOR_TOOLSET=" "-DENABLE_DEVELOPER_TESTS=OFF"
             if ($LASTEXITCODE -ne 0) { throw "configure" }
           }
+          # 26.3 的 Clipper2 配置时在源码树里生成一个头文件；接着用以前的编译结果时源码是新取的，没有它，要再配置一次
+          $h = "src\3rdParty\Clipper2\Clipper2Lib\include\clipper2\clipper.version.h"
+          if ($env:FC -eq "26.3" -and -not (Test-Path $h)) {
+            pixi run cmake build/release
+            if ($LASTEXITCODE -ne 0) { throw "再配置" }
+            if (-not (Test-Path $h)) { throw "没生成 $h" }
+            (Get-Item $h).LastWriteTime = Get-Date "2020-01-01"     # 和别的源码一样旧，不引起重编
+          }
       - name: 编译（这一段最多 ${{ env.BUDGET_MIN }} 分钟）
         if: steps.done.outputs.cache-hit != 'true'
         id: build
