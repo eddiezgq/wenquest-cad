@@ -10,6 +10,9 @@ import zipfile
 
 import zstandard
 
+sys.stdout.reconfigure(encoding="utf-8")                # Windows 上缺省是 cp1252，打印中文会报错
+sys.stderr.reconfigure(encoding="utf-8")
+
 NAME = "libopenblas-0.3.33-pthreads_h877e47f_0"
 SHA = "104bba89eaed090ab7dd6de17376ba7c14be7f4d44807346012e50a493f18ec9"
 

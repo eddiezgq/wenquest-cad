@@ -1722,7 +1722,7 @@ UI_ANALYSIS = """# 上轴 LS-101 分析报告
 
 def test_ui_package():
     miss = [f for _s, f, _w in PKG if not os.path.isfile(os.path.join(UI_DIR, f))] + \
-        [f for f in ["fea.json"] + [os.path.join("nc_pkg", f) for f in NC.values()] if not os.path.exists(os.path.join(UI_DIR, f))]
+        [f for f in ["fea.json"] + [os.path.join("nc_pkg", f) for k, f in NC.items() if not k.startswith("flange_")] if not os.path.exists(os.path.join(UI_DIR, f))]   # 法兰的在关节那套走查里做
     if miss:
         pytest.skip("前面几步的产出还没有：%s" % miss)
     z, rows = ui_package()

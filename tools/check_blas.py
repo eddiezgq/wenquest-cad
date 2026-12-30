@@ -6,6 +6,9 @@ import sys
 
 import numpy as np
 
+sys.stdout.reconfigure(encoding="utf-8")                # Windows 上缺省是 cp1252，打印中文会报错
+sys.stderr.reconfigure(encoding="utf-8")
+
 dll = os.path.join(sys.prefix, "Library", "bin", "openblas.dll")
 if os.path.exists(dll):
     lib = ctypes.CDLL(dll)
