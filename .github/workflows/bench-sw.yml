@@ -99,7 +99,7 @@ jobs:
           WQ_BENCH_OUT: ${{ runner.temp }}\bench
           WQ_DELAY_MS: "15000"
           WQ_PARTS: ${{ inputs.parts }}
-          WQ_TRACE_NATIVE: ${{ inputs.parts }}
+          WQ_TRACE_NATIVE: "1"
           WQ_PDM_SHARE: \\localhost\wqpdm
           WQ_PYTEST_PATH: C:\wqpy
           WQ_TESTS_DIR: ${{ github.workspace }}\kit\mod\WenQuest\tests

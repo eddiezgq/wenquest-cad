@@ -3263,10 +3263,11 @@ def _round_tests(tag, files, rows_map, title):
     buf = io.StringIO()
     try:
         with contextlib.redirect_stdout(buf):
-            pytest.main(["-q", "-p", "no:cacheprovider"] + [os.path.join(tdir, f) for f in files], plugins=[Collect()])
+            # 不用 pytest 自带的 faulthandler：本程序已经开了（_trace_faults），它在没有标准错误的界面程序里接不上，一条都不跑
+            rc = pytest.main(["-q", "-p", "no:cacheprovider", "-p", "no:faulthandler"] + [os.path.join(tdir, f) for f in files], plugins=[Collect()])
     finally:
         _CLOSE_ONLY = None
-    log(tag, "pytest", buf.getvalue()[-1500:])
+    log(tag, "pytest", int(rc), buf.getvalue()[-1500:])
     for rid, spec in rows_map.items():
         tests, text = spec[0], spec[1]
         ok_status = spec[2] if len(spec) > 2 else "有"     # 测试全过但这一行还缺东西的，给“半”
