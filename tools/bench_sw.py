@@ -3736,6 +3736,8 @@ def main():
     # 第五轮放在最后：asm_all、other_rows 里有 5.13、5.14、7.x 的老判定（只看插件在不在），不能盖掉实测结果
     for fn in (ui_rows, sketch_rows, part_rows, param_rows, part4_all, asm_all, drawing_all, other_rows, ours_rows,
                wq5_all, wq7_all):
+        if os.environ.get("WQ_PARTS") and fn.__name__ not in os.environ["WQ_PARTS"].split(","):
+            continue                                     # 只跑其中几段（查问题用）
         run(fn.__name__, lambda _rid, f=fn: f())
     info = {"version": App.Version()[:4], "results": RESULTS}
     json.dump(info, open(os.path.join(OUT, "results.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -3745,8 +3747,52 @@ def main():
     log("done")
 
 
+def _trace_faults():
+    """非法内存访问（Windows 上会被接成 Python 异常，只剩一句“Access violation”）：把当时的 Python 栈写进 fault.txt，
+    本机栈（模块 + 偏移）写进 fault-native.txt。第一次用在 26.3 切工作台报错上（细则-升级FreeCAD26.3 第九节）。"""
+    import faulthandler
+
+    global _FAULT
+    _FAULT = open(os.path.join(OUT, "fault.txt"), "w", encoding="utf-8")
+    faulthandler.enable(_FAULT, all_threads=False)
+    if os.name != "nt" or not os.environ.get("WQ_TRACE_NATIVE"):
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    k = ctypes.WinDLL("kernel32")
+    k.GetModuleHandleExW.argtypes = [wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    k.GetModuleFileNameW.argtypes = [ctypes.c_void_p, wintypes.LPWSTR, wintypes.DWORD]
+    k.AddVectoredExceptionHandler.argtypes = [wintypes.ULONG, ctypes.c_void_p]
+    k.AddVectoredExceptionHandler.restype = ctypes.c_void_p
+    out = open(os.path.join(OUT, "fault-native.txt"), "w", encoding="utf-8")
+    left = [20]
+
+    def where(addr):
+        h, name = ctypes.c_void_p(), ctypes.create_unicode_buffer(300)
+        if not addr or not k.GetModuleHandleExW(6, addr, ctypes.byref(h)):
+            return hex(addr or 0)
+        k.GetModuleFileNameW(h, name, 300)
+        return "{}+0x{:x}".format(os.path.basename(name.value), addr - h.value)
+
+    def handler(info):
+        rec = ctypes.cast(info, ctypes.POINTER(ctypes.c_void_p))[0]
+        if ctypes.cast(rec, ctypes.POINTER(ctypes.c_uint32))[0] == 0xC0000005 and left[0] > 0:
+            left[0] -= 1
+            fr = (ctypes.c_void_p * 60)()
+            n = k.RtlCaptureStackBackTrace(0, 60, fr, None)
+            out.write("AV at {}\n".format(where(ctypes.cast(rec + 16, ctypes.POINTER(ctypes.c_void_p))[0])))
+            out.writelines("  {}\n".format(where(a)) for a in fr[:n])
+            out.flush()
+        return 0
+
+    _trace_faults.keep = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)(handler)
+    k.AddVectoredExceptionHandler(1, ctypes.cast(_trace_faults.keep, ctypes.c_void_p))
+
+
 def _go():
     try:
+        _trace_faults()
         main()
     except Exception:                                # noqa: BLE001
         log(traceback.format_exc())
