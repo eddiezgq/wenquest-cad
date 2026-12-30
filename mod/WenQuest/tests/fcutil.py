@@ -13,6 +13,28 @@ def pump(seconds=0.3):
     end = time.time() + seconds
     while time.time() < end:
         QtWidgets.QApplication.processEvents()
+    _drop_view_boxes(QtWidgets)
+
+
+def _drop_view_boxes(QtWidgets):
+    """画草图时视图里跟着鼠标的数值框，工具结束时用 deleteLater 删（26.3）。服务器实测是在 FreeCAD 自己的事件循环里跑测试，
+    循环一直没回到外层，这些框就一直留在视图上、挡住后面的点击；人用的时候下一刻就没了。这里替外层循环删掉已经标了要删的。"""
+    import FreeCADGui
+    from PySide import QtCore
+
+    mw = FreeCADGui.getMainWindow()
+    if mw is None:
+        return
+    try:
+        import shiboken6 as sb
+    except ImportError:
+        return
+    for w in mw.findChildren(QtWidgets.QAbstractSpinBox):
+        par = w.parentWidget()
+        if par is not None and par.metaObject().className().startswith("Gui::View3DInventor"):
+            QtCore.QCoreApplication.sendPostedEvents(w, QtCore.QEvent.DeferredDelete)      # 没标要删的不受影响
+            if not sb.isValid(w):
+                sb.invalidate(w)
 
 
 def new_doc(name="T"):

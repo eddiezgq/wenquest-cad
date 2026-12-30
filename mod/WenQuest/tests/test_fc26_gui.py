@@ -219,3 +219,18 @@ def test_export_a_page_that_was_never_opened(tmp_path):
     TechDrawGui.exportPageAsPdf(page, pdf)
     # 26.3（补丁 47）有图框和标题栏；1.1.4 这样导出不崩、但没有图框，只有 3 KB
     assert os.path.getsize(pdf) > (8000 if int(App.Version()[0]) >= 26 else 1000)
+
+
+def test_mate_direction_is_not_decided_by_rounding():
+    """48 号：两根轴垂直时，配合朝哪边都一样近；点积是 ±1e-16，原来按它的正负定方向，同样的操作结果时左时右。"""
+    import FreeCAD as App
+
+    if int(App.Version()[0]) < 26:
+        pytest.skip("补丁 48 在 26.3 那一套里")
+    import UtilsAssembly as UA
+
+    x = App.Placement(App.Vector(), App.Rotation(App.Vector(0, 0, 1), App.Vector(1, 0, 0)))
+    got = {UA.arePlacementSameDir(x, App.Placement(App.Vector(), App.Rotation(App.Vector(0, 0, 1), App.Vector(e, 0, 1))))
+           for e in (-1e-12, -1e-15, 0.0, 1e-15, 1e-12)}
+    assert got == {False}, got
+    assert UA.arePlacementSameDir(x, x)

@@ -138,10 +138,18 @@ def main(argv):
     if only:
         paths = [only]
         sys.path.insert(0, HERE)  # fcutil、conftest 在本目录
-    rc = pytest.main(["-p", "no:cacheprovider", "-q", "-m", "gui"] + paths + argv)
-    sys.stdout.flush()
-    sys.stderr.flush()
-    os._exit(int(rc))
+    def go():
+        rc = pytest.main(["-p", "no:cacheprovider", "-q", "-m", "gui"] + paths + argv)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(int(rc))
+
+    if os.environ.get("WQ_IN_LOOP") == "1":                # 和服务器实测（bench-*.yml）一样，在事件循环里跑：deleteLater 的东西一直不删
+        from PySide import QtCore, QtWidgets
+
+        QtCore.QTimer.singleShot(0, go)
+        QtWidgets.QApplication.exec()
+    go()
 
 
 if __name__ == "__main__":

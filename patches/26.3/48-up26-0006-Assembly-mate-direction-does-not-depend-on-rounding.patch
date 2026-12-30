@@ -1,0 +1,15 @@
+diff --git a/src/Mod/Assembly/UtilsAssembly.py b/src/Mod/Assembly/UtilsAssembly.py
+index f53a58fce9..6dd224b1e6 100644
+--- a/src/Mod/Assembly/UtilsAssembly.py
++++ b/src/Mod/Assembly/UtilsAssembly.py
+@@ -997,7 +997,9 @@ def flipPlacement(plc):
+ def arePlacementSameDir(plc1, plc2):
+     zAxis1 = plc1.Rotation.multVec(App.Vector(0, 0, 1))
+     zAxis2 = plc2.Rotation.multVec(App.Vector(0, 0, 1))
+-    return zAxis1.dot(zAxis2) > 0
++    # When the axes are perpendicular neither direction is closer: rounding noise must not decide,
++    # or the same mate comes out one way or the other from run to run.
++    return zAxis1.dot(zAxis2) > 1e-7
+ 
+ 
+ def arePlacementZParallel(plc1, plc2):

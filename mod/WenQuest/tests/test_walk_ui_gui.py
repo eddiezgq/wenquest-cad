@@ -548,7 +548,7 @@ def _mate(asm, cmd, a, b, offset=None, flip=False, turn=None):
     n = {j.Name for j in mates._joints(asm)}
     U.pick(asm, a[0].Name + "." + a[1], b[0].Name + "." + b[1])
     U.button("assembly", cmd)
-    if flip:
+    if flip() if callable(flip) else flip:              # 函数 = 看一眼预览，朝向反了才点“反向”
         U.push("PushButtonReverse")
     if offset is not None:
         U.fill("offsetSpinbox", offset)
@@ -593,7 +593,10 @@ def ui_mates(doc, asm, L):
     c = _local(C)
     hole = _face(c, lambda f: f.Surface.TypeId == "Part::GeomCylinder" and abs(f.Surface.Radius - 1.65) < 0.1)
     body = max((f.Area, "Face%d" % (i + 1)) for i, f in enumerate(_local(SS).Faces) if f.Surface.TypeId == "Part::GeomCylinder")[1]
-    _mate(asm, "Assembly_CreateJointCylindrical", (C, hole), (SS, body))
+    # 螺钉刚放进来时轴线和孔垂直，朝哪边都一样近：1.1.4 由舍入误差定（碰巧朝对），26.3 补丁 48 起固定朝一边。看预览，锥端没朝轴就反向
+    out = C.Placement.multVec(c.getElement(hole).CenterOfMass)
+    _mate(asm, "Assembly_CreateJointCylindrical", (C, hole), (SS, body),
+          flip=lambda: SS.Placement.Rotation.multVec(V(0, 0, 1)).dot(V(out.x, out.y, 0)) < 0)
     sh = _local(SS)
     tip = min((f.CenterOfMass.z, "Face%d" % (i + 1)) for i, f in enumerate(sh.Faces) if f.Surface.TypeId == "Part::GeomPlane")
     a = _local(S)
