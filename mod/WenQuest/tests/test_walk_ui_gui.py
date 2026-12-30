@@ -152,7 +152,7 @@ def ui_shaft(doc):
         s.view((x0 + x1) / 2, 6, 40)
         s.draw("Sketcher_CreateRectangle", [(x0 + 1, 5.5), (x1 + 1, 8)])
         s.dim(x1 - x0, ("e", n), put=((x0 + x1) / 2 + 3, 12))
-        s.dim("2", ("e", n + 1), put=(x1 + 6, 6))
+        s.dim("2", ("e", n + 1, 0.5), put=(x1 + 6, 6))           # 点中点：小屏上这条边只有 29 像素，偏一点就点到端点
         if x0 > 10:
             s.view(140, 0, 190)
         s.dim(5 - FLAT, "O", ("v", n, 1), put=(-8 if x0 > 10 else x0 - 6, 2))
