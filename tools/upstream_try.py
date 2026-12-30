@@ -34,7 +34,7 @@ def _bad_python(src, patch: Path) -> str:
 
 def _reason(err: str) -> str:
     """git apply 的报错里，哪些文件、哪一段对不上"""
-    lines = [x[7:] for x in err.splitlines() if x.startswith("error: ")]
+    lines = [x[7:] for x in err.splitlines() if x.startswith("error: ") and "while searching for" not in x]
     return "；".join(dict.fromkeys(lines))[:400] or err.strip()[-400:]
 
 
