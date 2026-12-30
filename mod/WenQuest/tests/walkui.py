@@ -340,6 +340,18 @@ class Sketch:
             return p.x, p.y
         return what
 
+    def _aim(self, q):
+        """点线之前先看亮没亮：紧挨着约束图标的地方点到的是图标（Windows 上图标大一点），线不亮，人会沿线挪开再点。"""
+        import FreeCADGui as Gui
+
+        if not (isinstance(q, tuple) and q[0] == "e"):
+            return q
+        for t in (q, *[("e", q[1], f) for f in (0.2, 0.8, 0.15, 0.85, 0.65)]):
+            self.p.move(*self.at(t), local=self.pl)
+            if any(getattr(Gui.Selection.getPreselection(), "SubElementNames", [])):
+                return t
+        return q
+
     def _seen(self, q):
         """点完以后软件认为鼠标下、选中的是什么；真鼠标在视图的哪里（Windows 会自己发真鼠标的移动消息）。"""
         import FreeCADGui as Gui
@@ -367,6 +379,7 @@ class Sketch:
         button("sketch", "Sketcher_Dimension")
         seen = []
         for q in what:
+            q = self._aim(q)
             self.tap(*self.at(q))
             seen.append(self._seen(q))
         b = soon(go, 500)
