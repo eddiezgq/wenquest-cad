@@ -384,7 +384,7 @@ def ui_housing(doc):
     s = U.Sketch(face=(tip, _plane_face(tip.Shape, Z, h["bt"] + h["boss_h"])))
     s.view(0, 0, 90)
     s.draw("Sketcher_CreatePoint", [(0, 18)])
-    s.dim(h["pcd"] / 2, "O", ("v", 0, 1), put=(-35, 8))
+    s.dim(h["pcd"] / 2, "O", ("v", 0, 1), put=(-30, 8))
     s.done()
     assert s.free[2], s.free
     U.button("features", "PartDesign_Hole")
