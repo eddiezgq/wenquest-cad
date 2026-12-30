@@ -35,7 +35,7 @@ def _extended(wire, L):
 def _fuse_all(solids):
     if len(solids) == 1:
         return solids[0]
-    return solids[0].multiFuse(solids[1:]).removeSplitter()
+    return solids[0].fuse(solids[1:]).removeSplitter()
 
 
 def rib_tool(base, wire, normal, thickness, side="Both", direction="ParallelToSketch"):

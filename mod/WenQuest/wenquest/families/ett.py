@@ -270,7 +270,7 @@ def _cuff(Part, frame, arc, pipe, tube, R, OD, CD, CT, s_a, s_b):
             cuff = outer.cut(inner).removeSplitter()
             if len(cuff.Solids) > 1:  # 布尔结果偶尔在截面过渡处分成几块（共面相接）：合成一个
                 try:
-                    cuff = cuff.Solids[0].multiFuse(cuff.Solids[1:]).removeSplitter()
+                    cuff = cuff.Solids[0].fuse(cuff.Solids[1:]).removeSplitter()
                 except Exception:
                     pass
             first = first or cuff
