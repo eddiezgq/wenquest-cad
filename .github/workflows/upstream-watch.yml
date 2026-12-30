@@ -1,0 +1,128 @@
+# 自动跟版（细则-升级FreeCAD26.3 第 6 步）：每天看 FreeCAD 有没有出新的正式版。没有就几秒钟结束。
+# 有：取源码，用我们最新的一套补丁逐个精确试打（不许模糊匹配），把打得上的编出来、跑书里 61 个测试，出报告，
+# 开 PR 把报告和要移植的清单放进仓库，由本窗口移植。流程自己不改补丁、不发布、不调 AI。只定时和手动跑。
+name: Upstream watch
+on:
+  schedule:
+    - cron: "37 9 * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 指定标签演练（空 = 查最新正式版）
+        default: ""
+      build:
+        description: 试打以后也编译、跑测试
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  pull-requests: write
+concurrency: { group: upstream-watch, cancel-in-progress: false }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.new.outputs.tag }}
+      patches: ${{ steps.new.outputs.patches }}
+      skip: ${{ steps.try.outputs.skip }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WANT: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 有没有新版
+        id: new
+        run: |
+          cur=$(ls patches | grep -E '^[0-9]+\.[0-9]+$' | sort -V | tail -1)            # 我们做到哪一版
+          tag="$WANT"
+          if [ -z "$tag" ]; then
+            tag=$(gh api repos/FreeCAD/FreeCAD/releases/latest --jq .tag_name)
+            echo "$tag" | grep -qE '^[0-9]+(\.[0-9]+)+$' || { echo "::error::最新版的标签认不出来：$tag"; exit 1; }
+            if [ "$(printf '%s\n%s\n' "$cur" "$tag" | sort -V | tail -1)" = "$cur" ]; then echo "最新正式版 $tag，我们已经做到 $cur，没有新的"; exit 0; fi
+            if gh api "repos/$GITHUB_REPOSITORY/branches/upstream/$tag" > /dev/null 2>&1; then echo "$tag 已经出过报告（分支 upstream/$tag）"; exit 0; fi
+          fi
+          echo "新版 $tag，用 patches/$cur 试打" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "patches=$cur" >> "$GITHUB_OUTPUT"
+      - name: 试打的程序自己先过测试（抓得住“打不上”和“贴错地方”）
+        if: steps.new.outputs.tag
+        run: pip install -q pytest && python -m pytest -q tools/test_upstream_try.py
+      - name: 逐个试打
+        id: try
+        if: steps.new.outputs.tag
+        env:
+          TAG: ${{ steps.new.outputs.tag }}
+          PSET: ${{ steps.new.outputs.patches }}
+        run: |
+          git -c core.autocrlf=false clone --quiet --branch "$TAG" --depth 1 https://github.com/FreeCAD/FreeCAD.git "$RUNNER_TEMP/src"
+          mkdir -p out
+          python tools/upstream_try.py "$RUNNER_TEMP/src" "patches/$PSET" out/try.json
+          python - "$TAG" <<'P'
+          import json, os, sys
+          sys.path.insert(0, "tools")
+          import upstream_try as U
+          rows = json.load(open("out/try.json", encoding="utf-8"))
+          t = U.report(sys.argv[1], rows)
+          open("out/report.md", "w", encoding="utf-8").write(t + "\n")
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8").write(t + "\n")
+          # 编译时跳过：打不上的，和新版已有的
+          print("skip=" + " ".join(r["patch"] for r in rows if not r["ok"] or r["why"]), file=open(os.environ["GITHUB_OUTPUT"], "a"))
+          P
+      - uses: actions/upload-artifact@v4
+        if: steps.new.outputs.tag
+        with: { name: upstream-report, path: out, retention-days: 30 }
+  build:
+    needs: check
+    if: needs.check.outputs.tag && (github.event_name == 'schedule' || inputs.build)
+    uses: ./.github/workflows/linux-26.yml
+    with:
+      tag: ${{ needs.check.outputs.tag }}
+      patches: ${{ needs.check.outputs.patches }}
+      skip: ${{ needs.check.outputs.skip }}
+  report:
+    needs: [check, build]
+    if: always() && needs.check.outputs.tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.check.outputs.tag }}
+      RESULT: ${{ needs.build.result }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: upstream-report, path: out }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: "logs-${{ needs.check.outputs.tag }}", path: logs }
+      - name: 写报告；是新版就开 PR（演练只出报告）
+        run: |
+          python - <<'P'
+          import glob, json, os
+          tag, res = os.environ["TAG"], os.environ["RESULT"]
+          t = ["", "## 编译和测试（打得上的那些）", ""]
+          t.append({"success": "编译成功，测试全过。", "skipped": "没有编译。"}.get(res, "**没过**，见这次运行的 build 任务。"))
+          for k, name in (("book", "书里的测试"), ("cam", "加工测试")):
+              r = [json.load(open(f)) for f in glob.glob(f"logs/**/{k}-*.json", recursive=True)]
+              if r:
+                  t.append(f"- {name}：{len(r)} 个文件，{sum(x['run'] for x in r)} 条，不过 {sum(x['failures'] + x['errors'] for x in r)} 条")
+          run = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          t += ["", f"运行记录：{run}", ""]
+          open("out/report.md", "a", encoding="utf-8").write("\n".join(t))
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8").write(open("out/report.md", encoding="utf-8").read())
+          P
+          [ -z "${{ inputs.tag }}" ] || { echo "演练，不开 PR"; exit 0; }
+          mkdir -p docs/跟版; cp out/report.md "docs/跟版/$TAG.md"
+          n=$(python -c "import json; print(sum(not r['ok'] for r in json.load(open('out/try.json', encoding='utf-8'))))")
+          python - "$n" <<'P'
+          import datetime, os, sys
+          tag, n = os.environ["TAG"], sys.argv[1]
+          s = open("STATUS.md", encoding="utf-8").read()
+          a = "## 总控指令\n"
+          assert a in s
+          s = s.replace(a, a + f"- [ ] {datetime.date.today()} 自动跟版：FreeCAD {tag} 出了，{n} 个补丁要移植，编译和测试：{os.environ['RESULT']}。清单见 docs/跟版/{tag}.md。先写细则再施工。\n", 1)
+          open("STATUS.md", "w", encoding="utf-8").write(s)
+          P
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b "upstream/$TAG"; git add docs STATUS.md; git commit -qm "自动跟版：FreeCAD $TAG 试打报告"; git push -q origin "upstream/$TAG"
+          gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="FreeCAD $TAG 出了：$n 个补丁要移植" -f head="upstream/$TAG" -f base=main -F body=@out/report.md --jq .html_url

@@ -2,17 +2,24 @@
 # 编好就跑书里的回归测试和我们改过的加工测试，打成附件，界面测试（wenquest-ui.yml 的 build_run）拿它来跑。
 # 只手动运行；不发给用户。编译结果用 ccache 留着，改几个文件重编只要十几分钟。
 name: WenQuest CAD 26.3 Linux
+# 自动跟版（upstream-watch.yml）也调它编新版：tag = 新版标签，skip = 打不上、跳过的补丁。
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag: { type: string, default: "26.3" }
+      patches: { type: string, default: "26.3" }      # patches/ 下用哪一套
+      skip: { type: string, default: "" }              # 空格分开的补丁文件名
 permissions:
   contents: read
 concurrency:
-  group: wqcad-linux-26
+  group: wqcad-linux-${{ inputs.tag || '26.3' }}
   cancel-in-progress: false
 env:
   ROOT: /home/runner/wqcad
-  TAG: "26.3"
-  OCCT: "8.0.2"
+  TAG: ${{ inputs.tag || '26.3' }}
+  PSET: ${{ inputs.patches || '26.3' }}
+  SKIP: ${{ inputs.skip }}
   # 补丁改了共用头文件（GeomLProp_SurfaceUtils、IntCurveSurface_Inter），用到它们的库都要换
   OCCT_LIBS: "TKMath TKGeomBase TKGeomAlgo TKTopAlgo TKPrim TKShHealing TKBool TKHLR TKFillet TKOffset"
 jobs:
@@ -33,12 +40,11 @@ jobs:
       - name: 取 FreeCAD、逐个精确打补丁
         run: |
           git -c core.autocrlf=false clone --quiet --branch "$TAG" --depth 1 --recurse-submodules --shallow-submodules https://github.com/FreeCAD/FreeCAD.git "$ROOT/FreeCAD"
-          P="$GITHUB_WORKSPACE/kit/patches/26.3"; cd "$ROOT/FreeCAD"
+          P="$GITHUB_WORKSPACE/kit/patches/$PSET"; cd "$ROOT/FreeCAD"
           while IFS=$'\t' read -r f d; do [ -z "$f" ] && continue
+            case " $SKIP " in *" $f "*) echo "跳过 $f"; continue;; esac
             git apply --index --whitespace=nowarn "$P/$f" || { echo "::error::补丁打不上：$f"; exit 1; }; done < "$P/series.txt"
           for f in "$P"/ondsel/*.patch; do git -C src/3rdParty/OndselSolver apply --whitespace=nowarn "$f" || { echo "::error::求解器补丁打不上：$f"; exit 1; }; done
-          git clone --quiet --branch "V${OCCT//./_}" --depth 1 https://github.com/Open-Cascade-SAS/OCCT.git "$ROOT/occt"
-          for f in "$P"/occt-8.0/*.patch; do git -C "$ROOT/occt" apply --whitespace=nowarn "$f" || { echo "::error::OCCT 补丁打不上：$f"; exit 1; }; done
           echo "补丁：FreeCAD $(wc -l < "$P/series.txt") 个，OCCT $(ls "$P"/occt-8.0/*.patch | wc -l) 个，求解器 $(ls "$P"/ondsel/*.patch | wc -l) 个"
       - name: 依赖（按 26.3 自带的锁定版本）
         run: |
@@ -46,7 +52,11 @@ jobs:
           pixi config set --local run-post-link-scripts insecure
           pixi install --locked
           ls .pixi/envs/default/conda-meta | grep -E "^(occt|pyside6|python|qt6-main)-[0-9]"
-          ls .pixi/envs/default/conda-meta | grep -q "^occt-$OCCT-" || { echo "::error::环境里的 OCCT 不是 $OCCT"; exit 1; }
+          OCCT=$(ls .pixi/envs/default/conda-meta | sed -nE 's/^occt-([0-9.]+)-.*/\1/p' | head -1); echo "OCCT=$OCCT" >> "$GITHUB_ENV"
+          P="$GITHUB_WORKSPACE/kit/patches/$PSET"
+          case "$OCCT" in 8.0.*) ;; *) echo "::error::新版带的 OCCT 是 $OCCT，patches/$PSET/occt-8.0 是按 8.0 做的，要先移植 OCCT 补丁"; exit 1;; esac
+          git clone --quiet --branch "V${OCCT//./_}" --depth 1 https://github.com/Open-Cascade-SAS/OCCT.git "$ROOT/occt"
+          for f in "$P"/occt-8.0/*.patch; do git -C "$ROOT/occt" apply --whitespace=nowarn "$f" || { echo "::error::OCCT 补丁打不上：$f"; exit 1; }; done
       - uses: actions/cache/restore@v4
         with:
           path: /home/runner/ccache
@@ -104,7 +114,7 @@ jobs:
           ls -l "$GITHUB_WORKSPACE/wqcad-linux-26.tar.zst"
       - uses: actions/upload-artifact@v4
         with:
-          name: wqcad-linux-26
+          name: wqcad-linux-26${{ inputs.tag && inputs.tag != '26.3' && format('-{0}', inputs.tag) || '' }}
           path: wqcad-linux-26.tar.zst
           retention-days: 30
           compression-level: 0
@@ -128,4 +138,4 @@ jobs:
           exit $bad
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: logs-26, path: /home/runner/wqcad/logs, if-no-files-found: ignore }
+        with: { name: "logs-${{ inputs.tag || '26' }}", path: /home/runner/wqcad/logs, if-no-files-found: ignore }
