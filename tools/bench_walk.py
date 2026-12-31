@@ -59,6 +59,15 @@ def main():
             if report.when == "call" and report.capstdout:
                 log("   ", report.capstdout[-3000:])
 
+    import FreeCAD
+    import FreeCADGui
+
+    if os.environ.get("WQ_LANG"):                    # 界面语言：指定了就切过去，没指定就记下现在的
+        FreeCAD.ParamGet("User parameter:BaseApp/Preferences/General").SetString("Language", os.environ["WQ_LANG"])
+        FreeCADGui.setLocale(os.environ["WQ_LANG"])
+    else:
+        os.environ["WQ_LANG"] = FreeCADGui.getLocale() or ""
+    log("界面语言", FreeCADGui.getLocale())
     os.environ.setdefault("WQ_UI_SHOTS", os.path.join(os.environ["WQ_WALK_OUT"], "ui_shots"))   # 细则-对标SW-29：真点界面的截图
     only = os.environ.get("WQ_ONLY", "").strip()
     pytest.main(["-q", "-p", "no:cacheprovider"] + (["-k", only] if only else []) + [os.path.join(os.environ["WQ_TESTS_DIR"], f) for f in (os.environ.get("WQ_FILES", "").split() or ("test_walk_ls_gui.py", "test_walk_ui_gui.py"))], plugins=[Collect()])

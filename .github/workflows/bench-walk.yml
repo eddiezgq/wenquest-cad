@@ -26,6 +26,9 @@ on:
       files:
         description: 改跑这些测试文件（空格分开；空 = 平缝机两个文件）
         default: ""
+      lang:
+        description: 界面语言（English 或 Chinese (Simplified)；空 = 服务器缺省）
+        default: ""
       cdb:
         description: 1 = 挂上调试器，非法内存访问时记下本机栈（cdb.txt），不影响程序自己
         default: ""
@@ -92,6 +95,7 @@ jobs:
           WQ_FAP_DIR: ${{ github.workspace }}\ai
           WQ_ONLY: ${{ inputs.only }}
           WQ_FILES: ${{ inputs.files }}
+          WQ_LANG: ${{ inputs.lang }}
         run: |
           $setup = (Get-ChildItem pkg -Filter *.exe | Select-Object -First 1).FullName
           New-Item -ItemType Directory -Force $env:WQ_UI_SHOTS | Out-Null
