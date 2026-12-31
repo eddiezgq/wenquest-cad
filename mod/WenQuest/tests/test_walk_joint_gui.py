@@ -397,7 +397,7 @@ def ui_seat(doc):
         s = U.Sketch(face=(body().Tip, top(inner)))
         s.view(0, 0, 220)
         s.draw("Sketcher_CreatePoint", [(0, pcd / 2 + 3)])
-        s.dim(pcd / 2, "O", ("v", 0, 1), put=(-20, pcd / 4))
+        s.dim(pcd / 2, "O", ("v", 0, 1), put=(-20, 18))         # 放在内孔中间的空白处：压在内孔圆边上，26.3 当成接着选边
         s.done()
         assert s.free[2], s.free
         U.button("features", "PartDesign_Hole")
@@ -1123,6 +1123,15 @@ def _new_job(doc, body, cmd):
     U.pick(body)
     msg = U.message(lambda: U.button("machining", cmd))
     assert msg == "", msg
+    if not any(CO.is_job(o) for o in doc.Objects):        # 服务器上才出：把当时的情形记下来
+        import FreeCAD as App
+        import FreeCADGui as Gui
+
+        U.shot("no_job")
+        raise AssertionError("点了“{}”没建出作业：当前文件 {}，选中 {}，开着的 {}，正在编辑 {}，面板 {}".format(
+            cmd, getattr(App.ActiveDocument, "Name", None), [(o.Document.Name, o.Name) for o in Gui.Selection.getSelection("*")],
+            {n: [o.Name for o in d.Objects if CO.is_job(o)] for n, d in App.listDocuments().items()},
+            Gui.ActiveDocument and Gui.ActiveDocument.getInEdit(), Gui.Control.activeDialog()))
     job = next(o for o in doc.Objects if CO.is_job(o))
     U.put(U.panel_row("^刀具库|^Tool library"), J3_LIB)
     U.put(U.panel_row("工件材料|Workpiece material"), "C45E")
