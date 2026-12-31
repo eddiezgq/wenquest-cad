@@ -246,7 +246,7 @@ def standards(category):
     if category == "bearing":
         from . import bearings
 
-        return [(BEARING, "{} 深沟球轴承 60000 型（10、02、03 系列）".format(bearings.STD))]
+        return [(BEARING, tr("{} 深沟球轴承 60000 型（10、02、03 系列）", "{} Deep groove ball bearing, type 60000 (series 10, 02, 03)").format(bearings.STD))]
     fc = _cmds()
     groups = {getattr(fc, GROUP_VARS[g], g) for g in [g for k, _z, _e, g in CATEGORIES if k == category][0]}
     out = []
@@ -257,7 +257,7 @@ def standards(category):
             continue
         if not _table(typ):
             continue
-        out.append((typ, "{} {}".format(pretty(typ), row[fc.CMD_HELP])))
+        out.append((typ, "{} {}".format(pretty(typ), shown_name(row[fc.CMD_HELP]))))    # 国标件的名称跟界面语言走
 
     def key(t):
         import re

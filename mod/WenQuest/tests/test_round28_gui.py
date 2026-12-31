@@ -236,7 +236,7 @@ GB894 = {"12 mm": (1, 11, 3.3), "20 mm": (1.2, 18.5, 4), "30 mm": (1.5, 27.9, 5)
 GB893 = {"12 mm": (1, 13, 3.4), "28 mm": (1.2, 30.1, 4.8), "32 mm": (1.2, 34.4, 5.4), "50 mm": (2, 54.2, 6.5), "100 mm": (3, 105.5, 9.2)}
 
 
-def test_second_batch_of_gb_fasteners_matches_the_standards():
+def test_second_batch_of_gb_fasteners_matches_the_standards(monkeypatch):
     pytest.importorskip("FastenersCmd")
     from wenquest import stdparts as S
 
@@ -252,6 +252,7 @@ def test_second_batch_of_gb_fasteners_matches_the_standards():
             r = S.table_row(typ, size)
             assert (r["S"], r.get("d_3"), r["a_Max"]) == (t, d3, a), (typ, size, r)
     assert S.table_row("GB893", "28 mm")["groove_dia"] == 29.4
+    monkeypatch.setattr("wenquest.i18n._forced", "zh")      # 名称跟界面语言走，这里按中文核
     names = dict(S.standards("ring"))
     assert "GB893" in names and "GB894" in names and "孔用弹性挡圈" in names["GB893"]
     assert "GB78" in dict(S.standards("bolt")) and "GB117" in dict(S.standards("pin"))
@@ -684,3 +685,16 @@ def test_axis_tolerance_lines_up_with_the_diameter():
     pump(0.5)
     _pdf(page, "-axis-shaft")
     _text_clear(page)
+
+
+def test_standard_part_list_has_no_chinese_in_english_interface(monkeypatch):
+    """英文界面下，标准件库的国标件和轴承名称原来是中文（2026-12-31 录英文教程时发现）"""
+    from wenquest import stdparts as S
+
+    monkeypatch.setattr("wenquest.i18n._forced", "en")
+    names = [n for c in ("bolt", "nut", "washer", "pin", "ring", "bearing") for _t, n in S.standards(c) if n.startswith("GB")]
+    assert len(names) > 10
+    assert not [n for n in names if any("\u4e00" <= ch <= "\u9fff" for ch in n)]
+    assert dict(S.standards("bolt"))["GB70.1"].endswith("Socket head cap screw")
+    monkeypatch.setattr("wenquest.i18n._forced", "zh")
+    assert "内六角圆柱头螺钉" in dict(S.standards("bolt"))["GB70.1"]
