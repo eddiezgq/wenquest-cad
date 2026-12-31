@@ -1324,8 +1324,16 @@ def ui_joint_render():
     items = render.scene_items(doc)
     assert len(items) == len(ps) and {render.appearance_of(i.obj)[0] for i in items} == set(name), [render.appearance_of(i.obj) for i in items]
     # FreeCAD 的透视视角固定 45°，另设的会被它改回去（12-31 Windows 26.3：设 13° 渲出来是 45°，零件只剩四分之一大）。
-    # 就用 45°，相机挪近到画面一样满
-    c = J.camera(render.bbox(items), az=-32, dist=4.9 * math.tan(math.radians(6.5)) / math.tan(math.radians(22.5)), fov=45.0)
+    # 就用 45°，相机挪近，近到每个零件还都在画面里
+    c = J.camera(render.bbox(items), az=-32, dist=1.75, fov=45.0)
+    right = c["dir"].cross(App.Vector(0, 0, 1)).normalize()
+    up, t = right.cross(c["dir"]), math.tan(math.radians(22.5))
+    for i in items:
+        bb = i.obj.Shape.BoundBox
+        for k in range(8):
+            q = bb.getPoint(k) - c["pos"]
+            z = q.dot(c["dir"])
+            assert z > 0 and abs(q.dot(up)) < z * t and abs(q.dot(right)) < z * t * 16 / 9, (i.obj.Label, "跑出画面")
     from wenquest import newview
 
     U.until(lambda: doc.Name not in newview._new, 20, "新文件自动适应一次")     # 慢机器上晚一步，会盖掉下面摆的视角
