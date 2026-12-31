@@ -31,7 +31,8 @@ def _no_chinese(where):
     if not os.path.isfile(os.path.join(os.environ.get("WQ_FAP_DIR", ""), "assist", "i18n", "names_en.json")):
         return
     mine = ("关节示例刀具", "平缝机示例刀具")            # 别的测试起的刀具库名，等于用户自己起的名字，照样显示
-    left = [t for t in U.chinese() if t not in mine]
+    tongues = ("简体中文", "繁體中文", "日本語")                # 起始页的语言列表：每种语言用自己的写法，不翻
+    left = [t for t in U.chinese() if t not in mine + tongues]
     assert not left, where + "：\n" + "\n".join(left[:40])
 
 

@@ -29,13 +29,17 @@ def sheet():
         return v
 
     v = view("View", 130)
-    view("Other", 290)
+    other = view("Other", 290)
     m = doc.addObject("TechDraw::DrawViewSymbol", "CutMark")
     m.Symbol = rs._mark_svg("A", "up")
     page.addView(m)
     m.Owner, m.X, m.Y = v, 50, 0
     doc.recompute()
     pump(1.5)
+    for _ in range(40):                        # 视图在后台算；刚启动时第一张图要多等一会儿
+        if all(o.getVisibleEdges() for o in (v, other)):
+            break
+        pump(0.5)
     return doc, page, v
 
 
