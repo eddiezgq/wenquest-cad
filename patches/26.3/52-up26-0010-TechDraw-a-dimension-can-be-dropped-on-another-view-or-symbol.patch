@@ -90,3 +90,18 @@ index 8832fde..b028625 100644
      void handleInitialSelection()
      {
          if (initialSelection.size() == 0) {
+diff --git a/src/Mod/TechDraw/Gui/QGIView.cpp b/src/Mod/TechDraw/Gui/QGIView.cpp
+index 00e8784..2ee283d 100644
+--- a/src/Mod/TechDraw/Gui/QGIView.cpp
++++ b/src/Mod/TechDraw/Gui/QGIView.cpp
+@@ -1109,6 +1109,10 @@ void QGIView::setStack(int z)
+     m_zOrder = z;
+     setZValue(z);
+     draw();
++    // draw() makes new edges, which have hairline width until the page tells them its scale
++    if (auto* scenePage = dynamic_cast<QGSPage*>(scene())) {
++        scenePage->updateScreenScale();
++    }
+ }
+ 
+ void QGIView::setStackFromVP()
