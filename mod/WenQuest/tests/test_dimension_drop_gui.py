@@ -61,7 +61,7 @@ def _start(v, *edges):
 
 SPOTS = {"blank": (210, 130), "other_view": (290, 180), "other_frame_corner": (261, 199), "other_caption": None,
          "cut_mark": (180, 180), "cut_mark_frame": (188, 172)}
-CAPTION = 65536 + 3                                # QGICaption（26.3 实测 items() 里的类型号）
+CAPTION, FACE, DIM = 65536 + 3, 65536 + 20, 65536 + 41     # 标题、面、尺寸（26.3 实测 items() 里的类型号）
 
 
 def _caption(x):
@@ -87,6 +87,10 @@ def test_a_dimension_can_be_dropped_anywhere(sheet, where):
     U.key("Escape")
     d = _dims(page)
     assert len(d) == 1, "放在{}上，尺寸没了".format(where)
+    from PySide import QtCore
+
+    at = [i.type() for i in U.sheet_view().scene().items(QtCore.QPointF(x * 10, -(y + 1) * 10))]        # 从上到下
+    assert FACE not in at or at.index(DIM) < at.index(FACE), "数字被别的视图的面盖住了"
     assert not left, "放下以后别的东西还选着，高亮盖住尺寸"
     assert d[0].References2D[0][0].Name == "View" and abs(d[0].getRawValue() - 60) < 1e-6
     # 数字就在落点（高度由鼠标定）

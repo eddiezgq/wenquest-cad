@@ -1,5 +1,5 @@
 diff --git a/src/Mod/TechDraw/Gui/CommandCreateDims.cpp b/src/Mod/TechDraw/Gui/CommandCreateDims.cpp
-index 8832fde..b9f6ac2 100644
+index 8832fde..b028625 100644
 --- a/src/Mod/TechDraw/Gui/CommandCreateDims.cpp
 +++ b/src/Mod/TechDraw/Gui/CommandCreateDims.cpp
 @@ -29,6 +29,7 @@
@@ -20,7 +20,7 @@ index 8832fde..b9f6ac2 100644
  #include "QGIViewDimension.h"
  #include "QGVPage.h"
  #include "MDIViewPage.h"
-@@ -448,6 +452,15 @@ public:
+@@ -448,6 +452,16 @@ public:
  
              bool finalize = true;
  
@@ -31,15 +31,36 @@ index 8832fde..b9f6ac2 100644
 +                removedRef = ReferenceEntry();
 +                // do not leave that item highlighted on top of the new dimension
 +                viewPage->scene()->clearSelection();
++                raiseView();
 +            }
 +
              if (removedRef.hasGeometry()) {
                  finalize = false;
  
-@@ -609,6 +622,32 @@ protected:
+@@ -609,6 +623,52 @@ protected:
      bool hasAreaLeaderPoint;
      int tid;
  
++    // A dimension is drawn with its view. Views have opaque faces, so a dimension dropped on another
++    // view would be hidden behind it: put our view (and the group it is in) in front.
++    void raiseView()
++    {
++        if (dims.empty()) {
++            return;
++        }
++        auto* vp = Gui::Application::Instance->getViewProvider<ViewProviderDrawingView>(partFeat);
++        QGIView* item = vp ? vp->getQView() : nullptr;
++        while (item) {
++            auto* itemVp = item->getViewObject()
++                ? Gui::Application::Instance->getViewProvider<ViewProviderDrawingView>(item->getViewObject())
++                : nullptr;
++            if (itemVp) {
++                itemVp->stackTop();
++            }
++            item = dynamic_cast<QGIView*>(item->parentItem());
++        }
++    }
++
 +    // is the item that draws this geometry at pos?
 +    bool isUnderCursor(const ReferenceEntry& ref, const QPoint& pos) const
 +    {
