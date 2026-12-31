@@ -15,6 +15,7 @@ import subprocess
 import numpy as np
 
 from . import moldflow_cool as MC
+from .i18n import tr
 
 # CalculiX C3D10 的边中点顺序（0 起）：(0,1) (1,2) (2,0) (0,3) (1,3) (2,3)
 EDGES10 = ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))
@@ -80,7 +81,7 @@ def fix_321(X, used):
 def run(step, d, strain=None, cells=None, E_MPa=None, nu=None, mesh=1.0, strain_fn=None, timeout=3600):
     """step：零件 STEP（mm）；cells：格子中心 (n, 3)（mm）；strain：各格子线应变；或 strain_fn(X 节点 mm) → 应变。"""
     if E_MPa is None or nu is None:
-        raise ValueError("翘曲要材料的弹性模量和泊松比（材料库里没有就不能算，不估）")
+        raise ValueError(tr("翘曲要材料的弹性模量和泊松比（材料库里没有就不能算，不估）", "Warpage needs Young's modulus and Poisson's ratio of the material (not in the library means it cannot be calculated; values are not estimated)"))
     os.makedirs(d, exist_ok=True)
     import shutil
     shutil.copy(step, os.path.join(d, os.path.basename(step)))
@@ -91,7 +92,7 @@ def run(step, d, strain=None, cells=None, E_MPa=None, nu=None, mesh=1.0, strain_
         f.write(r.stdout + r.stderr)
     X, els = read_msh10(os.path.join(d, "part.msh"))
     if not len(els):
-        raise RuntimeError("gmsh 没出十节点四面体：" + (r.stdout + r.stderr)[-1500:])
+        raise RuntimeError(tr("gmsh 没出十节点四面体：", "gmsh made no 10-node tetrahedra: ") + (r.stdout + r.stderr)[-1500:])
     els = np.array([to_ccx_order(X, e) for e in els])
     used = np.unique(els)
     eps = strain_fn(X[used]) if strain_fn is not None else nearest(np.asarray(cells, float), np.asarray(strain, float), X[used])
@@ -114,7 +115,7 @@ def run(step, d, strain=None, cells=None, E_MPa=None, nu=None, mesh=1.0, strain_
         f.write(r.stdout + r.stderr)
     U = read_u(os.path.join(d, "part.dat"), X.shape[0])
     if U is None:
-        raise RuntimeError("CalculiX 没算出位移，见 log.ccx")
+        raise RuntimeError(tr("CalculiX 没算出位移，见 log.ccx", "CalculiX gave no displacements; see log.ccx"))
     P, Uu = X[used], U[used]
     res = {"n_nodes": len(used), "n_elements": len(els), "u_max_mm": float(np.linalg.norm(Uu, axis=1).max()),
            "strain_avg": float(np.mean(eps))}
@@ -176,10 +177,10 @@ def warp_case(case, step, d, mesh=1.0):
     m = MF.materials()[s["material"]]
     mech = m.get("mech") or {}
     if "E1_MPa" not in mech or "nu12" not in mech:
-        raise ValueError(f"材料 {m.get('name', s['material'])} 没有弹性模量、泊松比的出处，不算翘曲")
+        raise ValueError(tr(f"材料 {m.get('name', s['material'])} 没有弹性模量、泊松比的出处，不算翘曲", f"No source for Young's modulus and Poisson's ratio of {m.get('name', s['material'])}; warpage is not calculated"))
     pr = MF.pack_results(case)
     if pr is None:
-        raise ValueError("要先算保压、冷却")
+        raise ValueError(tr("要先算保压、冷却", "Calculate packing and cooling first"))
     C = MF.read_field(os.path.join(case, "0", "C")) * 1e3
     ok = np.isfinite(pr["shrink"])  # 困气的格子不用
     return run(step, d, strain=strain_from_shrink(pr["shrink"][ok]), cells=C[ok], E_MPa=mech["E1_MPa"], nu=mech["nu12"], mesh=mesh)

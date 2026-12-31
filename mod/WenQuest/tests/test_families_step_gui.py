@@ -42,7 +42,7 @@ def test_clash_is_refused(lib):
     from wenquest import families as F
 
     doc = new_doc()
-    with pytest.raises(F.FamilyError, match="干涉"):
+    with pytest.raises(F.FamilyError, match="干涉|interference"):
         F.insert(doc, lib, "clash", "whole")
     assert not doc.findObjects("App::Part")
 

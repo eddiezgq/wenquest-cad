@@ -239,7 +239,7 @@ def standards(category):
         out = []
         for fam, d, err in families.families():
             if fam is None:
-                FreeCAD.Console.PrintWarning("企业零件库 {} 用不了：{}\n".format(d, err))
+                FreeCAD.Console.PrintWarning(tr("企业零件库 {} 用不了：{}\n", "Company parts library {} cannot be used: {}\n").format(d, err))
                 continue
             out.append((FAM + fam.key, tr(fam.name, fam.name_en)))
         return out
@@ -361,7 +361,7 @@ def insert(doc, typ, size, length=None, placement=None, container=None):
         for v in fam.variants():  # 型式可以给中文名、英文名或键（界面语言不同，下拉框里显示的不同）
             names.update({v: v, fam.gen.VARIANTS[v][0]: v, fam.gen.VARIANTS[v][1]: v})
         if length and length not in names:
-            raise KeyError("{} 没有型式 {}".format(fam.name, length))
+            raise KeyError(tr("{} 没有型式 {}", "{} has no type {}").format(fam.name, length))
         variant = names[length] if length else fam.variants()[0]
         return families.insert(doc, fam, size, variant, placement, container)
     register_gb()

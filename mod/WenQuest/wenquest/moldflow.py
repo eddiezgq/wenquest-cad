@@ -21,6 +21,8 @@ import subprocess
 
 import numpy as np
 
+from .i18n import tr
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASE_TEMPLATE = os.path.join(HERE, "moldflow_case")
 MAT_DIR = os.path.join(HERE, "moldflow_materials")
@@ -167,18 +169,18 @@ def make_setup(**kw):
     s.update(kw)
     for k in ("stl", "inside", "gates", "cell", "volume"):
         if k not in s:
-            raise ValueError(f"设置缺 {k}")
+            raise ValueError(tr(f"设置缺 {k}", f"Setting missing: {k}"))
     # 给流量 / 给充填时间：到注射压力上限判短射。给压力（恒压充填，细则-对标SW-23）：浇口压力恒定，充满就停。
     # （细则-14 时恒压入口在 OpenFOAM 7 下第一步就发散，没做；OpenFOAM 8 版重试见细则-对标SW-23 第七节）
     if s["mode"] not in ("flow", "time", "pressure"):
-        raise ValueError("mode 只能是 flow（给流量）、time（给充填时间）或 pressure（给浇口压力）")
+        raise ValueError(tr("mode 只能是 flow（给流量）、time（给充填时间）或 pressure（给浇口压力）", "mode must be flow (flow rate given), time (fill time given) or pressure (gate pressure given)"))
     if s["mode"] == "time":
         s["Q"] = s["volume"] / 1000.0 / s["fill_time"]
     if s["mode"] == "pressure":
         # 一开始浇口贴着的是空气，直接给压力会把空气以上千 m/s 吹进去（细则-14、细则-对标SW-23 第七节）：
         # 先按流量 Q 进料到充满 PRIME（让浇口先有熔体），再把浇口换成恒定压力
         if not s.get("p_inlet") or s["p_inlet"] <= 0:
-            raise ValueError("pressure 模式要给浇口压力 p_inlet（MPa，> 0）")
+            raise ValueError(tr("pressure 模式要给浇口压力 p_inlet（MPa，> 0）", "pressure mode needs the gate pressure p_inlet (MPa, > 0)"))
     if s.get("p_air") is None:
         s["p_air"] = P_AMB
     if s["end_time"] is None:
@@ -191,7 +193,7 @@ def make_setup(**kw):
         pk = dict(s["pack"])
         st = [[float(t), None if pm is None else float(pm)] for t, pm in pk.get("stages", [[2.0, None]])]
         if not st or any(t <= 0 for t, _ in st):
-            raise ValueError("保压每段时间要 > 0")
+            raise ValueError(tr("保压每段时间要 > 0", "Every packing step must last longer than 0"))
         s["pack"] = {"stages": st, "cool": float(pk.get("cool", 0.0)),
                      "T_eject": None if pk.get("T_eject") is None else float(pk["T_eject"])}
     return s
@@ -1161,7 +1163,7 @@ def read_field(path, ncells=None):
         return np.tile(v, (ncells, 1)) if len(v) > 1 else np.full(ncells, v[0])
     m = re.search(r"internalField\s+nonuniform\s+List<(\w+)>\s*(\d+)\s*\(", txt)
     if not m:
-        raise ValueError(f"读不到 internalField：{path}")
+        raise ValueError(tr(f"读不到 internalField：{path}", f"Cannot read internalField: {path}"))
     n = int(m.group(2))
     body = txt[m.end():]
     if m.group(1) == "scalar":

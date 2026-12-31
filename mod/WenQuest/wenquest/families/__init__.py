@@ -18,6 +18,8 @@ import io
 import json
 import os
 
+from ..i18n import tr
+
 GENERATORS = ("ett", "step")  # 生成器模块名（wenquest/families/<名>.py）
 CHECK_OVERLAP_MM3 = 0.05  # 零件之间公共体积超过这个算干涉
 
@@ -37,7 +39,7 @@ def lib_dir():
 
 def generator(name):
     if name not in GENERATORS:
-        raise FamilyError("没有这个生成器：{}（现有：{}）".format(name, "、".join(GENERATORS)))
+        raise FamilyError(tr("没有这个生成器：{}（现有：{}）", "No such generator: {} (available: {})").format(name, tr("、", ", ").join(GENERATORS)))
     import importlib
 
     return importlib.import_module(__name__ + "." + name)
@@ -46,11 +48,11 @@ def generator(name):
 def _num(text, where):
     t = (text or "").strip()
     if t == "":
-        raise FamilyError("{} 是空的（缺的值不猜，请补上）".format(where))
+        raise FamilyError(tr("{} 是空的（缺的值不猜，请补上）", "{} is empty (missing values are not guessed; please fill it in)").format(where))
     try:
         return float(t)
     except ValueError:
-        raise FamilyError("{} 不是数字：{!r}".format(where, t))
+        raise FamilyError(tr("{} 不是数字：{!r}", "{} is not a number: {!r}").format(where, t))
 
 
 class Family:
@@ -82,7 +84,7 @@ class Family:
         for r in self.rows:
             if _fmt(r["size"]) == _fmt(size) or size in r.get("aliases", ()):
                 return r
-        raise FamilyError("{} 里没有规格 {}".format(self.name, size))
+        raise FamilyError(tr("{} 里没有规格 {}", "{} has no size {}").format(self.name, size))
 
     def variants(self):
         return list(self.gen.VARIANTS)
@@ -104,12 +106,12 @@ def _fmt(v):
 def parse(folder, meta, csv_text):
     """从已读入的 family.yaml（dict）和 sizes.csv（文本）建系列；列、参数缺了报 FamilyError。"""
     if not isinstance(meta, dict) or "generator" not in meta:
-        raise FamilyError("family.yaml 里要写 generator（生成器名）")
+        raise FamilyError(tr("family.yaml 里要写 generator（生成器名）", "family.yaml must have generator (the generator name)"))
     gen = generator(meta["generator"])
     params = meta.get("params") or {}
     missing = [k for k in gen.PARAMS if k not in params]
     if missing:
-        raise FamilyError("family.yaml 的 params 缺：{}".format("、".join(missing)))
+        raise FamilyError(tr("family.yaml 的 params 缺：{}", "params in family.yaml is missing: {}").format(tr("、", ", ").join(missing)))
     if not getattr(gen, "TABLE", True):  # 不带尺寸表：零件清单在 family.yaml 里
         fam = Family(folder, meta, gen.rows(folder, meta), gen)
         gen.validate(fam)
@@ -118,15 +120,15 @@ def parse(folder, meta, csv_text):
     cols = [c.strip() for c in (reader.fieldnames or [])]
     lack = [c for c in gen.COLUMNS if c not in cols]
     if lack:
-        raise FamilyError("sizes.csv 缺列：{}".format("、".join(lack)))
+        raise FamilyError(tr("sizes.csv 缺列：{}", "sizes.csv is missing columns: {}").format(tr("、", ", ").join(lack)))
     rows = []
     for i, raw in enumerate(reader, start=2):
         raw = {(k or "").strip(): v for k, v in raw.items()}
         if not any((v or "").strip() for v in raw.values()):
             continue
-        rows.append({c: _num(raw.get(c), "sizes.csv 第 {} 行的 {}".format(i, c)) for c in gen.COLUMNS})
+        rows.append({c: _num(raw.get(c), tr("sizes.csv 第 {} 行的 {}", "sizes.csv row {}, {}").format(i, c)) for c in gen.COLUMNS})
     if not rows:
-        raise FamilyError("sizes.csv 里没有规格")
+        raise FamilyError(tr("sizes.csv 里没有规格", "sizes.csv has no sizes"))
     fam = Family(folder, meta, rows, gen)
     gen.validate(fam)
     return fam
@@ -143,7 +145,7 @@ def load(folder):
         with open(p, encoding="utf-8-sig") as f:
             text = f.read()
     elif isinstance(meta, dict) and meta.get("generator") in GENERATORS and getattr(generator(meta["generator"]), "TABLE", True):
-        raise FamilyError("缺 sizes.csv")
+        raise FamilyError(tr("缺 sizes.csv", "sizes.csv is missing"))
     return parse(folder, meta, text)
 
 
@@ -265,7 +267,7 @@ def insert(doc, fam, size, variant, placement=None, container=None):
     if not meta["check"]["ok"]:
         c = meta["check"]
         bad = [k for k, v in c["valid"].items() if not v]
-        raise FamilyError("校验没过，不插入：无效零件 {}；干涉 {}".format(bad or "无", c["overlaps"] or "无"))
+        raise FamilyError(tr("校验没过，不插入：无效零件 {}；干涉 {}", "Check failed, not inserted: invalid parts {}; interference {}").format(bad or tr("无", "none"), c["overlaps"] or tr("无", "none")))
     grp = doc.addObject("App::Part", "Family_" + fam.key)
     grp.Label = label(fam, size, variant)
     if container is not None:
@@ -287,5 +289,5 @@ def insert(doc, fam, size, variant, placement=None, container=None):
     if placement is not None:
         grp.Placement = placement
     doc.recompute()
-    FreeCAD.Console.PrintMessage("企业零件库：{}（{}）\n".format(grp.Label, "缓存" if meta["from_cache"] else "新生成"))
+    FreeCAD.Console.PrintMessage(tr("企业零件库：{}（{}）\n", "Company parts library: {} ({})\n").format(grp.Label, tr("缓存", "from cache") if meta["from_cache"] else tr("新生成", "newly made")))
     return grp

@@ -751,7 +751,7 @@ def hole_thread(view, d):
     if len(size) > 1:                                   # 同一个直径既有螺纹孔又有光孔：不猜
         FreeCAD.Console.PrintWarning(tr("孔标注：直径 {} 的孔有几种（{}），只标了直径，规格请自己核对\n",
                                         "Hole Callout: holes of diameter {} are of several kinds ({}); only the diameter is shown, check the thread\n")
-                                     .format(_num(d), "、".join(sorted(x or tr("光孔", "plain") for x in size))))
+                                     .format(_num(d), tr("、", ", ").join(sorted(x or tr("光孔", "plain") for x in size))))
         return ""
     return size.pop() if size else ""
 

@@ -17,6 +17,8 @@ import subprocess
 
 import numpy as np
 
+from .i18n import tr
+
 # 水（1 atm）：NIST Chemistry WebBook，Thermophysical Properties of Fluid Systems，Water，Isobaric 0.101325 MPa
 # 列：T °C、ρ kg/m³、cp J/(kg·K)、μ Pa·s、k W/(m·K)
 WATER = np.array([
@@ -37,7 +39,7 @@ MOLD_STEELS = {"1.2311": {"name": "1.2311（≈ P20）", "k": 35.0, "source": "M
 
 def water_props(T_c):
     if not WATER[0, 0] <= T_c <= WATER[-1, 0]:
-        raise ValueError("冷却水温度要在 10–90 °C（NIST 表的范围）")
+        raise ValueError(tr("冷却水温度要在 10–90 °C（NIST 表的范围）", "Cooling water must be 10–90 °C (the range of the NIST table)"))
     return {k: float(np.interp(T_c, WATER[:, 0], WATER[:, i])) for i, k in enumerate(("T", "rho", "cp", "mu", "k")) if i}
 
 
@@ -50,7 +52,7 @@ def coolant_h(d_mm, flow_lpm, T_c):
     Re = w["rho"] * u * d / w["mu"]
     Pr = w["cp"] * w["mu"] / w["k"]
     if Re < 1e4:
-        raise ValueError(f"水路雷诺数 {Re:.0f} < 10000（不是充分紊流），Dittus–Boelter 不适用：加大流量或减小孔径")
+        raise ValueError(tr(f"水路雷诺数 {Re:.0f} < 10000（不是充分紊流），Dittus–Boelter 不适用：加大流量或减小孔径", f"Reynolds number in the cooling channel is {Re:.0f} < 10000 (not fully turbulent), so Dittus–Boelter does not apply: raise the flow rate or use a smaller channel"))
     Nu = 0.023 * Re ** 0.8 * Pr ** 0.4
     return Nu * w["k"] / d, Re, Pr, u
 
@@ -81,7 +83,7 @@ def gmsh_exe():
                     return os.path.join(d, n)
     except ImportError:
         pass
-    raise RuntimeError("找不到 gmsh（设环境变量 WQ_GMSH）")
+    raise RuntimeError(tr("找不到 gmsh（设环境变量 WQ_GMSH）", "gmsh not found (set the environment variable WQ_GMSH)"))
 
 
 def ccx_exe():
@@ -99,7 +101,7 @@ def ccx_exe():
                     return os.path.join(d, n)
     except ImportError:
         pass
-    raise RuntimeError("找不到 CalculiX（ccx；设环境变量 WQ_CCX）")
+    raise RuntimeError(tr("找不到 CalculiX（ccx；设环境变量 WQ_CCX）", "CalculiX not found (ccx; set the environment variable WQ_CCX)"))
 
 
 # ---------------------------------------------------------------- 设置
@@ -115,7 +117,7 @@ def make_cool_setup(**kw):
     s.update(kw)
     for k in ("part_step", "bbox", "channels"):
         if k not in s:
-            raise ValueError(f"冷却设置缺 {k}")
+            raise ValueError(tr(f"冷却设置缺 {k}", f"Cooling setting missing: {k}"))
     m = s["margin"]
     s["margin"] = tuple(m) if isinstance(m, (list, tuple)) else (m, m, m)
     b = s["bbox"]
@@ -126,9 +128,9 @@ def make_cool_setup(**kw):
         ax = "xyz".index(c["dir"])
         for i in range(3):
             if i != ax and not (s["block"][i] + c["d"] / 2 < c["p0"][i] < s["block"][3 + i] - c["d"] / 2):
-                raise ValueError("水路不在模具块里")
+                raise ValueError(tr("水路不在模具块里", "The cooling channels are not inside the mold block"))
     if not s["channels"] and not s["outer_faces"] and s["outer_h"] <= 0:
-        raise ValueError("没有水路、外表面也绝热：热量出不去")
+        raise ValueError(tr("没有水路、外表面也绝热：热量出不去", "No cooling channels and insulated outer faces: the heat cannot get out"))
     if s["mesh"] is None:
         s["mesh"] = max(min([c["d"] for c in s["channels"]] or [4.0]) / 2, 0.5)
     return s
@@ -225,7 +227,7 @@ def run(s, d, timeout=3600):
     with open(os.path.join(d, "log.gmsh"), "w", encoding="utf-8") as f:
         f.write(r.stdout + r.stderr)
     if r.returncode != 0 or not os.path.exists(os.path.join(d, "mold.msh")):
-        raise RuntimeError("gmsh 网格失败：" + (r.stdout + r.stderr)[-1500:])
+        raise RuntimeError(tr("gmsh 网格失败：", "gmsh meshing failed: ") + (r.stdout + r.stderr)[-1500:])
     X, tets, tris = read_msh(os.path.join(d, "mold.msh"))
     fm = face_map(tets)
     groups = {}
@@ -236,7 +238,7 @@ def run(s, d, timeout=3600):
     used = set(cav).union(*chans) if chans else set(cav)
     outer = groups.get(2, set()) - used
     if not cav or any(not c for c in chans):
-        raise RuntimeError("没找到型腔面或水路面（零件包围盒、水路位置不对？）")
+        raise RuntimeError(tr("没找到型腔面或水路面（零件包围盒、水路位置不对？）", "Cavity or channel faces not found (wrong part bounding box or channel position?)"))
     A_cav = sum(tri_area(X, tuple(t)) for t in cav) * 1e-6  # m²
     q = s["q"]
     if q is None:
@@ -270,7 +272,7 @@ def run(s, d, timeout=3600):
         f.write(r.stdout + r.stderr)
     T = read_nt(os.path.join(d, "mold.dat"), X.shape[0])
     if T is None:
-        raise RuntimeError("CalculiX 没算出温度，见 log.ccx")
+        raise RuntimeError(tr("CalculiX 没算出温度，见 log.ccx", "CalculiX gave no temperatures; see log.ccx"))
     # 结果：型腔面温度（按面积加权）、各水路带走的热、热量平衡
     def face_avg(faces):
         A = np.array([tri_area(X, tuple(t)) for t in faces])

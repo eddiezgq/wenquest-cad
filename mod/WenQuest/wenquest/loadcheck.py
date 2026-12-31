@@ -115,7 +115,7 @@ def before(writer):
         FreeCAD.Console.PrintMessage(tr("载荷核对：\n  ", "Load check:\n  ") + "\n  ".join(lines) + "\n")
     if bad:
         FreeCAD.Console.PrintWarning(tr("载荷核对：{} 的合力不到 1 N，请检查单位\n", "Load check: {} is below 1 N, check the unit\n")
-                                     .format("、".join(o.Label for o in bad)))
+                                     .format(tr("、", ", ").join(o.Label for o in bad)))
         _boxed(tr("载荷核对", "Load Check"), lines, "WQ_LoadCheckBox")
 
 

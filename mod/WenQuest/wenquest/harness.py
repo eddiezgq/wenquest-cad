@@ -14,6 +14,8 @@ import math
 
 import numpy as np
 
+from .i18n import tr
+
 TOL = 1e-6
 
 # ---------------------------------------------------------------- 圆的最紧排列
@@ -142,7 +144,7 @@ def pack_circles(radii, seeds=8, iters=300, steps=30, seed=0):
         if best is None or hi < best[0]:
             best = (hi, good)
     if best is None:
-        raise RuntimeError("圆排列没找到可行解")
+        raise RuntimeError(tr("圆排列没找到可行解", "No feasible packing of the wires was found"))
     R, q = best
     return 2 * R, [tuple(map(float, x)) for x in q]
 
@@ -211,7 +213,7 @@ class Polyline:
         n = len(self.points)
         self.radii = [float(x) for x in (radii if radii is not None else [0.0] * n)]
         if len(self.radii) != n:
-            raise ValueError("圆角半径个数要和点数一样")
+            raise ValueError(tr("圆角半径个数要和点数一样", "There must be one bend radius per point"))
         self.name = name
 
 
@@ -245,7 +247,7 @@ class Network:
         ends = []
         for pl in self.polys:
             if len(pl.points) < 2:
-                raise ValueError("折线至少 2 个点")
+                raise ValueError(tr("折线至少 2 个点", "A path needs at least 2 points"))
             ends += [pl.points[0], pl.points[-1]]
         # 别的折线的端点落在这条折线某一段中间：在那里插一个点（分支点）
         for pl in self.polys:
@@ -296,8 +298,8 @@ class Network:
             seg = float(np.linalg.norm(_v(P[i + 1]) - _v(P[i])))
             cut = ts.get(i, 0.0) + ts.get(i + 1, 0.0)
             if cut > seg + 1e-9:
-                raise ValueError("{} 第 {} 段太短，放不下两头的圆角（段长 {:.3f}，要 {:.3f}）".format(
-                    pl.name or "路径", i + 1, seg, cut))
+                raise ValueError(tr("{} 第 {} 段太短，放不下两头的圆角（段长 {:.3f}，要 {:.3f}）", "{}: segment {} is too short for the bends at its ends (length {:.3f}, needs {:.3f})").format(
+                    pl.name or tr("路径", "Path"), i + 1, seg, cut))
             length += seg - cut
         length += sum(f["arc"] for f in fillets)
         self.edges.append({"a": a, "b": b, "length": length, "pts": P[i0:i1 + 1], "fillets": fillets,

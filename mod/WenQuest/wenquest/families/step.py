@@ -19,6 +19,8 @@ family.yaml 例：
 
 import os
 
+from ..i18n import tr
+
 VERSION = 1
 TABLE = False                      # 没有 sizes.csv
 COLUMNS = ()
@@ -37,48 +39,48 @@ def _err(msg):
 def rows(folder, meta):
     items = meta.get("items")
     if not isinstance(items, list) or not items:
-        raise _err("family.yaml 里没有 items（零件清单）")
+        raise _err(tr("family.yaml 里没有 items（零件清单）", "family.yaml has no items (the list of parts)"))
     out, seen = [], set()
     for i, it in enumerate(items, start=1):
-        where = "items 第 {} 项".format(i)
+        where = tr("items 第 {} 项", "item {} in items").format(i)
         if not isinstance(it, dict):
-            raise _err(where + " 不是一组键值")
+            raise _err(where + tr(" 不是一组键值", " is not a set of keys and values"))
         key = str(it.get("key") or "").strip()
         nm = it.get("name") or {}
         zh = str(nm.get("zh") or "").strip() if isinstance(nm, dict) else ""
         en = str(nm.get("en") or "").strip() if isinstance(nm, dict) else ""
         if not key:
-            raise _err(where + " 缺 key")
+            raise _err(where + tr(" 缺 key", " has no key"))
         if not zh:
-            raise _err("{}（{}）缺 name.zh".format(where, key))
+            raise _err(tr("{}（{}）缺 name.zh", "{} ({}) has no name.zh").format(where, key))
         if key in seen:
-            raise _err("key 重复：{}".format(key))
+            raise _err(tr("key 重复：{}", "Duplicate key: {}").format(key))
         seen.add(key)
         kind = it.get("kind", "product")
         if kind not in KINDS:
-            raise _err("{}（{}）的 kind 只能是 product 或 mold，写的是 {!r}".format(where, key, kind))
+            raise _err(tr("{}（{}）的 kind 只能是 product 或 mold，写的是 {!r}", "kind of {} ({}) must be product or mold, not {!r}").format(where, key, kind))
         files = it.get("files")
         if not isinstance(files, list) or not files:
-            raise _err("{}（{}）缺 files".format(where, key))
+            raise _err(tr("{}（{}）缺 files", "{} ({}) has no files").format(where, key))
         fl = []
         for j, f in enumerate(files, start=1):
             if not isinstance(f, dict) or not f.get("file"):
-                raise _err("{}（{}）files 第 {} 个缺 file".format(where, key, j))
+                raise _err(tr("{}（{}）files 第 {} 个缺 file", "{} ({}): entry {} in files has no file").format(where, key, j))
             path = os.path.normpath(os.path.join(folder, str(f["file"])))
             if not os.path.isfile(path):
-                raise _err("{}（{}）的文件不在：{}".format(where, key, f["file"]))
+                raise _err(tr("{}（{}）的文件不在：{}", "{} ({}): file not found: {}").format(where, key, f["file"]))
             part = str(f.get("part") or os.path.splitext(os.path.basename(path))[0])
             look = f.get("look")
             fl.append({"file": str(f["file"]), "part": part, "look": list(look) if look else None})
         parts = [f["part"] for f in fl]
         if len(set(parts)) != len(parts):
-            raise _err("{}（{}）零件名重复".format(where, key))
+            raise _err(tr("{}（{}）零件名重复", "{} ({}) has two parts with the same name").format(where, key))
         fits = {}
         for ft in it.get("fits") or []:
             pair, allow = str(ft.get("pair") or ""), ft.get("allow_mm3")
             a, _, b = pair.partition("-")
             if a not in parts or b not in parts or allow is None:
-                raise _err("{}（{}）的 fits 要写 pair（零件A-零件B，名字在 files 里）和 allow_mm3".format(where, key))
+                raise _err(tr("{}（{}）的 fits 要写 pair（零件A-零件B，名字在 files 里）和 allow_mm3", "fits of {} ({}) needs pair (partA-partB, names as in files) and allow_mm3").format(where, key))
             fits[pair] = [float(allow), str(ft.get("why") or "")]
         out.append({"size": zh, "key": key, "name_en": en or zh, "aliases": [key, en] if en else [key],
                     "kind": kind, "files": fl, "fits": fits,
@@ -101,8 +103,6 @@ def stamp(fam, row):
 
 
 def label(fam, row, variant):
-    from ..i18n import tr
-
     return tr("{} · {}".format(fam.name, row["size"]), "{} · {}".format(fam.name_en, row["name_en"]))
 
 

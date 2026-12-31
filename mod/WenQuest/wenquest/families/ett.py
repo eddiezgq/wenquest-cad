@@ -10,6 +10,8 @@ s 沿中心线从尖端量到机器端。墨菲孔在 -Z 侧管壁。
 
 import math
 
+from ..i18n import tr
+
 VERSION = 2  # 2：接头改一次旋转成形（12-21）
 VARIANTS = {"cuffed": ("带囊", "Cuffed"), "uncuffed": ("无囊", "Uncuffed")}
 COLUMNS = ("size", "id_mm", "od_mm", "length_mm", "cuff_d_mm", "cuff_vol_ml", "cuff_hole_from_tip_mm",
@@ -39,17 +41,17 @@ def validate(fam):
     for k, keys in SUB.items():
         lack = [x for x in keys if x not in (p.get(k) or {})]
         if lack:
-            raise FamilyError("family.yaml 的 params.{} 缺：{}".format(k, "、".join(lack)))
+            raise FamilyError(tr("family.yaml 的 params.{} 缺：{}", "params.{} in family.yaml is missing: {}").format(k, tr("、", ", ").join(lack)))
     sizes = {round(r["size"], 3) for r in fam.rows}
     for lo, die in p["eye_die"]:
         if round(float(die), 3) not in sizes:
-            raise FamilyError("eye_die 用的模具规格 {} 不在 sizes.csv 里".format(die))
+            raise FamilyError(tr("eye_die 用的模具规格 {} 不在 sizes.csv 里", "eye_die uses die size {}, which is not in sizes.csv").format(die))
     for r in fam.rows:
         s = r["size"]
         if not r["id_mm"] < r["od_mm"] < r["cuff_d_mm"]:
-            raise FamilyError("规格 {:g}：要求 内径 < 外径 < 套囊直径".format(s))
+            raise FamilyError(tr("规格 {:g}：要求 内径 < 外径 < 套囊直径", "Size {:g}: must have inner diameter < outer diameter < cuff diameter").format(s))
         if not r["cuff_hole_from_tip_mm"] < r["cuff_end_max_from_tip_mm"] < r["line_exit_from_tip_mm"] < r["length_mm"]:
-            raise FamilyError("规格 {:g}：要求 充气孔 < 套囊近端 < 出线孔 < 管长（都从尖端量）".format(s))
+            raise FamilyError(tr("规格 {:g}：要求 充气孔 < 套囊近端 < 出线孔 < 管长（都从尖端量）", "Size {:g}: must have inflation hole < proximal end of cuff < line exit hole < tube length (all measured from the tip)").format(s))
         _line_len(p, s)
 
 
@@ -59,7 +61,7 @@ def _line_len(p, size):
     for upto, length in p["line_length_mm"]:
         if size <= float(upto) + 1e-9:
             return float(length)
-    raise FamilyError("line_length_mm 没有覆盖规格 {:g}".format(size))
+    raise FamilyError(tr("line_length_mm 没有覆盖规格 {:g}", "line_length_mm does not cover size {:g}").format(size))
 
 
 def _eye_id(fam, size):

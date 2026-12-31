@@ -13,6 +13,12 @@ DEMO = os.path.join(os.path.dirname(__file__), "data", "enterprise_demo_step")
 FOLDER = os.path.join(DEMO, "DEMO-STEP")
 
 
+@pytest.fixture(autouse=True)
+def _chinese(monkeypatch):
+    """报错跟着界面语言走，这里按中文核对；英文的在 test_english_messages.py"""
+    monkeypatch.setattr("wenquest.i18n._forced", "zh")
+
+
 def _meta():
     with open(os.path.join(FOLDER, "family.yaml"), encoding="utf-8") as f:
         return yaml.safe_load(f)
