@@ -6,7 +6,11 @@ Downloads the live help pages (Chinese and English) and makes them work from dis
   time zone is China;
 - the Chinese / English switch links point at index.html.
 
-    python tools/help_offline.py OUT_DIR [BASE_URL]
+    python tools/help_offline.py OUT_DIR [SOURCE_URL]
+
+SOURCE_URL: where pages, pictures and example files are read from (default: the live site). The installer passes the
+WenQuest repository instead, so an internal package can carry a help edition that is not online yet; the video
+addresses always point to the live site.
 
 writes OUT_DIR/wqcad/index.html, OUT_DIR/wqcad/en/index.html and OUT_DIR/wqcad/media/*.jpg.
 """
@@ -40,7 +44,7 @@ def get(url: str) -> bytes:
         return r.read()
 
 
-def localize(page: str, prefix: str, media_url: str, out_media: Path, cache: dict[str, bytes]) -> str:
+def localize(page: str, prefix: str, media_url: str, out_media: Path, cache: dict[str, bytes], video_url: str = "") -> str:
     """prefix: how the page refers to media/ ("media/" or "../media/")."""
     p = re.escape(prefix)
 
@@ -60,7 +64,7 @@ def localize(page: str, prefix: str, media_url: str, out_media: Path, cache: dic
     page = re.sub(r'src="%s([^"]+\.vtt)"' % p, vtt, page)
     page = re.sub(r'(poster|src)="%s([^"]+\.(?:jpg|png|webp))"' % p, jpg, page)
     page = re.sub(r'(href)="%s([^"]+\.(?!mp4")[^".]+)"' % p, jpg, page)
-    page = re.sub(r'src="%s([^"]+\.mp4)"' % p, lambda m: 'src="%s%s"' % (media_url, m.group(1)), page)
+    page = re.sub(r'src="%s([^"]+\.mp4)"' % p, lambda m: 'src="%s%s"' % (video_url or media_url, m.group(1)), page)
     page = page.replace('href="en/" class="top-other"', 'href="en/index.html" class="top-other"')
     page = page.replace('href="../" class="top-other"', 'href="../index.html" class="top-other"')
     return page.replace("</body>", SWITCH + "</body>")
@@ -75,7 +79,7 @@ def main(out: Path, base: str = BASE) -> None:
     media_url = base + "media/"
     for rel, prefix in (("index.html", "media/"), ("en/index.html", "../media/")):
         page = get(base + rel).decode("utf-8")
-        page = localize(page, prefix, media_url, root / "media", cache)
+        page = localize(page, prefix, media_url, root / "media", cache, BASE + "media/")
         left = re.findall(r'(?:src|poster|href)="(?:\.\./)?media/([^"]+)"', page)
         bad = [x for x in left if not (root / "media" / x).is_file()]  # every file still referred to must be on disk
         assert not bad, bad[:5]

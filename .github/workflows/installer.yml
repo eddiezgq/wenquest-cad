@@ -19,6 +19,9 @@ on:
         type: choice
         options: ["26.3", "1.1.4"]
         default: "26.3"
+      help_commit:
+        description: "帮助取 WenQuest 仓库哪个提交（问渠 CAD 帮助第三版起：不等线上，视频网址仍指线上）；main = 最新"
+        default: "main"
       publish:
         description: "发到 GitHub 测试版。只有 Eddie 说出包时才勾；不勾 = 内部包，只留附件，实测流水线用 setup_run 取"
         type: boolean
@@ -133,7 +136,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - name: 课程网页的本机副本
-        run: python kit/tools/help_offline.py help && test -f help/wqcad/en/index.html
+        run: python kit/tools/help_offline.py help "https://raw.githubusercontent.com/eddiezgq/WenQuest/${{ inputs.help_commit }}/apps/web/src/static/help/wqcad" && test -f help/wqcad/en/index.html
       - name: 渲染场景的环境图
         run: |
           mkdir hdri
