@@ -62,11 +62,9 @@ def main():
     import FreeCAD
     import FreeCADGui
 
-    if os.environ.get("WQ_LANG"):                    # 界面语言：指定了就切过去，没指定就记下现在的
+    if os.environ.get("WQ_LANG"):                    # 界面语言：指定了就切过去
         FreeCAD.ParamGet("User parameter:BaseApp/Preferences/General").SetString("Language", os.environ["WQ_LANG"])
         FreeCADGui.setLocale(os.environ["WQ_LANG"])
-    else:
-        os.environ["WQ_LANG"] = FreeCADGui.getLocale() or ""
     log("界面语言", FreeCADGui.getLocale())
     os.environ.setdefault("WQ_UI_SHOTS", os.path.join(os.environ["WQ_WALK_OUT"], "ui_shots"))   # 细则-对标SW-29：真点界面的截图
     only = os.environ.get("WQ_ONLY", "").strip()
