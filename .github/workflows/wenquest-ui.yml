@@ -15,7 +15,7 @@ on:
         description: 和 hunt 一起用：JSON 数组，每项一个 pytest -k 表达式、各占一台机器（逐条剔除找元凶）；空 = 整份文件跑 4 台
         default: ""
       tool:
-        description: plain = 反复跑 12 遍，查偶发没过；gdb = 反复跑 12 遍，崩了打调用栈（26.3 的 python 是包装脚本，gdb 要改传真程序）；valgrind = 逐条查内存读写，慢几十倍，150 分钟只够跑几条
+        description: plain = 反复跑 12 遍，查偶发没过；gdb = 反复跑 12 遍，崩了打调用栈；valgrind = 逐条查内存读写，慢几十倍，150 分钟只够跑几条
         default: gdb
       pyside:
         description: 和 hunt 一起用：JSON 数组，每项一台机器。product = 主线 26.3 带补丁的包（PySide 6.11.3）；写版本号（如 6.12.0）= conda 里的 FreeCAD 配那个版本
@@ -62,7 +62,7 @@ jobs:
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb gdb > /dev/null
           python -m pip install -q fonttools
           export WQ_FONT_DIR="$RUNNER_TEMP/fonts"; PYTHONPATH=mod/WenQuest python -c "from wenquest import fonts; print(fonts.fetch('$WQ_FONT_DIR'))"
-          FC_LIB="${FC_LIB:-$CONDA_PREFIX/lib}"; PY="$(which python)"; python -m pip install -q pytest
+          FC_LIB="${FC_LIB:-$CONDA_PREFIX/lib}"; PY="$(which python)"; head -c2 "$PY" | grep -q "#!" && PY="$FC_LIB/../bin/python" || true; python -m pip install -q pytest
           export WQ_WRAPWATCH=1 LIBC_FATAL_STDERR_=1 WQ_LANG=English PYTHONPATH="$FC_LIB"
           if [ "$TOOL" = valgrind ]; then
             sudo apt-get install -y -qq valgrind > /dev/null
@@ -79,7 +79,7 @@ jobs:
               xvfb-run -a -s "-screen 0 1024x728x24" python mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -q -s -k "$ONLY" > "run$i.txt" 2>&1; rc=$?
               echo "第 $i 次 返回码 $rc"; if [ $rc != 0 ]; then bad=1; grep "^E  " "run$i.txt" | cut -c1-6000 | head -5; tail -3 "run$i.txt" | cut -c1-300; fi; continue
             fi
-            xvfb-run -a -s "-screen 0 1024x728x24" gdb -q -batch -ex "handle SIGPIPE SIG33 nostop noprint" -ex run -ex "bt 60" -ex "thread apply all bt 12" -ex continue \
+            xvfb-run -a -s "-screen 0 1024x728x24" gdb -q -batch -ex "set env LD_LIBRARY_PATH $FC_LIB" -ex "handle SIGPIPE SIG33 nostop noprint" -ex run -ex "bt 60" -ex "thread apply all bt 12" -ex continue \
               --args "$PY" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -v -s -k "$ONLY" > "run$i.txt" 2>&1 || true
             if grep -q "received signal SIG\(SEGV\|ABRT\|BUS\)" "run$i.txt"; then
               echo "== 第 $i 次崩了"; bad=1; grep "过期包装\|同址包装\|^== test_" "run$i.txt" | cut -c1-500 | tail -60; grep -n "received signal" -B 25 -A 75 "run$i.txt" | cut -c1-400; echo "---- Python"; grep -A 40 "Fatal Python error" "run$i.txt" | cut -c1-300; grep "::test_" "run$i.txt" | tail -3; break
