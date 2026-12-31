@@ -25,14 +25,13 @@ def sizes(fine=False):
     """FreeCAD 孔特征里 ISO 普通螺纹的规格名（粗牙 / 细牙）。"""
     key = "fine" if fine else "coarse"
     if key not in _SIZES:
-        doc = FreeCAD.newDocument("WQThreadSizes", hidden=True)
-        try:
+        from .fcapi import scratch_doc
+
+        with scratch_doc("WQThreadSizes") as doc:
             body = doc.addObject("PartDesign::Body", "B")
             h = body.newObject("PartDesign::Hole", "H")
             h.ThreadType = "ISOMetricFineProfile" if fine else "ISOMetricProfile"
             _SIZES[key] = list(h.getEnumerationsOfProperty("ThreadSize"))
-        finally:
-            FreeCAD.closeDocument(doc.Name)
     return _SIZES[key]
 
 

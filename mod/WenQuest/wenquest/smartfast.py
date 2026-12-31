@@ -27,12 +27,9 @@ def iso273():
     """ISO 273 通孔表：{规格: {Fine/Medium/Coarse: 孔径}}，从 FreeCAD 孔特征（PartDesign::Hole）读。"""
     global _ISO273
     if _ISO273 is None:
-        prev = FreeCAD.ActiveDocument
-        try:
-            doc = FreeCAD.newDocument("WQ_ISO273_tmp", hidden=True, temp=True)
-        except TypeError:
-            doc = FreeCAD.newDocument("WQ_ISO273_tmp")
-        try:
+        from .fcapi import scratch_doc
+
+        with scratch_doc("WQ_ISO273_tmp") as doc:
             b = doc.addObject("PartDesign::Body", "Body")
             h = b.newObject("PartDesign::Hole", "Hole")
             h.ThreadType = "ISOMetricProfile"
@@ -46,10 +43,6 @@ def iso273():
                     row[fit] = round(h.Diameter.Value, 6)
                 table[size.split("x")[0]] = row
             _ISO273 = table
-        finally:
-            FreeCAD.closeDocument(doc.Name)
-            if prev is not None and prev.Name in FreeCAD.listDocuments():
-                FreeCAD.setActiveDocument(prev.Name)
     return _ISO273
 
 

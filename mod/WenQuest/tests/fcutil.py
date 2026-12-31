@@ -43,6 +43,7 @@ def new_doc(name="T"):
     doc = FreeCAD.newDocument(name)
     FreeCADGui.activeDocument().activeView()
     pump(0.2)
+    # （12-31 查明：多数时候抢走当前文件的是问渠自己后台建的临时文件，已修，见 test_scratch_doc_gui.py；下面留着防“开始”页）
     # 进程里第一个测试时，FreeCAD 的“开始”页可能这时才打开，抢走当前窗口（ActiveDocument 变成 None）：切回新文档的视图
     for _ in range(10):
         if FreeCAD.ActiveDocument is doc:

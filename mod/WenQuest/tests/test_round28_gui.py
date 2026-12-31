@@ -689,6 +689,7 @@ def test_axis_tolerance_lines_up_with_the_diameter():
 
 def test_standard_part_list_has_no_chinese_in_english_interface(monkeypatch):
     """英文界面下，标准件库的国标件和轴承名称原来是中文（2026-12-31 录英文教程时发现）"""
+    pytest.importorskip("FastenersCmd")
     from wenquest import stdparts as S
 
     monkeypatch.setattr("wenquest.i18n._forced", "en")

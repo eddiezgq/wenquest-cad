@@ -4,6 +4,34 @@
 
 FreeCAD 在函数里才导入：不带 FreeCAD 的纯 Python 测试也能导入用到这里的模块。"""
 
+import contextlib
+
+
+@contextlib.contextmanager
+def scratch_doc(name):
+    """临时开一个看不见的文件读点东西，用完关掉，把用户的当前文件、选中的东西还回去。
+    关掉当前文件时 FreeCAD 把“当前文件”清空，不会自己换回来：命令区按钮全变灰，点视图也救不回来；换当前文件时选择也会清掉
+    （12-31：启动 1.5 秒后写沉孔表时就是这样，双击文件启动的人正好撞上）。"""
+    import FreeCAD
+
+    prev = FreeCAD.ActiveDocument.Name if FreeCAD.ActiveDocument else None
+    picked = []
+    if FreeCAD.GuiUp:
+        import FreeCADGui as Gui
+
+        picked = [(s.DocumentName, s.ObjectName, sub) for s in Gui.Selection.getSelectionEx("*", 0) for sub in (s.SubElementNames or ("",))]
+    doc = FreeCAD.newDocument(name, hidden=True, temp=True)
+    try:
+        yield doc
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+        if prev and prev in FreeCAD.listDocuments():
+            FreeCAD.setActiveDocument(prev)
+        if picked and not Gui.Selection.hasSelection():
+            for d, o, sub in picked:
+                if d in FreeCAD.listDocuments() and FreeCAD.getDocument(d).getObject(o) is not None:
+                    Gui.Selection.addSelection(d, o, sub)
+
 
 def is_geo(o):
     """有自己位置的对象（草图、零件、体、装配）。链接（App::Link）不算，和原来 hasattr(o, "getGlobalPlacement") 一样。"""
