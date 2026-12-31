@@ -1,0 +1,61 @@
+diff --git a/src/Mod/TechDraw/Gui/CommandCreateDims.cpp b/src/Mod/TechDraw/Gui/CommandCreateDims.cpp
+index 8832fde..d842b1b 100644
+--- a/src/Mod/TechDraw/Gui/CommandCreateDims.cpp
++++ b/src/Mod/TechDraw/Gui/CommandCreateDims.cpp
+@@ -64,6 +64,9 @@
+ #include "DimensionValidators.h"
+ #include "DrawGuiUtil.h"
+ #include "QGIDatumLabel.h"
++#include "QGIEdge.h"
++#include "QGIFace.h"
++#include "QGIVertex.h"
+ #include "QGIViewDimension.h"
+ #include "QGVPage.h"
+ #include "MDIViewPage.h"
+@@ -448,6 +451,13 @@ public:
+ 
+             bool finalize = true;
+ 
++            // Dropping the dimension on something else - another view, a symbol, a caption - makes
++            // the scene select that item instead, so our geometry gets deselected. The user only
++            // takes geometry back by clicking on it again; anything else is the place to drop.
++            if (removedRef.hasGeometry() && !isUnderCursor(removedRef, mousePos)) {
++                removedRef = ReferenceEntry();
++            }
++
+             if (removedRef.hasGeometry()) {
+                 finalize = false;
+ 
+@@ -609,6 +619,32 @@ protected:
+     bool hasAreaLeaderPoint;
+     int tid;
+ 
++    // is the item that draws this geometry at pos?
++    bool isUnderCursor(const ReferenceEntry& ref, const QPoint& pos) const
++    {
++        const std::string subName = ref.getSubName();
++        for (auto* item : viewPage->items(pos)) {
++            std::string itemName;
++            if (auto* edge = dynamic_cast<QGIEdge*>(item)) {
++                itemName = "Edge" + std::to_string(edge->getProjIndex());
++            }
++            else if (auto* vertex = dynamic_cast<QGIVertex*>(item)) {
++                itemName = "Vertex" + std::to_string(vertex->getProjIndex());
++            }
++            else if (auto* face = dynamic_cast<QGIFace*>(item)) {
++                itemName = "Face" + std::to_string(face->getProjIndex());
++            }
++            if (itemName.empty() || itemName != subName) {
++                continue;
++            }
++            auto* view = dynamic_cast<QGIView*>(item->parentItem());
++            if (view && view->getViewObject() == ref.getObject()) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     void handleInitialSelection()
+     {
+         if (initialSelection.size() == 0) {

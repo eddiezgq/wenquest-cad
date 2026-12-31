@@ -49,3 +49,4 @@
 49-up26-0007-Gui-saved-pictures-leave-out-the-navigation-cube.patch	细则-升级FreeCAD26.3 第 5 步: “保存图片”（saveImage）出的图右上角带着导航方块，盖住模型（26.3 新出的）；动画、报告、给 AI 看的截图都用它
 50-up26-0008-Sketcher-constraint-icons-do-not-block-lines-while-a-tool-is-active.patch	细则-升级FreeCAD26.3 第 5 步: 标尺寸、画线时约束图标本来点不到，26.3 按位置找图标时没管这个开关，图标旁边的短线就点不中了（26.3 新出的）
 51-up26-0009-Assembly-changing-the-workbench-after-closing-an-edited-assembly.patch	细则-升级FreeCAD26.3 第 5 步: 装配体进出编辑两次、关掉文件后切换工作台会崩（信号没断开，还去找已删掉的装配体；26.3 新出的）
+52-up26-0010-TechDraw-a-dimension-can-be-dropped-on-another-view-or-symbol.patch	细则-智能尺寸与英文界面 第一节: 尺寸放在别的视图、符号或标题上会消失（选中的边被图纸改选取消，当成用户不要它了）；改成只有再点那条边才算取消

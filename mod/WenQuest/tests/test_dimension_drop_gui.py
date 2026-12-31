@@ -1,0 +1,115 @@
+"""智能尺寸放在哪里都放得下（细则-智能尺寸与英文界面 第一节，补丁 52）：别的视图、剖切符号、标题上放下不消失；
+再点一次已选的边仍是取消，点第二条边仍改成两边之间的尺寸。真鼠标点。"""
+import pytest
+
+pytestmark = pytest.mark.gui
+
+
+@pytest.fixture
+def sheet():
+    import Part
+    import walkui as U
+    from fcutil import new_doc, pump
+
+    from wenquest import newdoc
+    from wenquest import removedsection as rs
+
+    U.LOG.part("dimension")
+    doc = new_doc("Drop")
+    b = doc.addObject("Part::Feature", "Plate")
+    b.Shape = Part.makeBox(60, 40, 10)
+    doc.recompute()
+    _, page = newdoc.new_drawing("GB_A3_Landscape_NoBinding.svg", doc=doc)
+
+    def view(name, x):
+        v = doc.addObject("TechDraw::DrawViewPart", name)
+        page.addView(v)
+        v.Source, v.Direction, v.XDirection = [b], (0, 0, 1), (1, 0, 0)
+        v.ScaleType, v.Scale, v.X, v.Y = "Custom", 1, x, 180
+        return v
+
+    v = view("View", 130)
+    view("Other", 290)
+    m = doc.addObject("TechDraw::DrawViewSymbol", "CutMark")
+    m.Symbol = rs._mark_svg("A", "up")
+    page.addView(m)
+    m.Owner, m.X, m.Y = v, 50, 0
+    doc.recompute()
+    pump(1.5)
+    return doc, page, v
+
+
+def _edge(v, horizontal, sign):
+    """视图里的上（下）边、右（左）边"""
+    for i, e in enumerate(v.getVisibleEdges()):
+        c, bb = e.CenterOfMass, e.BoundBox
+        if horizontal and bb.YLength < 1e-6 and c.y * sign > 0 or not horizontal and bb.XLength < 1e-6 and c.x * sign > 0:
+            return "Edge{}".format(i)
+    raise AssertionError("没找到边")
+
+
+def _dims(page):
+    return [o for o in page.Views if o.isDerivedFrom("TechDraw::DrawViewDimension")]
+
+
+def _start(v, *edges):
+    import walkui as U
+
+    U.pick(v, *edges)
+    U.button("annotate", "TechDraw_Dimension")
+
+
+SPOTS = {"blank": (210, 130), "other_view": (290, 180), "other_frame_corner": (261, 199), "other_caption": None,
+         "cut_mark": (180, 180), "cut_mark_frame": (188, 172)}
+CAPTION = 65536 + 3                                # QGICaption（26.3 实测 items() 里的类型号）
+
+
+def _caption(x):
+    """“Other”视图标题的中心（图纸坐标）；标题平时藏着，鼠标移过去才显示"""
+    import walkui as U
+
+    r = [i.sceneBoundingRect().center() for i in U.sheet_view().scene().items() if i.type() == CAPTION]
+    r = [(p.x() / 10, -p.y() / 10) for p in r if abs(p.x() / 10 - x) < 40]
+    assert r, "没找到标题"
+    return r[0]
+
+
+@pytest.mark.parametrize("where", SPOTS)
+def test_a_dimension_can_be_dropped_anywhere(sheet, where):
+    import walkui as U
+
+    _, page, v = sheet
+    x, y = SPOTS[where] or _caption(290)
+    _start(v, _edge(v, True, 1))
+    U.sheet_click(x, y)
+    U.shot("drop_" + where)
+    U.key("Escape")
+    d = _dims(page)
+    assert len(d) == 1, "放在{}上，尺寸没了".format(where)
+    assert d[0].References2D[0][0].Name == "View" and abs(d[0].getRawValue() - 60) < 1e-6
+    # 数字就在落点（高度由鼠标定）
+    assert abs(v.Y.Value + d[0].Y.Value - y) < 6, (v.Y.Value + d[0].Y.Value, y)
+    assert [o.Name for o in page.Views if o.Name in ("View", "Other", "CutMark")] == ["View", "Other", "CutMark"]
+
+
+def test_clicking_the_edge_again_still_takes_it_back(sheet):
+    import walkui as U
+
+    _, page, v = sheet
+    _start(v, _edge(v, True, 1))
+    U.sheet_click(140, 200)                    # 上边自己，不在中点、端点上
+    U.key("Escape")
+    assert _dims(page) == []
+
+
+@pytest.mark.parametrize("drop", [(210, 130), (290, 180)])
+def test_a_second_edge_still_gives_the_distance_between_them(sheet, drop):
+    import walkui as U
+
+    _, page, v = sheet
+    _start(v, _edge(v, False, -1))
+    U.sheet_click(160, 170)                    # 右边
+    U.sheet_click(*drop)                       # 空白处；别的视图上
+    U.key("Escape")
+    d = _dims(page)
+    assert len(d) == 1 and d[0].Type == "Distance" and abs(d[0].getRawValue() - 60) < 1e-6 and len(d[0].References2D[0][1]) == 2, [(o.Type, o.getRawValue()) for o in d]
