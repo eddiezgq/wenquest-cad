@@ -1051,7 +1051,7 @@ def ui_module_drawing():
     y0, y1 = min(p.y for p in pts), max(p.y for p in pts)
     _smart(page, sec, (pick(lambda p: (round(p.y, 3), -p.x)), pick(lambda p: (-round(p.y, 3), -p.x))), 60, 0, y1 - y0)
     rim = _edge_where(v, lambda e: e.Closed and abs(getattr(e.Curve, "Radius", 0) - SEAT["d"] / 2) < 1e-4)
-    _smart(page, v, (rim,), 60, 20, SEAT["d"])
+    _smart(page, v, (rim,), 60, 32, SEAT["d"])           # 避开“剖切符号”的外框和标题：落在别的视图框里放不下（1.1.4 也这样，记乙类）
     U.none()
     U.button("annotate", "WQ_TechReq")
     d = U.dialog("WQ_TechReqDialog")
@@ -1324,6 +1324,9 @@ def ui_joint_render():
     items = render.scene_items(doc)
     assert len(items) == len(ps) and {render.appearance_of(i.obj)[0] for i in items} == set(name), [render.appearance_of(i.obj) for i in items]
     c = J.camera(render.bbox(items), az=-32, dist=4.9)
+    from wenquest import newview
+
+    U.until(lambda: doc.Name not in newview._new, 20, "新文件自动适应一次")     # 慢机器上晚一步，会盖掉下面摆的视角
     v = Gui.ActiveDocument.ActiveView                    # 摆视角：转、缩放用鼠标，这里直接摆好
     v.setCameraType("Perspective")
     z = c["dir"] * -1
