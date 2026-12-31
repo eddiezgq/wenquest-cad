@@ -15,7 +15,7 @@ on:
         description: 和 hunt 一起用：JSON 数组，每项一个 pytest -k 表达式、各占一台机器（逐条剔除找元凶）；空 = 整份文件跑 4 台
         default: ""
       tool:
-        description: gdb = 反复跑 12 遍，崩了打调用栈；valgrind = 逐条查内存读写，慢几十倍，150 分钟只够跑几条
+        description: plain = 反复跑 12 遍，查偶发没过；gdb = 反复跑 12 遍，崩了打调用栈（26.3 的 python 是包装脚本，gdb 要改传真程序）；valgrind = 逐条查内存读写，慢几十倍，150 分钟只够跑几条
         default: gdb
       pyside:
         description: 和 hunt 一起用：JSON 数组，每项一台机器。product = 主线 26.3 带补丁的包（PySide 6.11.3）；写版本号（如 6.12.0）= conda 里的 FreeCAD 配那个版本
@@ -73,13 +73,18 @@ jobs:
             echo "---- Invalid read"; grep "Invalid read" -A 60 vg.txt | cut -c1-260 | head -400
             tail -30 vg.txt; exit 0
           fi
-          bad=0
+          bad=0; set +e
           for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if [ "$TOOL" = plain ]; then            # 查偶发没过（不是崩）：不用 gdb，直接跑
+              xvfb-run -a -s "-screen 0 1024x728x24" python mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -q -s -k "$ONLY" > "run$i.txt" 2>&1; rc=$?
+              echo "第 $i 次 返回码 $rc"; if [ $rc != 0 ]; then bad=1; grep "^E  " "run$i.txt" | cut -c1-6000 | head -5; tail -3 "run$i.txt" | cut -c1-300; fi; continue
+            fi
             xvfb-run -a -s "-screen 0 1024x728x24" gdb -q -batch -ex "handle SIGPIPE SIG33 nostop noprint" -ex run -ex "bt 60" -ex "thread apply all bt 12" -ex continue \
               --args "$PY" mod/WenQuest/tests/run_gui.py --only-file "mod/WenQuest/tests/$FILE" -v -s -k "$ONLY" > "run$i.txt" 2>&1 || true
             if grep -q "received signal SIG\(SEGV\|ABRT\|BUS\)" "run$i.txt"; then
               echo "== 第 $i 次崩了"; bad=1; grep "过期包装\|同址包装\|^== test_" "run$i.txt" | cut -c1-500 | tail -60; grep -n "received signal" -B 25 -A 75 "run$i.txt" | cut -c1-400; echo "---- Python"; grep -A 40 "Fatal Python error" "run$i.txt" | cut -c1-300; grep "::test_" "run$i.txt" | tail -3; break
             fi
+            grep -q "passed\|failed" "run$i.txt" || { echo "第 $i 次没跑到测试"; tail -20 "run$i.txt" | cut -c1-300; bad=1; break; }
             echo "第 $i 次没崩"; grep "过期包装\|同址包装" "run$i.txt" | cut -c1-400 | head -20 || true; grep "passed\|failed\|^E  *Assert" "run$i.txt" | cut -c1-3000 | tail -3 || true
           done
           exit $bad
