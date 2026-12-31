@@ -222,7 +222,8 @@ def hole_class():
         return
     if o.Name not in _hole_plain or not o.Threaded:
         return
-    box = next((w for w in Gui.getMainWindow().findChildren(QtWidgets.QComboBox, "ThreadClass") if w.isVisible() and w.isEnabled()), None)
+    # 不能要求“看得见”：26.3 里先选规格、后选“底孔 / 攻丝”，螺纹那组选项还没展开，框是藏着的，但照样按它写（12-31）
+    box = next((w for w in Gui.getMainWindow().findChildren(QtWidgets.QComboBox, "ThreadClass") if w.isEnabled() and w.findText("6H") >= 0), None)
     if box is None:
         return
     _hole_plain.discard(o.Name)
