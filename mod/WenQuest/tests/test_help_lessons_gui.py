@@ -24,6 +24,17 @@ def _clean():
     close_all()
 
 
+def _no_chinese(where):
+    """英文界面里不许有中文（细则-智能尺寸与英文界面 第二节）；旧的 AI 工作台没有这张对照表，不查"""
+    if not os.environ.get("WQ_LANG", "").startswith("English"):
+        return
+    if not os.path.isfile(os.path.join(os.environ.get("WQ_FAP_DIR", ""), "assist", "i18n", "names_en.json")):
+        return
+    mine = ("关节示例刀具", "平缝机示例刀具")            # 别的测试起的刀具库名，等于用户自己起的名字，照样显示
+    left = [t for t in U.chinese() if t not in mine]
+    assert not left, where + "：\n" + "\n".join(left[:40])
+
+
 def _open(step):
     import FreeCAD
     import Import
@@ -54,7 +65,9 @@ def _confirm_and_calculate(job, tag):
     U.pick(job)
     U.message(lambda: U.button("machining", "FAP_CamOpConfirm"))
     U.button("machining", "FAP_CamJob")
+    _no_chinese("作业面板")
     assert T._calc(job, tag) == []
+    _no_chinese("算完的作业面板")
     summary, _status, checks = T._job_text()
     return summary, checks
 
@@ -65,6 +78,7 @@ def test_lesson32_turning():
     U.put(U.panel_row("螺纹|Thread"), "0, -26, 24, 1.5")
     U.put(U.panel_row("夹具|Fixture"), "15, 80")
     U.put(U.panel_row("工件材料|Workpiece material"), "C45E")
+    _no_chinese("新建作业")
     U.press("规则起草|Rule")
     assert [len(CO.ops(s)) for s in CO.setups(job)] == [6, 2]           # 右端 6 道，左端 2 道
     summary, checks = _confirm_and_calculate(job, "help_l32_turn")

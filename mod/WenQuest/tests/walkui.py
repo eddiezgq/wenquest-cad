@@ -480,6 +480,25 @@ def dump(root=None):
             print("W", type(w).__name__, w.metaObject().className(), w.objectName(), repr(v), w.isEnabled(), flush=True)
 
 
+def chinese(root=None):
+    """英文界面里看得见的中文（窗口、面板、下拉框、列表、表格）"""
+    import re
+
+    Q, out = W(), []
+    for w in visible(Q.QWidget, None, root):
+        if isinstance(w, Q.QComboBox):
+            out += [w.itemText(i) for i in range(w.count())]
+        elif isinstance(w, Q.QListWidget):
+            out += [w.item(i).text() for i in range(w.count())]
+        elif isinstance(w, Q.QTableWidget):
+            out += [w.item(r, c).text() for r in range(w.rowCount()) for c in range(w.columnCount()) if w.item(r, c)]
+        elif isinstance(w, (Q.QLabel, Q.QAbstractButton)):
+            out.append(w.text())
+        elif isinstance(w, Q.QGroupBox):
+            out.append(w.title())
+    return sorted({t for t in out if re.search("[\u4e00-\u9fff]", t or "")})
+
+
 def front(doc):
     """点文件的标签页，把它的三维窗口切到最前面。"""
     import FreeCAD
