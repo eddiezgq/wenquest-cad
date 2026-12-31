@@ -23,6 +23,7 @@ def lib(tmp_path, monkeypatch):
     d = tmp_path / "lib"
     shutil.copytree(DEMO, d)
     monkeypatch.setenv("WQ_ENTERPRISE_LIB", str(d))
+    monkeypatch.setattr("wenquest.i18n._forced", "zh")          # 下面按中文名挑零件
     from wenquest import families as F
 
     return F.families()[0][0]

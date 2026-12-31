@@ -132,7 +132,7 @@ def show(page, found=None):
     d.setObjectName("WQ_DrawCheckDialog")
     d.setWindowTitle(tr("图纸检查", "Drawing Check"))
     lay = QtWidgets.QVBoxLayout(d)
-    head = QtWidgets.QLabel(tr("这张图还缺 {} 样，补齐才能拿去加工、检验：", "{} things are missing before this drawing can be used for manufacture:").format(len(found))
+    head = QtWidgets.QLabel(tr("这张图还缺 {} 样，补齐才能拿去加工、检验：", "Still missing before this drawing can be used for manufacture: {}").format(len(found))
                             if found else tr("材料、公差、粗糙度、未注公差都有。数值定得对不对，请设计的人核对。",
                                              "Material, tolerances, roughness and general tolerances are all stated. Check that the values are right."))
     head.setWordWrap(True)

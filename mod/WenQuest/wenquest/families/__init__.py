@@ -73,7 +73,10 @@ class Family:
         return self.meta.get("params") or {}
 
     def sizes(self):
-        return [_fmt(r["size"]) for r in self.rows]
+        """规格名，跟界面语言走：STEP 系列的零件名有中英两个（row() 两个都认）"""
+        from ..i18n import tr
+
+        return [tr(_fmt(r["size"]), _fmt(r.get("name_en") or r["size"])) for r in self.rows]
 
     def row(self, size):
         for r in self.rows:

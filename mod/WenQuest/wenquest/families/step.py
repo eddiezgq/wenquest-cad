@@ -101,7 +101,9 @@ def stamp(fam, row):
 
 
 def label(fam, row, variant):
-    return "{} · {}".format(fam.name, row["size"])
+    from ..i18n import tr
+
+    return tr("{} · {}".format(fam.name, row["size"]), "{} · {}".format(fam.name_en, row["name_en"]))
 
 
 def build(fam, row, variant):

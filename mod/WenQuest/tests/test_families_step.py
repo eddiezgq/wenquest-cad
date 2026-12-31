@@ -18,7 +18,8 @@ def _meta():
         return yaml.safe_load(f)
 
 
-def test_demo_step_family_loads():
+def test_demo_step_family_loads(monkeypatch):
+    monkeypatch.setattr("wenquest.i18n._forced", "zh")
     fams = F.families(DEMO)
     assert len(fams) == 1 and fams[0][2] is None
     fam = fams[0][0]
@@ -28,6 +29,22 @@ def test_demo_step_family_loads():
     assert fam.row("cup_lid")["fits"]["Cup-Lid"][0] == 40      # 键、英文名、中文名都认
     assert fam.row("Demo mold")["kind"] == "mold"
     assert F.label(fam, "演示杯", "whole") == "虚构演示 STEP 系列 · 演示杯"
+
+
+def test_names_follow_the_interface_language():
+    """英文界面下规格列表、插进来的名字原来还是中文（2026-12-30 录英文教程时发现）"""
+    from wenquest import i18n
+
+    fam = F.families(DEMO)[0][0]
+    try:
+        i18n.force("en")
+        names = fam.sizes()
+        assert names == ["Demo cup", "Demo cup with lid", "Demo clash", "Demo mold"]
+        assert F.label(fam, names[3], "whole") == "Demo STEP family (fictional) · Demo mold"
+        i18n.force("zh")
+        assert fam.sizes()[0] == "演示杯"
+    finally:
+        i18n.force(None)
 
 
 @pytest.mark.parametrize("change, msg", [
