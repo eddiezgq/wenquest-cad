@@ -2536,7 +2536,7 @@ def part_rows_wq10():
     os.makedirs(v.abspath("零件"), exist_ok=True)
     d.saveAs(v.abspath("零件/Bracket.FCStd"))
     _pump(0.3)
-    _d, page = newdoc.new_drawing(doc=d)
+    _d, page = newdoc.new_drawing("GB_A3_Landscape_NoBinding.svg", doc=d)        # 核的是国标标题栏的更改栏；英文界面缺省是 ISO 图纸（12-25 起）
     _pump(0.3)
     drawing.standard_3_view(page)
     _pump(0.3)
@@ -2610,7 +2610,7 @@ def part_rows_wq10():
     out = as_other("乙", "r = v.transition(%r, 'approve', 'ok'); print(r['state'], r['revision'])" % rel)
     check(out.endswith("released A"), "乙批准 → 已批准、修订版 A：{}".format(out[-20:]))
     out = as_other("乙", "try:\n v.checkout(%r)\nexcept pdm.PdmError as e:\n print('NO', e.zh[:12])" % rel)
-    check("NO" in out, "已批准的不能检出")
+    check(out.startswith("NO"), "已批准的不能检出" + ("" if out.startswith("NO") else "（另一个进程的输出：{}）".format(out[-600:])))
     pdmgui.transition("change", comment="加孔")
     pdmgui.checkout()
     d.getObject("Box").Shape = Part.makeBox(41, 20, 10)
