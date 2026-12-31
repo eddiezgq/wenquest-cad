@@ -1323,7 +1323,9 @@ def ui_joint_render():
         _appearance(objs, name[k], tuple(round(255 * x) for x in c) if c else None)
     items = render.scene_items(doc)
     assert len(items) == len(ps) and {render.appearance_of(i.obj)[0] for i in items} == set(name), [render.appearance_of(i.obj) for i in items]
-    c = J.camera(render.bbox(items), az=-32, dist=4.9)
+    # FreeCAD 的透视视角固定 45°，另设的会被它改回去（12-31 Windows 26.3：设 13° 渲出来是 45°，零件只剩四分之一大）。
+    # 就用 45°，相机挪近到画面一样满
+    c = J.camera(render.bbox(items), az=-32, dist=4.9 * math.tan(math.radians(6.5)) / math.tan(math.radians(22.5)), fov=45.0)
     from wenquest import newview
 
     U.until(lambda: doc.Name not in newview._new, 20, "新文件自动适应一次")     # 慢机器上晚一步，会盖掉下面摆的视角
@@ -1336,12 +1338,13 @@ def ui_joint_render():
     n = v.getCameraNode()
     n.position.setValue(*c["pos"])
     n.heightAngle.setValue(math.radians(c["fov"]))
-    n.nearDistance.setValue(10)
+    n.nearDistance.setValue(1)
     n.farDistance.setValue(9000)
     U.none()
     U.LOG.add("鼠标", 3)
     pump(0.5)
     out = os.path.join(UI_DIR, "J3-module_exploded.png")
+    print("CAMERA", render.camera_of(v) if hasattr(render, "camera_of") else math.degrees(v.getCameraNode().heightAngle.getValue()), "wanted", c, flush=True)
     return out, render_to(out)
 
 
