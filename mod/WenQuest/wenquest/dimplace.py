@@ -6,8 +6,8 @@ FreeCAD 的智能尺寸点到边、顶点时，一律当成“再选一个对象
 
 import FreeCAD as App
 
-HINT = ("在空白处点一下放下尺寸；点另一条边或顶点，就量两者之间。Esc 取消",
-        "Click an empty spot to place the dimension; click another edge or vertex to measure between the two. Esc cancels")
+HINT = ("点一下放下尺寸；点同一个视图里的另一条边或顶点，就量两者之间。Esc 取消",
+        "Click to place the dimension; click another edge or vertex of the same view to measure between the two. Esc cancels")
 HINT2 = ("点一下放下尺寸。Esc 取消", "Click to place the dimension. Esc cancels")
 REACH = 12       # 离鼠标多少像素以内的线会抢点击
 FAR = 400        # 最远找到多少像素以外

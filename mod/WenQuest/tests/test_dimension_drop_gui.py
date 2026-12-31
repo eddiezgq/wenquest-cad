@@ -83,9 +83,11 @@ def test_a_dimension_can_be_dropped_anywhere(sheet, where):
     _start(v, _edge(v, True, 1))
     U.sheet_click(x, y)
     U.shot("drop_" + where)
+    left = [i.type() for i in U.sheet_view().scene().selectedItems()]
     U.key("Escape")
     d = _dims(page)
     assert len(d) == 1, "放在{}上，尺寸没了".format(where)
+    assert not left, "放下以后别的东西还选着，高亮盖住尺寸"
     assert d[0].References2D[0][0].Name == "View" and abs(d[0].getRawValue() - 60) < 1e-6
     # 数字就在落点（高度由鼠标定）
     assert abs(v.Y.Value + d[0].Y.Value - y) < 6, (v.Y.Value + d[0].Y.Value, y)

@@ -1,8 +1,16 @@
 diff --git a/src/Mod/TechDraw/Gui/CommandCreateDims.cpp b/src/Mod/TechDraw/Gui/CommandCreateDims.cpp
-index 8832fde..d842b1b 100644
+index 8832fde..b9f6ac2 100644
 --- a/src/Mod/TechDraw/Gui/CommandCreateDims.cpp
 +++ b/src/Mod/TechDraw/Gui/CommandCreateDims.cpp
-@@ -64,6 +64,9 @@
+@@ -29,6 +29,7 @@
+ #include <vector>
+ 
+ #include <QApplication>
++#include <QGraphicsScene>
+ #include <QMessageBox>
+ #include <QKeyEvent>
+ #include <QMouseEvent>
+@@ -64,6 +65,9 @@
  #include "DimensionValidators.h"
  #include "DrawGuiUtil.h"
  #include "QGIDatumLabel.h"
@@ -12,7 +20,7 @@ index 8832fde..d842b1b 100644
  #include "QGIViewDimension.h"
  #include "QGVPage.h"
  #include "MDIViewPage.h"
-@@ -448,6 +451,13 @@ public:
+@@ -448,6 +452,15 @@ public:
  
              bool finalize = true;
  
@@ -21,12 +29,14 @@ index 8832fde..d842b1b 100644
 +            // takes geometry back by clicking on it again; anything else is the place to drop.
 +            if (removedRef.hasGeometry() && !isUnderCursor(removedRef, mousePos)) {
 +                removedRef = ReferenceEntry();
++                // do not leave that item highlighted on top of the new dimension
++                viewPage->scene()->clearSelection();
 +            }
 +
              if (removedRef.hasGeometry()) {
                  finalize = false;
  
-@@ -609,6 +619,32 @@ protected:
+@@ -609,6 +622,32 @@ protected:
      bool hasAreaLeaderPoint;
      int tid;
  
