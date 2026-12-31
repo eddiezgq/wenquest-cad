@@ -80,7 +80,7 @@ jobs:
             if grep -q "received signal SIG\(SEGV\|ABRT\|BUS\)" "run$i.txt"; then
               echo "== 第 $i 次崩了"; bad=1; grep "过期包装\|同址包装\|^== test_" "run$i.txt" | cut -c1-500 | tail -60; grep -n "received signal" -B 25 -A 75 "run$i.txt" | cut -c1-400; echo "---- Python"; grep -A 40 "Fatal Python error" "run$i.txt" | cut -c1-300; grep "::test_" "run$i.txt" | tail -3; break
             fi
-            echo "第 $i 次没崩"; grep "过期包装\|同址包装" "run$i.txt" | cut -c1-400 | head -20 || true; grep "passed\|failed" "run$i.txt" | tail -1 || true
+            echo "第 $i 次没崩"; grep "过期包装\|同址包装" "run$i.txt" | cut -c1-400 | head -20 || true; grep "passed\|failed\|^E  *Assert" "run$i.txt" | cut -c1-3000 | tail -3 || true
           done
           exit $bad
   test:

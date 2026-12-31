@@ -40,6 +40,31 @@ def _dims(page):
     return sorted(round(float(d.getRawValue()), 3) for d in page.Views if d.TypeId == "TechDraw::DrawViewDimension")
 
 
+class _SelLog:
+    """记下选择什么时候变过、当时正在跑哪段 Python：12-31 服务器上偶尔选好零件、点出图前选择又被清掉，按钮变灰点不动"""
+
+    def __init__(self):
+        self.rows = []
+
+    def _add(self, what):
+        import time
+        import traceback
+
+        self.rows.append("%.2f %s | %s" % (time.time() % 1000, what, " < ".join("%s:%d" % (os.path.basename(f.filename), f.lineno) for f in traceback.extract_stack()[-7:-2][::-1])))
+
+    def clearSelection(self, doc):
+        self._add("clear " + str(doc))
+
+    def addSelection(self, doc, obj, sub, pnt):
+        self._add("add %s.%s" % (obj, sub))
+
+    def removeSelection(self, doc, obj, sub):
+        self._add("remove %s.%s" % (obj, sub))
+
+    def setSelection(self, doc):
+        self._add("set " + str(doc))
+
+
 def test_open_change_a_size_and_make_the_drawing(tmp_path):
     import FreeCAD
     import FreeCADGui as Gui
@@ -71,13 +96,17 @@ def test_open_change_a_size_and_make_the_drawing(tmp_path):
         _volume(doc, 18)
         U.shot("smoke_2_changed")
 
+        sel = _SelLog()
+        Gui.Selection.addObserver(sel)
         U.pick(body)
         U.button("features", "WQ_AutoDrawing")
         try:
             U.until(lambda: _by(doc, "TechDraw::DrawPage"), 60, "工程图")
         except AssertionError as ex:
             U.shot("smoke_nodrawing")
-            raise AssertionError("%s；选中 %s；报告窗口：%s" % (ex, [(o.Name, len(o.Shape.Solids)) for o in Gui.Selection.getSelection()], _report()[seen:][-2500:])) from ex
+            raise AssertionError("%s；选择变化 %s；选中 %s；报告窗口：%s" % (ex, sel.rows, [(o.Name, len(o.Shape.Solids)) for o in Gui.Selection.getSelection()], _report()[seen:][-2500:])) from ex
+        finally:
+            Gui.Selection.removeObserver(sel)
         page = _by(doc, "TechDraw::DrawPage")[0]
         assert "Traceback" not in _report()[seen:], _report()[seen:][-1500:]
         pump(1.0)
