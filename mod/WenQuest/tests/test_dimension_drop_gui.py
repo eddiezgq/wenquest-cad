@@ -36,6 +36,9 @@ def sheet():
     m.Owner, m.X, m.Y = v, 50, 0
     doc.recompute()
     pump(1.5)
+    from PySide import QtCore
+
+    U.sheet_view().centerOn(QtCore.QPointF(2100, -1800))       # 两个视图都挪进窗口：看不见的视图不重设线宽
     for _ in range(40):                        # 视图在后台算；刚启动时第一张图要多等一会儿
         w = _widths()
         if all(o.getVisibleEdges() for o in (v, other)) and len(w) == 8 and w[0] > 1:       # 边线也画好了
