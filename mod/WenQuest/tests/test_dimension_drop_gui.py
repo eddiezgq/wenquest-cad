@@ -93,7 +93,8 @@ def test_a_dimension_can_be_dropped_anywhere(sheet, where):
     _, page, v = sheet
     x, y = SPOTS[where] or _caption(290)
     width = _widths()
-    assert len(width) == 8 and width[0] > 1, width               # 两个视图各 4 条粗边
+    U.shot("before_" + where)
+    assert len(width) == 8 and width[0] > 1, (width, U.sheet_view().transform().m11())      # 两个视图各 4 条粗边
     _start(v, _edge(v, True, 1))
     U.sheet_click(x, y)
     U.shot("drop_" + where)
