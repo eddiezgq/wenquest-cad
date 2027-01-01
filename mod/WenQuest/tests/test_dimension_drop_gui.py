@@ -37,7 +37,8 @@ def sheet():
     doc.recompute()
     pump(1.5)
     for _ in range(40):                        # 视图在后台算；刚启动时第一张图要多等一会儿
-        if all(o.getVisibleEdges() for o in (v, other)):
+        w = _widths()
+        if all(o.getVisibleEdges() for o in (v, other)) and len(w) == 8 and w[0] > 1:       # 边线也画好了
             break
         pump(0.5)
     return doc, page, v
