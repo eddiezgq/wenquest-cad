@@ -1,5 +1,5 @@
 """智能尺寸放在哪里都放得下（细则-智能尺寸与英文界面 第一节，补丁 52）：别的视图、剖切符号、标题上放下不消失；
-再点一次已选的边仍是取消，点第二条边仍改成两边之间的尺寸。真鼠标点。"""
+再点一次已选的边也是放下，点第二条边仍改成两边之间的尺寸。真鼠标点。"""
 import pytest
 
 pytestmark = pytest.mark.gui
@@ -51,6 +51,7 @@ def _edge(v, horizontal, sign):
     """视图里的上（下）边、右（左）边"""
     for i, e in enumerate(v.getVisibleEdges()):
         c, bb = e.CenterOfMass, e.BoundBox
+        c.y = -c.y                             # getVisibleEdges 的 Y 朝下，图纸的 Y 朝上
         if horizontal and bb.YLength < 1e-6 and c.y * sign > 0 or not horizontal and bb.XLength < 1e-6 and c.x * sign > 0:
             return "Edge{}".format(i)
     raise AssertionError("没找到边")
@@ -117,24 +118,45 @@ def test_a_dimension_can_be_dropped_anywhere(sheet, where):
     assert [o.Name for o in page.Views if o.Name in ("View", "Other", "CutMark")] == ["View", "Other", "CutMark"]
 
 
-def test_clicking_the_edge_again_still_takes_it_back(sheet):
+EDGES = {"top": (140, 200), "bottom": (140, 160), "left": (100, 170), "right": (160, 170)}
+
+
+def test_the_edge_helper_names_the_edge_under_the_mouse(sheet):
+    """原来 _edge 上下颠倒：以为点的是第二条边，其实又点了同一条"""
+    import FreeCADGui as Gui
     import walkui as U
 
-    _, page, v = sheet
-    _start(v, _edge(v, True, 1))
-    U.sheet_click(140, 200)                    # 上边自己，不在中点、端点上
+    _, _, v = sheet
+    for name, args in {"top": (True, 1), "bottom": (True, -1), "left": (False, -1), "right": (False, 1)}.items():
+        Gui.Selection.clearSelection()
+        U.sheet_click(*EDGES[name])
+        assert [x.SubElementNames for x in Gui.Selection.getSelectionEx()] == [(_edge(v, *args),)], name
+    Gui.Selection.clearSelection()
+
+
+def test_clicking_the_same_edge_again_places_the_dimension_there(sheet):
+    import walkui as U
+
+    _, page, _ = sheet
+    U.button("annotate", "TechDraw_Dimension")
+    U.sheet_click(*EDGES["top"])
+    U.sheet_click(150, 200)
     U.key("Escape")
-    assert _dims(page) == []
+    d = _dims(page)
+    assert len(d) == 1 and d[0].Type == "DistanceX" and abs(d[0].getRawValue() - 60) < 1e-6, [(o.Type, o.getRawValue()) for o in d]
 
 
+@pytest.mark.parametrize("first, second, value", [("top", "bottom", 40), ("bottom", "top", 40), ("left", "right", 60), ("right", "left", 60)])
 @pytest.mark.parametrize("drop", [(210, 130), (290, 180)])
-def test_a_second_edge_still_gives_the_distance_between_them(sheet, drop):
+def test_a_second_edge_still_gives_the_distance_between_them(sheet, first, second, value, drop):
     import walkui as U
 
-    _, page, v = sheet
-    _start(v, _edge(v, False, -1))
-    U.sheet_click(160, 170)                    # 右边
+    _, page, _ = sheet
+    U.button("annotate", "TechDraw_Dimension")
+    U.sheet_click(*EDGES[first])
+    U.sheet_click(*EDGES[second])
     U.sheet_click(*drop)                       # 空白处；别的视图上
     U.key("Escape")
     d = _dims(page)
-    assert len(d) == 1 and d[0].Type == "Distance" and abs(d[0].getRawValue() - 60) < 1e-6 and len(d[0].References2D[0][1]) == 2, [(o.Type, o.getRawValue()) for o in d]
+    assert len(d) == 1 and d[0].Type == "Distance" and abs(d[0].getRawValue() - value) < 1e-6, [(o.Type, o.getRawValue()) for o in d]
+    assert len(d[0].References2D[0][1]) == 2
