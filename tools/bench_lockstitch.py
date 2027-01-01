@@ -180,6 +180,10 @@ def check_lockstitch_rigid(B):
         t = np.asarray(d["times_s"])
         th = np.unwrap(np.radians(d["measures"]["angle_R_upper"]["values"]))
         ok &= float(np.max(np.abs(th - w * t))) < 1e-9
+        # 0 功能平衡：自动挑的积分器也要过（2027-01-01：HHT 漏记驱动在速度投影里做的功，误报 3.4e-3）
+        ev = next(v for v in d["verification"] if v["key"] == "energy_drift")
+        ok &= ev["status"] == "pass"
+        notes.append(f"功能平衡 {ev['value']:.1e}（限 {ev['limit']:g}）：{ev['status']}，积分器 {d['solver'].get('integrator', '')}（自动挑）")
         # 1 针杆
         y = np.asarray(d["bodies"]["NeedleBar"]["cm_mm"])[:, 1]
         drop = y[0] - y

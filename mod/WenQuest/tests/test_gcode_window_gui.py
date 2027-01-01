@@ -78,6 +78,33 @@ def test_gcode_window(tmp_path):
     _run(dlg, "gcode_check")
 
 
+def test_replay_window():
+    """“回放与程序”窗口（细则-功能平衡误报与回放窗口 第二节）：英文界面里程序注释、程序名没有中文；行数不变"""
+    doc, body = L._open("05-flange-holes/flange.step")
+    from freecad_addon.gui import cam_replay
+
+    if not hasattr(cam_replay, "shown_gcode"):
+        pytest.skip("这份 AI 工作台还没有这一轮的改动")
+    _co, job = L._new_job(doc, body, "FAP_CamNewMillJob")
+    U.press("规则起草|Rule")
+    L._confirm_and_calculate(job, "replay")
+    U.pick(job)
+    U.button("machining", "FAP_CamReplay")
+    pump(1.5)
+    dock = cam_replay._DOCK
+    U.shot("replay_window")
+    shown, raw = dock.code.toPlainText().split("\n"), dock.rp.gcode.split("\n")
+    print("REPLAY", "\n".join(shown[:14]), flush=True)
+    assert len(shown) == len(raw)
+    if _english():
+        left = U.chinese(dock.dock) + [x for x in shown if not x.isascii()]
+        assert not left, left[:30]
+        assert any("milling" in x.lower() or "drill" in x.lower() for x in shown if x.startswith("("))
+    else:
+        assert shown == raw
+    dock.close()
+
+
 def test_siemens_english_program():
     doc, body = L._open("05-flange-holes/flange.step")
     if "siemens-en" not in _posts():
