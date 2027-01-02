@@ -424,6 +424,7 @@ MACHINING = [
         "WQ_CamFiveOp",
         [
             "FAP_CamFive_drill5",
+            "FAP_CamFive_deburr5",
             "FAP_CamFive_swarf5",
             "FAP_CamFive_surface5",
             "FAP_CamFive_curve5",

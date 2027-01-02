@@ -131,6 +131,9 @@ def test_deburr_and_five_axis_buttons():
         new = {o.Name for o in doc.Objects if CO.is_op(o)} - before
         print("NEWOP", cmd, msg, [(doc.getObject(n).Label, doc.getObject(n).OpKind) for n in new], flush=True)
         assert new, (cmd, msg)
+        names = [doc.getObject(n).Label for n in new] + [str(msg)]
+        if _english() and "FAP_CamFive_deburr5" in CP.COMMANDS:       # 工序名按界面语言起，和这个命令同一版才有
+            assert not [t for t in names if any("\u4e00" <= c <= "\u9fff" for c in t)], names
         before |= new
     U.pick(job)
     U.message(lambda: U.button("machining", "FAP_CamOpConfirm"))
