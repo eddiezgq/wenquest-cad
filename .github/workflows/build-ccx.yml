@@ -47,15 +47,7 @@ jobs:
           makepkg-mingw --syncdeps --noconfirm --skippgpcheck --cleanbuild --force
           pacman -U --noconfirm mingw-w64-ucrt-x86_64-spooles-*.pkg.tar.zst
           cd ../mingw-w64-calculix-ccx
-          # PaStiX 6.5 的 spm.h 不在默认头文件目录，原配方找不到：把它所在目录告诉编译器
-          find /ucrt64/include -name 'spm*.h' -o -name 'pastix.h' | head -20; pkg-config --cflags pastix || true
-          spm=$(find /ucrt64/include -name spm.h | head -1)
-          if [ -n "$spm" ]; then export CPATH=$(cygpath -m "$(dirname "$spm")"); echo "CPATH=$CPATH"
-          else                       # 包里没带：不编 PaStiX（它在 Windows 上会崩，问渠一直不用）
-            echo "没有 spm.h：不编 PaStiX"
-            sed -i 's#^  apply_patch_with_msg \\#&#; /^  cd "${srcdir}\/CalculiX\/ccx_${pkgver}\/src"$/a\  [ -f Makefile_mingw_i4 ] \&\& sed -i "s/ -DPASTIX//; /pkg-config --libs pastix/d" Makefile_mingw_i4 Makefile_mingw_i8' PKGBUILD
-            grep -n DPASTIX PKGBUILD
-          fi
+          sh "$here/ccx/no-pastix.sh" PKGBUILD
           makepkg-mingw --syncdeps --noconfirm --skippgpcheck --cleanbuild --force --nocheck > /c/ccx-build.log 2>&1 || { grep -n -i "error" /c/ccx-build.log | head -30; tail -20 /c/ccx-build.log; exit 1; }
           mkdir -p /c/x && tar --zstd -xf mingw-w64-ucrt-x86_64-calculix-ccx-*.pkg.tar.zst -C /c/x
           # 装箱：ccx.exe、DLL、许可、补丁、标记
