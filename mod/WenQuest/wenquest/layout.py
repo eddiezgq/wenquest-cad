@@ -438,7 +438,7 @@ MACHINING = [
         "WQ_CamMillJob",
         [
             "FAP_CamHoleSetups",
-            "FAP_CamTiltSetup",
+            "FAP_CamTiltSetup", "FAP_CamPlaneSetups",
             "FAP_CamRestSetups",
         ],
     ),
