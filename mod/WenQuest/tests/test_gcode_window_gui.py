@@ -2,6 +2,7 @@
 要 AI 工作台源码或装好的问渠 CAD（WQ_FAP_DIR 指向 freecad-ai-parts）。英文界面里不许有中文；中文界面只查算得出来。"""
 import os
 import re
+import sys
 import time
 
 import pytest
@@ -23,9 +24,8 @@ def _clean():
     for w in U.W().QApplication.topLevelWidgets():
         if type(w).__name__ == "CamDialog":
             w.close()
-    from freecad_addon.gui import cam_replay
-
-    if cam_replay._DOCK is not None:                         # 测试断在中途也要关：留着会把后面测试的图纸区挤没
+    cam_replay = sys.modules.get("freecad_addon.gui.cam_replay")    # 没带 AI 工作台的环境里测试都跳过，这里也不许导入
+    if cam_replay is not None and cam_replay._DOCK is not None:     # 测试断在中途也要关：留着会把后面测试的图纸区挤没
         cam_replay._DOCK.close()
     if Gui.Control.activeDialog():
         Gui.Control.closeDialog()
@@ -115,11 +115,11 @@ def test_replay_window():
 
 def test_deburr_and_five_axis_buttons():
     """“加工”页上的锐边去毛刺、五轴逐孔钻按钮点得动、建得出工序、程序算得出来（细则-功能区补漏）"""
+    doc, body = L._open("05-flange-holes/flange.step")
     from freecad_addon.gui import cam_tree_panels as CP
 
     if "FAP_CamDeburr" not in CP.COMMANDS:
         pytest.skip("这份 AI 工作台还没有这两个命令")
-    doc, body = L._open("05-flange-holes/flange.step")
     CO, job = L._new_job(doc, body, "FAP_CamNewMillJob")
     five = next((c, i) for c in U.visible(U.W().QComboBox) for i in range(c.count()) if re.search("五轴|[Ff]ive-axis|5-axis", c.itemText(i)))
     five[0].setCurrentIndex(five[1])
