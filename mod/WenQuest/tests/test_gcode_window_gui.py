@@ -1,6 +1,7 @@
 """“检查 G 代码”窗口和西门子英文注释，从命令区按钮走一遍（细则-G代码窗口与西门子注释 第三节第 2 条）。
 要 AI 工作台源码或装好的问渠 CAD（WQ_FAP_DIR 指向 freecad-ai-parts）。英文界面里不许有中文；中文界面只查算得出来。"""
 import os
+import re
 import time
 
 import pytest
@@ -22,13 +23,20 @@ def _clean():
     for w in U.W().QApplication.topLevelWidgets():
         if type(w).__name__ == "CamDialog":
             w.close()
+    from freecad_addon.gui import cam_replay
+
+    if cam_replay._DOCK is not None:                         # 测试断在中途也要关：留着会把后面测试的图纸区挤没
+        cam_replay._DOCK.close()
     if Gui.Control.activeDialog():
         Gui.Control.closeDialog()
     close_all()
 
 
 def _english():
-    return os.environ.get("WQ_LANG", "").startswith("English")
+    """看界面实际的语言，不看 WQ_LANG：没设时跟系统走，服务器上是英文"""
+    import FreeCADGui as Gui
+
+    return not Gui.getLocale().startswith("Chinese")
 
 
 def _posts():
@@ -103,6 +111,43 @@ def test_replay_window():
     else:
         assert shown == raw
     dock.close()
+
+
+def test_deburr_and_five_axis_buttons():
+    """“加工”页上的锐边去毛刺、五轴逐孔钻按钮点得动、建得出工序、程序算得出来（细则-功能区补漏）"""
+    from freecad_addon.gui import cam_tree_panels as CP
+
+    if "FAP_CamDeburr" not in CP.COMMANDS:
+        pytest.skip("这份 AI 工作台还没有这两个命令")
+    doc, body = L._open("05-flange-holes/flange.step")
+    CO, job = L._new_job(doc, body, "FAP_CamNewMillJob")
+    five = next((c, i) for c in U.visible(U.W().QComboBox) for i in range(c.count()) if re.search("五轴|[Ff]ive-axis|5-axis", c.itemText(i)))
+    five[0].setCurrentIndex(five[1])
+    U.ok()
+    before = {o.Name for o in doc.Objects if CO.is_op(o)}
+    for cmd in ("FAP_CamDeburr", "FAP_CamFive_drill5"):
+        U.pick(body)
+        msg = U.message(lambda c=cmd: U.button("machining", c))
+        new = {o.Name for o in doc.Objects if CO.is_op(o)} - before
+        print("NEWOP", cmd, msg, [(doc.getObject(n).Label, doc.getObject(n).OpKind) for n in new], flush=True)
+        assert new, (cmd, msg)
+        before |= new
+    U.pick(job)
+    U.message(lambda: U.button("machining", "FAP_CamOpConfirm"))
+    U.button("machining", "FAP_CamJob")
+    assert T._calc(job, "five_axis") == []
+    print("SUMMARY", T._job_text()[0], flush=True)
+    from freecad_addon.gui import cam_replay
+
+    U.ok()
+    U.pick(job)
+    U.button("machining", "FAP_CamReplay")
+    pump(1.5)
+    U.shot("five_axis_replay")
+    shown = cam_replay._DOCK.code.toPlainText().split("\n")
+    left = [x for x in shown if any("\u4e00" <= c <= "\u9fff" for c in x)]
+    print("COMMENTS", [x for x in shown if "(" in x][:20], flush=True)
+    assert not (_english() and left), left
 
 
 def test_siemens_english_program():

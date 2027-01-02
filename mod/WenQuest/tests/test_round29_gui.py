@@ -217,4 +217,9 @@ def test_machining_page_shows_only_with_the_cam_commands_and_has_icons():
     if have:                                              # 登记的工序和页上的一样多，新加的工序不会漏
         from freecad_addon.gui import cam_tree_panels as CP
 
-        assert not [c for c in list(CP.ADD_OPS) if c not in layout.commands(layout.MACHINING)]
+        on_page = layout.commands(layout.MACHINING)
+        assert not [c for c in list(CP.ADD_OPS) if c not in on_page]
+        # 其余登记的命令也要点得到：五轴工序、锐边去毛刺原来漏了（0.23.0 验收，细则-功能区补漏）；下面几个在树上右键
+        menu = [c for c in CP.COMMANDS if c.startswith("FAP_CamOp_")] + ["FAP_CamOpCopy", "FAP_CamOpHide", "FAP_CamNewOp"]
+        assert not [c for c in CP.COMMANDS if c not in on_page and c not in menu]
+        assert not [c for c in on_page if c.startswith("FAP_") and Gui.Command.get(c) is None]
