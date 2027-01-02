@@ -1,0 +1,87 @@
+# 编译修好整数溢出的 CalculiX（Windows）；说明见 ccx/README.md。手动运行，不在 PR 和 push 上跑。
+name: Build CalculiX
+on:
+  workflow_dispatch:
+    inputs:
+      msys2_ref:
+        description: msys2/MINGW-packages 的提交（配方版本）
+        default: master
+      ai_ref:
+        description: freecad-ai-parts 提交（接触自检用）
+        default: main
+  push:
+    branches: [m51/ccx-overflow]
+    paths: [ccx/**, .github/workflows/build-ccx.yml]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: base-devel git mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-calculix-ccx
+      - name: 编译
+        shell: msys2 {0}
+        env:
+          REF: ${{ inputs.msys2_ref || 'master' }}
+        run: |
+          set -e
+          here=$(pwd)
+          git config --global core.autocrlf false
+          git clone --filter=blob:none --no-checkout https://github.com/msys2/MINGW-packages.git /c/mp
+          cd /c/mp
+          git sparse-checkout set mingw-w64-spooles mingw-w64-calculix-ccx
+          git checkout -q "$REF"
+          sha=$(git rev-parse HEAD); echo "MINGW-packages $sha"
+          export MINGW_ARCH=ucrt64
+          # SPOOLES：原配方的 prepare 末尾加一行
+          cd mingw-w64-spooles
+          tr -d '\r' < "$here/ccx/fix-int64.sh" > /c/fix-int64.sh
+          sed -i 's#^  patch -Np1 -i "${srcdir}"/spooles-1.patch#&\n  sh /c/fix-int64.sh#' PKGBUILD
+          grep -q 'fix-int64' PKGBUILD
+          makepkg-mingw --syncdeps --noconfirm --skippgpcheck --cleanbuild --force
+          pacman -U --noconfirm mingw-w64-ucrt-x86_64-spooles-*.pkg.tar.zst
+          cd ../mingw-w64-calculix-ccx
+          makepkg-mingw --syncdeps --noconfirm --skippgpcheck --cleanbuild --force --nocheck
+          mkdir -p /c/x && tar --zstd -xf mingw-w64-ucrt-x86_64-calculix-ccx-*.pkg.tar.zst -C /c/x
+          # 装箱：ccx.exe、DLL、许可、补丁、标记
+          dst=$(cygpath -u "$GITHUB_WORKSPACE")/out/wenquest-ccx; mkdir -p "$dst/licenses"
+          cp /c/x/ucrt64/bin/ccx.exe "$dst/"
+          ldd "$dst/ccx.exe" | awk '/\/ucrt64\// {print $3}' | sort -u | while read d; do cp "$d" "$dst/"; done
+          cp -r /c/x/ucrt64/share/licenses/* "$dst/licenses/"
+          cp -r /ucrt64/share/licenses/spooles "$dst/licenses/" || true
+          cp /c/fix-int64.sh PKGBUILD "$dst/licenses/"
+          ver=$(. ./PKGBUILD; echo "$pkgver-$pkgrel")
+          cat > "$dst/wenquest-ccx.json" <<J
+          {"format": "wenquest-ccx/1", "calculix": "$ver", "spooles_int64_fronts": true, "msys2_packages": "$sha", "source": "http://www.dhondt.de/ccx_${ver%-*}.src.tar.bz2", "wenquest_cad": "$GITHUB_SHA"}
+          J
+          cat "$dst/wenquest-ccx.json"; ls -l "$dst"
+          # 原版，对比用
+          old=$(cygpath -u "$GITHUB_WORKSPACE")/old; mkdir -p "$old"
+          cp /ucrt64/bin/ccx.exe "$old/"
+          ldd /ucrt64/bin/ccx.exe | awk '/\/ucrt64\// {print $3}' | sort -u | while read d; do cp "$d" "$old/"; done
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: 界限上下对比（原版应在界限以上崩溃）
+        shell: pwsh
+        env: {PYTHONUTF8: "1"}
+        run: |
+          python ccx/check_overflow.py old/ccx.exe out/wenquest-ccx/ccx.exe out/check
+          if ($LASTEXITCODE -ne 0) { throw "对比没过" }
+      - uses: actions/checkout@v4
+        with: {repository: eddiezgq/freecad-ai-parts, ref: "${{ inputs.ai_ref || 'main' }}", path: ai}
+      - name: 接触自检
+        shell: pwsh
+        env: {PYTHONUTF8: "1"}
+        run: |
+          python -m pip install -q -e "ai[fea]"
+          python -c "import sys, json; from analysis.fea.ccx_selftest import contact_selftest; r = contact_selftest(sys.argv[1]); print(json.dumps(r, ensure_ascii=False, default=str)); sys.exit(0 if r.get('ok') is True else 1)" "$pwd\out\wenquest-ccx\ccx.exe"
+          if ($LASTEXITCODE -ne 0) { throw "接触自检没过" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: wenquest-ccx, path: out, if-no-files-found: warn}
